@@ -4896,7 +4896,8 @@
       "id": "os-0194",
       "topics": [
         "page-replacement",
-        "thrashing"
+        "thrashing",
+        "demand-paging"
       ],
       "level": "exam",
       "type": "選擇",
@@ -6852,6 +6853,153 @@
       ],
       "answer": "(A)(C)(D)",
       "explanation": "<ul><li>(A) 對：nonblocking 的意思就是「有多少給多少，馬上回來」。</li><li>(B) 錯：那是 nonblocking 和 async 最容易混的地方。async 呼叫返回時 I/O 才剛開始，資料要等 kernel 之後用 signal、callback 或完成事件通知才保證到齊；nonblocking 則是返回時就給你當下有的部分。</li><li>(C) 對：select／poll 是「先阻塞等待任一個 fd 就緒，再做不會卡住的讀寫」，常用來在一個 thread 裡同時服務很多連線。</li><li>(D) 對：kernel 個別排程每個 kernel thread，卡住的只有發出 I/O 的那一個；整個 process 都卡住的是 many-to-one。</li><li>(E) 錯：async I/O 可以由 kernel 直接提供（例如 POSIX aio、Linux io_uring、Windows overlapped I/O），應用程式不必自己開 thread。</li></ul>"
+    },
+    {
+      "id": "os-0283",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "行程存取一個合法、但目前不在記憶體裡的頁。下列哪一個順序最符合 page fault 的處理流程？<br>① OS 確認位址合法　② 從 backing store 讀入頁面　③ MMU 發現 valid bit 為 invalid，trap 進 OS　④ 更新頁表，valid bit 設為 valid　⑤ 找一個空的 frame　⑥ 重新執行造成 fault 的指令",
+      "choices": [
+        "(A) ③ ① ⑤ ② ④ ⑥",
+        "(B) ③ ⑤ ② ① ④ ⑥",
+        "(C) ① ③ ⑤ ② ④ ⑥",
+        "(D) ③ ① ② ⑤ ⑥ ④"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>硬體先發現問題：MMU 查頁表看到 invalid，trap 進 OS（③）。OS 第一件事是確認這是合法位址（①），不合法就直接終止行程，不必找 frame。合法才找空 frame（⑤），排程磁碟 I/O 把頁讀進那個 frame（②），I/O 完成後更新頁表（④），最後重新執行那條指令（⑥）。</p><p>(B) 在確認合法之前就讀磁碟，萬一是非法位址就白做了；(C) 讓 OS 在 trap 之前就介入，但 OS 是被 trap 叫起來的；(D) 還沒有 frame 就讀磁碟，而且在更新頁表之前重新執行，指令會再 fault 一次。</p>"
+    },
+    {
+      "id": "os-0284",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "在 demand paging 系統中，行程存取某一頁時，頁表對應的 valid-invalid bit 是 invalid。下列敘述何者正確？",
+      "choices": [
+        "(A) 這個行程一定存取了不屬於自己的位址，OS 會終止它",
+        "(B) 這一頁可能合法但還在磁碟上，也可能不合法，OS 要查行程的內部表才知道是哪一種",
+        "(C) 這一頁一定在記憶體裡，只是 TLB 沒有快取到",
+        "(D) 這一頁被寫過，換出前要先寫回磁碟"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>demand paging 把 invalid 的意義擴大成兩種：合法但不在記憶體（要載入），或根本不合法（要終止）。MMU 只看到 invalid 就 trap，由 OS 查內部表（例如 PCB 記的位址空間範圍）判斷。</p><p>(A) 只是其中一種情況；(C) 說的是 TLB miss，頁表裡會是 valid；(D) 說的是 dirty bit。</p>"
+    },
+    {
+      "id": "os-0285",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "basic",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統記憶體存取時間為 200 ns，處理一次 page fault 平均需要 8 ms。若 page fault 率 p = 0.001，有效存取時間（EAT）是多少？和沒有 page fault 相比慢了幾倍？",
+      "answer": "EAT = 8,199.8 ns（約 8.2 μs），慢了 41 倍",
+      "explanation": "<p>先換單位：8 ms = 8 × 10<sup>6</sup> ns = 8,000,000 ns。</p><p>EAT = (1 − p) × 200 + p × 8,000,000 = 0.999 × 200 + 0.001 × 8,000,000 = 199.8 + 8,000 = <b>8,199.8 ns</b>。</p><p>8,199.8 ÷ 200 ≈ 41，慢了 <b>41 倍</b>。page fault 只佔千分之一的存取，卻貢獻了 8,000 / 8,199.8 ≈ 98% 的時間。常見錯誤是忘了換單位，把 8 ms 當成 8 ns 代入，得到 207.8 ns 這種看起來很合理、其實差了十萬倍的答案。</p>"
+    },
+    {
+      "id": "os-0286",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "記憶體存取時間 200 ns，page fault 服務時間 8 ms。若要求因 page fault 造成的效能下降小於 10%（EAT &lt; 220 ns），page fault 率 p 必須小於多少？相當於平均每幾次存取才能發生一次 page fault？",
+      "answer": "p &lt; 2.5 × 10<sup>−6</sup>，約每 399,990 次（約 40 萬次）存取才能 fault 一次",
+      "explanation": "<p>8 ms = 8,000,000 ns。條件：(1 − p) × 200 + p × 8,000,000 &lt; 220。</p><p>展開：200 + p × (8,000,000 − 200) &lt; 220 → p × 7,999,800 &lt; 20 → p &lt; 20 / 7,999,800 ≈ <b>2.50006 × 10<sup>−6</sup></b>。</p><p>1 / p ≈ 399,990，也就是平均約 <b>40 萬次</b>存取才能有一次 page fault。若把 (1 − p) × 200 近似成 200，得到 p &lt; 20 / 8,000,000 = 2.5 × 10<sup>−6</sup>（每 40 萬次一次），兩種算法的差別在第五位有效數字之後，都算對。這個數字說明 demand paging 的 fault 率必須非常低才有實用價值。</p>"
+    },
+    {
+      "id": "os-0287",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統記憶體存取時間 100 ns。發生 page fault 時，若被換出的頁沒有被修改過，服務時間為 8 ms；若被修改過（要先寫回），服務時間為 20 ms。被換出的頁有 70% 被修改過。<br>(1) 平均 page fault 服務時間是多少？<br>(2) 要讓 EAT 不超過 200 ns，page fault 率最多是多少？<br>(3) 若系統沒有 dirty bit、每次換出都必須寫回，(2) 的答案變成多少？",
+      "answer": "(1) 16.4 ms　(2) p ≤ 約 6.1 × 10<sup>−6</sup>（約每 164,000 次一次）　(3) p ≤ 約 5.0 × 10<sup>−6</sup>（約每 200,000 次一次）",
+      "explanation": "<p>(1) 平均 F = 0.3 × 8 + 0.7 × 20 = 2.4 + 14 = <b>16.4 ms</b> = 16,400,000 ns。</p><p>(2) (1 − p) × 100 + p × 16,400,000 ≤ 200 → p × 16,399,900 ≤ 100 → p ≤ 100 / 16,399,900 ≈ <b>6.098 × 10<sup>−6</sup></b>，約每 163,999 次存取一次 fault。</p><p>(3) 沒有 dirty bit 就無法知道頁有沒有被改過，只能每次都寫回，F 一律是 20 ms：p ≤ 100 / 19,999,900 ≈ <b>5.000 × 10<sup>−6</sup></b>，約每 199,999 次一次。</p><p>比較：有 dirty bit 時可容忍的 fault 率是沒有時的 6.098 / 5.000 ≈ 1.22 倍，多容忍約 22%。被改過的比例越低（例如大量唯讀的程式碼頁），dirty bit 省得越多。</p>"
+    },
+    {
+      "id": "os-0288",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "頁大小 1 KB，<code>int</code> 佔 4 bytes。陣列 <code>int A[256][256];</code> 以 row-major 存放，起始位址對齊頁的開頭。行程只有 <b>1 個</b> frame 可以放這個陣列（程式碼和變數 i、j 另外放，不會 fault），一開始陣列的頁都不在記憶體。<br>程式 1：<code>for (i = 0; i &lt; 256; i++) for (j = 0; j &lt; 256; j++) A[i][j] = 0;</code><br>程式 2：<code>for (j = 0; j &lt; 256; j++) for (i = 0; i &lt; 256; i++) A[i][j] = 0;</code><br>(1) 兩個程式各發生幾次 page fault？(2) 若改成有 10 個 frame（替換用 FIFO 或 LRU 皆可），答案會變嗎？",
+      "answer": "(1) 程式 1：256 次；程式 2：65,536 次　(2) 不變（256 和 65,536）",
+      "explanation": "<p>一頁放 1024 / 4 = 256 個 int，剛好是一列，所以 A[i][·] 整列在第 i 頁，共 256 頁。</p><p>(1) 程式 1 照記憶體順序走：A[0][0] fault 載入頁 0，之後 255 次都命中；換到下一列才 fault 一次。共 <b>256</b> 次。程式 2 內層迴圈改 i，連續兩次存取在不同的列、不同的頁，只有 1 個 frame，每次都要換：共 256 × 256 = <b>65,536</b> 次。</p><p>(2) 程式 1 每頁仍只 fault 一次，256 次不變。程式 2 每一輪（固定 j）依序碰頁 0～255，下一輪又從頁 0 開始；10 個 frame 只能留住最近的 10 頁，回到頁 0 時它早被換出（FIFO 和 LRU 都是換掉最久以前的頁），所以仍然每次都 fault，<b>65,536</b> 次。要 frame 數 ≥ 256 才會改善。這題說明 fault 率由存取模式決定，光加幾個 frame 救不了壞的區域性。</p>"
+    },
+    {
+      "id": "os-0289",
+      "topics": [
+        "demand-paging",
+        "paging"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統使用單層頁表與 TLB：TLB 查詢 20 ns、記憶體存取 100 ns，先查 TLB，失誤才讀頁表；TLB 命中率 90%。page fault 率 p = 10<sup>−6</sup>，page fault 服務時間 10 ms（不 fault 時用 TLB 的存取時間，fault 時以服務時間計）。<br>(1) 求有效存取時間。<br>(2) 若要 EAT 不超過 135 ns（命中率不變），p 最多是多少？",
+      "answer": "(1) 約 140 ns（139.99987 ns）　(2) p ≤ 約 5.0 × 10<sup>−7</sup>（約每 200 萬次一次）",
+      "explanation": "<p>(1) 先算不 fault 時：命中 20 + 100 = 120 ns，失誤 20 + 100 + 100 = 220 ns，平均 0.9 × 120 + 0.1 × 220 = 108 + 22 = 130 ns。</p><p>10 ms = 10,000,000 ns。EAT = (1 − 10<sup>−6</sup>) × 130 + 10<sup>−6</sup> × 10,000,000 = 129.99987 + 10 ≈ <b>140 ns</b>。</p><p>(2) (1 − p) × 130 + p × 10,000,000 ≤ 135 → p × (10,000,000 − 130) ≤ 5 → p ≤ 5 / 9,999,870 ≈ <b>5.0 × 10<sup>−7</sup></b>，約每 200 萬次存取才能 fault 一次。</p><p>注意 (1) 中 TLB miss 讓 100 ns 變成 130 ns（+30 ns），百萬分之一的 page fault 又加了 10 ns，兩者同一個量級。若題目寫成 fault 時還要再加上 TLB 和記憶體存取的時間，多出來的約 10<sup>−4</sup> ns 可以忽略，答案不變。</p>"
+    },
+    {
+      "id": "os-0290",
+      "topics": [
+        "demand-paging",
+        "process-concept"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "parent 行程有 8 頁，全部在記憶體中且可寫。它呼叫使用 copy-on-write 的 <code>fork()</code>。接著依序發生：child 寫入頁 3、child 再寫入頁 3、child 寫入頁 5、parent 寫入頁 3。假設 OS 會記錄每個 frame 被幾個行程共用，只剩一個使用者時直接改成可寫、不複製。<br>(1) fork 當下複製了幾頁？(2) 整個過程發生幾次因寫入唯讀頁造成的 fault？實際複製了幾頁？(3) 若改用不支援 COW 的傳統 fork，以及改用 vfork，fork 當下各複製幾頁？",
+      "answer": "(1) 0 頁　(2) 3 次 fault、複製 2 頁　(3) 傳統 fork 複製 8 頁；vfork 0 頁",
+      "explanation": "<p>(1) COW 的 fork 只複製頁表，8 個 frame 由雙方共用，參考計數都變成 2，雙方頁表都標成唯讀，複製 <b>0</b> 頁。</p><p>(2) 逐步看：</p><ul><li>child 寫頁 3：唯讀 → fault；frame 被 2 個行程共用，配新 frame 複製一份給 child，child 的頁 3 改成可寫；原 frame 計數變 1。（fault 1、複製 1）</li><li>child 再寫頁 3：已經可寫，不 fault。</li><li>child 寫頁 5：同第一步，fault 並複製。（fault 2、複製 2）</li><li>parent 寫頁 3：parent 的頁表仍是唯讀 → fault；但原 frame 計數只剩 1（只有 parent 在用），直接改成可寫，不複製。（fault 3）</li></ul><p>共 <b>3 次 fault、複製 2 頁</b>，比傳統 fork 的 8 頁少很多。常見錯誤是以為 parent 寫頁 3 不會 fault（它的頁表在 fork 時也被改成唯讀了），或以為它還要再複製一次。</p><p>(3) 傳統 fork 一次複製全部 <b>8</b> 頁；vfork 不複製也不用 COW，child 直接用 parent 的位址空間，<b>0</b> 頁（parent 暫停到 child exec 或結束）。</p>"
+    },
+    {
+      "id": "os-0291",
+      "topics": [
+        "demand-paging"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 demand paging，下列敘述哪些正確？",
+      "choices": [
+        "(A) 在 pure demand paging 下，行程開始執行時沒有任何頁在記憶體，第一次取指令就會發生 page fault",
+        "(B) dirty bit 是 OS 在把頁換出時設定的，用來記錄這一頁曾經被換出過",
+        "(C) copy-on-write 讓 parent 和 child 一開始共用相同的 frame，共用的頁在頁表中標為唯讀",
+        "(D) 使用 vfork() 時，child 在呼叫 exec() 之前修改了全域變數，parent 繼續執行後會看到修改後的值",
+        "(E) 行程等待 page fault 的磁碟 I/O 時，CPU 可以先執行其他行程"
+      ],
+      "answer": "(A)(C)(D)(E)",
+      "explanation": "<ul><li>(A) 對：pure demand paging 一頁都不預載，第一條指令就 fault。</li><li>(B) 錯：dirty bit 是<b>硬體在寫入時</b>自動設成 1，表示載入後被改過；OS 換出時讀它決定要不要寫回，載入新頁時清成 0。</li><li>(C) 對：標成唯讀，寫入時才會 trap，OS 才能複製。</li><li>(D) 對：vfork 不複製位址空間，child 改的就是 parent 那一份；parent 在 child exec 或結束後才繼續，所以看得到修改。</li><li>(E) 對：page fault 要等好幾 ms 的磁碟 I/O，行程進 waiting，排程器把 CPU 給其他 ready 的行程。</li></ul>"
     }
   ]
 }

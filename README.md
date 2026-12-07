@@ -8,12 +8,12 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：10 章、54 個主題（高頻 27 個），已完成 12 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：13 章、36 個主題（高頻 19 個），已完成 4 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：10 章、54 個主題（高頻 27 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：13 章、36 個主題（高頻 19 個），已完成 5 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 13 個），已完成 8 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 6 個 | Silberschatz《Operating System Concepts》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 7 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、38 個主題（高頻 18 個），已完成 3 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、30 個主題（高頻 18 個），已完成 5 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、30 個主題（高頻 18 個），已完成 6 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -30,6 +30,7 @@
 | Minimum Cost Spanning Tree（最小成本生成樹） | 輸入帶權邊，切換 Kruskal／Prim，看邊被考慮、收下或因成環略過，顯示 union-find 集合或 cut 與 key |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
+| AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 
 ### 演算法已完成的主題
@@ -38,6 +39,7 @@
 |---|---|
 | Longest Common Subsequence（最長共同子序列） | 自己輸入兩個字串，一格一格填 LCS 長度表，再從右下角照箭頭回溯找出 LCS；可切換平手往上／往左，比較不同的 LCS |
 | Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
+| Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |
 
@@ -58,6 +60,7 @@
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
 | Diagonalization（對角化） | 輸入 2×2／3×3 矩陣（可用分數），逐步求特徵值與各特徵空間維度、判斷能否對角化、組出 P 與 D 並驗算 AP = PD，再算 Aᵏ = PDᵏP⁻¹ 並看 k → ∞ 的行為 |
+| Least Squares（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
 
 ### 計算機組織已完成的主題
 
@@ -81,6 +84,7 @@
 | CPU Scheduling Algorithms（CPU 排程演算法） | 自己輸入行程（到達、burst、優先權），切換 FCFS／SJF／SRTF／Priority／RR，逐步看 ready queue 與甘特圖，算出平均等待、周轉、回應時間 |
 | Deadlock Avoidance and Banker's Algorithm（死結避免與銀行家演算法） | 編輯 Available／Max／Allocation，逐步跑安全演算法找安全序列；輸入請求先檢查再試算安全性 |
 | Paging and TLB（分頁與 TLB） | 設定頁大小、頁表、TLB 大小，逐個位址切 p/d、查 TLB、查頁表（單層／兩層），算出 TLB 命中率與 EAT |
+| Demand Paging（需求分頁與有效存取時間） | 兩個動畫：輸入參考串列，逐步走 page fault 的處理流程（trap、找 frame、dirty 頁寫回、讀磁碟、更新頁表、重新執行）；輸入存取時間與 fault 率算出 EAT、反推容許的 fault 率並畫出 EAT 曲線 |
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
 
 ## 這個專案的重點：CLAUDE.md

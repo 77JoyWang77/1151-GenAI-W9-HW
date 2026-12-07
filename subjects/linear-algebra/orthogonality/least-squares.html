@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Least Squares Problems 最小平方法 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="最小平方法：正規方程式的幾何與微積分推導、AᵀA 可逆條件、直線拋物線擬合與投影矩陣">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c45cf013">
+  <script src="../../../assets/js/theme.js?v=c45cf013"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="orthogonality" data-chno="5" data-topic="linear-algebra/orthogonality/least-squares" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch5 Orthogonality 正交性 › Least Squares Problems 最小平方法</nav>
+      <div class="topic-head">
+        <h1>Least Squares Problems 最小平方法<small>Ax = b 無解時，把 b 投影到 C(A)，解正規方程式 AᵀAx̂ = Aᵀb</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Orthogonality</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">normal equation</span>
+          <span class="chip">projection</span>
+          <span class="chip">curve fitting</span>
+          <span class="chip">residual</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要最小平方法</h2>
+        <div class="panel prose">
+          <p>做實驗量了 4 組資料：t = 0、1、2、3 時，y 分別是 1、3、4、4。理論告訴你 y 和 t 是線性關係 y = C + Dt，想找出 C、D。把每個點代進去，得到 4 條方程式、2 個未知數：</p>
+          <pre class="formula">C + 0D = 1
+C + 1D = 3          [ 1  0 ]         [ 1 ]
+C + 2D = 4    ⇒     [ 1  1 ] [ C ] = [ 3 ]      Ax = b
+C + 3D = 4          [ 1  2 ] [ D ]   [ 4 ]
+                    [ 1  3 ]         [ 4 ]</pre>
+          <p>前兩條就決定了 C = 1、D = 2，代進第三條得 1 + 4 = 5 ≠ 4，矛盾，所以這個方程組<b>無解</b>。這不是資料出錯，而是量測一定有誤差，4 個點本來就不會剛好落在同一條直線上。方程式比未知數多的方程組叫 <span class="term">Overdetermined System<small>（超定方程組）</small></span>，實務上幾乎都是無解的。</p>
+          <p>既然找不到「完全滿足」的解，退一步問：哪一條直線<b>最接近</b>這些點？<span class="term">Least Squares<small>（最小平方法）</small></span>的答案是：讓每個點的誤差平方加起來最小。這一頁要講清楚：</p>
+          <ul>
+            <li>「最接近」的精確意思，以及它和「把 b 投影到 C(A)」的關係（幾何推導）。</li>
+            <li>怎麼用微積分得到同一條 <span class="term">Normal Equation<small>（正規方程式）</small></span> A<sup>T</sup>Ax̂ = A<sup>T</sup>b。</li>
+            <li>什麼時候解唯一（A 的行獨立），不唯一時又該怎麼選。</li>
+            <li>直線、拋物線擬合的計算流程，以及投影矩陣 P = A(A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup> 的性質。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="least-squares-fit-residual"></div>
+            <figcaption><b>圖 1</b>：4 個點的最佳直線 y = 3/2 + t。每個點到直線的紅色虛線是殘差 e<sub>i</sub>，量的是<b>垂直方向</b>的差；4 個殘差都是 ±1/2，平方和 1 是所有直線中最小的。</figcaption>
+          </figure>
+          <p>解方程組、判斷有沒有解（rank(A) 和 rank([A | b]) 比較）在 <a href="../linear-systems/gaussian-elimination.html#solution-types">Gaussian Elimination 高斯消去法與列梯形</a> 已經講過；這裡處理的是「判定無解之後怎麼辦」。</p>
+        </div>
+      </section>
+
+      <section id="no-solution">
+        <h2>Ax = b 無解代表什麼</h2>
+        <div class="panel prose">
+          <p>Ax 是 A 各行的線性組合：x = (C, D) 時，Ax = C·(1, 1, 1, 1) + D·(0, 1, 2, 3)。所以 Ax 能湊出來的向量全部集合起來，就是 A 的 <span class="term">Column Space<small>（行空間）</small></span> C(A)。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>Ax = b 有解 ⇔ b ∈ C(A)</b>。無解就是 b 落在 C(A) 外面。上面的例子裡 C(A) 是 ℝ<sup>4</sup> 中一個 2 維平面，b = (1, 3, 4, 4) 不在這個平面上。</p></div>
+          <p>既然 Ax 永遠到不了 b，就找一個讓 Ax 離 b 最近的 x。用向量長度量「近」：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：A 是 m×n，b ∈ ℝ<sup>m</sup>。若 x̂ 使 ‖b − Ax‖ 在所有 x ∈ ℝ<sup>n</sup> 中最小，就稱 x̂ 是 Ax = b 的 <b>最小平方解</b>（least squares solution）。e = b − Ax̂ 叫 <span class="term">Residual<small>（殘差）</small></span>，‖e‖<sup>2</sup> = Σe<sub>i</sub><sup>2</sup> 叫 <span class="term">Sum of Squared Errors<small>（誤差平方和，SSE）</small></span>。</p></div>
+          <p>幾點要特別注意：</p>
+          <ul>
+            <li>‖b − Ax‖ 最小和 ‖b − Ax‖<sup>2</sup> 最小是同一件事（平方是遞增函數），用平方是為了好微分，也是名稱「最小平方」的來源。</li>
+            <li>最小平方解<b>永遠存在</b>，後面會證明它就是正規方程式的解，而正規方程式一定有解；它不一定唯一。</li>
+            <li>如果 Ax = b 本來就有解，最小平方解就是原本的解，誤差 0。所以 <b>‖e‖<sup>2</sup> = 0 ⇔ b ∈ C(A)</b>。</li>
+            <li>Ax̂ 一定在 C(A) 裡（它就是 A 的行的組合），但<b>不等於 b</b>；考題常把這兩件事混在一起問。</li>
+          </ul>
+          <p>擬合問題裡，‖b − Ax‖<sup>2</sup> = Σ(y<sub>i</sub> − (C + Dt<sub>i</sub>))<sup>2</sup>，每一項是第 i 個點的觀測值和直線預測值的差，也就是圖 1 的<b>垂直</b>距離，不是點到直線的最短（斜向）距離。</p>
+        </div>
+      </section>
+
+      <section id="geometric">
+        <h2>幾何推導：把 b 投影到 C(A)</h2>
+        <div class="panel prose">
+          <p>問題變成：在子空間 C(A) 裡找離 b 最近的點 p。平面幾何的直覺是「從 b 往平面作垂線，垂足最近」，在 ℝ<sup>m</sup> 也一樣成立，這個垂足叫做 b 在 C(A) 上的 <span class="term">Projection<small>（投影）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="least-squares-projection"></div>
+            <figcaption><b>圖 2</b>：b 不在平面 C(A) 上。投影 p = Ax̂ 是平面上離 b 最近的點，此時殘差 e = b − p 和整個平面垂直；平面上任何其他點 Ax（橘色）到 b 的距離都比較長。</figcaption>
+          </figure>
+          <h3>垂直條件 ⇒ 正規方程式</h3>
+          <p>e 要垂直於整個 C(A)，只要它垂直於 A 的<b>每一行</b> a<sub>1</sub>, …, a<sub>n</sub>（C(A) 裡的向量都是這些行的組合）。n 個內積為 0 寫成矩陣：</p>
+          <pre class="formula">a₁ᵀ(b − Ax̂) = 0
+   ⋮                 ⇔   Aᵀ(b − Ax̂) = 0   ⇔   AᵀA x̂ = Aᵀb
+aₙᵀ(b − Ax̂) = 0</pre>
+          <p>A<sup>T</sup>(b − Ax̂) = 0 也可以讀成：<b>殘差 e 在 N(A<sup>T</sup>) 裡</b>（A<sup>T</sup> 的零空間，又叫 <span class="term">Left Null Space<small>（左零空間）</small></span>）。C(A) 和 N(A<sup>T</sup>) 在 ℝ<sup>m</sup> 裡互相垂直，b 被拆成 b = p + e，p ∈ C(A)、e ∈ N(A<sup>T</sup>)。這個「四大子空間互相垂直」的完整故事在 Orthogonal Subspaces 正交子空間與四大子空間（籌備中）；內積、正交投影的一般定義在 Inner Products and Projections 內積與投影（籌備中）。本頁只用到下面這個事實。</p>
+          <h3>為什麼垂足最近</h3>
+          <p>設 x 是任意向量，Ax 是平面上任一點。b − Ax = (b − Ax̂) + (Ax̂ − Ax) = e + A(x̂ − x)，後者在 C(A) 裡，和 e 垂直，所以畢氏定理給出</p>
+          <pre class="formula">‖b − Ax‖² = ‖e‖² + ‖A(x̂ − x)‖²  ≥  ‖e‖²</pre>
+          <p>等號只在 A(x̂ − x) = 0 時成立，也就是 Ax = Ax̂。這同時說明了兩件事：滿足正規方程式的 x̂ 一定是最小值；而所有最小平方解的 <b>Ax 都相同</b>（都等於 p），就算 x 本身不唯一，投影 p 也是唯一的。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>e ⟂ C(A) ⇔ A<sup>T</sup>e = 0 ⇔ A<sup>T</sup>Ax̂ = A<sup>T</sup>b</b>。正規方程式的 “normal” 就是「垂直（法向）」的意思。</p></div>
+          <h3>最簡單的情形：投影到一條直線</h3>
+          <p>A 只有一行 a 時，A<sup>T</sup>A = a·a 是一個數，x̂ = (a·b)/(a·a)，p = x̂a。最常考的特例是 a = (1, 1, …, 1)：x̂ = (b<sub>1</sub> + ⋯ + b<sub>m</sub>)/m 就是<b>平均值</b>，也就是「用一個常數擬合一堆數，最小平方的答案是平均」。</p>
+        </div>
+      </section>
+
+      <section id="calculus">
+        <h2>微積分推導：對誤差平方和求極小</h2>
+        <div class="panel prose">
+          <p>不用幾何，直接把 E(x) = ‖Ax − b‖<sup>2</sup> 當成 n 個變數的函數求極小，也會得到同一條方程式。這是另一種常考的推導方式，特別是題目改了目標函數（例如加上 λ‖x‖<sup>2</sup>）的時候，只能用這招。</p>
+          <h3>矩陣寫法</h3>
+          <pre class="formula">E(x) = (Ax − b)ᵀ(Ax − b) = xᵀAᵀAx − 2xᵀAᵀb + bᵀb
+∇E(x) = 2AᵀAx − 2Aᵀb = 0   ⇒   AᵀA x = Aᵀb</pre>
+          <p>中間用到 x<sup>T</sup>A<sup>T</sup>b = b<sup>T</sup>Ax（一個數的轉置是自己），以及兩個梯度公式：∇(x<sup>T</sup>Mx) = 2Mx（M 對稱）、∇(x<sup>T</sup>c) = c。至於為什麼這個駐點是<b>極小</b>：二次項的矩陣 A<sup>T</sup>A 滿足 x<sup>T</sup>A<sup>T</sup>Ax = ‖Ax‖<sup>2</sup> ≥ 0，E 是向上開口的「碗」，沒有極大或鞍點，梯度為 0 的地方就是最小值（嚴格的說法是 A<sup>T</sup>A <span class="term">Positive Semidefinite<small>（半正定）</small></span>，見 Positive Definite Matrices 正定矩陣（籌備中））。</p>
+          <h3>直線擬合的偏微分寫法</h3>
+          <p>考試寫直線時，常直接對 C、D 偏微分。E(C, D) = Σ(C + Dt<sub>i</sub> − y<sub>i</sub>)<sup>2</sup>：</p>
+          <pre class="formula">∂E/∂C = 2Σ(C + Dtᵢ − yᵢ)     = 0   ⇒   mC   + (Σtᵢ)D  = Σyᵢ
+∂E/∂D = 2Σ(C + Dtᵢ − yᵢ)tᵢ  = 0   ⇒   (Σtᵢ)C + (Σtᵢ²)D = Σtᵢyᵢ</pre>
+          <p>寫成矩陣正好就是 A<sup>T</sup>Ax̂ = A<sup>T</sup>b，因為 A 的兩行是 (1, …, 1) 和 (t<sub>1</sub>, …, t<sub>m</sub>)：</p>
+          <pre class="formula">AᵀA = [ m     Σtᵢ  ]      Aᵀb = [ Σyᵢ   ]
+      [ Σtᵢ   Σtᵢ² ]            [ Σtᵢyᵢ ]</pre>
+          <p>第一條 ∂E/∂C = 0 也說明了一個好用的檢查：<b>模型有常數項時，殘差總和 Σe<sub>i</sub> = 0</b>（正負誤差互相抵銷）。拋物線再多一條 Σt<sub>i</sub><sup>2</sup>e<sub>i</sub> = 0，A<sup>T</sup>A 裡會出現 Σt<sub>i</sub><sup>3</sup>、Σt<sub>i</sub><sup>4</sup>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：正規方程式 [AᵀA | Aᵀb] 與求解</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="normalEquations()">
+                <div class="code-head">normalEquations()：組出 [AᵀA | Aᵀb]</div>
+                <pre class="code">void normalEquations(int m, int n) {
+  for (int i = 0; i &lt; n; i++) {
+    for (int j = 0; j &lt; n; j++) {
+      Frac s = frac(0, 1);
+      for (int k = 0; k &lt; m; k++) s = fadd(s, fmul(A[k][i], A[k][j]));   /* 第 i 行 · 第 j 行 */
+      N[i][j] = s;
+    }
+    Frac s = frac(0, 1);
+    for (int k = 0; k &lt; m; k++) s = fadd(s, fmul(A[k][i], b[k]));       /* 第 i 行 · b */
+    N[i][n] = s;
+  }
+}</pre>
+              </div>
+              <div class="code-block" data-tab="solveNormal()">
+                <div class="code-head">solveNormal()：Gauss–Jordan 解 AᵀA x̂ = Aᵀb</div>
+                <pre class="code">int solveNormal(int n, Frac x[]) {
+  int r = 0;
+  for (int c = 0; c &lt; n; c++) {
+    int p = r;
+    while (p &lt; n &amp;&amp; isZero(N[p][c])) p++;      /* 找 pivot */
+    if (p == n) continue;                      /* 沒有 pivot：AᵀA 不可逆 */
+    for (int j = 0; j &lt;= n; j++) { Frac t = N[r][j]; N[r][j] = N[p][j]; N[p][j] = t; }
+    Frac piv = N[r][c];
+    for (int j = 0; j &lt;= n; j++) N[r][j] = fdiv(N[r][j], piv);
+    for (int i = 0; i &lt; n; i++)
+      if (i != r &amp;&amp; !isZero(N[i][c])) {
+        Frac f = N[i][c];
+        for (int j = 0; j &lt;= n; j++) N[i][j] = fsub(N[i][j], fmul(f, N[r][j]));
+      }
+    r++;
+  }
+  if (r &lt; n) return 0;                         /* A 的行線性相依：最小平方解有無限多個 */
+  for (int i = 0; i &lt; n; i++) x[i] = N[i][n];
+  return 1;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="分數運算">
+                <div class="code-head">Frac：分子分母都是整數，隨時約分</div>
+                <pre class="code">typedef struct { long long n, d; } Frac;
+
+long long gcdll(long long a, long long b) {
+  if (a &lt; 0) a = -a;
+  if (b &lt; 0) b = -b;
+  while (b) { long long t = a % b; a = b; b = t; }
+  return a ? a : 1;
+}
+
+Frac frac(long long n, long long d) {          /* 建立分數並約分 */
+  if (d &lt; 0) { n = -n; d = -d; }
+  long long g = gcdll(n, d);
+  Frac f = { n / g, d / g };
+  return f;
+}
+Frac fadd(Frac x, Frac y) { return frac(x.n * y.d + y.n * x.d, x.d * y.d); }
+Frac fsub(Frac x, Frac y) { return frac(x.n * y.d - y.n * x.d, x.d * y.d); }
+Frac fmul(Frac x, Frac y) { return frac(x.n * y.n, x.d * y.d); }
+Frac fdiv(Frac x, Frac y) { return frac(x.n * y.d, x.d * y.n); }   /* 呼叫前要確定 y 不是 0 */
+int isZero(Frac x) { return x.n == 0; }</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="invertibility">
+        <h2>AᵀA 何時可逆：A 的行要獨立</h2>
+        <div class="panel prose">
+          <p>A 是 m×n，A<sup>T</sup>A 是 n×n 的<b>對稱</b>方陣（(A<sup>T</sup>A)<sup>T</sup> = A<sup>T</sup>A）。它可逆時，正規方程式有唯一解 x̂ = (A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup>b。什麼時候可逆？關鍵引理：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>N(A<sup>T</sup>A) = N(A)</b>，因此 rank(A<sup>T</sup>A) = rank A。</p></div>
+          <p>證明（兩邊互相包含）：</p>
+          <ul>
+            <li>Ax = 0 ⇒ A<sup>T</sup>Ax = 0，所以 N(A) ⊆ N(A<sup>T</sup>A)。</li>
+            <li>A<sup>T</sup>Ax = 0 ⇒ 左乘 x<sup>T</sup>：x<sup>T</sup>A<sup>T</sup>Ax = ‖Ax‖<sup>2</sup> = 0 ⇒ Ax = 0，所以 N(A<sup>T</sup>A) ⊆ N(A)。</li>
+          </ul>
+          <p>第二步「左乘 x<sup>T</sup> 變成長度平方」是整頁最重要的技巧，證明題幾乎一定會用到。兩個零空間相同，再用「rank = 行數 − 零空間維度」就得到 rank 相等（rank 與零空間的完整關係在 Row Space, Column Space and Rank 列空間、行空間與秩（籌備中））。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>A（m×n）的情況</th><th>A<sup>T</sup>A</th><th>最小平方解</th><th>投影 p</th></tr></thead>
+              <tbody>
+                <tr><td>行線性獨立（rank A = n，必須 m ≥ n）</td><td>可逆</td><td><b>唯一</b>：x̂ = (A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup>b</td><td>唯一</td></tr>
+                <tr><td>行線性相依（rank A &lt; n，例如 m &lt; n）</td><td>不可逆</td><td><b>無限多個</b>：特解 + N(A)</td><td>仍然唯一</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可逆的等價條件（n 個 pivot、Ax = 0 只有零解、det ≠ 0⋯）見 <a href="../linear-systems/matrix-inverse.html#invertible-theorem">可逆的等價條件</a>；這裡只是把它套在 A<sup>T</sup>A 上：A<sup>T</sup>A 可逆 ⇔ N(A<sup>T</sup>A) = {0} ⇔ N(A) = {0} ⇔ A 的行獨立。</p>
+          <p>擬合問題翻譯成白話：</p>
+          <ul>
+            <li><b>直線</b>：A 的兩行是 (1, …, 1) 和 (t<sub>1</sub>, …, t<sub>m</sub>)，只要 t<sub>i</sub> <b>不全相同</b>就獨立。所有 t 都一樣時（量測都在同一個時間點），找不出斜率，自然有無限多條「最佳直線」。</li>
+            <li><b>拋物線</b>：需要至少 3 個<b>不同</b>的 t<sub>i</sub>（Vandermonde 矩陣的性質）。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 「rank A = n」保證的是最小平方解<b>唯一</b>，不是 Ax = b 有解。例如 7×5、rank 5 的 A：對每個 b 最小平方解都唯一，但 Ax = b 只有 b ∈ C(A) 時才有解；而且 Ax = b 永遠不會有無限多解。</p></div>
+        </div>
+      </section>
+
+      <section id="non-unique">
+        <h2>解不唯一時：解集合與最小範數解</h2>
+        <div class="panel prose">
+          <p>A<sup>T</sup>A 不可逆時，很多人以為「正規方程式無解」，這是錯的：<b>正規方程式永遠有解</b>。原因是幾何推導已經保證投影 p 存在，p ∈ C(A) 就能寫成 p = Ax̂，而這個 x̂ 讓 b − Ax̂ 垂直於 C(A)，正好滿足 A<sup>T</sup>Ax̂ = A<sup>T</sup>b。代數的說法是 A<sup>T</sup>b ∈ C(A<sup>T</sup>) = C(A<sup>T</sup>A)（兩者 rank 相同、前者包含後者）。</p>
+          <h3>例子：A = [1 2; 1 2; 1 2]，b = (1, 2, 6)</h3>
+          <p>A 的第 2 行是第 1 行的 2 倍，rank A = 1。</p>
+          <pre class="formula">AᵀA = [ 3   6 ]    Aᵀb = [  9 ]     ⇒   兩條都化成 x₁ + 2x₂ = 3
+      [ 6  12 ]          [ 18 ]</pre>
+          <ul>
+            <li><b>所有最小平方解</b>：x̂ = (3, 0) + s(−2, 1)，s 任意，是一條直線，方向就是 N(A) = span{(−2, 1)}（和下圖 N(A) 平行）。</li>
+            <li><b>投影唯一</b>：每個解都有 Ax̂ = (x<sub>1</sub> + 2x<sub>2</sub>)(1, 1, 1) = (3, 3, 3)，正好是 b 的平均值 3 乘上全 1 向量（C(A) 就是全 1 向量張成的直線）。e = (−2, −1, 3)，‖e‖<sup>2</sup> = 14。</li>
+            <li><b>最小範數解</b>：解集合這條直線上離原點最近的點，要和 N(A) 垂直，也就是落在列空間 C(A<sup>T</sup>) = span{(1, 2)} 上：設 x = k(1, 2)，代入 k + 4k = 3，k = 3/5，x<sup>+</sup> = (3/5, 6/5)，‖x<sup>+</sup>‖<sup>2</sup> = 9/5。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="least-squares-solution-set"></div>
+            <figcaption><b>圖 3</b>：rank 不足時，最小平方解是一整條直線（藍），和 N(A) 平行。其中離原點最近的 x<sup>+</sup>（綠）落在列空間 C(A<sup>T</sup>) 上；(3, 0)、(1, 1)（橘）也是最小平方解，誤差一樣是 14，只是長度比較大。</figcaption>
+          </figure>
+          <p>這個 x<sup>+</sup> 叫 <span class="term">Minimum-norm Least Squares Solution<small>（最小範數最小平方解）</small></span>，可以寫成 x<sup>+</sup> = A<sup>+</sup>b，A<sup>+</sup> 是 <span class="term">Pseudo-inverse<small>（虛反矩陣）</small></span>，一般用 SVD 求，見 Singular Value Decomposition 奇異值分解（籌備中）。手算題用上面的「解集合 + 垂直於 N(A)」兩步就夠了，或者把 ‖x‖<sup>2</sup> 寫成 s 的二次函數微分。</p>
+        </div>
+      </section>
+
+      <section id="curve-fitting">
+        <h2>直線與拋物線擬合</h2>
+        <div class="panel prose">
+          <h3>流程（每一題都一樣）</h3>
+          <ol>
+            <li>寫模型，數出未知數：直線 C + Dt（n = 2），拋物線 C + Dt + Et<sup>2</sup>（n = 3）。</li>
+            <li>建 A、b：第 i 列是第 i 個點，A 的第 j 行放「第 j 個未知數前面的係數」：1、t<sub>i</sub>、t<sub>i</sub><sup>2</sup>；b 放 y<sub>i</sub>。</li>
+            <li>算 A<sup>T</sup>A（對稱，只算上三角）和 A<sup>T</sup>b，都是 Σ 的形式。</li>
+            <li>解 A<sup>T</sup>Ax̂ = A<sup>T</sup>b。</li>
+            <li>需要時算擬合值 p = Ax̂、殘差 e = b − p、誤差平方和 ‖e‖<sup>2</sup>，並用 A<sup>T</sup>e = 0 驗算。</li>
+          </ol>
+          <h3>完整例子：(0, 1)、(1, 3)、(2, 4)、(3, 4) 的最佳直線</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>計算</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>Σ</td><td>m = 4，Σt = 6，Σt<sup>2</sup> = 14，Σy = 12，Σty = 0 + 3 + 8 + 12 = 23</td><td></td></tr>
+                <tr><td>正規方程式</td><td>[4 6; 6 14][C; D] = [12; 23]</td><td>det = 56 − 36 = 20</td></tr>
+                <tr><td>解</td><td>C = (14·12 − 6·23)/20 = 30/20，D = (4·23 − 6·12)/20 = 20/20</td><td><b>y = 3/2 + t</b></td></tr>
+                <tr><td>擬合值 p</td><td>3/2 + t<sub>i</sub></td><td>(3/2, 5/2, 7/2, 9/2)</td></tr>
+                <tr><td>殘差 e = b − p</td><td>(1 − 3/2, 3 − 5/2, 4 − 7/2, 4 − 9/2)</td><td>(−1/2, 1/2, 1/2, −1/2)</td></tr>
+                <tr><td>誤差平方和</td><td>4 × (1/2)<sup>2</sup></td><td><b>‖e‖<sup>2</sup> = 1</b></td></tr>
+                <tr><td>驗算 A<sup>T</sup>e = 0</td><td>Σe = 0；Σte = 0 + 1/2 + 1 − 3/2 = 0</td><td>正確</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>（以上數字都用下面的程式以分數精確驗算過。）同一組資料若改用拋物線，會得到 y = 1 + (5/2)t − (1/2)t<sup>2</sup>，誤差剛好是 0：這 4 個點碰巧落在同一條拋物線上，b ∈ C(A)。拋物線的 C(A) = span{1, t, t<sup>2</sup>} 包含直線的 span{1, t}，所以<b>拋物線的誤差一定 ≤ 直線的誤差</b>，模型越大誤差只會越小或不變。</p>
+          <h3>不只多項式</h3>
+          <p>「最小平方」只要求模型對<b>未知係數</b>是線性的，基底函數可以是任何東西。例如 y = C·f(t) + D·g(t)，A 的兩行就放 f(t<sub>i</sub>)、g(t<sub>i</sub>)，其餘流程完全相同；考古題就出過 f(t) = (−2)<sup>t</sup>、g(t) = (−1)<sup>t+1</sup> 這種基底。像 y = Ce<sup>Dt</sup> 這種對 D 非線性的模型，要先取對數 ln y = ln C + Dt 才能套用。</p>
+          <details class="code-fold">
+            <summary>看程式碼：建 A、b 與殘差</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="buildPoly()">
+                <div class="code-head">buildPoly()：資料點 → A、b</div>
+                <pre class="code">void buildPoly(const Frac t[], const Frac y[], int m, int n) {
+  for (int i = 0; i &lt; m; i++) {
+    Frac p = frac(1, 1);                       /* t_i 的 0 次方 = 1：常數項那一行 */
+    for (int j = 0; j &lt; n; j++) { A[i][j] = p; p = fmul(p, t[i]); }
+    b[i] = y[i];                               /* 右邊放觀測值 y_i */
+  }
+}</pre>
+              </div>
+              <div class="code-block" data-tab="residual()">
+                <div class="code-head">residual()：p = Ax̂、e = b − p、‖e‖²</div>
+                <pre class="code">Frac residual(int m, int n, const Frac x[], Frac p[], Frac e[]) {
+  Frac sse = frac(0, 1);
+  for (int i = 0; i &lt; m; i++) {
+    Frac s = frac(0, 1);
+    for (int j = 0; j &lt; n; j++) s = fadd(s, fmul(A[i][j], x[j]));
+    p[i] = s;                                  /* 擬合值：b 投影到 C(A) 的第 i 個分量 */
+    e[i] = fsub(b[i], s);                      /* 殘差：垂直於 C(A) */
+    sse = fadd(sse, fmul(e[i], e[i]));
+  }
+  return sse;
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>下面的動畫依序跑 buildPoly() → normalEquations() → solveNormal() → residual()。可以輸入 3～6 個點（t,y 用分號隔開，可用分數），按「模型」切換直線／拋物線；試試「t 全相同」看 A<sup>T</sup>A 不可逆時會發生什麼。</p>
+        </div>
+        <div class="viz" data-viz="ls-fit"></div>
+      </section>
+
+      <section id="projection-matrix">
+        <h2>投影矩陣 P = A(AᵀA)⁻¹Aᵀ</h2>
+        <div class="panel prose">
+          <p>A 的行獨立時，把 x̂ = (A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup>b 代進 p = Ax̂：</p>
+          <pre class="formula">p = A (AᵀA)⁻¹ Aᵀ b = P b,       P = A (AᵀA)⁻¹ Aᵀ   （m×m）</pre>
+          <p>P 叫做投影到 C(A) 的 <span class="term">Projection Matrix<small>（投影矩陣）</small></span>：任何 b 乘上 P 就得到它在 C(A) 上的投影。P 只和 A（更精確地說，只和 C(A)）有關，和 b 無關。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>為什麼</th><th>幾何意義</th></tr></thead>
+              <tbody>
+                <tr><td><b>P<sup>2</sup> = P</b>（<span class="term">Idempotent<small>（冪等）</small></span>）</td><td>中間的 (A<sup>T</sup>A)(A<sup>T</sup>A)<sup>−1</sup> = I 消掉</td><td>投影過的再投影一次不會變</td></tr>
+                <tr><td><b>P<sup>T</sup> = P</b>（對稱）</td><td>A<sup>T</sup>A 對稱，其反矩陣也對稱</td><td>正交投影（垂直投下去）</td></tr>
+                <tr><td>PA = A</td><td>A(A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup>A = A</td><td>C(A) 裡的向量投影後不動</td></tr>
+                <tr><td>I − P 也是投影矩陣</td><td>(I − P)<sup>2</sup> = I − 2P + P<sup>2</sup> = I − P，也對稱</td><td>投影到 N(A<sup>T</sup>)：e = (I − P)b</td></tr>
+                <tr><td>rank P = tr P = n</td><td>C(P) = C(A)；特徵值只有 1（n 個）和 0（m − n 個）</td><td>投影到 n 維子空間</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>特徵值只能是 0 或 1，是因為 Pv = λv ⇒ P<sup>2</sup>v = λ<sup>2</sup>v = λv，λ<sup>2</sup> = λ（見 <a href="../eigenvalues/eigenvalues-eigenvectors.html">Eigenvalues and Eigenvectors 特徵值與特徵向量</a>）；P 對稱所以一定可對角化，C(A) 的向量是 λ = 1 的特徵向量、N(A<sup>T</sup>) 的向量是 λ = 0 的特徵向量，所以 P ~ diag(1, …, 1, 0, …, 0)（見 <a href="../eigenvalues/diagonalization.html">Diagonalization 對角化</a>）。</p>
+          <p>用前面的例子 A = [1 0; 1 1; 1 2; 1 3]（4×2）算出來：</p>
+          <pre class="formula">        1  [  7   4   1  −2 ]
+P  =   ──  [  4   3   2   1 ]      tr P = (7 + 3 + 3 + 7)/10 = 2 = rank A
+       10  [  1   2   3   4 ]
+           [ −2   1   4   7 ]</pre>
+          <p>程式驗證 P<sup>T</sup> = P、P<sup>2</sup> = P，而且 Pb = (3/2, 5/2, 7/2, 9/2) 和前面的擬合值一致。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 不能把 A(A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup> 拆成 AA<sup>−1</sup>(A<sup>T</sup>)<sup>−1</sup>A<sup>T</sup> = I：A 是 m×n 長方形矩陣，沒有 A<sup>−1</sup>。只有 m = n 且 A 可逆時 P 才是 I（C(A) 是整個空間，投影什麼都不做）。同理，4×5 的 A 也不代表 C(A) = ℝ<sup>4</sup>，要看 rank。</p></div>
+          <p>只有一行 a 時 P = aa<sup>T</sup>/(a<sup>T</sup>a)，是秩 1 矩陣；行彼此單位正交（A<sup>T</sup>A = I）時 P = AA<sup>T</sup>，這就是下一節 QR 解法省事的原因。</p>
+          <details class="code-fold">
+            <summary>看程式碼：projMatrix()：逐行算出 P</summary>
+            <div class="code-block">
+              <div class="code-head">projMatrix()：第 j 行 = 把 e<sub>j</sub> 投影到 C(A)</div>
+              <pre class="code">int projMatrix(int m, int n, Frac P[MAXM][MAXM]) {
+  Frac x[MAXN], p[MAXM], e[MAXM];
+  for (int j = 0; j &lt; m; j++) {
+    for (int i = 0; i &lt; m; i++) b[i] = frac(i == j, 1);
+    normalEquations(m, n);
+    if (!solveNormal(n, x)) return 0;
+    residual(m, n, x, p, e);
+    for (int i = 0; i &lt; m; i++) P[i][j] = p[i];
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="qr-and-more">
+        <h2>用 QR 解與其他延伸考法</h2>
+        <div class="panel prose">
+          <h3>用 QR 分解解最小平方</h3>
+          <p>若 A（行獨立）已經分解成 A = QR，Q 是 m×n、行單位正交（Q<sup>T</sup>Q = I），R 是 n×n 上三角且可逆，代進正規方程式：</p>
+          <pre class="formula">AᵀA x̂ = Aᵀb  ⇒  RᵀQᵀQR x̂ = RᵀQᵀb  ⇒  RᵀR x̂ = RᵀQᵀb  ⇒  R x̂ = Qᵀb</pre>
+          <p>最後一步兩邊左乘 (R<sup>T</sup>)<sup>−1</sup>。所以只要算 Q<sup>T</sup>b，再對上三角 R 做<b>回代</b>就好，不必算 A<sup>T</sup>A。數值上這也比較穩定：A<sup>T</sup>A 會把 A 的條件數平方，誤差被放大。QR 本身怎麼用 Gram–Schmidt 求，見 Gram–Schmidt and QR Gram–Schmidt 正交化與 QR 分解（籌備中）；考題常把「求 QR」和「用 QR 解最小平方」放在同一題。</p>
+          <h3>其他延伸</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>考法</th><th>做法</th></tr></thead>
+              <tbody>
+                <tr><td>加上懲罰項：min ‖Ax − b‖<sup>2</sup> + λ‖x‖<sup>2</sup>（λ &gt; 0）</td><td>同樣求梯度：2A<sup>T</sup>Ax − 2A<sup>T</sup>b + 2λx = 0 ⇒ x* = (A<sup>T</sup>A + λI)<sup>−1</sup>A<sup>T</sup>b。A<sup>T</sup>A + λI 一定可逆，因為 x<sup>T</sup>(A<sup>T</sup>A + λI)x = ‖Ax‖<sup>2</sup> + λ‖x‖<sup>2</sup> &gt; 0（x ≠ 0）</td></tr>
+                <tr><td>限制 ‖x‖ = 1 下求 min ‖Ax‖</td><td>‖Ax‖<sup>2</sup> = x<sup>T</sup>A<sup>T</sup>Ax，最小值是 A<sup>T</sup>A 的最小特徵值，x 取對應的單位特徵向量（屬於對稱矩陣與 SVD 的範圍）</td></tr>
+                <tr><td>加權最小平方 min Σw<sub>i</sub>e<sub>i</sub><sup>2</sup></td><td>令 W = diag(w<sub>i</sub>)，正規方程式變成 A<sup>T</sup>WAx̂ = A<sup>T</sup>Wb</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>解超定方程組的最小平方解</td><td>很常考</td><td>算 A<sup>T</sup>A、A<sup>T</sup>b，解 A<sup>T</sup>Ax̂ = A<sup>T</sup>b；算完用 A<sup>T</sup>(b − Ax̂) = 0 驗算</td><td><a class="q-link" href="#q-la-0073">例題</a> <a class="q-link" href="#q-la-0107">例題</a> <a class="q-link" href="#q-la-0122">例題</a></td></tr>
+                <tr><td>直線／拋物線／一般基底擬合</td><td>很常考</td><td>A 的各行放 1、t、t<sup>2</sup>（或題目給的基底函數），b 放 y；A<sup>T</sup>A 用 Σ 寫最快</td><td><a class="q-link" href="#q-la-0132">例題</a> <a class="q-link" href="#q-la-0017">例題</a> <a class="q-link" href="#q-la-0200">例題</a></td></tr>
+                <tr><td>求殘差、誤差平方和</td><td>常考</td><td>p = Ax̂、e = b − p、‖e‖<sup>2</sup> = Σe<sub>i</sub><sup>2</sup>；或 ‖b‖<sup>2</sup> − ‖p‖<sup>2</sup></td><td><a class="q-link" href="#q-la-0090">例題</a> <a class="q-link" href="#q-la-0205">例題</a></td></tr>
+                <tr><td>投影到 C(A)、投影矩陣</td><td>常考</td><td>先看 rank，行獨立時 P = A(A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup>；只要 p 就解正規方程式再算 Ax̂；投影到全 1 向量 = 平均值</td><td><a class="q-link" href="#q-la-0150">例題</a> <a class="q-link" href="#q-la-0085">例題</a> <a class="q-link" href="#q-la-0201">例題</a></td></tr>
+                <tr><td>觀念是非：殘差、唯一性、存在性</td><td>常考</td><td>e ∈ N(A<sup>T</sup>)、Ax̂ ∈ C(A)、正規方程式恆有解、唯一 ⇔ 行獨立</td><td><a class="q-link" href="#q-la-0044">例題</a> <a class="q-link" href="#q-la-0072">例題</a> <a class="q-link" href="#q-la-0112">例題</a></td></tr>
+                <tr><td>證明 N(A<sup>T</sup>A) = N(A)、A<sup>T</sup>A 可逆條件</td><td>常考</td><td>A<sup>T</sup>Ax = 0 左乘 x<sup>T</sup> 得 ‖Ax‖<sup>2</sup> = 0</td><td><a class="q-link" href="#q-la-0079">例題</a> <a class="q-link" href="#q-la-0203">例題</a></td></tr>
+                <tr><td>用 QR 解最小平方</td><td>常考</td><td>先求 Q、R（Gram–Schmidt），再解上三角 Rx̂ = Q<sup>T</sup>b</td><td><a class="q-link" href="#q-la-0087">例題</a> <a class="q-link" href="#q-la-0018">例題</a></td></tr>
+                <tr><td>解不唯一：解集合、最小範數解</td><td>偶爾</td><td>正規方程式化簡得特解 + N(A)；最小範數解要垂直於 N(A)</td><td><a class="q-link" href="#q-la-0165">例題</a> <a class="q-link" href="#q-la-0154">例題</a> <a class="q-link" href="#q-la-0204">例題</a></td></tr>
+                <tr><td>延伸：正則化、‖x‖ = 1 的極小</td><td>偶爾</td><td>寫出目標函數求梯度；或轉成 A<sup>T</sup>A 的特徵值問題</td><td><a class="q-link" href="#q-la-0041">例題</a> <a class="q-link" href="#q-la-0103">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A<sup>T</sup>A 不可逆，所以最小平方解不存在</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 正規方程式永遠有解；A<sup>T</sup>A 不可逆只代表解有無限多個（特解 + N(A)），投影 p 仍唯一</span> <a class="q-link" href="#q-la-0044">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小平方解滿足 Ax̂ = b</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Ax̂ = p 是 b 在 C(A) 上的投影；Ax = b 無解時 p ≠ b，‖e‖<sup>2</sup> = 0 ⇔ b ∈ C(A)</span> <a class="q-link" href="#q-la-0197">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 殘差 b − Ax̂ 在 N(A) 裡</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 殘差垂直於 C(A)，所以在 N(A<sup>T</sup>)：A<sup>T</sup>(b − Ax̂) = 0</span> <a class="q-link" href="#q-la-0197">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> rank A = n，所以 Ax = b 一定有解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> rank A = n 保證最小平方解唯一（A<sup>T</sup>A 可逆），不保證 b ∈ C(A)</span> <a class="q-link" href="#q-la-0072">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A<sup>T</sup>A 可逆 ⇔ A 可逆</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> A<sup>T</sup>A 可逆 ⇔ A 的行線性獨立，A 可以是長方形；證明用 x<sup>T</sup>A<sup>T</sup>Ax = ‖Ax‖<sup>2</sup></span> <a class="q-link" href="#q-la-0203">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> P = A(A<sup>T</sup>A)<sup>−1</sup>A<sup>T</sup> = AA<sup>−1</sup>(A<sup>T</sup>)<sup>−1</sup>A<sup>T</sup> = I</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 長方形的 A 沒有反矩陣，不能拆；P 只滿足 P<sup>2</sup> = P、P<sup>T</sup> = P，rank P = rank A</span> <a class="q-link" href="#q-la-0198">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A 是 4×5，行比列多，C(A) 一定是 ℝ<sup>4</sup>，投影就是 b</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先求 rank；rank 只有 3 時 C(A) 是 3 維，投影要扣掉 N(A<sup>T</sup>) 方向的分量</span> <a class="q-link" href="#q-la-0150">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A<sup>T</sup>A 左上角是 1，或過原點的直線也放常數行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 常數行 · 常數行 = 點的個數 m；模型沒有常數項就不能放全 1 的行，這時 Σe<sub>i</sub> 也不一定是 0</span> <a class="q-link" href="#q-la-0199">例題</a> <a class="q-link" href="#q-la-0202">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 殘差是點到直線的最短距離</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最小平方量的是垂直方向的差 y<sub>i</sub> − (C + Dt<sub>i</sub>)，誤差平方和是這些差的平方和</span> <a class="q-link" href="#q-la-0090">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 解不唯一時隨便挑一個解就是「最小範數解」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最小範數解要垂直於 N(A)（落在 C(A<sup>T</sup>)），在解集合上唯一</span> <a class="q-link" href="#q-la-0165">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> b 垂直於 C(A) 時最小平方解只有 x̂ = 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 這時 A<sup>T</sup>Ax̂ = 0，解集合是 N(A)；只有行獨立時才唯一是 0</span> <a class="q-link" href="#q-la-0206">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="least-squares"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz-core.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz/linear-algebra/least-squares.js?v=c45cf013"></script>
+</body>
+</html>

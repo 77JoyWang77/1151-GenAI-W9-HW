@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demand Paging 需求分頁與有效存取時間 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="需求分頁：page fault 處理步驟、含 fault 的 EAT 計算與反推、dirty bit、COW 與 vfork、區域性。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c45cf013">
+  <script src="../../../assets/js/theme.js?v=c45cf013"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="virtual-memory" data-chno="7" data-topic="operating-systems/virtual-memory/demand-paging" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch7 Virtual Memory 虛擬記憶體 › Demand Paging 需求分頁與有效存取時間</nav>
+      <div class="topic-head">
+        <h1>Demand Paging 需求分頁與有效存取時間<small>用到才載入：page fault 的處理、有效存取時間與 copy-on-write</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Virtual Memory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">page fault</span>
+          <span class="chip">EAT</span>
+          <span class="chip">dirty bit</span>
+          <span class="chip">copy-on-write</span>
+          <span class="chip">locality</span>
+        </div>
+      </div>
+
+      <section id="why-demand-paging">
+        <h2>為什麼不把整個程式載入</h2>
+        <div class="panel prose">
+          <p>在 <a href="../main-memory/paging.html">Paging and TLB 分頁與 TLB</a> 裡，我們假設行程的每一頁都已經在記憶體裡，頁表只負責「第幾頁放在哪個 frame」。可是實際的程式有很多部分很少用到，甚至從來不會執行：</p>
+          <ul>
+            <li>錯誤處理的程式碼：只有出錯時才跑。</li>
+            <li>宣告得很大的陣列、表格：例如開了 1000 × 1000 的陣列，通常只用到一角。</li>
+            <li>很少用的功能：一個文書軟體的「合併列印」，大部分人一輩子用不到。</li>
+          </ul>
+          <p>把這些全部載入記憶體，既浪費 frame，也浪費載入時的磁碟 I/O。<span class="term">Demand Paging<small>（需求分頁）</small></span> 的想法是：<b>一頁在真正被存取之前，都不要把它讀進記憶體</b>，也就是 <span class="term">Lazy Loading<small>（延遲載入）</small></span>。負責換頁的元件叫 <span class="term">Pager<small>（換頁程式）</small></span>：它不像早期的 swapper 把整個行程搬進搬出，而是一次只處理一頁。</p>
+          <h3>好處：虛擬記憶體</h3>
+          <p>只要「用到才載入」，行程看到的位址空間就可以和實體記憶體脫鉤，這就是 <span class="term">Virtual Memory<small>（虛擬記憶體）</small></span>：</p>
+          <ul>
+            <li><b>程式可以比實體記憶體大</b>：寫程式的人不用管記憶體夠不夠，只要正在用的那些頁放得下就能跑。</li>
+            <li><b>可以同時跑更多行程</b>：每個行程只佔用正在用的頁，同樣的記憶體能放更多行程，multiprogramming 程度和 CPU 使用率都提高。</li>
+            <li><b>載入、換出的 I/O 比較少</b>：沒用到的頁永遠不必讀，啟動也比較快。</li>
+            <li><b>容易共享</b>：不同行程的頁表可以指到同一個 frame（shared library、shared memory），fork 時也能先共用不複製（後面的 copy-on-write）。</li>
+          </ul>
+          <p>注意虛擬記憶體<b>不會讓實體記憶體變大</b>，它只是讓行程「看起來」有很大的位址空間；真的放不下的頁就留在磁碟上。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 換個角度看：demand paging 就是把<b>主記憶體當成磁碟的快取</b>。上層（記憶體）小、快、每 bit 貴，下層（磁碟）大、慢、便宜；常用的資料放上層，沒有時才去下層拿，再放進上層。和 CPU 快取的差別只在 miss 的代價：快取 miss 是幾十 ns，page fault 是幾 ms，差了大約十萬倍，所以 page fault 由作業系統用軟體處理，而且 fault 率必須壓得非常低。</p></div>
+        </div>
+      </section>
+
+      <section id="valid-invalid">
+        <h2>Valid-Invalid Bit 與 Pure Demand Paging</h2>
+        <div class="panel prose">
+          <p>既然有些頁在記憶體、有些不在，頁表每一格就需要一個位元來區分。分頁那一頁已經介紹過頁表裡的 <span class="term">Valid-Invalid Bit<small>（有效–無效位元）</small></span>，在 demand paging 下它的意義擴大成兩種情況：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>valid bit</th><th>意義</th><th>存取時會怎樣</th></tr></thead>
+              <tbody>
+                <tr><td>v（1）</td><td>這一頁合法，而且<b>在記憶體裡</b></td><td>MMU 直接換成實體位址，OS 完全不介入</td></tr>
+                <tr><td>i（0）</td><td>這一頁合法、但<b>還在磁碟上</b>；或者根本<b>不合法</b>（不屬於這個行程）</td><td>MMU 產生 trap，交給 OS 判斷是哪一種</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="demand-paging-valid-bit"></div>
+            <figcaption><b>圖 1</b>：行程有 6 頁，只有 A、C、F 在記憶體（v，綠色），頁表記著它們的 frame；B、D、E 標 i，只存在 backing store。存取 B 時就會 page fault。</figcaption>
+          </figure>
+          <p>不在記憶體的頁放在 <span class="term">Backing Store<small>（後備儲存區）</small></span>，通常是磁碟或 SSD 上的 <span class="term">Swap Space<small>（置換空間）</small></span>。OS 會另外記錄每一頁在 backing store 的位置；頁表那一格標成 i 時，frame 欄位沒有意義。</p>
+          <p>頁表裡除了 valid bit，demand paging 還會用到 <span class="term">Dirty Bit<small>（修改位元，也叫 modify bit）</small></span>：頁載入後被<b>寫過</b>，硬體就把它設成 1。它的用途是決定換出時要不要寫回磁碟，後面的「沒有空的 frame」一節會算它省了多少時間。<b>減少頁面傳輸的是 dirty bit，不是 valid bit</b>，考題常拿這兩個對調。</p>
+          <h3>Pure Demand Paging</h3>
+          <p>極端一點，行程開始時<b>一頁都不載入</b>：頁表全部是 i，CPU 抓第一條指令就 page fault，載入那一頁後繼續；之後每碰到一個新的頁就 fault 一次，直到常用的頁都進來為止。這叫 <span class="term">Pure Demand Paging<small>（純需求分頁）</small></span>。實務上 OS 可能會先預載一些頁（prepaging）來減少開頭的 fault，但考題講 pure demand paging 時，就是「從零開始、第一條指令就 fault」。</p>
+          <h3>為什麼行得通：區域性</h3>
+          <p>如果程式每條指令都碰到不同的新頁，demand paging 會慢到不能用。幸好程式有 <span class="term">Locality of Reference<small>（存取區域性）</small></span>：在一段時間內，存取會集中在一小群頁（例如目前這個迴圈的程式碼、正在處理的那段陣列），這群頁稱為目前的 locality。只要 locality 放得進分到的 frame，fault 率就會很低。後面的「區域性與程式寫法」一節會用陣列走訪算給你看差多少。</p>
+        </div>
+      </section>
+
+      <section id="page-fault">
+        <h2>Page Fault 的處理步驟</h2>
+        <div class="panel prose">
+          <p>存取到 valid bit = i 的頁時，MMU 在位址轉換時發現它無效，產生一個 trap，稱為 <span class="term">Page Fault<small>（分頁錯誤）</small></span>。它雖然叫 fault，卻是 demand paging 的正常流程。處理步驟：</p>
+          <ol>
+            <li><b>存取、查頁表</b>：CPU 執行一條指令，需要存取某一頁；MMU 查頁表發現 valid bit 是 i。</li>
+            <li><b>Trap 進作業系統</b>：硬體保存狀態、切到 kernel mode，跳到 page fault handler。</li>
+            <li><b>判斷合不合法</b>：OS 查這個行程的內部表（PCB 裡記的位址空間範圍）。不合法（例如存取 NULL 或超出範圍）就<b>終止行程</b>；合法就表示頁在 backing store 上，要載入。</li>
+            <li><b>找一個空的 frame</b>：從 <span class="term">Free-Frame List<small>（空閒頁框串列）</small></span> 拿一個；沒有空的就要換出一頁（下一節）。</li>
+            <li><b>排程磁碟 I/O 讀入這一頁</b>：磁碟要好幾 ms，這段時間行程進 waiting，<b>CPU 切去跑別的行程</b>，不會空等。</li>
+            <li><b>I/O 完成、更新頁表</b>：磁碟發中斷通知完成，OS 把這一頁的 frame 號填進頁表、valid bit 設成 v，行程回到 ready queue。</li>
+            <li><b>重新執行被打斷的那條指令</b>：輪到這個行程時，從造成 fault 的指令重新開始；這次頁在記憶體裡，存取成功。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="demand-paging-fault-steps"></div>
+            <figcaption><b>圖 2</b>：page fault 的處理順序。① 存取、② 頁表是 i 所以 trap、③ OS 確認合法並找 frame、④ 從 backing store 讀入、⑤ 更新頁表、⑥ 重新執行指令。</figcaption>
+          </figure>
+          <h3>誰負責哪一段</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>工作</th><th>由誰做</th><th>常見錯誤說法</th></tr></thead>
+              <tbody>
+                <tr><td>發現頁不在記憶體、產生 page fault</td><td>MMU（硬體）查頁表看到 i</td><td>「DRAM controller 發現資料不在，產生 page fault」：DRAM controller 只負責讀寫實體記憶體，不知道哪些頁在不在</td></tr>
+                <tr><td>執行 page fault handler、載入頁面</td><td>作業系統，在 kernel mode 執行</td><td>「user process 自己跑 handler」：是硬體 trap 進 kernel，由 OS 處理</td></tr>
+                <tr><td>搬資料（磁碟 → 記憶體）</td><td>磁碟控制器，通常用 DMA</td><td>「CPU 一個 byte 一個 byte 搬」</td></tr>
+                <tr><td>TLB miss 時走頁表</td><td>x86、ARM 由硬體走；MIPS 由軟體</td><td>「x86 的 TLB miss 由 OS 走頁表」（細節見<a href="../main-memory/paging.html#tlb">分頁與 TLB</a>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>還要分清楚三件事：<b>TLB miss</b>（對應關係沒快取到，讀頁表就好，多一兩百 ns）、<b>page fault</b>（頁不在記憶體，要讀磁碟，幾 ms）、<b>非法存取</b>（位址不屬於行程，行程被終止）。只有第二種才是 demand paging 要處理的。</p>
+          <details class="code-fold">
+            <summary>看程式碼：access() / evict()（page fault 處理）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="access()"><div class="code-head">access()：查 valid bit，invalid 時載入</div><pre class="code">int access(int page, int write) {
+  if (page &lt; 0 || page &gt;= numPages) return -1;    /* 非法位址：終止行程 */
+  if (!pageTable[page].valid) {                    /* valid = 0：MMU trap 給 OS */
+    faults++;
+    int f = findFreeFrame();                       /* 先找空的 frame */
+    if (f &lt; 0) f = evict();                        /* 沒有空的：換出一頁 */
+    diskReads++;                                   /* 從 backing store 讀入（行程等待 I/O） */
+    frameOwner[f] = page;
+    pageTable[page].frame = f;
+    pageTable[page].valid = 1;                     /* 更新頁表：valid = 1 */
+    pageTable[page].dirty = 0;
+    /* 回到 user mode，重新執行剛才那條指令 */
+  }
+  if (write) pageTable[page].dirty = 1;            /* 寫入時硬體設 dirty bit */
+  return pageTable[page].frame;
+}</pre></div>
+              <div class="code-block" data-tab="evict()"><div class="code-head">evict()：沒有空 frame 時換出一頁</div><pre class="code">int evict(void) {
+  int f = victimFrame();                    /* 挑一個 frame 讓出來 */
+  int v = frameOwner[f];
+  if (pageTable[v].dirty) diskWrites++;     /* 被改過：先寫回磁碟 */
+  pageTable[v].valid = 0;                   /* 舊頁改回 invalid */
+  pageTable[v].dirty = 0;
+  return f;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式只示範流程：真正的系統在讀磁碟那一步會讓行程等待、切換到別的行程；挑 victim 的 <code>victimFrame()</code> 這裡只是輪流挑，真正的選法是 Page Replacement 分頁替換演算法（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="restart">
+        <h2>重新執行指令與最少 frame 數</h2>
+        <div class="panel prose">
+          <p>第 7 步「重新執行指令」聽起來簡單，其實要求硬體配合：指令執行到一半發生 fault，回來後必須能從頭再做一次，結果還要和沒被打斷一樣。</p>
+          <h3>一般指令：重做就好</h3>
+          <p>以 <code>ADD A, B, C</code>（C = A + B）為例，假設指令所在的頁已經在記憶體。最壞情況是 A、B、C 三個運算元在三個不同的頁、而且都不在記憶體：讀 A 時 fault、載入後重新執行；讀 B 時再 fault、再重新執行；寫 C 時又 fault、再重新執行，最多重新執行 <b>3 次</b>。每次重做只是多花時間，因為還沒寫入任何東西，重做不會出錯。</p>
+          <h3>麻煩的指令：改到一半</h3>
+          <p>有些指令一次修改很多位置，例如一次搬一大塊記憶體的指令（像 IBM 360 的 MVC，最多搬 256 bytes）。如果來源或目的跨越頁的邊界，搬到一半才 fault，有一部分已經被改掉了；若來源和目的還重疊，重新執行時讀到的來源已經不是原本的值。常見的兩種解法：</p>
+          <ul>
+            <li><b>先試存取頭尾</b>：開始搬之前，用 microcode 先碰一下兩塊區域的頭和尾，有 fault 就在「什麼都還沒改」時發生，之後保證不會再 fault。</li>
+            <li><b>用暫存器記住舊值</b>：用暫時的暫存器保存被覆蓋位置的舊值，發生 fault 時先把舊值寫回，再重新執行。</li>
+          </ul>
+          <p>類似的還有自動遞增／遞減定址（例如 <code>MOV (R2)+, -(R3)</code>）：暫存器已經改了才 fault，重做前要把暫存器還原，硬體通常用一個狀態暫存器記下改過哪些暫存器、改了多少。</p>
+          <h3>每個行程最少要幾個 frame</h3>
+          <p>從「一條指令一定要能做完」可以推出每個行程的<b>最少 frame 數</b>：指令本身和它所有運算元可能牽涉的頁，必須能同時在記憶體裡。不然載入後面的頁會把前面需要的換掉，指令永遠做不完。</p>
+          <ul>
+            <li><code>ADD A, B, C</code>（直接定址）：指令 1 頁 + 三個運算元各 1 頁 = <b>4 個 frame</b>。</li>
+            <li><code>ADD (A), (B), (C)</code>（間接定址）：每個運算元要先讀「指標」所在的頁，再讀指標指到的資料頁，一個運算元最多 2 頁，共 1 + 3 × 2 = <b>7 個 frame</b>。</li>
+            <li>指令或運算元本身跨越頁的邊界時還要再多算（例如指令跨兩頁就多 1 個）。</li>
+          </ul>
+          <p>最少 frame 數由<b>指令集架構</b>決定；最多則受限於實體記憶體。兩者之間分多少給每個行程，屬於 frame 配置的問題（後面「區域性與程式寫法」一節簡單帶過）。</p>
+        </div>
+      </section>
+
+      <section id="viz-fault">
+        <h2>動手操作：一步一步處理 page fault</h2>
+        <div class="panel prose">
+          <p>輸入一串頁的存取（頁號後面加 <code>w</code> 表示寫入）、分給行程的 frame 數和合法頁數，從 pure demand paging（全部 invalid）開始，看每次存取是直接命中，還是走完 trap → 找 frame → 讀磁碟 → 更新頁表 → 重新執行的完整流程。frame 滿了要換出時，動畫用最簡單的「輪流挑」，重點放在 dirty bit：被寫過的頁換出前要多一次寫回。</p>
+          <p>預設例子（3 個 frame、合法頁 0～5、存取 <code>0 2w 0 5 3 1 0 7</code>）的結果：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>存取</th><th>0</th><th>2w</th><th>0</th><th>5</th><th>3</th><th>1</th><th>0</th><th>7</th></tr></thead>
+              <tbody>
+                <tr><td>結果</td><td>fault</td><td>fault</td><td>命中</td><td>fault</td><td>fault，換出 0</td><td>fault，換出 2（寫回）</td><td>fault，換出 5</td><td>非法，終止</td></tr>
+                <tr><td>放在</td><td>f0</td><td>f1</td><td>f0</td><td>f2</td><td>f0</td><td>f1</td><td>f2</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>7 次成功的存取有 6 次 page fault：前 3 次是 pure demand paging 必然的「第一次碰到」，後 3 次是 frame 不夠造成的。換出頁 2 時因為它被寫過（dirty = 1），要先寫回才能讀入頁 1，這一次 fault 做了兩次磁碟 I/O；換出頁 0 和頁 5 時它們沒被改過，直接覆蓋。最後的頁 7 超出合法範圍，OS 不會去磁碟找它，而是終止行程。試試「區域性好」：8 次存取只 fault 2 次；「只有 1 個 frame」則每次都 fault。</p>
+        </div>
+        <div class="viz" data-viz="demand-paging-fault"></div>
+      </section>
+
+      <section id="eat">
+        <h2>有效存取時間：把 page fault 算進來</h2>
+        <div class="panel prose">
+          <p>設一次記憶體存取要 m、處理一次 page fault 要 F、每次存取發生 page fault 的機率是 p（0 ≤ p ≤ 1）。<span class="term">Effective Access Time<small>（有效存取時間，EAT）</small></span>就是加權平均：</p>
+          <pre class="formula">EAT = (1 − p) × m + p × F
+（F 通常以 ms 給，m 以 ns 給：1 ms = 1,000 μs = 1,000,000 ns）</pre>
+          <p>F 裡面包含三段：處理 trap（幾 μs）、<b>讀入頁面</b>（磁碟的 seek、旋轉、傳輸，約幾 ms）、重新啟動行程（幾 μs）。磁碟那段比其他大上千倍，所以 F 幾乎就等於一次磁碟 I/O 的時間；如果還要排隊等磁碟，F 會更大。</p>
+          <h3>例子：p 很小也很傷</h3>
+          <p>m = 200 ns、F = 8 ms = 8,000,000 ns、p = 0.001（每 1000 次存取 fault 一次）：</p>
+          <pre class="formula">EAT = 0.999 × 200 + 0.001 × 8,000,000 = 199.8 + 8,000 = 8,199.8 ns ≈ 8.2 μs</pre>
+          <p>每次存取平均變成 8.2 μs，是沒有 fault 時（200 ns）的 <b>41 倍</b>。fault 只佔千分之一，卻貢獻了 98% 的時間，因為 F 是 m 的 40,000 倍。下面固定 m = 200 ns、F = 8 ms，只改 p：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>p</th><th>0</th><th>10⁻⁶</th><th>10⁻⁵</th><th>10⁻⁴</th><th>10⁻³</th></tr></thead>
+              <tbody>
+                <tr><td>平均幾次存取 fault 一次</td><td>不 fault</td><td>1,000,000</td><td>100,000</td><td>10,000</td><td>1,000</td></tr>
+                <tr><td>EAT（ns）</td><td>200</td><td>208</td><td>280</td><td>1,000</td><td>8,199.8</td></tr>
+                <tr><td>變慢</td><td>—</td><td>4%</td><td>40%</td><td>5 倍</td><td>41 倍</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>EAT 幾乎和 p 成正比：p 每大 10 倍，多出來的時間就大 10 倍。分界點在 p ≈ m ÷ F = 1 / 40,000，這時 fault 的部分（p × F）和原本的 200 ns 一樣大，EAT 剛好變兩倍。</p>
+          <h3>反推：要求變慢不超過 x%</h3>
+          <p>考題常問「要讓效能下降小於 10%，fault 率最多多少」。把條件寫成 EAT ≤ (1 + x) × m，再解 p 的一次不等式：</p>
+          <pre class="formula">(1 − p) × m + p × F ≤ (1 + x) × m
+m + p × (F − m) ≤ m + x × m
+p ≤ x × m / (F − m)</pre>
+          <p>m = 200 ns、F = 8 ms、x = 10%：p ≤ 20 / 7,999,800 ≈ 2.5 × 10⁻⁶，也就是<b>每 399,990 次存取（約 40 萬次）才能 fault 一次</b>。很多題目把 (1 − p) × m 近似成 m，得到 p ≤ x × m / F = 2.5 × 10⁻⁶，差異在第五位有效數字以後，答案一樣。</p>
+          <h3>再加上 TLB</h3>
+          <p>如果同時考 TLB 和 page fault，最常見的算法是：沒有 fault 的那 1 − p，存取時間就是 <a href="../main-memory/paging.html#eat">分頁那一頁裡含 TLB 的 EAT</a>；fault 的那 p，付整個 F。</p>
+          <pre class="formula">不 fault 時 = h × (t + m) + (1 − h) × (t + 2m)
+EAT = (1 − p) × 不 fault 時 + p × F</pre>
+          <p>例：TLB t = 10 ns、m = 100 ns、h = 98%，不 fault 時 = 0.98 × 110 + 0.02 × 210 = 112 ns；再加上 p = 10⁻⁶、F = 8 ms，EAT = (1 − 10⁻⁶) × 112 + 8 ≈ <b>120 ns</b>。和只讀一次記憶體的 100 ns 比，TLB miss 貢獻 12 ns，百萬分之一的 page fault 就貢獻了 8 ns，兩者已經是同一個量級。</p>
+          <p>有些題目會把 fault 的那一次寫成「F + 查 TLB + 再存取一次記憶體」，多出來的一兩百 ns 和 8 ms 比起來可以忽略，計算時照題目的描述即可；題目沒特別說明時用上面的算法。快取的 AMAT 也是同樣的加權平均，可以對照計算機組織的 <a href="../../computer-organization/memory-hierarchy/cache-performance.html">Cache Performance 快取效能</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：eatFault() / maxFaultRate() / eatTlbFault()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="算 EAT"><div class="code-head">eatFault()：記得先把 ms 換成 ns</div><pre class="code">double eatFault(double memNs, double faultMs, double p) {
+  double faultNs = faultMs * 1e6;                  /* 1 ms = 1,000,000 ns */
+  return (1 - p) * memNs + p * faultNs;
+}</pre></div>
+              <div class="code-block" data-tab="反推 p"><div class="code-head">maxFaultRate()：變慢不超過 slowdown 的最大 fault 率</div><pre class="code">double maxFaultRate(double memNs, double faultMs, double slowdown) {
+  double faultNs = faultMs * 1e6;
+  /* (1 - p) m + p F &lt;= (1 + s) m  →  p &lt;= s m / (F - m) */
+  return slowdown * memNs / (faultNs - memNs);
+}</pre></div>
+              <div class="code-block" data-tab="TLB + fault"><div class="code-head">eatTlbFault()：TLB 的 EAT 再加上 page fault</div><pre class="code">double eatTlbFault(double h, double tlbNs, double memNs, double p, double faultMs) {
+  double noFault = h * (tlbNs + memNs) + (1 - h) * (tlbNs + 2 * memNs);
+  return (1 - p) * noFault + p * faultMs * 1e6;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz-eat">
+        <h2>動手操作：EAT 計算器</h2>
+        <div class="panel prose">
+          <p>輸入記憶體存取時間（ns）、page fault 服務時間（ms）和 fault 率 p（可以寫 <code>0.000001</code>、<code>1e-6</code> 或 <code>1/400000</code>），逐步看單位換算、EAT 的兩項各佔多少、變慢幾倍。填了「容許變慢 %」會反推 p 的上限；填了 TLB 的兩格會先算出不 fault 時的存取時間。最後畫出 EAT 隨 p 變化的曲線（兩軸都是對數刻度）：p 小的時候貼著底線，過了 m ÷ F 之後幾乎和 p 成正比往上衝。</p>
+        </div>
+        <div class="viz" data-viz="demand-paging-eat"></div>
+      </section>
+
+      <section id="dirty-bit">
+        <h2>沒有空的 frame：換出與 Dirty Bit</h2>
+        <div class="panel prose">
+          <p>系統跑一陣子後，free-frame list 會用完。這時 page fault 的第 4 步變成：</p>
+          <ol>
+            <li>挑一個 <span class="term">Victim Frame<small>（犧牲頁框）</small></span>，挑誰由 Page Replacement 分頁替換演算法（籌備中）決定。</li>
+            <li>如果 victim 頁的 dirty bit = 1，先把它<b>寫回磁碟</b>；dirty bit = 0 就直接覆蓋，因為磁碟上的版本和記憶體一樣。</li>
+            <li>把 victim 頁的頁表改回 i，frame 空出來，再照原本的步驟讀入新頁。</li>
+          </ol>
+          <p>沒有 dirty bit 的話，每次換出都要寫回，一次 page fault 就是兩次磁碟 I/O（寫出＋讀入），F 大約變兩倍。有了 dirty bit，沒被改過的頁（例如程式碼頁，本來就是唯讀的）完全不用寫回。</p>
+          <h3>把 dirty 的比例算進 F</h3>
+          <p>例：m = 100 ns；換出的頁沒被改過時，F = 8 ms；被改過時要多寫一次，F = 20 ms；被換出的頁有 70% 是 dirty。要求 EAT 不超過 200 ns，p 最多多少？</p>
+          <pre class="formula">平均 F = 0.3 × 8 + 0.7 × 20 = 2.4 + 14 = 16.4 ms = 16,400,000 ns
+(1 − p) × 100 + p × 16,400,000 ≤ 200  →  p ≤ 100 / 16,399,900 ≈ 6.1 × 10⁻⁶</pre>
+          <p>大約每 164,000 次存取才能 fault 一次。如果沒有 dirty bit、每次都要寫回（F = 20 ms），上限降到 5.0 × 10⁻⁶（每 200,000 次一次）；dirty bit 讓系統能多容忍約 22% 的 fault。要注意 dirty bit 是<b>硬體在寫入時自動設定</b>的，OS 只在換出、載入時讀它或清除它。</p>
+          <details class="code-fold">
+            <summary>看程式碼：faultService()（依 dirty 比例算平均 fault 時間）</summary>
+            <div class="code-block"><div class="code-head">faultService()：clean 和 dirty 兩種 fault 時間的加權平均</div><pre class="code">double faultService(double cleanMs, double dirtyMs, double dirtyRatio) {
+  return (1 - dirtyRatio) * cleanMs + dirtyRatio * dirtyMs;
+}</pre></div>
+          </details>
+          <p>另一個常見做法是讓 free-frame list 永遠保留一些空 frame：fault 時先把新頁讀進空 frame，讓行程盡快繼續，victim 等之後有空再寫回。被放回 free list 的 frame 在重新使用前通常會先清成 0（<span class="term">Zero-Fill-on-Demand<small>（需要時才清零）</small></span>），避免下一個行程讀到上一個行程留下的資料。</p>
+        </div>
+      </section>
+
+      <section id="copy-on-write">
+        <h2>Copy-on-Write 與 vfork</h2>
+        <div class="panel prose">
+          <p>demand paging 的「用到才做」也用在建立行程上。<code>fork()</code> 的語意是 child 得到 parent 位址空間的一份副本，但真的複製很浪費：child 常常一 fork 完就呼叫 <code>exec()</code>，複製的頁馬上被丟掉。fork、exec 的基本用法見 <a href="../processes/process-concept.html#process-creation">Process Concept 行程與行程狀態</a>，這裡看它在記憶體層面怎麼做。</p>
+          <h3>Copy-on-Write 怎麼運作</h3>
+          <ol>
+            <li>fork 時<b>不複製任何頁</b>，只複製頁表：child 的頁表指向和 parent 一樣的 frame。</li>
+            <li>把這些共用的頁在雙方的頁表裡都<b>標成唯讀</b>。（考題陷阱：如果標成可寫，硬體會直接讓寫入通過，OS 就沒機會介入複製。）</li>
+            <li>任何一方<b>寫入</b>某個共用頁時，因為是唯讀，硬體觸發 protection fault 進 OS。OS 發現這是 COW 頁，就配一個新 frame、把內容複製過去、改寫入方的頁表指向新 frame 並設成可寫，然後重新執行那條寫入指令。</li>
+            <li>沒被寫過的頁（例如程式碼）永遠共用，從來不必複製。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="demand-paging-cow"></div>
+            <figcaption><b>圖 3</b>：(a) fork 後 parent 和 child 共用頁 A、B、C，全部唯讀；(b) child 寫入頁 B，OS 複製出「B 的副本」給 child 並設成可寫，A、C 仍然共用。</figcaption>
+          </figure>
+          <p>這就是 <span class="term">Copy-on-Write<small>（寫入時複製，COW）</small></span>。它讓 fork 只需要複製頁表，建立行程快很多；對程式來說語意不變，仍然像各自有一份。系統會記錄每個 frame 被幾個行程共用（參考計數）：例如 child 寫入後頁 B 的原 frame 只剩 parent 在用，之後 parent 寫入頁 B 雖然一樣會因為唯讀而 trap，但 OS 看到只剩自己一個使用者，直接改成可寫就好，不用再複製（Linux 是這樣做的）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cowFork() / cowWrite()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="cowFork()"><div class="code-head">cowFork()：只抄頁表，雙方都改成唯讀</div><pre class="code">void cowFork(CowPTE *parent, CowPTE *child, int n) {
+  for (int i = 0; i &lt; n; i++) {
+    parent[i].writable = 0;
+    child[i] = parent[i];
+    refCount[parent[i].frame]++;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="cowWrite()"><div class="code-head">cowWrite()：寫入唯讀頁時才複製</div><pre class="code">void cowWrite(CowPTE *pt, int page) {
+  if (pt[page].writable) return;          /* 已經是自己的：直接寫 */
+  cowFaults++;                            /* 寫唯讀頁：trap 給 OS */
+  int f = pt[page].frame;
+  if (refCount[f] == 1) {                 /* 只剩自己在用：不用複製 */
+    pt[page].writable = 1;
+    return;
+  }
+  int nf = nextFree++;                    /* 配一個新 frame，複製內容 */
+  cowCopies++;
+  refCount[f]--;
+  refCount[nf] = 1;
+  pt[page].frame = nf;
+  pt[page].writable = 1;
+}</pre></div>
+            </div>
+          </details>
+          <h3>vfork：連頁表都不複製</h3>
+          <p><code>vfork()</code>（virtual memory fork）更激進：<b>完全不複製，也不用 copy-on-write</b>。child 直接使用 parent 的位址空間，parent 暫停到 child 呼叫 <code>exec()</code> 或 <code>_exit()</code> 為止。因為是同一份記憶體，child 在 exec 之前改了任何變數，parent 醒來都看得到。它就是設計給「fork 完馬上 exec」用的，非常有效率；但 child 若做 exec 以外的事就很危險。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>fork（直接複製）</th><th>fork＋COW</th><th>vfork</th></tr></thead>
+              <tbody>
+                <tr><td>fork 時複製什麼</td><td>所有頁</td><td>只有頁表</td><td>什麼都不複製</td></tr>
+                <tr><td>之後寫入</td><td>各寫各的</td><td>寫哪頁才複製哪頁</td><td>寫的是同一份，parent 看得到</td></tr>
+                <tr><td>parent 在 child 執行時</td><td>照常執行</td><td>照常執行</td><td>暫停到 child exec 或結束</td></tr>
+                <tr><td>適合</td><td>（現代系統少用）</td><td>一般情況</td><td>fork 完馬上 exec</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="locality">
+        <h2>區域性與程式寫法</h2>
+        <div class="panel prose">
+          <p>fault 率主要取決於程式的存取模式和分到的 frame 數。同一個演算法，寫法不同，fault 次數可以差上百倍。最經典的例子是二維陣列的走訪順序。</p>
+          <p>設 page 大小 1 KB、<code>int</code> 4 bytes，所以一頁放 256 個 int；陣列 <code>int A[256][256]</code>，C 語言用 row-major 存放，<b>一列剛好一頁</b>，共 256 頁。假設行程只有 1 個 frame 可以放這個陣列（程式碼另外放），把整個陣列清成 0：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="demand-paging-locality"></div>
+            <figcaption><b>圖 4</b>：(a) 一列一列走，連續的存取都在同一頁；(b) 一行一行走，每次存取都換到下一列，也就是下一頁。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>存取順序</th><th>page fault 次數</th></tr></thead>
+              <tbody>
+                <tr><td><code>for i … for j … A[i][j] = 0;</code></td><td>同一頁連續 256 次，再換下一頁</td><td>每頁 1 次，共 <b>256</b></td></tr>
+                <tr><td><code>for j … for i … A[i][j] = 0;</code></td><td>每次都換頁</td><td>每次存取都 fault，共 256 × 256 = <b>65,536</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種寫法做的事完全一樣，fault 次數差 256 倍。而且第二種寫法就算給 10 個 frame 也還是 65,536 次：每一輪要碰 256 個不同的頁，frame 少於 256 個時，回到某一頁之前它早就被換出去了。這就是區域性的威力：程式碼和資料結構安排得好（照記憶體順序走、相關的資料放在一起），fault 率自然就低。</p>
+          <details class="code-fold">
+            <summary>看程式碼：arrayFaults()（兩種走訪順序的 fault 數）</summary>
+            <div class="code-block"><div class="code-head">arrayFaults()：用 access() 模擬整個陣列清零</div><pre class="code">long arrayFaults(int n, int intsPerPage, int frames, int rowFirst) {
+  setup(n * n / intsPerPage, frames);
+  for (int a = 0; a &lt; n; a++)
+    for (int b = 0; b &lt; n; b++) {
+      int i = rowFirst ? a : b, j = rowFirst ? b : a;
+      access((i * n + j) / intsPerPage, 1);   /* A[i][j] = 0 */
+    }
+  return faults;
+}</pre></div>
+          </details>
+          <h3>frame 不夠時：配置與 thrashing（簡述）</h3>
+          <p>每個行程要分多少 frame，介於「指令集要求的最少值」和實體記憶體之間，常見的分法：</p>
+          <ul>
+            <li><b>Equal allocation（平均分配）</b>：m 個 frame、n 個行程，每個分 m / n。</li>
+            <li><b>Proportional allocation（依大小比例）</b>：行程 i 大小為 s<sub>i</sub>、總和 S，分到 s<sub>i</sub> / S × m。例如 64 個 frame、兩個行程大小 16 頁和 112 頁，分別分到 16/128 × 64 = 8 和 112/128 × 64 = 56 個。</li>
+            <li><b>Global vs. local replacement</b>：換出時可以從所有 frame 挑（global，整體 throughput 較高，但行程的效能會受別人影響），或只在自己的 frame 裡挑（local，效能比較可預測，但閒置的 frame 不能借給別人）。</li>
+          </ul>
+          <p>如果分到的 frame 放不下目前的 locality，行程會一直 fault、一直等磁碟，CPU 使用率下降，這就是 thrashing；用 working set 估計每個行程的 locality 來避免它。這些在 Frame Allocation and Thrashing 頁框配置與 Thrashing（籌備中）詳細說明。</p>
+        </div>
+      </section>
+
+      <section id="backing-store">
+        <h2>Backing Store：Swap Space 與 Memory-Mapped File</h2>
+        <div class="panel prose">
+          <p>被換出的頁要放在哪裡？依頁的來源不同，處理方式也不同：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頁的種類</th><th>例子</th><th>換出時</th><th>再次需要時</th></tr></thead>
+              <tbody>
+                <tr><td>File-backed（有對應檔案）</td><td>程式碼、mmap 的檔案</td><td>乾淨的直接丟掉；被改過的寫回原檔案</td><td>從檔案讀回來</td></tr>
+                <tr><td><span class="term">Anonymous Memory<small>（匿名記憶體）</small></span></td><td>heap、stack</td><td>沒有檔案可以放，只能寫到 swap space</td><td>從 swap space 讀回來</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以像 Linux 這樣的系統，swap space 只用來放 anonymous memory；程式碼頁和檔案頁不會被寫進 swap。</p>
+          <h3>Swap space 放在哪裡</h3>
+          <ul>
+            <li><b>檔案系統裡的一個大檔案</b>：容易建立、調整大小，但每次換頁都要經過目錄、配置結構，檔案可能分散在磁碟各處，比較慢。</li>
+            <li><b>獨立的 raw partition</b>：由專門的 swap-space manager 管理，用為速度最佳化的方式連續配置，不經過檔案系統，<b>效率較高</b>；代價是大小固定，要調整得重新分割磁碟。</li>
+          </ul>
+          <h3>Memory-mapped file</h3>
+          <p><code>mmap()</code> 把檔案的磁碟區塊對映到行程位址空間的一段頁，之後用一般的 load／store 讀寫檔案。它就是 demand paging：mmap 只建立對映，<b>不會一開始就把整個檔案讀進來</b>，存取到哪一頁才 page fault 把那一頁讀入。對映的位址預設在 user 位址空間；被改過的頁之後再寫回檔案。很多系統用同一套 page cache 管理行程的頁和檔案資料（unified virtual memory），避免同一份檔案資料在 buffer cache 和 page cache 各放一份（double caching）。共享記憶體也是一樣的道理：開了 64 MB 的共享記憶體，實際上只有被碰到的頁才會配置 frame。</p>
+          <p>以上都是 OS 的觀點；從硬體角度看虛擬記憶體（TLB 的組織、頁表由硬體或軟體處理）在計算機組織的 Virtual Memory and TLB 虛擬記憶體與 TLB（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Copy-on-Write、vfork 觀念（多選題的選項）</td><td>很常考</td><td>COW：fork 只複製頁表、共用頁標<b>唯讀</b>、寫入才複製那一頁；vfork：不複製也不用 COW，parent 暫停，給 fork 後馬上 exec 用</td><td><a class="q-link" href="#q-os-0038">例題</a> <a class="q-link" href="#q-os-0211">例題</a> <a class="q-link" href="#q-os-0122">例題</a> <a class="q-link" href="#q-os-0290">例題</a></td></tr>
+                <tr><td>page fault 由誰產生、由誰處理</td><td>很常考</td><td>MMU 查頁表看到 invalid 產生 trap；OS 在 kernel mode 處理；DRAM controller 不參與；x86 的 TLB miss 由硬體走表</td><td><a class="q-link" href="#q-os-0190">例題</a> <a class="q-link" href="#q-os-0191">例題</a> <a class="q-link" href="#q-os-0197">例題</a> <a class="q-link" href="#q-os-0283">例題</a></td></tr>
+                <tr><td>含 page fault 的 EAT</td><td>很常考</td><td>F 換成 ns（× 10⁶）；EAT = (1 − p)m + pF；有 TLB 時 m 換成 TLB 的 EAT</td><td><a class="q-link" href="#q-os-0113">例題</a> <a class="q-link" href="#q-os-0285">例題</a> <a class="q-link" href="#q-os-0289">例題</a></td></tr>
+                <tr><td>要求變慢 &lt; x%，反推 p</td><td>常考</td><td>EAT ≤ (1 + x)m → p ≤ xm / (F − m)；換算成「每幾次存取 fault 一次」</td><td><a class="q-link" href="#q-os-0286">例題</a> <a class="q-link" href="#q-os-0289">例題</a></td></tr>
+                <tr><td>dirty bit 與寫回成本</td><td>常考</td><td>減少傳輸的是 dirty bit；平均 F = clean × (1 − d) + dirty × d，再代入 EAT</td><td><a class="q-link" href="#q-os-0052">例題</a> <a class="q-link" href="#q-os-0287">例題</a></td></tr>
+                <tr><td>指令重新執行、最少 frame 數</td><td>常考</td><td>每個運算元 fault 一次就重做一次；最少 frame = 指令頁 + 每個運算元的頁（間接定址每個 2 頁）；改到一半的指令用暫存器存舊值或先 touch 頭尾</td><td><a class="q-link" href="#q-os-0126">例題</a> <a class="q-link" href="#q-os-0108">例題</a></td></tr>
+                <tr><td>pure demand paging、虛擬記憶體的好處</td><td>常考</td><td>第一條指令就 fault；可以同時跑更多行程、程式可大於記憶體，但實體記憶體沒有變大；只有用到的頁才配 frame</td><td><a class="q-link" href="#q-os-0237">例題</a> <a class="q-link" href="#q-os-0195">例題</a> <a class="q-link" href="#q-os-0219">例題</a> <a class="q-link" href="#q-os-0172">例題</a></td></tr>
+                <tr><td>swap space、mmap、page cache</td><td>常考</td><td>raw partition 比檔案快；Linux swap 只放 anonymous memory；mmap 用到才載入；unified VM 用 page cache 避免 double caching</td><td><a class="q-link" href="#q-os-0099">例題</a> <a class="q-link" href="#q-os-0189">例題</a> <a class="q-link" href="#q-os-0165">例題</a> <a class="q-link" href="#q-os-0104">例題</a></td></tr>
+                <tr><td>陣列走訪的 page fault 數（區域性）</td><td>偶爾</td><td>先算一列佔幾頁；照記憶體順序走每頁 fault 一次；反方向走且 frame 不夠時每次都 fault</td><td><a class="q-link" href="#q-os-0288">例題</a></td></tr>
+                <tr><td>記憶體階層設計</td><td>偶爾</td><td>上層小、快、每 bit 貴，總成本也應比下層低；miss 才去下層拿</td><td><a class="q-link" href="#q-os-0127">例題</a></td></tr>
+                <tr><td>page fault 步驟排序、valid bit 意義</td><td>偶爾</td><td>trap → 確認合法 → 找 frame（必要時寫回 victim）→ 讀磁碟（行程等待）→ 更新頁表 → 重新執行</td><td><a class="q-link" href="#q-os-0283">例題</a> <a class="q-link" href="#q-os-0284">例題</a> <a class="q-link" href="#q-os-0291">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> F 給 ms、m 給 ns，直接代進公式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先換單位：1 ms = 10⁶ ns；8 ms 是 8,000,000 ns</span> <a class="q-link" href="#q-os-0113">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> p 只有千分之一，EAT 應該只慢一點點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> F 是 m 的幾萬倍，p = 0.001 就能慢 41 倍；要慢 10% 以內，p 得低到百萬分之幾</span> <a class="q-link" href="#q-os-0285">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> valid-invalid bit 用來減少頁面傳輸</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 減少寫回的是 dirty（modify）bit；valid bit 只標示頁在不在記憶體、合不合法</span> <a class="q-link" href="#q-os-0052">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> COW 共用的頁要標成可寫，寫入時才能直接複製</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要標成唯讀，寫入時觸發 fault，OS 才有機會複製</span> <a class="q-link" href="#q-os-0211">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> vfork 也是用 copy-on-write，會複製 child 改過的頁</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> vfork 完全不複製，child 直接用 parent 的位址空間，parent 暫停</span> <a class="q-link" href="#q-os-0122">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 資料不在記憶體時，DRAM controller 產生 page fault</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 MMU 查頁表看到 invalid 產生 trap，由 OS 處理</span> <a class="q-link" href="#q-os-0190">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> page fault 等於非法存取，行程一定會被終止</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 合法但不在記憶體的頁只要載入就好；只有位址不屬於行程時才終止</span> <a class="q-link" href="#q-os-0284">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 虛擬記憶體讓實體記憶體變大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 實體記憶體不變，只是讓位址空間可以比它大、能同時放更多行程</span> <a class="q-link" href="#q-os-0195">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> mmap 會先把整個檔案讀進記憶體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只建立對映，存取到哪一頁才 page fault 讀入</span> <a class="q-link" href="#q-os-0165">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多給幾個 frame，行優先走訪的 fault 就會大幅減少</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每輪要碰的頁數（列數）比 frame 多時，回到某頁前它早被換掉，fault 次數不變</span> <a class="q-link" href="#q-os-0288">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dirty bit 由 OS 在換出時設定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 硬體在寫入時自動設 1；OS 換出時讀它決定要不要寫回，載入時清成 0</span> <a class="q-link" href="#q-os-0291">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="demand-paging"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz-core.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz/operating-systems/demand-paging.js?v=c45cf013"></script>
+</body>
+</html>

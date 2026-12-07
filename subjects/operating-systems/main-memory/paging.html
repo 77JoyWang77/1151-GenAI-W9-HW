@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paging and TLB 分頁與 TLB · 作業系統 | 資工考研互動學習站</title>
   <meta name="description" content="分頁的位址轉換、頁表大小、TLB 與 EAT、保護與共享、多層／雜湊／反向頁表。">
-  <link rel="stylesheet" href="../../../assets/css/style.css?v=fbb9e419">
-  <script src="../../../assets/js/theme.js?v=fbb9e419"></script>
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c45cf013">
+  <script src="../../../assets/js/theme.js?v=c45cf013"></script>
 </head>
 <body data-subject="operating-systems" data-chapter="main-memory" data-chno="6" data-topic="operating-systems/main-memory/paging" data-root="../../../">
   <header class="site-header">
@@ -161,7 +161,7 @@
           </figure>
           <p>TLB 存的方向是 <b>頁號 → frame 號</b>（用虛擬頁號當 key 查詢）。所以兩個不同的虛擬頁即使指向同一個 frame，在 TLB 裡也是兩筆不同的 entry。</p>
           <h3>TLB miss 不等於 page fault</h3>
-          <p>TLB 只是快取，miss 只代表「這筆對應最近沒被用過、沒留在 TLB 裡」，頁通常好好地在記憶體裡，讀頁表就拿得到。只有頁表裡那一格是 invalid 時才會 trap 給作業系統，也就是 page fault（要從磁碟載入頁面，屬於籌備中的「Demand Paging 需求分頁與有效存取時間」）。三者的代價差很多：TLB hit 約 1 ns 等級、TLB miss 多一兩百 ns、page fault 要數毫秒，差了四五個數量級。</p>
+          <p>TLB 只是快取，miss 只代表「這筆對應最近沒被用過、沒留在 TLB 裡」，頁通常好好地在記憶體裡，讀頁表就拿得到。只有頁表裡那一格是 invalid 時才會 trap 給作業系統，也就是 page fault（要從磁碟載入頁面，屬於 <a href="../virtual-memory/demand-paging.html">Demand Paging（需求分頁與有效存取時間）</a>）。三者的代價差很多：TLB hit 約 1 ns 等級、TLB miss 多一兩百 ns、page fault 要數毫秒，差了四五個數量級。</p>
           <p>TLB miss 由誰處理依架構而定：x86、ARM 是 <b>硬體</b>（MMU 內的 page walker 自己走頁表，作業系統不介入）；MIPS、UltraSPARC 是 <b>軟體</b>（trap 給作業系統，由 OS 查表再填入 TLB）。考題常拿 x86 出題，答案是硬體。</p>
           <h3>Context switch 與 ASID</h3>
           <p>每個行程的頁表不同，同一個頁號 5 在 A 行程和 B 行程對到不同 frame。切換行程時，TLB 裡舊行程的 entry 就不能再用，有兩種做法：</p>
@@ -243,7 +243,7 @@
           <ul>
             <li>大多數題目（包括這頁）假設<b>先查 TLB，失誤後才讀頁表</b>，所以失誤時 TLB 時間也要算。</li>
             <li>有些題目假設 TLB 和頁表平行查詢，或 TLB 時間可忽略，失誤時就是 2m。題目沒給 TLB 時間時，通常就是這種。</li>
-            <li>題目把 page fault 也算進來時，再加上 page fault 率 × 處理時間（毫秒等級），屬於需求分頁的 EAT（籌備中）。</li>
+            <li>題目把 page fault 也算進來時，再加上 page fault 率 × 處理時間（毫秒等級），屬於<a href="../virtual-memory/demand-paging.html#eat">需求分頁的 EAT</a>。</li>
           </ul>
           <details class="code-fold">
             <summary>看程式碼：eat() / minHitRatio()</summary>
@@ -304,7 +304,7 @@
           <ul>
             <li>共享的頁在兩個行程中<b>不必對到同一個虛擬位址</b>，各自的頁表愛放哪就放哪。</li>
             <li>保護位元記在各自的 PTE 裡：P1 把共享頁設成唯讀，不影響 P2 那邊能不能寫。</li>
-            <li>真正共享同一個 frame 時，一邊寫入另一邊馬上看得到。fork 時用的 copy-on-write 一開始也共享，但寫入時才複製一份，屬於需求分頁的內容（籌備中）。</li>
+            <li>真正共享同一個 frame 時，一邊寫入另一邊馬上看得到。fork 時用的 copy-on-write 一開始也共享，但寫入時才複製一份，屬於<a href="../virtual-memory/demand-paging.html#copy-on-write">需求分頁的內容</a>。</li>
             <li>反向頁表（後面介紹）每個 frame 只有一格、只能記一個（pid, 頁號），共享頁比較難做。</li>
           </ul>
         </div>
@@ -407,7 +407,7 @@
               </tbody>
             </table>
           </div>
-          <p>反向頁表只記錄「在記憶體裡的頁」，不在記憶體的頁還是需要另外的資料結構記錄它們在磁碟的位置，這部分和需求分頁一起看（籌備中）。</p>
+          <p>反向頁表只記錄「在記憶體裡的頁」，不在記憶體的頁還是需要另外的資料結構記錄它們在磁碟的位置，這部分和<a href="../virtual-memory/demand-paging.html#backing-store">需求分頁</a>一起看。</p>
           <details class="code-fold">
             <summary>看程式碼：invertedSize() 反向頁表大小</summary>
             <div class="code-block"><div class="code-head">invertedSize()：每個 frame 一格</div><pre class="code">void invertedSize(int paBits, long long pageBytes, int entryBytes) {
@@ -474,10 +474,10 @@
   </div>
 
   <footer class="site-footer">
-    <div class="wrap">最後更新：2026-11-27 · 依 CLAUDE.md 規則產生</div>
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
   </footer>
-  <script src="../../../assets/js/site.js?v=fbb9e419"></script>
-  <script src="../../../assets/js/viz-core.js?v=fbb9e419"></script>
-  <script src="../../../assets/js/viz/operating-systems/paging.js?v=fbb9e419"></script>
+  <script src="../../../assets/js/site.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz-core.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz/operating-systems/paging.js?v=c45cf013"></script>
 </body>
 </html>

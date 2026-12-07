@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Substitution and Recursion-Tree Methods 代入法與遞迴樹 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="代入法的歸納與減低階項、不平衡遞迴樹、迭代法、變數代換與 Akra–Bazzi，對準考古題。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c45cf013">
+  <script src="../../../assets/js/theme.js?v=c45cf013"></script>
+</head>
+<body data-subject="algorithms" data-chapter="divide-and-conquer" data-chno="2" data-topic="algorithms/divide-and-conquer/recurrence-methods" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch2 Divide and Conquer 分治法 › Substitution and Recursion-Tree Methods 代入法與遞迴樹</nav>
+      <div class="topic-head">
+        <h1>Substitution and Recursion-Tree Methods 代入法與遞迴樹<small>主定理用不上時：先猜再歸納、畫不平衡的樹、展開減一型、代換開根號</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Divide and Conquer</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">substitution method</span>
+          <span class="chip">recursion tree</span>
+          <span class="chip">iteration method</span>
+          <span class="chip">Akra-Bazzi</span>
+        </div>
+      </div>
+
+      <section id="toolbox">
+        <h2>解遞迴式的工具箱</h2>
+        <div class="panel prose">
+          <p>遞迴演算法的執行時間會寫成一條 <span class="term">Recurrence<small>（遞迴式）</small></span>：T(n) 用比較小的 T(…) 表示。考題問「T(n) 是多少」時，最快的工具是 <a href="master-theorem.html">Master Theorem 主定理</a>，但它只能處理 aT(n/b) + f(n) 這一種形狀，而且 f(n) 和 n<sup>log<sub>b</sub> a</sup> 只差 lg 倍時會卡在空隙裡（詳見主定理頁的<a href="master-theorem.html#limitations">「主定理不能用的情況」</a>）。考古題裡有一大半的遞迴式長得不是這個樣子：</p>
+          <ul>
+            <li><b>減一型</b>：T(n) = T(n − 1) + n、2T(n − 1) + 1（河內塔）、2<sup>n</sup>T(n − 1)，每次只少 1，不是除以 b。</li>
+            <li><b>不平衡分割</b>：T(n/3) + T(2n/3) + n、T(n/6) + T(7n/9) + n，兩個子問題大小不同，沒有單一的 b。</li>
+            <li><b>開根號</b>：2T(√n) + lg n、√n·T(√n) + n，大小不是除以常數。</li>
+            <li><b>題目指定方法</b>：「用 substitution method 證明」，就算主定理一眼看得出答案，也要寫出歸納法。</li>
+          </ul>
+          <p>這一頁把主定理以外的四個工具講清楚：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>做法</th><th>適合的遞迴式</th><th>產出</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Substitution Method<small>（代入法）</small></span></td><td>先猜答案的形式，再用數學歸納法證明上界、下界</td><td>任何形狀；題目要求「證明」時必用</td><td>嚴謹的證明</td></tr>
+                <tr><td><span class="term">Iteration Method<small>（迭代法）</small></span></td><td>把 T(n − 1)、T(n − 2)… 一路代回去，變成一個級數再加總</td><td>減一型、只有一個遞迴呼叫</td><td>常常能得到精確的封閉形式</td></tr>
+                <tr><td><span class="term">Recursion Tree<small>（遞迴樹）</small></span></td><td>畫出每一層的節點，算每層成本與層數再加總</td><td>多個子問題、大小不同或 f(n) 在主定理空隙裡</td><td>答案的猜測（加總嚴謹時就是證明）</td></tr>
+                <tr><td><span class="term">Change of Variables<small>（變數代換）</small></span></td><td>令 m = lg n 之類的新變數，把遞迴式變成熟悉的形狀</td><td>T(√n) 型</td><td>化成主定理能用的形式</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>實戰流程通常是：<b>遞迴樹或迭代法先猜出答案 → 代入法證明</b>（要求證明時），或是 <b>變數代換 → 主定理</b>。主定理本身其實就是「aT(n/b) + f(n) 的遞迴樹預先加好的結果」，它的推導、三種 case 和逐層成本表在 <a href="master-theorem.html#recursion-tree">主定理頁的遞迴樹段落</a>，這裡不再重複。</p>
+          <h3>第一步：從程式寫出遞迴式</h3>
+          <p>很多題目給的是程式碼，要自己寫出遞迴式。原則只有一條：<b>T(n) = 所有遞迴呼叫的 T(子問題大小) 加起來 + 這一次呼叫自己做的事</b>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>程式在做什麼</th><th>遞迴呼叫</th><th>自己做的事</th><th>遞迴式 → 答案</th></tr></thead>
+              <tbody>
+                <tr><td>sum(n) = sum(n − 1) + n</td><td>1 次，大小 n − 1</td><td>一次加法 Θ(1)</td><td>T(n − 1) + c → Θ(n)</td></tr>
+                <tr><td>河內塔：搬 n − 1 個、搬最大的、再搬 n − 1 個</td><td>2 次，大小 n − 1</td><td>印一行 Θ(1)</td><td>2T(n − 1) + c → Θ(2<sup>n</sup>)</td></tr>
+                <tr><td>3D 體積切成 8 個 (n/2)³ 的小立方體，每次先掃 n 次、每次 Θ(n)</td><td>8 次，大小 n/2</td><td>n × Θ(n) = Θ(n²)</td><td>8T(n/2) + n² → Θ(n³)</td></tr>
+                <tr><td>分治同時找最大最小：左右各遞迴，合併比 2 次</td><td>2 次，大小 n/2</td><td>2 次比較</td><td>2T(n/2) + 2 → 3n/2 − 2 次比較</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個常見的誤會：第一列 sum(n) 的<b>回傳值</b>是 1 + 2 + … + n ≈ n²/2，但那是結果的大小，執行時間只有 n 次呼叫、每次常數，是 Θ(n)；第三列 for 迴圈裡固定跑 100 次的部分是常數，不會變成 n 的次方。</p>
+          <details class="code-fold">
+            <summary>看程式碼：河內塔與搬動次數</summary>
+            <div class="code-block">
+              <div class="code-head">hanoi()：把 n 個盤子從 x 搬到 y，數總共搬幾次</div>
+              <pre class="code">long moves;
+
+void hanoi(int n, char x, char y, char z) {
+  if (n &lt;= 1) { moves++; return; }       /* 只剩一個盤子：直接搬 */
+  hanoi(n - 1, x, z, y);                 /* n-1 個從 x 搬到 z */
+  moves++;                               /* 最大的從 x 搬到 y */
+  hanoi(n - 1, z, y, x);                 /* n-1 個從 z 搬到 y */
+}</pre>
+            </div>
+          </details>
+          <p>程式實際跑 n = 1、2、3、4、12、20，搬動次數分別是 1、3、7、15、4095、1048575，全部等於 2<sup>n</sup> − 1。n 每加 1 次數就翻倍，n = 20 已經超過一百萬次。</p>
+        </div>
+      </section>
+
+      <section id="substitution">
+        <h2>代入法：先猜，再用歸納法證明</h2>
+        <div class="panel prose">
+          <p>代入法分兩步：<b>猜</b>出答案的形式（例如 T(n) = O(n lg n)），再用<b>強歸納法</b>證明「存在常數 c &gt; 0 和 n<sub>0</sub>，使得所有 n ≥ n<sub>0</sub> 都有 T(n) ≤ c·g(n)」。名字的由來是：證明時把歸納假設<b>代入</b>遞迴式的右邊。</p>
+          <h3>寫法的四個步驟</h3>
+          <ol>
+            <li><b>寫出要證的不等式</b>，常數用字母（c、d），不要先寫數字。</li>
+            <li><b>歸納假設</b>：對所有比 n 小的 m（n<sub>0</sub> ≤ m &lt; n），T(m) ≤ c·g(m)。</li>
+            <li><b>歸納步</b>：把假設代進遞迴式右邊，整理成「c·g(n) − (某個非負的東西)」，再說明那個東西 ≥ 0 需要 c 滿足什麼條件。</li>
+            <li><b>基底</b>：檢查最小的幾個 n 也成立，必要時把 c 取大一點。</li>
+          </ol>
+          <h3>例：T(n) = 2T(⌊n/2⌋) + n 的上界 O(n lg n)</h3>
+          <p>猜 T(n) ≤ c·n lg n。假設對比 n 小的值都成立，特別是 m = ⌊n/2⌋：</p>
+          <pre class="formula">T(n) ≤ 2·c⌊n/2⌋ lg⌊n/2⌋ + n
+     ≤ 2·c(n/2) lg(n/2) + n         （⌊n/2⌋ ≤ n/2，lg 遞增）
+     = c·n lg n − c·n + n
+     ≤ c·n lg n                     （只要 c ≥ 1）</pre>
+          <p>最後一行的「−cn + n ≤ 0」一定要寫出來，這一步才把結論變回和假設<b>一模一樣</b>的形式 c·n lg n。</p>
+          <h3>基底：為什麼不從 n = 1 開始</h3>
+          <p>設 T(1) = 1。n = 1 時要證 T(1) ≤ c·1·lg 1 = 0，<b>不可能成立</b>，跟 c 取多大無關。漸近符號只要求「n 夠大」時成立，所以改用 n<sub>0</sub> = 2：遞迴式算出 T(2) = 4、T(3) = 5，要 4 ≤ c·2 lg 2 = 2c、5 ≤ c·3 lg 3 ≈ 4.75c，取 c ≥ 2 都成立。為什麼要同時檢查 2 和 3？因為 n ≥ 4 時 ⌊n/2⌋ ≥ 2 會落在已證的範圍裡，但 n = 3 時 ⌊3/2⌋ = 1，不在範圍內，所以 2、3 都要當基底。</p>
+          <h3>下界也一樣：Ω(n lg n)</h3>
+          <p>要證 Θ，上下界分開證。猜 T(n) ≥ d·n lg n，對 n 是 2 的次方（不用處理取整）：</p>
+          <pre class="formula">T(n) ≥ 2·d(n/2) lg(n/2) + n = d·n lg n − d·n + n ≥ d·n lg n   （只要 d ≤ 1）</pre>
+          <p>上界要求 c 夠<b>大</b>、下界要求 d 夠<b>小</b>，方向相反，這是很自然的：上界要蓋得住，下界要壓得住。</p>
+          <h3>怎麼猜</h3>
+          <ul>
+            <li><b>畫遞迴樹或展開幾層</b>，看每層成本與層數（本頁後面幾節）。</li>
+            <li><b>像已知的遞迴式</b>：T(n) = 2T(n/2 + 17) + n 只比 merge sort 多了 +17，n 很大時 17 微不足道，猜 Θ(n lg n)；T(n) = 8T(n/3 + 12) + n² 同理當成 8T(n/3) + n²，主定理 case 3 得 Θ(n²)。</li>
+            <li><b>先證寬鬆的界再收緊</b>：先證 Ω(n)、O(n²)，再慢慢逼近。</li>
+            <li><b>用程式算</b>：T(n) / g(n) 在 n 變大時趨近一個常數，就表示 g 猜對了階。這也是本頁每個答案的驗算方式。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="substitution-traps">
+        <h2>代入法的陷阱：差一個低階項</h2>
+        <div class="panel prose">
+          <p>代入法最常見的失敗不是猜錯答案，而是<b>答案的階猜對了，歸納卻做不下去</b>。看 T(n) = 2T(n/2) + 1，T(1) = 1。遞迴樹每層節點數加倍、每個成本 1，總和 1 + 2 + … + n = 2n − 1，答案顯然是 Θ(n)。可是：</p>
+          <pre class="formula">猜 T(n) ≤ cn：
+T(n) ≤ 2·c(n/2) + 1 = cn + 1         ← 比 cn 多 1，歸納失敗</pre>
+          <p>不管 c 取多大，cn + 1 永遠大於 cn。這時<b>不能</b>說「cn + 1 = O(n)，證完了」，因為歸納要的是「同一個 c」：如果每往上一層就允許常數多一點，往上 lg n 層之後常數早就不是常數了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recurrence-methods-substitution"></div>
+            <figcaption><b>圖 1</b>：同一個遞迴式 T(n) = 2T(n/2) + 1。上排猜 cn，代入後多出 +1，和假設形式不同而失敗；下排多減一個常數 d，代入後得到 cn − 2d + 1，只要 d ≥ 1 就 ≤ cn − d，歸納成立。</figcaption>
+          </figure>
+          <h3>解法：減去一個低階項</h3>
+          <p>改猜 <b>T(n) ≤ cn − d</b>（比原本更強的命題）：</p>
+          <pre class="formula">T(n) ≤ 2(c·n/2 − d) + 1 = cn − 2d + 1 = (cn − d) − (d − 1) ≤ cn − d   （只要 d ≥ 1）</pre>
+          <p>基底 T(1) = 1 ≤ c − d，取 c = 2、d = 1 就成立，而且 2n − 1 正好是精確解。聽起來違反直覺：<b>要證更強的結論反而比較容易</b>。原因是歸納假設也變強了：兩個子問題各自少了 d，合起來少 2d，足以吸收自己多出的 +1。</p>
+          <h3>數值上成立 ≠ 歸納證得出來</h3>
+          <p>用程式照遞迴式算 T(n) = 2T(⌊n/2⌋) + 1 到 n = 2<sup>20</sup>，檢查三個猜測對每個 n 是否成立：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>猜測</th><th>數值檢查（n = 1 到 2<sup>20</sup>）</th><th>歸納法</th></tr></thead>
+              <tbody>
+                <tr><td>T(n) ≤ 1.5n</td><td>n = 4 就不成立（T(4) = 7 &gt; 6）</td><td>不用試了，本來就是錯的</td></tr>
+                <tr><td>T(n) ≤ 2n</td><td>全部成立（例如 T(1024) = 2047 ≤ 2048）</td><td><b>證不出來</b>：代入得 2n + 1</td></tr>
+                <tr><td>T(n) ≤ 2n − 1</td><td>全部成立，2 的次方時等號</td><td>證得出來（d = 1）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第二列是重點：命題本身是對的，只是它「不夠強」，沒辦法當自己的歸納假設。遇到「代入後多出一個低階項」時，就把那個低階項（或它的常數倍）從猜測裡減掉。</p>
+          <details class="code-fold">
+            <summary>看程式碼：照遞迴式填表並檢查猜測</summary>
+            <div class="code-block">
+              <div class="code-head">buildHalf()、checkGuess()：T(n) = 2T(⌊n/2⌋) + 1，找 T(n) &gt; cn − d 的第一個反例</div>
+              <pre class="code">void buildHalf(void) {
+  T1[1] = 1;
+  for (long n = 2; n &lt;= N; n++)
+    T1[n] = 2 * T1[n / 2] + 1;             /* 照遞迴式由小往大填 */
+}
+
+long checkGuess(double c, double d, long n0) {
+  for (long n = n0; n &lt;= N; n++)
+    if (T1[n] &gt; c * n - d) return n;
+  return 0;
+}</pre>
+            </div>
+          </details>
+          <h3>三個常考的「減低階項」</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>直接猜（失敗）</th><th>改猜</th><th>歸納步</th></tr></thead>
+              <tbody>
+                <tr><td>2T(n/2) + 1</td><td>cn → cn + 1</td><td>cn − d</td><td>cn − 2d + 1 ≤ cn − d，d ≥ 1</td></tr>
+                <tr><td>2T(n − 1) + 1（河內塔）</td><td>c·2<sup>n</sup> → c·2<sup>n</sup> + 1</td><td>c·2<sup>n</sup> − d</td><td>c·2<sup>n</sup> − 2d + 1 ≤ c·2<sup>n</sup> − d，d ≥ 1</td></tr>
+                <tr><td>4T(n/2) + n</td><td>cn² → cn² + n</td><td>cn² − dn</td><td>cn² − 2dn + n ≤ cn² − dn，d ≥ 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>規律：<b>減掉的項要和「多出來的項」同階</b>。多出常數就減常數，多出 n 就減 dn。河內塔取 c = d = 1 得 T(n) ≤ 2<sup>n</sup> − 1，正是搬動次數的精確值。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 代入法的鐵則：歸納步最後一行必須是「≤ c·g(n)」<b>原封不動</b>（同一個 c、同一個 g）。寫出 cn + 1、(c + 1)n、cn lg n + n 就停下來的，都是沒證完。</p></div>
+          <h3>另一個陷阱：用錯的猜測「證明」錯的答案</h3>
+          <p>經典的錯誤證明：「T(n) = 2T(n/2) + n，假設 T(n/2) ≤ c(n/2)，則 T(n) ≤ cn + n = O(n)」。錯在最後一步把 cn + n 直接寫成 O(n)，正是上面說的形式不同。真正的答案是 Θ(n lg n)，O(n) 根本不成立。</p>
+        </div>
+      </section>
+
+      <section id="iteration">
+        <h2>迭代法：展開非分治的遞迴式</h2>
+        <div class="panel prose">
+          <p>只有一個遞迴呼叫、每次減掉常數的遞迴式，最直接的方法是<b>一層一層代回去</b>，直到看出規律，再加總。以 T(n) = T(n − 1) + n、T(1) = 1 為例：</p>
+          <pre class="formula">T(n) = T(n−1) + n
+     = T(n−2) + (n−1) + n
+     = T(n−3) + (n−2) + (n−1) + n
+     = T(n−k) + Σ_{j=0}^{k−1} (n − j)
+     = T(1) + 2 + 3 + … + n          （取 k = n − 1）
+     = n(n+1)/2 = Θ(n²)</pre>
+          <p>這種遞迴的「樹」其實是一條鏈：每層只有一個節點，成本從 n 遞減到 1，n 層加起來是三角形面積，所以是 n²。和 T(n/2) + n 比較：那個每層成本減半，總和是等比級數 2n；這個每層只少 1，總和是等差級數 n²/2。<b>減一和除二差非常多。</b></p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recurrence-methods-iteration"></div>
+            <figcaption><b>圖 2</b>：(a) T(n − 1) + n 每層一個節點，成本 n、n − 1、…、1，加起來 Θ(n²)；(b) 2T(n − 1) + 1 每個節點有兩個大小 n − 1 的孩子，每層節點數加倍，第 i 層有 2<sup>i</sup> 個，n 層加起來 2<sup>n</sup> − 1。</figcaption>
+          </figure>
+          <h3>常見的減一型遞迴式</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>展開後</th><th>答案</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>T(n − 1) + 1</td><td>1 + 1 + … + 1</td><td>Θ(n)</td><td>遞迴求和、線性搜尋</td></tr>
+                <tr><td>T(n − 1) + n</td><td>1 + 2 + … + n</td><td>Θ(n²)</td><td>selection sort、insertion sort 最差</td></tr>
+                <tr><td>T(n − 1) + lg n</td><td>lg 1 + lg 2 + … + lg n = lg(n!)</td><td>Θ(n lg n)</td><td>Stirling：lg(n!) = Θ(n lg n)</td></tr>
+                <tr><td>T(n − 1) + n<sup>k</sup> lg n</td><td>Σ i<sup>k</sup> lg i</td><td>Θ(n<sup>k+1</sup> lg n)</td><td>上界每項 ≤ n<sup>k</sup> lg n；下界只取後半 n/2 項</td></tr>
+                <tr><td>T(n − 2) + n</td><td>n + (n − 2) + … 約 n/2 項</td><td>Θ(n²)</td><td>每次減 2 只讓項數少一半</td></tr>
+                <tr><td>2T(n − 1) + 1</td><td>1 + 2 + … + 2<sup>n−1</sup></td><td>Θ(2<sup>n</sup>)</td><td>河內塔</td></tr>
+                <tr><td>2T(n − 1) + n</td><td>精確解 2<sup>n+1</sup> − n − 2</td><td>Θ(2<sup>n</sup>)</td><td>多出的 n 被指數蓋過</td></tr>
+                <tr><td>T(n − 1) + T(n − 2) + 1</td><td>Fibonacci 型</td><td>Θ(φ<sup>n</sup>)，φ ≈ 1.618</td><td>樸素遞迴算 Fibonacci</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「上界取最大項 × 項數、下界只取後半段」是加總 Σ 時最好用的技巧：Σ<sub>i≤n</sub> i<sup>k</sup> lg i 的每一項 ≤ n<sup>k</sup> lg n，共 n 項，所以 ≤ n<sup>k+1</sup> lg n；後半 n/2 項每一項 ≥ (n/2)<sup>k</sup> lg(n/2)，乘起來也是 n<sup>k+1</sup> lg n 的常數倍。上下界同階，就是 Θ。</p>
+          <p>Fibonacci 型的 T(n − 1) + T(n − 2) 很容易被誤認成 Θ(2<sup>n</sup>)。它確實是 O(2<sup>n</sup>)（因為 ≤ 2T(n − 1) + 1），但 T(n − 2) 比 T(n − 1) 小，成長率只有 φ ≈ 1.618：程式算出 T(n)/T(n − 1) 收斂到 1.618，而 T(n)/2<sup>n</sup> 一路趨近 0，所以<b>不是</b> Θ(2<sup>n</sup>)。</p>
+          <h3>三種變形的技巧</h3>
+          <ul>
+            <li><b>乘積型：取 log</b>。T(n) = 2<sup>n</sup>·T(n − 1)，展開得 T(n) = 2<sup>n</sup>·2<sup>n−1</sup>⋯2<sup>2</sup>·T(1)，取 lg：lg T(n) = n + (n − 1) + … + 2 = n(n + 1)/2 − 1，所以 T(n) = Θ(2<sup>n(n+1)/2</sup>) = Θ((√2)<sup>n² + n</sup>)。注意指數裡的常數不能隨便丟：2<sup>n²/2</sup> 和 2<sup>n²</sup> 差了 2<sup>n²/2</sup> 倍，不是同一個 Θ。</li>
+            <li><b>係數隨 n 變：同除</b>。T(n) = n·T(n − 1) + 1，兩邊除以 n!：T(n)/n! = T(n − 1)/(n − 1)! + 1/n!，變成可以直接展開的加法型，T(n)/n! 收斂到 e − 1 ≈ 1.718（T(1) = 1），所以 T(n) = Θ(n!)。</li>
+            <li><b>歷史型：相減消去 Σ</b>。右邊加總「全部前項」的 <span class="term">Full-History Recurrence<small>（全歷史遞迴）</small></span>，寫出 n 和 n − 1 兩條相減。例如 t(n) = n + Σ<sub>k=1</sub><sup>n−1</sup>[t(k) + t(n − k)] = n + 2Σ<sub>k=1</sub><sup>n−1</sup> t(k)，相減得 t(n) − t(n − 1) = 1 + 2t(n − 1)，也就是 t(n) = 3t(n − 1) + 1 = Θ(3<sup>n</sup>)。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：迭代法與全歷史遞迴</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="aT(n−1) + g(n)"><div class="code-head">iterate()：T(n) = a·T(n − 1) + g(n)，由 T(1) 一步步往上算</div><pre class="code">double iterate(int n, double a, double (*g)(int)) {
+  double t = 1;                          /* T(1) */
+  for (int m = 2; m &lt;= n; m++)
+    t = a * t + g(m);                    /* T(m) = a*T(m-1) + g(m) */
+  return t;
+}
+
+double gOne(int m) { (void)m; return 1; }
+double gLin(int m) { return m; }
+double gLog(int m) { return log2(m); }</pre></div>
+              <div class="code-block" data-tab="全歷史遞迴"><div class="code-head">history()：T(n) = n + Σ T(k)，邊算邊累加前綴和</div><pre class="code">double history(int n) {
+  double sum = 0, t = 1;                 /* sum = T(1) + ... + T(m-1) */
+  for (int m = 2; m &lt;= n; m++) {
+    sum += t;
+    t = m + sum;
+  }
+  return t;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式算出 T(n − 1) + n 在 n = 10、100、1000、10000 時除以 n² 是 0.55、0.505、0.5005、0.5000，收斂到 1/2，就是 n(n + 1)/2 的首項係數；2T(n − 1) + n 在 n = 5、10、20、30 的值 57、2036、2097130、2147483616 都等於 2<sup>n+1</sup> − n − 2；history(n) 的前幾項 3、7、15、31、63 正好是 2<sup>n</sup> − 1（這個 history 沒有乘 2，所以化簡成 2T(n − 1) + 1）。</p>
+        </div>
+      </section>
+
+      <section id="recursion-tree">
+        <h2>不平衡的遞迴樹</h2>
+        <div class="panel prose">
+          <p>T(n) = T(n/3) + T(2n/3) + n 是遞迴樹法的招牌例題：例如 quicksort 每次都切成 1:2 的比例，就是這條遞迴式。兩個子問題大小不同，主定理沒有單一的 b 可用，只能把樹畫出來。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recurrence-methods-unbalanced"></div>
+            <figcaption><b>圖 3</b>：T(n) = T(n/3) + T(2n/3) + n 的遞迴樹。每個節點的兩個孩子大小加起來等於自己，所以每個滿的層成本都是 n。藍色是每次取 1/3 的最短路徑，最先縮到 1；橘色是每次取 2/3 的最長路徑，決定樹高。</figcaption>
+          </figure>
+          <h3>三個觀察</h3>
+          <ol>
+            <li><b>每個滿的層成本都是 n</b>：大小 s 的節點分成 s/3 和 2s/3，加起來還是 s。第 i 層所有節點的大小總和一直是 n，成本也是 n。</li>
+            <li><b>最短路徑</b>每次乘 1/3，走 log<sub>3</sub> n 層就到 1；在那之前每一層都是滿的。</li>
+            <li><b>最長路徑</b>每次乘 2/3，要 log<sub>3/2</sub> n 層才到 1，這是樹高。log<sub>3</sub> n 層以下開始有分支結束，那些層<b>不滿</b>，成本 &lt; n。</li>
+          </ol>
+          <p>所以總成本夾在兩個界之間：</p>
+          <pre class="formula">下界：log₃ n 個滿的層，每層 n          → T(n) ≥ n·log₃ n   = Ω(n lg n)
+上界：最多 log_{3/2} n + 1 層，每層 ≤ n  → T(n) ≤ n·(log_{3/2} n + 1) = O(n lg n)</pre>
+          <p>log<sub>3</sub> n = lg n / lg 3 ≈ 0.63 lg n，log<sub>3/2</sub> n = lg n / lg 1.5 ≈ 1.71 lg n，<b>兩個只差常數倍</b>，所以 T(n) = Θ(n lg n)。不平衡只影響常數，不影響階。以 n = 81 為例（下方動畫的示範），程式算出第 0～4 層都是滿的、每層 81，第 5 層開始不滿（77.3），最深到第 10 層；內部節點總成本 612，落在下界 81 × 5 = 405 和上界 81 × 11 = 891 之間。</p>
+          <h3>分割比例加起來不等於 1 呢？</h3>
+          <p>一般化：T(n) = T(a<sub>1</sub>n) + T(a<sub>2</sub>n) + n<sup>k</sup>。一個節點的兩個孩子成本合計是自己的 r = a<sub>1</sub><sup>k</sup> + a<sub>2</sub><sup>k</sup> 倍，所以滿的層一層層乘 r：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>r</th><th>每層成本</th><th>總和</th><th>例子（k = 1）</th></tr></thead>
+              <tbody>
+                <tr><td>r &lt; 1</td><td>等比遞減</td><td>≤ n<sup>k</sup>/(1 − r)，<b>Θ(n<sup>k</sup>)</b>，樹根主導</td><td>T(n/5) + T(7n/10) + n：r = 0.9 → Θ(n)，上界 10n<br>T(n/6) + T(7n/9) + n：r = 17/18 → Θ(n)，上界 18n</td></tr>
+                <tr><td>r = 1</td><td>滿的層都一樣</td><td>每層 × Θ(lg n) 層，<b>Θ(n<sup>k</sup> lg n)</b></td><td>T(n/3) + T(2n/3) + n、T(n/4) + T(3n/4) + n</td></tr>
+                <tr><td>r &gt; 1</td><td>越往下越重</td><td>Θ(n<sup>p</sup>)，p 由 a<sub>1</sub><sup>p</sup> + a<sub>2</sub><sup>p</sup> = 1 決定（下面的 Akra–Bazzi）</td><td>T(n/2) + T(3n/4) + n：p ≈ 1.507</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>r &lt; 1 的情況是 <span class="term">Median of Medians<small>（中位數的中位數）</small></span> 選擇演算法線性時間的來源：T(n) ≤ T(n/5) + T(7n/10) + O(n)，1/5 + 7/10 = 9/10 &lt; 1，所以 O(n)。考題常把它和 r = 1 混在一起考：<b>先把比例加起來，&lt; 1 是 Θ(n)，= 1 才是 Θ(n lg n)</b>。</p>
+          <p>r = 1 但 f(n) = n<sup>2</sup> 時，r 要重算：(1/3)² + (2/3)² = 5/9 &lt; 1，所以 T(n/3) + T(2n/3) + n² = Θ(n²)。r 取決於 k，不是只看比例。</p>
+          <details class="code-fold">
+            <summary>看程式碼：逐層加總不平衡遞迴樹</summary>
+            <div class="code-block">
+              <div class="code-head">buildTree()、treeRatio()：遞迴走過每個節點，把成本加到所在的層，並記錄最淺、最深的葉子</div>
+              <pre class="code">#define MAXD 64
+double levelCost[MAXD];   /* levelCost[d]：第 d 層所有內部節點的成本總和 */
+long levelNodes[MAXD];    /* 第 d 層的內部節點數 */
+long leaves;              /* 葉子數：大小 &lt; 1 的子問題，每片成本 1 */
+int minLeaf = MAXD, maxLeaf = 0;   /* 最淺、最深的葉子在第幾層 */
+
+void buildTree(double n, int d, double a1, double a2, double k) {
+  if (n &lt; 1) {                           /* 子問題小於 1：葉子，成本 Θ(1) */
+    leaves++;
+    if (d &lt; minLeaf) minLeaf = d;
+    if (d &gt; maxLeaf) maxLeaf = d;
+    return;
+  }
+  levelNodes[d]++;
+  levelCost[d] += pow(n, k);             /* 這個節點自己做 f(n) = n^k */
+  buildTree(a1 * n, d + 1, a1, a2, k);   /* 小的那一塊：最快縮到底 */
+  buildTree(a2 * n, d + 1, a1, a2, k);   /* 大的那一塊：最長的路徑在這邊 */
+}
+
+double treeRatio(double a1, double a2, double k) {
+  double r = pow(a1, k) + pow(a2, k);    /* 層還是滿的時候，下一層是這一層的 r 倍 */
+  if (fabs(r - 1) &lt; 1e-9)
+    printf("r = 1：每層 &lt;= n^k，層數在 log_{1/a1} n 和 log_{1/a2} n 之間 → Θ(n^k lg n)\n");
+  else if (r &lt; 1)
+    printf("r &lt; 1：每層成本等比遞減，總和 &lt;= n^k / (1 - r) → Θ(n^k)\n");
+  else
+    printf("r &gt; 1：越往下越重，用 Akra-Bazzi 求指數 p\n");
+  return r;
+}</pre>
+            </div>
+          </details>
+          <h3>小擾動不影響答案</h3>
+          <p>T(n) = T(n/2 + √n) + n、T(n) = 8T(n/3 + 12) + n² 這類多了 +√n、+12 的寫法，n 夠大時 n/2 + √n ≤ 3n/4、n/3 + 12 ≤ n/2.9，用遞迴樹或代入法都可以把它夾在兩個乾淨的遞迴式之間，答案和去掉擾動時相同：前者 Θ(n)，後者 Θ(n²)。取上下高斯也是一樣的道理。</p>
+          <h3>f(n) 在主定理空隙裡：逐層加總</h3>
+          <p>aT(n/b) + f(n) 的形狀但 f 和 n<sup>log<sub>b</sub> a</sup> 只差 lg 倍時，也是畫遞迴樹逐層加。令 j 為「從底往上數的層數」，第 j 層成本通常會變成 n<sup>log<sub>b</sub> a</sup> 乘上 j 的某個函數，關鍵就是三個級數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>每層成本（j = 1 … log n）</th><th>級數</th><th>總和</th><th>考過的例子</th></tr></thead>
+              <tbody>
+                <tr><td>n<sup>e</sup> · j</td><td>Σ j ≈ (log n)²/2</td><td>Θ(n<sup>e</sup> lg² n)</td><td>2T(n/4) + √n lg n → Θ(√n lg² n)</td></tr>
+                <tr><td>n<sup>e</sup> / j</td><td>調和級數 Σ 1/j ≈ ln log n</td><td>Θ(n<sup>e</sup> lg lg n)</td><td>2T(n/2) + n/lg n、27T(n/3) + n³/lg n</td></tr>
+                <tr><td>n<sup>e</sup> / j²</td><td>Σ 1/j² → π²/6</td><td>Θ(n<sup>e</sup>)</td><td>2T(n/2) + n/lg² n → Θ(n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這三種的完整推導和數值驗證在主定理頁的<a href="master-theorem.html#extended">「延伸的 case 2」</a>。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：不平衡遞迴樹</h2>
+        <div class="panel prose">
+          <p>輸入兩個分割比例 a<sub>1</sub>、a<sub>2</sub>（分數或小數）、每個節點成本 f(n) = n<sup>k</sup> 的 k，以及問題大小 n，動畫會一層一層畫出遞迴樹：每個框的寬度依分割比例排（小的比例在左），框內是子問題大小；大小小於 1 就是葉子，不再往下畫。右邊是每層的節點數和總成本長條。畫完後標出最短路徑（每次取小的比例）和最長路徑（每次取大的比例），最後依 r = a<sub>1</sub><sup>k</sup> + a<sub>2</sub><sup>k</sup> 和 1 的大小關係得出上下界。很窄的節點會合併成一個長框。</p>
+        </div>
+        <div class="viz" data-viz="unbalanced-tree"></div>
+      </section>
+
+      <section id="variable-change">
+        <h2>變數代換：T(√n) 型</h2>
+        <div class="panel prose">
+          <p>T(n) = 2T(√n) + lg n 的子問題大小是 √n，不是 n/b，主定理不能直接用。關鍵觀察：<b>開根號對 lg n 來說就是除以 2</b>，因為 lg √n = (lg n)/2。所以令 m = lg n（n = 2<sup>m</sup>），定義 S(m) = T(2<sup>m</sup>)：</p>
+          <pre class="formula">T(2^m) = 2T(2^(m/2)) + m
+S(m)   = 2S(m/2)     + m       ← merge sort 的遞迴式
+S(m)   = Θ(m lg m)
+T(n)   = Θ(lg n · lg lg n)       （把 m = lg n 換回去）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recurrence-methods-sqrt"></div>
+            <figcaption><b>圖 4</b>：上排 n 每次開根號，65536 → 256 → 16 → 4 → 2；下排 m = lg n 每次除以 2，16 → 8 → 4 → 2 → 1。兩排是同一件事，所以 T(√n) 型的遞迴只有 lg lg n 層。</figcaption>
+          </figure>
+          <p>層數也可以直接看：n 開 i 次根號是 n<sup>1/2<sup>i</sup></sup>，要縮到 2 需要 2<sup>i</sup> = lg n，i = lg lg n 層。每層成本是 lg n（第 i 層有 2<sup>i</sup> 個節點、每個 lg(n<sup>1/2<sup>i</sup></sup>) = lg n / 2<sup>i</sup>），乘起來 Θ(lg n · lg lg n)，和代換的結果相同。考題設 n = 2<sup>2<sup>m</sup></sup>，就是為了讓每次開根號後都還是整數。</p>
+          <h3>常見的 T(√n) 型</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>代換後（m = lg n）</th><th>答案</th></tr></thead>
+              <tbody>
+                <tr><td>T(√n) + 1</td><td>S(m/2) + 1 = Θ(lg m)</td><td>Θ(lg lg n)</td></tr>
+                <tr><td>T(√n) + lg n</td><td>S(m/2) + m = Θ(m)</td><td>Θ(lg n)</td></tr>
+                <tr><td>2T(√n) + 1</td><td>2S(m/2) + 1 = Θ(m)</td><td>Θ(lg n)</td></tr>
+                <tr><td>2T(√n) + lg n</td><td>2S(m/2) + m = Θ(m lg m)</td><td>Θ(lg n lg lg n)</td></tr>
+                <tr><td>4T(√n) + lg² n</td><td>4S(m/2) + m² = Θ(m² lg m)</td><td>Θ(lg² n lg lg n)</td></tr>
+                <tr><td>√n · T(√n) + n</td><td>先除以 n：R(n) = T(n)/n 滿足 R(n) = R(√n) + 1</td><td>R = Θ(lg lg n)，T(n) = Θ(n lg lg n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列的係數 √n 不是常數，直接代換會卡住。先兩邊除以 n：T(n)/n = √n·T(√n)/n + 1 = T(√n)/√n + 1，令 R(n) = T(n)/n 就變成 R(√n) + 1。<b>係數和 n 有關時，先想辦法除掉它</b>，和上一節的「n·T(n − 1) 除以 n!」是同一招。</p>
+          <details class="code-fold">
+            <summary>看程式碼：代換前後算出同一個值</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="原式 T(n)"><div class="code-head">Tsqrt()：T(n) = 2T(√n) + lg n，n ≤ 2 時為 1</div><pre class="code">double Tsqrt(double n) {
+  if (n &lt;= 2) return 1;
+  return 2 * Tsqrt(sqrt(n)) + log2(n);
+}</pre></div>
+              <div class="code-block" data-tab="代換後 S(m)"><div class="code-head">S()：S(m) = T(2^m) = 2S(m/2) + m</div><pre class="code">double S(double m) {
+  if (m &lt;= 1) return 1;
+  return 2 * S(m / 2) + m;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式在 n = 2<sup>16</sup>、2<sup>64</sup>、2<sup>256</sup>、2<sup>512</sup> 算出 T(n) = 80、448、2304、5120，和 S(lg n) 完全相同；除以 lg n · lg lg n 的比值是 1.25、1.167、1.125、1.111，往 1 收斂（多出來的是葉子層的 lg n，佔 1/lg lg n）。</p>
+        </div>
+      </section>
+
+      <section id="akra-bazzi">
+        <h2>Akra–Bazzi 定理（簡介）</h2>
+        <div class="panel prose">
+          <p>不平衡遞迴樹的結論可以一般化成 <span class="term">Akra–Bazzi Theorem<small>（Akra–Bazzi 定理）</small></span>，它處理子問題大小不同的遞迴式：</p>
+          <pre class="formula">T(n) = Σ_{i=1}^{k} a_i · T(b_i · n) + g(n)      （a_i &gt; 0，0 &lt; b_i &lt; 1，k 是常數）
+
+步驟 1：解出實數 p，使 Σ a_i · b_i^p = 1
+步驟 2：T(n) = Θ( n^p · (1 + ∫_1^n g(u) / u^(p+1) du) )</pre>
+          <p>條件：g(n) 要滿足 <span class="term">Polynomial-Growth Condition<small>（多項式成長條件）</small></span>，大致是「n 變成常數倍時，g 也只變常數倍」，像 n<sup>k</sup>、n lg n 都可以，2<sup>n</sup> 就不行。子問題大小加上 O(n / lg² n) 以內的擾動（例如取整數、+√n）也不影響答案，這就是上一節小擾動可以忽略的理論根據。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>p</th><th>積分 ∫ g(u)/u<sup>p+1</sup> du</th><th>答案</th></tr></thead>
+              <tbody>
+                <tr><td>T(n/3) + T(2n/3) + n</td><td>1（1/3 + 2/3 = 1）</td><td>∫ 1/u du = ln n</td><td>Θ(n lg n)</td></tr>
+                <tr><td>T(n/2) + T(n/3) + n</td><td>≈ 0.788</td><td>∫ u<sup>−0.788</sup> du ≈ n<sup>0.212</sup>/0.212</td><td>n<sup>0.788</sup> · n<sup>0.212</sup> = Θ(n)</td></tr>
+                <tr><td>T(n/2) + T(3n/4) + n</td><td>≈ 1.507</td><td>∫ u<sup>−1.507</sup> du 收斂到常數</td><td>Θ(n<sup>1.507</sup>)</td></tr>
+                <tr><td>aT(n/b) + n<sup>k</sup>（主定理）</td><td>log<sub>b</sub> a</td><td>依 k 和 p 的大小</td><td>得到主定理的三種 case</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>p 的意義和遞迴樹的 r 一致：p &lt; k 時 r &lt; 1（樹根主導，答案是 g(n)）；p = k 時 r = 1（多一個 lg n）；p &gt; k 時 r &gt; 1（葉子主導，答案是 n<sup>p</sup>）。p 通常不是整數，也常常沒有封閉形式，要用數值方法解，例如下面的二分法。主定理就是 k = 1、只有一種子問題大小的特例，所以 Akra–Bazzi <b>比主定理更一般</b>。考題多半只考這些性質，不會要你算積分。</p>
+          <details class="code-fold">
+            <summary>看程式碼：用二分法解 p</summary>
+            <div class="code-block">
+              <div class="code-head">akraP()：解 a1^p + a2^p = 1</div>
+              <pre class="code">double akraP(double a1, double a2) {
+  double lo = -10, hi = 10;
+  for (int it = 0; it &lt; 200; it++) {
+    double mid = (lo + hi) / 2;
+    if (pow(a1, mid) + pow(a2, mid) &gt; 1) lo = mid;   /* 和太大：p 要再大 */
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}</pre>
+            </div>
+          </details>
+          <p>程式解出 (1/2)<sup>p</sup> + (1/3)<sup>p</sup> = 1 的 p = 0.7879、(1/2)<sup>p</sup> + (3/4)<sup>p</sup> = 1 的 p = 1.5071、(1/3)<sup>p</sup> + (2/3)<sup>p</sup> = 1 的 p = 1.0000。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>遞迴式速查與比較題</h2>
+        <div class="panel prose">
+          <p>複選題最愛一次列五個遞迴式問哪些對。先判斷<b>形狀</b>，再選工具：</p>
+          <ol>
+            <li>aT(n/b) + f(n)，a、b 是常數 → 主定理；f 和 n<sup>log<sub>b</sub> a</sup> 只差 lg 倍 → 遞迴樹逐層加。</li>
+            <li>幾個 T(比例·n) 相加 → 先算 r（比例的 k 次方和），&lt; 1、= 1、&gt; 1 三種。</li>
+            <li>T(n − c) → 迭代法展開成級數；有乘積或係數 n → 取 log 或同除。</li>
+            <li>T(√n) → 令 m = lg n；係數有 √n → 先除以 n。</li>
+            <li>Σ 全部前項 → 相減。</li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>答案</th><th>一句話理由</th></tr></thead>
+              <tbody>
+                <tr><td>T(n/2) + 1</td><td>Θ(lg n)</td><td>lg n 層、每層 1（binary search）</td></tr>
+                <tr><td>T(n/2) + n</td><td>Θ(n)</td><td>n + n/2 + n/4 + … ≤ 2n</td></tr>
+                <tr><td>T(n/2) + √n</td><td>Θ(√n)</td><td>公比 1/√2 的等比級數</td></tr>
+                <tr><td>2T(n/2) + 1</td><td>Θ(n)</td><td>1 + 2 + … + n，葉子主導</td></tr>
+                <tr><td>2T(n/2) + n</td><td>Θ(n lg n)</td><td>每層 n、lg n 層</td></tr>
+                <tr><td>T(n/3) + T(2n/3) + n</td><td>Θ(n lg n)</td><td>比例和 = 1</td></tr>
+                <tr><td>T(n/5) + T(7n/10) + n</td><td>Θ(n)</td><td>比例和 = 0.9 &lt; 1</td></tr>
+                <tr><td>T(n − 1) + 1</td><td>Θ(n)</td><td>n 層、每層 1</td></tr>
+                <tr><td>T(n − 1) + n</td><td>Θ(n²)</td><td>等差級數</td></tr>
+                <tr><td>2T(n − 1) + 1</td><td>Θ(2<sup>n</sup>)</td><td>每層節點加倍</td></tr>
+                <tr><td>T(n − 1) + T(n − 2) + 1</td><td>Θ(φ<sup>n</sup>)</td><td>Fibonacci，不是 Θ(2<sup>n</sup>)</td></tr>
+                <tr><td>2T(√n) + lg n</td><td>Θ(lg n lg lg n)</td><td>m = lg n，化成 2S(m/2) + m</td></tr>
+                <tr><td>T(√n) + lg n</td><td>Θ(lg n)</td><td>lg n + (lg n)/2 + … ≤ 2 lg n</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>用程式驗算：T(n) / 答案 是否趨近常數</h3>
+          <p>每個答案都可以用程式檢查：照遞迴式算出 T(n)，除以猜的 g(n)，n 變大時比值穩定，階就對了。下表都取下高斯、T(0) = T(1) = 1：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>除以</th><th>n = 2<sup>10</sup></th><th>n = 2<sup>15</sup></th><th>n = 2<sup>20</sup></th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>T(n/3) + T(2n/3) + n</td><td>n lg n</td><td>1.047</td><td>1.057</td><td>1.073</td><td>緩慢上升、有界，理論極限約 1.089</td></tr>
+                <tr><td>T(n/4) + T(3n/4) + n</td><td>n lg n</td><td>1.194</td><td>1.196</td><td>1.202</td><td>比例越不平衡，常數越大（樹越高）</td></tr>
+                <tr><td>T(n/5) + T(7n/10) + n</td><td>n</td><td>6.52</td><td>7.97</td><td>8.86</td><td>往上界 10 靠近</td></tr>
+                <tr><td>T(n/6) + T(7n/9) + n</td><td>n</td><td>8.93</td><td>11.67</td><td>13.59</td><td>公比 17/18 很接近 1，收斂慢，但不超過 18</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後兩列的比值上升得慢，容易讓人懷疑是不是 n lg n。判斷方法：如果答案其實是 n lg n，T(n)/n 會跟著 lg n 等量增加：n 每大 32 倍，lg n 就多 5，比值的增量應該差不多固定；這裡的增量卻一次比一次小（+1.45、+0.89 與 +2.74、+1.92），是在往一個常數收斂。最上面兩列除以 n lg n 時的 1.09、1.23 也有意義：它們是 1/H，H = −a lg a − (1 − a) lg(1 − a) 是分割比例的熵，比例越不平衡 H 越小、常數越大。收斂得很慢，誤差大約和 1/lg n 成正比：以 1/3 + 2/3 為例，n = 3<sup>20</sup> 時比值約 1.070，n = 3<sup>40</sup> 時約 1.080，lg n 加倍、和 1.089 的差距就減半。</p>
+          <details class="code-fold">
+            <summary>看程式碼：整數版的不平衡遞迴</summary>
+            <div class="code-block">
+              <div class="code-head">buildUnbalanced()：T(n) = T(⌊n/p⌋) + T(⌊qn/r⌋) + n，由小到大填表</div>
+              <pre class="code">static double TU[N + 1];
+
+void buildUnbalanced(int p, int q, int r) {
+  TU[0] = TU[1] = 1;
+  for (long n = 2; n &lt;= N; n++)
+    TU[n] = TU[n / p] + TU[q * n / r] + n;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>由程式寫遞迴式再求解</td><td>很常考</td><td>數遞迴呼叫的次數與大小 → 數自己做的事（常數迴圈仍是常數）→ 選工具解</td><td><a class="q-link" href="#q-al-0083">例題</a> <a class="q-link" href="#q-al-0163">例題</a> <a class="q-link" href="#q-al-0193">例題</a></td></tr>
+              <tr><td>減一型展開（迭代法）</td><td>很常考</td><td>代回 k 層找規律 → 寫成級數 → 上界取最大項 × 項數、下界取後半段</td><td><a class="q-link" href="#q-al-0139">例題</a> <a class="q-link" href="#q-al-0010">例題</a> <a class="q-link" href="#q-al-0215">例題</a></td></tr>
+              <tr><td>代入法證明（含減低階項）</td><td>常考</td><td>寫出 T ≤ c·g(n) − 低階項 → 代入假設 → 整理成「同形 − 非負」→ 處理基底</td><td><a class="q-link" href="#q-al-0179">例題</a> <a class="q-link" href="#q-al-0216">例題</a> <a class="q-link" href="#q-al-0219">例題</a></td></tr>
+              <tr><td>不平衡遞迴樹</td><td>常考</td><td>算 r = Σ 比例<sup>k</sup> → r &lt; 1 得 Θ(f)、r = 1 用最短與最長路徑夾出 Θ(f lg n)</td><td><a class="q-link" href="#q-al-0132">例題</a> <a class="q-link" href="#q-al-0214">例題</a> <a class="q-link" href="#q-al-0217">例題</a></td></tr>
+              <tr><td>主定理空隙：逐層加總</td><td>常考</td><td>寫第 i 層成本 → 令 j = 由下往上數 → Σ j、Σ 1/j、Σ 1/j²</td><td><a class="q-link" href="#q-al-0019">例題</a> <a class="q-link" href="#q-al-0014">例題</a> <a class="q-link" href="#q-al-0059">例題</a></td></tr>
+              <tr><td>變數代換 T(√n)</td><td>常考</td><td>m = lg n、S(m) = T(2<sup>m</sup>) → 套主定理 → 換回 n；係數有 √n 先除以 n</td><td><a class="q-link" href="#q-al-0104">例題</a> <a class="q-link" href="#q-al-0171">例題</a> <a class="q-link" href="#q-al-0218">例題</a></td></tr>
+              <tr><td>複選：一次比多個遞迴式</td><td>很常考</td><td>先分形狀再選工具；Fibonacci、乘積型、比例和 &lt; 1 是常見陷阱</td><td><a class="q-link" href="#q-al-0072">例題</a> <a class="q-link" href="#q-al-0033">例題</a> <a class="q-link" href="#q-al-0220">例題</a></td></tr>
+              <tr><td>全歷史遞迴</td><td>偶爾</td><td>寫出 n、n − 1 兩式相減消去 Σ → 化成 aT(n − 1) + c</td><td><a class="q-link" href="#q-al-0033">例題</a> <a class="q-link" href="#q-al-0221">例題</a></td></tr>
+              <tr><td>Akra–Bazzi 觀念</td><td>偶爾</td><td>p 由 Σ a<sub>i</sub>b<sub>i</sub><sup>p</sup> = 1 決定、是實數；比主定理一般；g 要多項式成長</td><td><a class="q-link" href="#q-al-0128">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 代入後得到 cn + 1，反正是 O(n)，證完了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 歸納結論必須和假設同形（同一個 c）；多出低階項就改猜 cn − d</span> <a class="q-link" href="#q-al-0179">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> T(n) ≤ cn + n = O(n)，所以 2T(n/2) + n 是 O(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 這是經典的錯誤證明，常數每層加 1 就不是常數；答案是 Θ(n lg n)</span> <a class="q-link" href="#q-al-0213">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 4T(n/2) + n 猜 cn² 證不出來，所以答案不是 Θ(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 階沒錯，只是要減一個低階項 dn 才能歸納</span> <a class="q-link" href="#q-al-0216">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> T(n/3) + T(2n/3) + n 的樹高是 log₃ n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 樹高由最長路徑 log<sub>3/2</sub> n 決定；log₃ n 以下的層不滿，只能說 ≤ n</span> <a class="q-link" href="#q-al-0214">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩個子問題的遞迴都是 Θ(n lg n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先把比例加起來：T(n/6) + T(7n/9) + n 的比例和 17/18 &lt; 1，是 Θ(n)</span> <a class="q-link" href="#q-al-0132">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> T(n − 2) + n 每次減 2，應該比 n² 小</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 減常數只改變項數的常數倍，仍是 Θ(n²)；lg n 只來自「除以常數」</span> <a class="q-link" href="#q-al-0215">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> T(n − 1) + T(n − 2) + 1 是 Θ(2<sup>n</sup>)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 Θ(φ<sup>n</sup>)，只是 O(2<sup>n</sup>)，不是 Θ(2<sup>n</sup>)</span> <a class="q-link" href="#q-al-0220">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞迴回傳 1 + 2 + … + n，所以時間是 Θ(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 回傳值的大小不是執行時間；sum(n − 1) + n 只呼叫 n 次，Θ(n)</span> <a class="q-link" href="#q-al-0083">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> T(√n) 就當成 T(n/2) 套主定理</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 令 m = lg n，√n 變成 m/2；2T(√n) + lg n 是 Θ(lg n lg lg n)</span> <a class="q-link" href="#q-al-0104">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> √n·T(√n) + n 直接代換 m = lg n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 係數和 n 有關，先兩邊除以 n，得 R(√n) + 1，T(n) = Θ(n lg lg n)</span> <a class="q-link" href="#q-al-0072">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 2<sup>n</sup>·T(n − 1) 的答案是 Θ(2<sup>n²</sup>)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 取 lg 得 n(n + 1)/2，指數裡的 1/2 不能丟，是 Θ(2<sup>n(n+1)/2</sup>)</span> <a class="q-link" href="#q-al-0132">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Σ T(k) 有 n 項，所以全歷史遞迴大約是 n²</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相減消去 Σ 後是 2T(n − 1) + 1 型，指數成長</span> <a class="q-link" href="#q-al-0221">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Akra–Bazzi 的 p 一定是整數，而且比主定理窄</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> p 是實數，常要數值求解；主定理是它的特例</span> <a class="q-link" href="#q-al-0128">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="recurrence-methods"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz-core.js?v=c45cf013"></script>
+  <script src="../../../assets/js/viz/algorithms/recurrence-methods.js?v=c45cf013"></script>
+</body>
+</html>
