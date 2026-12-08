@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File-System Interface 檔案系統介面與目錄結構 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="檔案屬性與 open-file table、存取方式、五種目錄結構、hard／symbolic link、mount、權限與一致性語意。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=1ab15064">
+  <script src="../../../assets/js/theme.js?v=1ab15064"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="file-systems" data-chno="9" data-topic="operating-systems/file-systems/file-system-interface" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch9 File Systems 檔案系統 › File-System Interface 檔案系統介面與目錄結構</nav>
+      <div class="topic-head">
+        <h1>File-System Interface 檔案系統介面與目錄結構<small>檔案怎麼開、目錄怎麼排、link 怎麼刪、誰能讀寫、修改何時被看到</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 File Systems</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">open-file table</span>
+          <span class="chip">directory structure</span>
+          <span class="chip">hard / symbolic link</span>
+          <span class="chip">protection</span>
+          <span class="chip">consistency semantics</span>
+        </div>
+      </div>
+
+      <section id="file-concept">
+        <h2>檔案是什麼：屬性、FCB 與類型</h2>
+        <div class="panel prose">
+          <p>磁碟、SSD 只認得「第幾個 block」，使用者卻想用「報告.docx」這種名字存東西，而且希望關機之後還在。作業系統在兩者之間提供一層抽象：<span class="term">File<small>（檔案）</small></span>，一組有名字、存在 secondary storage 上的相關資料，是使用者能配置的最小邏輯儲存單位。使用者只要記得名字，OS 負責記住它在磁碟哪裡、多大、誰可以用。這一頁講的是「使用者和程式看到的檔案系統」：檔案怎麼操作、目錄怎麼組織、怎麼保護與共享；資料 block 怎麼配置在 Allocation Methods 檔案配置方法與 inode（籌備中）。</p>
+          <h3>檔案屬性</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>屬性</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>Name</td><td>給人看的名字，唯一以人類可讀形式保存的屬性</td></tr>
+                <tr><td>Identifier</td><td>檔案系統內部的唯一編號（UNIX 的 inode 編號），OS 用它而不是用名字辨認檔案</td></tr>
+                <tr><td>Type</td><td>支援多種類型的系統才需要</td></tr>
+                <tr><td>Location</td><td>資料放在裝置的哪些 block</td></tr>
+                <tr><td>Size</td><td>目前大小（bytes 或 blocks），有些系統還記錄上限</td></tr>
+                <tr><td>Protection</td><td>誰可以讀、寫、執行</td></tr>
+                <tr><td>Timestamps、user ID</td><td>建立、最後修改、最後存取時間，擁有者</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這些資訊（名字以外）存在每個檔案一份的 <span class="term">File Control Block<small>（檔案控制區塊，FCB）</small></span>，UNIX 叫 <span class="term">inode<small>（索引節點）</small></span>：擁有者、群組、權限、大小、時間戳、資料 block 的位置都在這裡。<b>名字不在 inode 裡</b>，而是放在目錄：目錄的每一項只是「名字 → inode 編號」。正因為名字和 inode 分開，同一個 inode 才能有好幾個名字（hard link），改名也不用動到 inode。</p>
+          <h3>inode 放在哪裡：一個位置計算</h3>
+          <p>inode 通常集中在磁碟上一塊 <b>inode table</b>，大小固定，所以給 inode 編號就能直接算出位置。例：block 4 KB、inode 128 bytes、inode table 從第 2 個 block 開始。一個 block 放 4096 / 128 = 32 個 inode，inode 70 在 inode table 的第 ⌊70 / 32⌋ = 2 個 block，也就是磁碟的 block 2 + 2 = 4；位元組位址 = 2 × 4096 + 70 × 128 = 17152，若 sector 是 512 bytes，要讀第 ⌊17152 / 512⌋ = 33 個 sector。inode table 的 block 數 × 每個 block 的 inode 數 = 檔案系統最多能有幾個檔案，和資料區有多大無關（空檔案也要一個 inode）。</p>
+          <h3>檔案類型與副檔名</h3>
+          <p>副檔名（.c、.jpg）是給人和應用程式的提示。Windows 用副檔名決定雙擊時用哪個程式開；<b>UNIX 的 kernel 完全不看副檔名</b>，執行檔靠的是執行權限和檔案開頭的 <b>magic number</b>（例如 ELF 執行檔開頭是 <code>0x7f 'E' 'L' 'F'</code>，腳本開頭是 <code>#!</code>）。把 a.out 改名成 a.txt 照樣能執行。</p>
+          <p>檔案內部結構方面，UNIX 把檔案看成單純的 <b>byte stream</b>，記錄怎麼切由應用程式自己決定；OS 支援的結構越多，kernel 越複雜。磁碟以 block 為單位配置，檔案最後一個 block 沒用完的部分就是內部碎片：block 越大，浪費越多。</p>
+        </div>
+      </section>
+
+      <section id="file-operations">
+        <h2>檔案操作與 Open-File Table</h2>
+        <div class="panel prose">
+          <p>OS 提供的基本操作：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>create</td><td>找空間、配一個 FCB，在目錄新增一項</td></tr>
+                <tr><td>open／close</td><td>開檔：找到檔案、建立開檔資訊，回傳一個 handle（UNIX 的 file descriptor）；關檔：釋放這些資訊</td></tr>
+                <tr><td>read／write</td><td>從目前位置（file pointer）讀寫，完成後位置往後移</td></tr>
+                <tr><td>reposition（seek）</td><td>只改 file pointer，<b>不做任何 I/O</b></td></tr>
+                <tr><td>delete</td><td>刪掉目錄項；沒有其他名字也沒人開著時，才釋放 FCB 和空間</td></tr>
+                <tr><td>truncate</td><td>保留屬性，把長度設成 0、釋放資料空間</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>為什麼要先 open</h3>
+          <p>每次 read、write 都用名字找檔案，就要每次搜尋目錄（下面會算到一次路徑解析可能讀好幾次磁碟）。所以 OS 要求先 <code>open()</code>：搜尋目錄一次，把 FCB 讀進記憶體，建立一筆開檔資訊，回傳一個小整數；之後的操作直接用這個號碼找到檔案。檔案若已經被別人開著，FCB 已在記憶體，就不必再讀一次。</p>
+          <p>開檔資訊分兩層：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>表</th><th>一項代表</th><th>放什麼</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Per-process Open-File Table<small>（行程開檔表）</small></span></td><td>這個行程開的一個檔案</td><td><b>file pointer</b>（讀寫到哪裡）、存取權限（唯讀或讀寫）、指向 system-wide 表的指標</td></tr>
+                <tr><td><span class="term">System-wide Open-File Table<small>（系統開檔表）</small></span></td><td>一個被開啟的檔案</td><td>FCB 的複本：<b>磁碟位置</b>、大小、時間；<b>open count</b>：有幾個開檔動作還沒關閉</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>open count 每次 open +1、close −1；歸零時這一項才能移出記憶體。file pointer 放 per-process，因為兩個行程開同一個檔案時，各自讀到不同位置。</p>
+          <p>實際的 UNIX 做成<b>三層</b>：每個行程的 <b>fd 表</b> → 系統共用的 <b>open-file 項目</b>（offset、開檔模式、refs）→ 記憶體中的 <b>inode</b>（open count）。<b>每次呼叫 open() 都產生新的 open-file 項目</b>，所以「每次開檔各有自己的 offset」這點和兩層的說法一致；但 fork 和 dup 只是多一個 fd 指向<b>同一個</b>項目，offset 會共用。考題用兩層的術語問「file pointer 在哪個表」時答 per-process；問程式輸出時，要用三層的規則算。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 開檔要記的四件事：file pointer（每個開檔動作一份）、file-open count、磁碟位置、存取權限。</div>
+          <h3>file descriptor 怎麼編號：看懂 strace</h3>
+          <p>每個行程一開始就有三個 fd：0 = stdin、1 = stdout、2 = stderr。open() 一律回傳<b>目前最小的空號</b>，所以第一次 open 通常拿到 3；先 close(0) 再 open，就會拿到 0（shell 的輸入重導向就是這樣做的）。用 <code>strace cat hello</code> 可以看到 cat 實際的系統呼叫：</p>
+          <pre class="formula">open("hello", O_RDONLY)         = 3      ← 最小空號
+read(3, "helloworld\n", 4096)   = 11     ← 實際讀到的 bytes（要 4096，只有 11）
+write(1, "helloworld\n", 11)    = 11     ← 寫到 stdout
+read(3, "", 4096)               = 0      ← 0 代表檔尾（EOF），不是錯誤
+close(3)                        = 0</pre>
+          <p>read 回傳的是<b>實際讀到的位元組數</b>，可能比要求的少；回傳 0 表示檔尾，−1 才是錯誤。lseek 只改 offset，下一次讀寫從新位置開始。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cat 的骨架與 lseek</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="cat"><div class="code-head">catLike()：read 回傳讀到幾個 byte，檔尾回傳 0</div><pre class="code">/* cat 的骨架：read 回傳實際讀到幾個 byte，讀到檔尾回傳 0 */
+void catLike(const char *path) {
+  char buf[4096];
+  ssize_t n;
+  int fd = open(path, O_RDONLY);                  /* 0、1、2 已被占用，拿到最小可用的 3 */
+  printf("open -&gt; %d\n", fd);
+  while ((n = read(fd, buf, sizeof buf)) &gt; 0) {
+    printf("read -&gt; %zd\n", n);
+    if (write(1, buf, n) != n) break;             /* fd 1 = 標準輸出 */
+  }
+  printf("read -&gt; %zd (EOF)\n", n);
+  close(fd);
+}</pre></div>
+              <div class="code-block" data-tab="lseek"><div class="code-head">seekDemo()：lseek 只改 offset</div><pre class="code">/* lseek 改的是 offset；之後的 read 從新位置開始 */
+void seekDemo(const char *path) {
+  char buf[8] = {0};
+  int fd = open(path, O_RDONLY);                  /* 檔案內容是 "0123456789" */
+  ssize_t n1 = read(fd, buf, 4);                  /* 讀 "0123"，offset 0 → 4 */
+  off_t pos = lseek(fd, 2, SEEK_CUR);             /* 從目前位置再往後 2：offset 6 */
+  ssize_t n2 = read(fd, buf, 3);                  /* 讀 "678"，offset 6 → 9 */
+  ssize_t n3 = read(fd, buf + 3, 5);              /* 只剩 1 byte "9"，回傳 1 */
+  printf("n1=%zd pos=%ld n2=%zd n3=%zd buf=%s\n", n1, (long)pos, n2, n3, buf);
+  close(fd);
+}</pre></div>
+            </div>
+          </details>
+          <p><code>catLike()</code> 實際輸出 <code>open -&gt; 3</code>、<code>read -&gt; 11</code>、<code>read -&gt; 0 (EOF)</code>。<code>seekDemo()</code> 對內容 "0123456789" 的檔案：先讀 4 bytes（offset 4）、lseek 再往後 2（回傳新位置 6）、讀 3 bytes 得到 "678"，最後要讀 5 卻只剩 "9"，回傳 1。</p>
+          <h3>兩次 open 和 fork 的差別</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>open-file 項目</th><th>offset</th><th>先寫 AAAA、再寫 BB 的結果</th></tr></thead>
+              <tbody>
+                <tr><td>同一個檔案 open 兩次（同一行程或不同行程）</td><td>兩個</td><td>各自獨立</td><td><code>BBAA</code>：第二個 fd 從 0 開始寫，蓋掉前兩個 A</td></tr>
+                <tr><td>open 一次後 fork，child 先寫、parent 後寫</td><td>一個（refs = 2）</td><td>共用</td><td><code>AAAABB</code>：parent 從 child 寫完的位置接著寫</td></tr>
+                <tr><td>dup(fd)</td><td>一個</td><td>共用</td><td>同 fork</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：兩次 open 與 fork 之後寫同一個檔案</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="兩次 open"><div class="code-head">twoOpens()：各自的 offset，結果 BBAA</div><pre class="code">/* 兩次 open()：各有自己的 open-file 項目與 offset，後寫的蓋掉先寫的 */
+void twoOpens(const char *path) {
+  int a = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  int b = open(path, O_WRONLY);
+  if (write(a, "AAAA", 4) != 4) perror("write"); /* a 的 offset：0 → 4 */
+  if (write(b, "BB", 2) != 2) perror("write");   /* b 的 offset 還是 0：蓋掉前兩個 A */
+  close(a);
+  close(b);
+}</pre></div>
+              <div class="code-block" data-tab="fork"><div class="code-head">forkShare()：共用 offset，結果 AAAABB</div><pre class="code">/* fork() 之後：child 繼承同一個 open-file 項目，offset 共用 */
+void forkShare(const char *path) {
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fork() == 0) {
+    if (write(fd, "AAAA", 4) != 4) perror("write"); /* child 寫完，共用的 offset 變成 4 */
+    _exit(0);
+  }
+  wait(NULL);
+  if (write(fd, "BB", 2) != 2) perror("write");  /* parent 從 offset 4 接著寫 */
+  close(fd);
+}</pre></div>
+            </div>
+          </details>
+          <p>兩段程式在暫存目錄實際執行，檔案內容分別是 4 bytes 的 <code>BBAA</code> 和 6 bytes 的 <code>AAAABB</code>。下面的動畫用同樣的規則畫出三層表怎麼變。</p>
+        </div>
+        <div class="viz" data-viz="open-file-table"></div>
+        <div class="panel prose">
+          <p>操作方式：輸入框每個操作寫成「行程 操作 參數」，用分號隔開，例如 <code>A open f; A fork; C read 3 4</code>。行程有 A、B（兩個互不相干的行程）和 C（A 或 B fork 出來的 child）；檔案有 f（10 bytes）和 g（5 bytes）；操作有 open、read fd n、write fd n、lseek fd 位置、dup fd、close fd、fork。每一步看三件事：fd 指向哪個項目、項目的 offset 和 refs（方框裡是 offset，下面是檔名與 refs）、inode 的 open count。五個例子分別對應兩次 open、fork 共用 offset、dup、cat 的 strace，以及 close 什麼時候才讓 open count 減少。</p>
+        </div>
+      </section>
+
+      <section id="file-locking">
+        <h2>檔案鎖定</h2>
+        <div class="panel prose">
+          <p>多個行程同時改同一個檔案（例如兩個程式都在寫同一份 log、資料庫檔），需要 <span class="term">File Locking<small>（檔案鎖定）</small></span>。兩個維度：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>分類</th><th>選項</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td rowspan="2">鎖的種類</td><td>shared lock（共享鎖）</td><td>讀者用，很多行程可以同時持有</td></tr>
+                <tr><td>exclusive lock（獨占鎖）</td><td>寫者用，同時只能一個，也擋住 shared lock</td></tr>
+                <tr><td rowspan="2">強制程度</td><td>mandatory（強制）</td><td>OS 保證：有人持有 exclusive lock 時，其他行程的 open／read／write 會被擋住。Windows 採用</td></tr>
+                <tr><td>advisory（建議）</td><td>OS 只管鎖本身，不檢查讀寫；不先拿鎖的程式照樣能寫。UNIX 的 <code>flock()</code>、<code>fcntl()</code> 預設是這種，要靠程式彼此遵守</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>shared／exclusive 就是讀者寫者問題的檔案版本，見 Classic Synchronization Problems 經典同步問題（籌備中）。<code>fcntl()</code> 還能只鎖一段 byte 範圍，讓不同行程同時改同一個檔案的不同部分。</p>
+          <p>鎖會帶來死結：兩個程式都要同時鎖住檔案 X 和 Y，一個先鎖 X、另一個先鎖 Y，就互相等待。mutual exclusion、hold and wait、no preemption、circular wait 全部成立。最常用的避免法是規定<b>所有程式都依固定順序取鎖</b>（例如依檔名或 inode 編號），打破 circular wait；詳見 Deadlock Characterization and Prevention 死結的條件與預防（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="access-methods">
+        <h2>存取方式：循序、直接與索引</h2>
+        <div class="panel prose">
+          <p>程式怎麼「找」檔案裡的資料，決定了 OS 要提供哪種存取方式。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsi-access-methods"></div>
+            <figcaption><b>圖 1</b>：(a) sequential 只能從目前位置往後；(b) direct 直接跳到第 n 塊；(c) ISAM 先在記憶體的 master index 找到該讀哪個 secondary index block，再讀資料，共 2 次磁碟 I/O。</figcaption>
+          </figure>
+          <h3>Sequential access（循序存取）</h3>
+          <p>最常見的方式，像磁帶：read next 讀下一筆並把位置往後移，write next 寫在尾端，reset（rewind）回到開頭，有些系統可以前後跳 n 筆。編輯器、編譯器、cat 都是這樣讀檔。</p>
+          <h3>Direct access（直接存取，relative access）</h3>
+          <p>把檔案看成編號的固定長度記錄（logical record），可以直接 read n、write n，不必經過前面的記錄。編號是相對於檔頭的 <b>relative block number</b>，由 OS 轉成實際的磁碟位址；這樣使用者不能碰到檔案以外的 block，檔案放在磁碟哪裡也可以自由決定。資料庫、訂位系統需要這種方式。</p>
+          <p>計算方法：記錄 n（從 0 編號）、每筆 R bytes、block 大小 B，記錄不跨 block 時：</p>
+          <pre class="formula">位元組位置 = n × R
+block 編號 = ⌊n × R / B⌋
+block 內位置 = (n × R) mod B</pre>
+          <p>例：R = 128、B = 4096，一個 block 放 32 筆；記錄 1000 在 block ⌊128000 / 4096⌋ = 31、block 內 1024。direct access 讀 1 個 block；只能循序的話要從 block 0 讀到 31，共 32 個。</p>
+          <details class="code-fold">
+            <summary>看程式碼：direct access 的位置計算</summary>
+            <div class="code-block"><div class="code-head">recordLocation()：第 n 筆記錄在哪個 block</div><pre class="code">/* direct access：第 n 筆固定長度記錄在第幾個 block、block 內的哪個位置 */
+void recordLocation(long n, long recSize, long blkSize, long *blk, long *off) {
+  long byte = n * recSize;                        /* 記錄從 0 開始編號 */
+  *blk = byte / blkSize;
+  *off = byte % blkSize;
+}</pre></div>
+          </details>
+          <p>兩種方式可以互相模擬：在 direct access 上記住一個目前位置 cp，就能做 read next（cp + 1）；反過來在 sequential 上做 direct access 只能一直往後讀，非常沒效率。</p>
+          <h3>Indexed access 與 ISAM</h3>
+          <p>在 direct access 上再加一個 <b>index</b>：依 key 排序、指向各個 block。找資料時先搜尋 index，再直接讀對應的 block。檔案很大時 index 本身也放不進記憶體，就再建一層 index 的 index。IBM 的 <span class="term">ISAM<small>（Indexed Sequential Access Method）</small></span>就是兩層：</p>
+          <ol>
+            <li>小小的 <b>master index</b> 放在<b>記憶體</b>，指向磁碟上 secondary index 的 block；</li>
+            <li><b>secondary index</b> 的 block 指向實際的檔案 block；</li>
+            <li>檔案依 key 排序存放，所以也能循序讀（名稱裡的 sequential）。</li>
+          </ol>
+          <p>找一筆記錄：在記憶體二分搜尋 master index（0 次 I/O）→ 讀一個 secondary index block（1 次）→ 讀資料 block（1 次），共 <b>2 次磁碟讀取</b>。</p>
+        </div>
+      </section>
+
+      <section id="memory-mapped">
+        <h2>Memory-Mapped File 與 Page Cache</h2>
+        <div class="panel prose">
+          <p>除了 read／write，也可以用 <code>mmap()</code> 把檔案的 block 對映到行程的虛擬位址空間，之後用一般的 load／store 讀寫檔案。這是 demand paging 的應用，細節在 <a href="../virtual-memory/demand-paging.html#backing-store">Demand Paging 需求分頁與有效存取時間</a>，考題常考的判斷：</p>
+          <ul>
+            <li>mmap 只建立對映，<b>不會一開始就讀入整個檔案</b>；碰到哪一頁才 page fault 讀進來。</li>
+            <li>對映的位址在<b>使用者</b>位址空間，程式直接用指標存取。</li>
+            <li>mmap 之後 read()／write() 仍是一般的 system call，kernel 不會把它們「自動改成」記憶體存取。</li>
+            <li>多個行程用 shared mapping（<code>MAP_SHARED</code>）對映同一段檔案，對映到的是<b>同一批實體頁</b>，任何一方的寫入其他人立刻看得到，也會寫回檔案；private mapping 則用 copy-on-write，修改只有自己看得到。</li>
+            <li>有些系統（例如 Solaris）即使程式用 read／write，kernel 內部也把檔案對映到 <b>kernel</b> 位址空間，read／write 時仍要在 kernel 與使用者 buffer 之間複製。</li>
+          </ul>
+          <p>早期系統有兩套快取：檔案系統的 <b>buffer cache</b>（以 block 為單位）和虛擬記憶體的 <b>page cache</b>。mmap 的檔案頁在 page cache，用 read 讀的同一個檔案又在 buffer cache，資料存兩份（<b>double caching</b>），還可能不一致。<span class="term">Unified Virtual Memory<small>（統一虛擬記憶體）</small></span>讓行程的頁和檔案資料都用同一個 <b>page cache</b>，一份就好。page cache 在 DRAM，斷電就消失，要確定寫到磁碟得呼叫 <code>fsync()</code>，見 <a href="../io-systems/io-systems.html#kernel-io">I/O Hardware and DMA I/O 硬體與 DMA</a> 的 buffering 與 caching。</p>
+        </div>
+      </section>
+
+      <section id="directory-structure">
+        <h2>目錄的操作與五種結構</h2>
+        <div class="panel prose">
+          <p><span class="term">Directory<small>（目錄）</small></span>可以看成一張符號表：把名字對到 FCB。它要支援的操作有：搜尋檔案、建立、刪除、列出內容、改名（名字改了，位置可能也跟著換），以及走訪整個檔案系統（例如備份）。目錄怎麼組織，決定了「檔名會不會撞」「能不能分類」「能不能共享」三件事。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsi-dir-structures"></div>
+            <figcaption><b>圖 2</b>：五種目錄結構。方框是目錄、圓圈是檔案；(d) 兩條路徑通到同一個檔案（橘色）；(e) 紅色虛線指回祖先目錄，形成環。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>做法</th><th>優點</th><th>問題</th></tr></thead>
+              <tbody>
+                <tr><td>Single-level</td><td>全系統只有一個目錄</td><td>最簡單</td><td>所有使用者的檔名都不能重複；無法分類</td></tr>
+                <tr><td>Two-level</td><td>MFD（master file directory）依使用者索引，每個使用者一個 UFD（user file directory）</td><td>不同使用者可以同名；使用者彼此隔離</td><td>隔離反而讓共享變難；使用者不能自己建子目錄；系統程式要複製到每個 UFD，或設 search path</td></tr>
+                <tr><td>Tree-structured</td><td>任意深度的樹，目錄也是一種檔案</td><td>可以分類；有絕對路徑與相對路徑、目前工作目錄</td><td>每個檔案只有一條路徑，不能共享</td></tr>
+                <tr><td>Acyclic-graph</td><td>允許同一個檔案或子目錄出現在多個目錄（link），但不能有環</td><td>可以共享</td><td>一個檔案有多個名字（aliasing）；刪除時要決定什麼時候真的釋放</td></tr>
+                <tr><td>General graph</td><td>link 不受限制</td><td>最自由</td><td>可能有環：走訪會繞圈；刪除後 reference count 不會歸零，需要 garbage collection</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Tree：路徑與刪除目錄</h3>
+          <p><b>絕對路徑</b>從根目錄寫起（<code>/home/amy/a.c</code>）；<b>相對路徑</b>從目前工作目錄（current directory，每個行程各有一個）算起。刪除一個<b>非空</b>目錄有兩種政策：拒絕，要先把裡面刪光（UNIX 的 <code>rmdir</code>）；或連同底下全部一起刪（<code>rm -r</code>），方便但危險。</p>
+          <h3>Acyclic graph：共享帶來的兩個問題</h3>
+          <p>共享有兩種實作：<b>link</b>（目錄項指向另一個檔案；可以是 hard link 或存路徑的 symbolic link，下一節詳談），或在每個目錄各存一份完整資訊（改一份另一份不知道，不一致）。共享之後：</p>
+          <ol>
+            <li><b>Aliasing</b>：同一個檔案有好幾個絕對路徑。備份、統計空間時走訪整棵樹，會把共享的檔案算好幾次 → 走訪時跳過 link。</li>
+            <li><b>刪除</b>：刪掉其中一個名字時，要不要釋放檔案？直接釋放的話，其他名字就變成指向已不存在（甚至被別人重用）的位置的 <b>dangling pointer</b>（懸置指標）。解法是 <b>reference count</b>：數有幾個名字指向它，歸零才釋放（UNIX inode 的 link count）。symlink 則不計數，目標刪掉就讓它 dangling，等使用時才發現。</li>
+          </ol>
+          <h3>General graph：環怎麼辦</h3>
+          <p>一旦 link 可以指向祖先目錄，就有環：搜尋或走訪會無限繞圈（可以限制最多走訪幾個目錄來擋）；更麻煩的是刪除：一群互相參照的目錄，即使從根目錄已經走不到，reference count 也至少是 1，空間永遠收不回來。這時只能 <span class="term">Garbage Collection<small>（垃圾回收）</small></span>：從根目錄走訪標記所有到得了的檔案，再回收沒被標記的空間。在磁碟上做非常慢，<b>只有可能有環時才需要</b>。</p>
+          <p>所以實務上直接<b>不讓環出現</b>：UNIX 不准對目錄建 hard link（只能連到檔案，檔案底下沒有東西，就不會繞回去）；也可以每次新增 link 時跑 cycle detection，但每加一個 link 就要走訪，成本太高。symlink 可以指向目錄，但走訪工具預設不跟隨 symlink，kernel 解析路徑時也限制最多跟幾層（超過回報 ELOOP）。</p>
+          <h3>路徑解析要讀幾次磁碟</h3>
+          <p>open 一個路徑時，kernel 從根目錄（或目前目錄）開始，每經過一段名字都要：讀目前目錄的<b>內容</b>，找到名字對應的 inode 編號，再讀那個 <b>inode</b>。所以 <code>/usr/lib/tool/cfg</code> 四段名字，在只有根目錄 inode 在記憶體、每個目錄一個 block 的假設下，要讀 4 × 2 = 8 次，拿到 cfg 的 inode 後讀資料再 +1。遇到 symlink 還要讀它的內容，再從頭解析它存的路徑。實際系統用 dentry cache（名字 → inode 的快取）和 inode cache 把大部分讀取省掉；而 open 之後用 fd 存取，根本不必再解析。</p>
+          <details class="code-fold">
+            <summary>看程式碼：路徑解析 namei()（動畫用的迷你檔案系統）</summary>
+            <div class="code-block"><div class="code-head">namei()：一段一段找、遇到 symlink 改解析它存的路徑</div><pre class="code">/* 路徑解析：從根目錄一段一段找；follow = 最後一段是 symlink 時要不要跟過去 */
+int namei(const char *path, int follow, int depth) {
+  if (depth &gt; 8) return -2;                       /* 跟了太多層 symlink，可能有環（ELOOP） */
+  int cur = 0;                                    /* 只處理絕對路徑：從 / 開始 */
+  const char *p = path;
+  while (*p == '/') p++;
+  while (*p) {
+    char comp[12];
+    int len = 0;
+    while (*p &amp;&amp; *p != '/' &amp;&amp; len &lt; 11) comp[len++] = *p++;
+    comp[len] = '\0';
+    while (*p == '/') p++;
+    if (it[cur].type != DIR_T) return -1;         /* 中間這段不是目錄（ENOTDIR） */
+    int next = dirlookup(cur, comp);              /* 讀目錄內容，找這個名字 */
+    if (next &lt; 0) return -1;                      /* 找不到（ENOENT） */
+    if (it[next].type == SYMLINK_T &amp;&amp; (follow || *p)) {
+      next = namei(it[next].target, 1, depth + 1); /* symlink：改去解析它存的路徑 */
+      if (next &lt; 0) return next;                  /* 目標不存在：dangling */
+    }
+    cur = next;
+  }
+  return cur;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="links">
+        <h2>Hard Link、Symbolic Link 與刪除</h2>
+        <div class="panel prose">
+          <p>UNIX 的兩種 link 是 acyclic graph 的兩種實作：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Hard Link<small>（硬連結）</small></span> <code>ln a b</code></th><th><span class="term">Symbolic Link<small>（符號連結，soft link）</small></span> <code>ln -s a s</code></th></tr></thead>
+              <tbody>
+                <tr><td>本質</td><td>目錄裡多一項，指向<b>同一個 inode</b></td><td><b>一個新檔案</b>（有自己的 inode），內容是目標的路徑字串</td></tr>
+                <tr><td>目標的 link count</td><td>+1</td><td>不變</td></tr>
+                <tr><td>跨檔案系統</td><td>不行（inode 編號只在同一個檔案系統內有意義）</td><td>可以（只是字串）</td></tr>
+                <tr><td>指向目錄</td><td>不行（避免環）</td><td>可以</td></tr>
+                <tr><td>目標被刪除</td><td>不受影響，資料留到最後一個名字刪掉</td><td>變成 dangling，使用時才報錯</td></tr>
+                <tr><td>原名刪掉後又建了同名新檔</td><td>仍指向舊的 inode</td><td>指向<b>新的</b>檔案（它只記名字）</td></tr>
+                <tr><td>存取成本</td><td>和原名完全一樣</td><td>多讀一次 symlink 內容，再解析一次路徑</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsi-hard-vs-soft"></div>
+            <figcaption><b>圖 3</b>：(a) hard link：兩個目錄項指向同一個 inode，link count 2，刪掉一個名字資料仍在；(b) symlink 是存路徑的另一個 inode（橘色），原檔刪掉後它就 dangling。</figcaption>
+          </figure>
+          <h3>rm 其實是 unlink</h3>
+          <p>UNIX 沒有「刪除檔案」的 system call，只有 <code>unlink()</code>：刪掉<b>一個目錄項</b>，inode 的 link count −1。inode 和資料 block 要等兩個條件都成立才釋放：<b>link count = 0</b>（沒有任何名字）而且 <b>open count = 0</b>（沒有行程開著）。所以刪掉一個正在被寫的 log 檔，<code>ls</code> 看不到它了，磁碟空間卻要等寫 log 的程式 close 才回來；很多程式也利用這點，open 一個暫存檔後立刻 unlink，結束時自動清掉。</p>
+          <p>目錄的 link count = 2 + 子目錄數：父目錄裡的名字、自己的「.」，加上每個子目錄的「..」都指向它。新建的空目錄是 2，裡面再建兩個子目錄就變 4。</p>
+          <details class="code-fold">
+            <summary>看程式碼：hard link、symlink 與 unlink</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="link 與 symlink"><div class="code-head">linkDemo()：比較 inode 與 link count</div><pre class="code">/* hard link 與 symbolic link：看 inode 編號與 link count */
+void linkDemo(void) {
+  struct stat sf, sg, ss;
+  put(F, "hello\n");
+  link(F, G);                                     /* hard link：g 和 f 是同一個 inode */
+  symlink(F, S);                                  /* symlink：s 是新的 inode，內容是 f 的路徑 */
+  stat(F, &amp;sf);
+  stat(G, &amp;sg);
+  lstat(S, &amp;ss);                                  /* lstat 看 symlink 本身，不跟過去 */
+  printf("f nlink=%ld, g same inode=%s, s same inode=%s, s size=%ld\n", (long)sf.st_nlink,
+         sf.st_ino == sg.st_ino ? "yes" : "no", sf.st_ino == ss.st_ino ? "yes" : "no", (long)ss.st_size);
+  unlink(F);                                      /* rm f：只刪掉一個名字，nlink 2 → 1 */
+  stat(G, &amp;sg);
+  printf("after rm f: g nlink=%ld\n", (long)sg.st_nlink);
+  showFile("cat g", G);                           /* 資料還在：g 仍指向那個 inode */
+  int fd = open(S, O_RDONLY);                     /* s 存的路徑已經不存在：dangling */
+  printf("open s -&gt; %d (%s)\n", fd, fd &lt; 0 ? strerror(errno) : "ok");
+  if (fd &gt;= 0) close(fd);
+}</pre></div>
+              <div class="code-block" data-tab="unlink 開著的檔案"><div class="code-head">unlinkWhileOpen()：名字沒了，資料還在</div><pre class="code">/* 檔案開著時被 unlink：名字消失，但資料要等最後一個 close 才釋放 */
+void unlinkWhileOpen(void) {
+  char buf[8] = {0};
+  struct stat st;
+  put(F, "data");
+  int fd = open(F, O_RDONLY);
+  unlink(F);                                      /* 目錄項刪掉了，nlink 變 0 */
+  fstat(fd, &amp;st);
+  printf("name exists=%s nlink=%ld\n", access(F, F_OK) == 0 ? "yes" : "no", (long)st.st_nlink);
+  ssize_t n = read(fd, buf, sizeof buf - 1);      /* 還開著，照樣讀得到 */
+  printf("read -&gt; %zd \"%s\"\n", n, buf);
+  close(fd);                                      /* open count 也歸零，這時才真的釋放 */
+}</pre></div>
+            </div>
+          </details>
+          <p>實測輸出：建好 hard link 和 symlink 後 <code>f nlink=2, g same inode=yes, s same inode=no, s size=16</code>（symlink 的大小就是路徑字串的長度）；rm f 之後 g 的 nlink = 1、照樣讀到 "hello"，open s 得到 No such file or directory。unlink 開著的檔案之後，名字不存在、fstat 看到 nlink = 0，read 仍讀到 "data"。</p>
+          <h3>mv 只改目錄</h3>
+          <p>同一個檔案系統內 <code>mv /x/f /y/f</code>（rename）只做兩件事：在 y 新增一項指向 f 的 inode、刪掉 x 裡的那一項。inode 編號和資料 block 都不動，所以搬 10 GB 的檔案也是瞬間完成。只有跨檔案系統時，才需要配置新空間、複製內容、再刪除原檔。</p>
+        </div>
+        <div class="viz" data-viz="dir-tree"></div>
+        <div class="panel prose">
+          <p>操作方式：每次都從同一棵初始樹開始（/home/amy/a.txt 和空的 /tmp），在輸入框寫指令、用分號隔開，路徑一律用 / 開頭：<code>mkdir</code>、<code>touch</code>（建一般檔案）、<code>ln 舊 新</code>、<code>ln -s 目標 新</code>、<code>rm</code>（檔案或 symlink）、<code>rmdir</code>（空目錄）、<code>mv 舊 新</code>（只搬檔案）、<code>cat</code>（一段一段看路徑解析）。每個方框是一個 inode（名字後面有 / 的是目錄，橘色的是 symlink），下面寫 inode 編號和 link count；橘色虛線是 symlink 會解析到哪裡；紅色是被釋放的 inode 或 dangling 的 symlink。試試看對目錄建 hard link、刪掉非空目錄、讓兩個 symlink 互指，看看為什麼會被擋下來。</p>
+        </div>
+      </section>
+
+      <section id="mounting">
+        <h2>Mounting、Partition 與 VFS</h2>
+        <div class="panel prose">
+          <p>一顆磁碟可以切成好幾個 <span class="term">Partition<small>（分割區）</small></span>。一個 partition 可以放一個檔案系統，也可以是 <b>raw</b>（沒有檔案系統），例如 swap 空間、某些資料庫自己管理的區域；開機用的 partition 則放 boot loader。反過來，一個檔案系統也可以跨好幾個裝置（volume）。</p>
+          <p>檔案系統必須先 <span class="term">Mount<small>（掛載）</small></span>才能使用：OS 檢查它的格式是否正確，再把它接到目錄樹的某個目錄上，這個目錄叫 <b>mount point</b>。之後從 mount point 往下的路徑就進入新的檔案系統。<b>還沒 mount 的檔案系統沒有路徑可到達</b>，自然無法存取。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsi-mount"></div>
+            <figcaption><b>圖 4</b>：把 USB 的檔案系統 (b) mount 到 /mnt：(c) 中 /mnt 底下變成 USB 的內容，原本的 old.txt 被蓋住，umount 後才再出現。</figcaption>
+          </figure>
+          <p>mount point 通常是空目錄；不是空的也可以 mount，原內容暫時看不到。開機時先 mount 根檔案系統，其他的再自動或手動 mount。UNIX 把所有檔案系統接成一棵樹；Windows 則傳統上每個 volume 一個磁碟代號（C:、D:），也支援掛在目錄上。</p>
+          <h3>VFS：讓多種檔案系統共存</h3>
+          <p>同一台機器可能同時有 ext4、NTFS 隨身碟、網路上的 NFS。<span class="term">Virtual File System<small>（虛擬檔案系統，VFS）</small></span>是一層物件導向的介面：定義 open、read、write、lookup 等通用操作，每種檔案系統各自實作。系統呼叫只跟 VFS 打交道，VFS 依檔案所屬的檔案系統呼叫對應的實作，把「通用操作」和「實作」分開。VFS 用 <b>vnode</b> 代表一個檔案，網路檔案系統的檔案也有自己的 vnode。</p>
+          <p><b>NFS</b>（Network File System）就是透過 VFS 接進來的遠端檔案系統：client 把伺服器上的目錄 mount 到本地目錄樹，之後的檔案操作經 VFS 交給 NFS client，再用 <b>RPC</b>（remote procedure call）送到伺服器執行。遠端檔案帶來新問題：各台機器各自快取，修改什麼時候被誰看到（下一節的 consistency semantics），以及伺服器或網路故障時怎麼辦。</p>
+        </div>
+      </section>
+
+      <section id="protection">
+        <h2>保護：存取控制與 UNIX 權限</h2>
+        <div class="panel prose">
+          <p>保護要控制「誰可以對檔案做哪些事」。常見的存取種類：read、write、execute、append、delete、list（列出名字與屬性），改名、複製等高階操作通常由這些組成（例如複製 = 讀）。</p>
+          <h3>Access Control List</h3>
+          <p>最直接的做法是每個檔案（或目錄）附一張 <span class="term">Access Control List<small>（存取控制串列，ACL）</small></span>，列出每個使用者能做的操作。好處是最精細；缺點是串列可能很長、事先不知道系統有哪些使用者，而且目錄項變成不定長度，管理麻煩。</p>
+          <p>所以多數系統用濃縮版：把使用者分成三類，<b>owner</b>（建立者）、<b>group</b>（一群共用的使用者）、<b>others</b>（universe，其他所有人），每類只記 r、w、x 三個位元，共 9 個位元。需要更精細時再加 ACL（Linux 的 <code>setfacl</code>），規則是<b>越具體的設定優先</b>。更一般的模型是存取矩陣，見 Protection and Access Matrix 保護與存取矩陣（籌備中）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsi-permission-bits"></div>
+            <figcaption><b>圖 5</b>：<code>-rwxr-x---</code> 拆成三組：owner rwx = 7、group r-x = 5、others --- = 0，所以是 chmod 750。</figcaption>
+          </figure>
+          <h3>UNIX 的 9 個位元與 chmod</h3>
+          <p>每組三個位元 r = 4、w = 2、x = 1，加起來就是一個八進位數字：<code>chmod 754</code> → <code>rwxr-xr--</code>；<code>rw-r-----</code> → 640。符號寫法 <code>chmod u=rwx,g=rx,o=x</code> 等於 751。只有 owner（和 root）可以 chmod，不需要對檔案有 w。</p>
+          <p>檢查時依序看：是 owner 嗎？是同群組嗎？都不是就算 others。<b>只用第一個符合的那一組</b>，不會「挑最寬的」。所以權限 460（owner r--、group rw-）時，owner 自己反而不能寫、同群組的人可以。root 跳過讀寫檢查。</p>
+          <h3>目錄的 rwx 意思不一樣</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位元</th><th>對檔案</th><th>對目錄</th></tr></thead>
+              <tbody>
+                <tr><td>r</td><td>讀內容</td><td>列出裡面的名字（ls）</td></tr>
+                <tr><td>w</td><td>改內容</td><td>在裡面<b>新增、刪除、改名</b>目錄項</td></tr>
+                <tr><td>x</td><td>執行</td><td><b>經過</b>它（用路徑存取裡面的東西、cd 進去）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個推論常考：(1) 要用路徑存取檔案，路上<b>每個目錄都要有 x</b>，檔案本身權限再寬也沒用；(2) <b>刪除檔案看的是目錄的 w 和 x</b>，不是檔案的 w，所以在自己有寫入權的目錄裡，可以刪掉別人的唯讀檔。/tmp 用 sticky bit 防止這件事：只有檔案的擁有者才能刪。</p>
+          <details class="code-fold">
+            <summary>看程式碼：權限字串與權限檢查</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="權限字串"><div class="code-head">permString()：低 9 個位元 → rwxr-x---</div><pre class="code">/* mode 的低 9 個位元 → "rwxr-x---" */
+void permString(int mode, char out[10]) {
+  const char *rwx = "rwx";
+  for (int i = 0; i &lt; 9; i++)
+    out[i] = (mode &gt;&gt; (8 - i)) &amp; 1 ? rwx[i % 3] : '-';
+  out[9] = '\0';
+}</pre></div>
+              <div class="code-block" data-tab="權限檢查"><div class="code-head">canAccess()：owner → group → others</div><pre class="code">/* UNIX 權限檢查：owner → group → others，只用「第一個符合」的那組位元 */
+int canAccess(int mode, int fuid, int fgid, int uid, int gid, int want) { /* want：4 讀、2 寫、1 執行 */
+  int bits;
+  if (uid == fuid)
+    bits = (mode &gt;&gt; 6) &amp; 7;                       /* 是 owner：就算 group 位元比較寬也不看 */
+  else if (gid == fgid)
+    bits = (mode &gt;&gt; 3) &amp; 7;
+  else
+    bits = mode &amp; 7;
+  return (bits &amp; want) == want;
+}</pre></div>
+            </div>
+          </details>
+          <p>測試：<code>chmod 754</code> 後 stat 得到 <code>rwxr-xr--</code>；權限 0460 下 owner 寫入回傳 0（不行）、同群組回傳 1（可以）；others 對 0754 可讀不可執行。</p>
+          <p>其他做法還有替每個檔案設密碼（要記很多密碼，而且一個密碼就是全有或全無）。</p>
+        </div>
+      </section>
+
+      <section id="consistency">
+        <h2>Consistency Semantics：修改何時被看到</h2>
+        <div class="panel prose">
+          <p>多個使用者同時開著同一個檔案時，一個人的寫入什麼時候會被其他人看到？規範這件事的叫 <span class="term">Consistency Semantics<small>（一致性語意）</small></span>。它是檔案系統層級的「同步規則」：描述多個行程如何存取共享檔案，重點在<b>修改的可見時間</b>，和鎖的所有權怎麼轉移無關。從 open 到 close 的一連串存取叫一個 <b>file session</b>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>語意</th><th>規則</th><th>實作與用途</th></tr></thead>
+              <tbody>
+                <tr><td><b>UNIX semantics</b></td><td>寫入<b>立刻</b>對所有已開啟這個檔案的使用者可見；還有一種共享 file pointer 的模式（fork 之後），一方移動 offset，另一方也跟著動</td><td>檔案只有<b>一份實體映像</b>，當成互斥資源存取，競爭時要等。單機容易做，分散式系統要讓每次寫入立刻傳到所有快取，成本很高</td></tr>
+                <tr><td><b>Session semantics</b></td><td>寫入對<b>已經開著</b>的其他使用者不可見；檔案關閉後，修改只對<b>之後才開啟</b>的 session 可見</td><td>同一個檔案暫時可以有<b>好幾份映像</b>，各改各的。Andrew File System（AFS）採用；多人都改時，最後關閉的版本留下</td></tr>
+                <tr><td><b>Immutable shared files</b></td><td>檔案一旦宣告為共享，名字不能重複使用、內容不能修改</td><td>只能讀，一致性問題消失，在分散式系統最容易實作</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>一個例子把差別看清楚：A、B 先後開啟內容為 v1 的檔案，A 改成 v2 並關閉，這時 B 讀檔；之後 C 才開啟。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>B 讀到</th><th>C 讀到</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>UNIX semantics</td><td>v2</td><td>v2</td><td>只有一份檔案，寫入立刻可見</td></tr>
+                <tr><td>Session semantics</td><td>v1</td><td>v2</td><td>B 的 session 在 A 關閉前就開始，看的是自己那份；C 在 A 關閉後才開</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：UNIX 是「寫了大家馬上看到」，session 是「關了以後、新開的人才看到」，immutable 是「根本不准改」。</div>
+        </div>
+      </section>
+
+      <section id="write-order">
+        <h2>寫入順序、fsync 與當機一致性</h2>
+        <div class="panel prose">
+          <p>一個看似簡單的 create 其實要改好幾個磁碟結構：配置資料 block（data bitmap）、寫資料、配置並初始化 inode（inode bitmap、inode）、在目錄加一項。快取會改變寫回磁碟的順序，寫到一半當機，就可能留下不一致。沒有 journaling 時的原則是：</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>先把被指向的東西寫好，再建立指向它的指標</b>：資料 block → inode（指向資料）→ 目錄項（指向 inode）。刪除時反過來：先刪目錄項，再釋放 inode，最後釋放資料 block。</div>
+          <p>照這個順序，任何時間點當機，最壞只是「配置了卻沒人指到」的 block 或 inode（空間洩漏），用 fsck 掃描就能收回；不會出現「目錄項指向未初始化的 inode」或「inode 指向垃圾資料」這種會讓使用者讀到錯誤內容的狀況。要保證順序，每一步之後都得強制寫回（flush），代價是變慢；<b>journaling</b> 改成先把要做的一組修改寫進 log，當機後重播 log，兼顧速度和一致性。</p>
+          <h3>write() 回傳不代表寫到磁碟了</h3>
+          <p>write() 通常只把資料複製到 page cache 就返回，真正寫回磁碟是之後的事；要確定資料落盤，要呼叫 <code>fsync()</code>，它會等到裝置完成才返回。每次 write 後都 fsync，等的是磁碟，牆上時間（clock time）大增；stdio 的緩衝方式則影響 system call 次數與 user CPU time，比較方法見 <a href="../io-systems/io-systems.html#kernel-io">I/O Hardware and DMA I/O 硬體與 DMA</a>。</p>
+          <h3>延伸：在檔案上做 key-value store</h3>
+          <p>成大常考開放式設計題：在一個大檔案上存 key-value pair，要讀寫快、當機不掉資料。這一頁的觀念都派得上用場：</p>
+          <ul>
+            <li><b>以 block 為單位快取</b>：像 page cache，把整個 block 讀進記憶體，內部用平衡樹或 skip list 組織 key。</li>
+            <li><b>write-back</b>：寫入先改記憶體，被替換時才寫回，減少 I/O；但當機會遺失，所以先寫 <b>write-ahead log</b> 並 fsync 才回報成功（和上面的寫入順序同一個精神）。</li>
+            <li><b>批次循序寫</b>：LSM-tree 把很多小的隨機寫累積在記憶體，一次循序寫成排序好的檔案，再在背景 compaction 合併；代價是寫入放大（同一筆資料被重寫好幾次）和讀取放大（要查好幾個檔案）。</li>
+            <li><b>索引放記憶體</b>：記憶體中的索引副本省掉查索引的 I/O，和磁碟上的版本暫時不一致是 write-back 的正常現象。</li>
+            <li><b>鎖的順序</b>：一個寫入要同時鎖資料和索引時，所有寫入都依固定順序取鎖，否則可能死結。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Consistency semantics 判斷</td><td>很常考</td><td>問「修改何時被誰看到」：UNIX 立刻、單一映像；session 關閉後只給新 session、可多映像（AFS）；immutable 不准改</td><td><a class="q-link" href="#q-os-0082">例題</a> <a class="q-link" href="#q-os-0093">例題</a> <a class="q-link" href="#q-os-0102">例題</a> <a class="q-link" href="#q-os-0302">例題</a></td></tr>
+                <tr><td>目錄結構比較：共享、dangling、環與 GC</td><td>常考</td><td>tree 不能共享；acyclic 用 reference count；有環才有「count ≠ 0 卻不可達」，才需要 GC；禁止對目錄 hard link 就沒有環</td><td><a class="q-link" href="#q-os-0147">例題</a> <a class="q-link" href="#q-os-0300">例題</a></td></tr>
+                <tr><td>Hard link vs symlink、link count 追蹤</td><td>常考</td><td>hard link = 同一個 inode、count +1；symlink = 新 inode 存路徑、不計數；rm 只減 count；symlink 依名字解析</td><td><a class="q-link" href="#q-os-0147">例題</a> <a class="q-link" href="#q-os-0293">例題</a> <a class="q-link" href="#q-os-0297">例題</a></td></tr>
+                <tr><td>系統呼叫追蹤：fd、read 回傳值、offset</td><td>常考</td><td>open 拿最小空號（通常 3）；read 回傳實際讀到的數量、檔尾 0；兩次 open 各自 offset，fork／dup 共用</td><td><a class="q-link" href="#q-os-0215">例題</a> <a class="q-link" href="#q-os-0296">例題</a> <a class="q-link" href="#q-os-0303">例題</a></td></tr>
+                <tr><td>Open-file table 放什麼、open 做什麼</td><td>常考</td><td>per-process：file pointer、存取權限；system-wide：磁碟位置、大小、open count；open 時搜尋目錄一次</td><td><a class="q-link" href="#q-os-0292">例題</a> <a class="q-link" href="#q-os-0204">例題</a></td></tr>
+                <tr><td>FCB、副檔名、partition、mount、VFS、NFS</td><td>常考</td><td>FCB 存擁有者、權限、位置（不含名字）；UNIX 不靠副檔名；raw partition；未 mount 不能存取；VFS 分開通用操作與實作；NFS 用 RPC</td><td><a class="q-link" href="#q-os-0192">例題</a> <a class="q-link" href="#q-os-0102">例題</a> <a class="q-link" href="#q-os-0295">例題</a></td></tr>
+                <tr><td>存取方式、ISAM</td><td>常考（成大重複出）</td><td>direct：block = ⌊nR / B⌋；ISAM：記憶體 master → 磁碟 secondary → 資料，2 次 I/O</td><td><a class="q-link" href="#q-os-0105">例題</a> <a class="q-link" href="#q-os-0132">例題</a> <a class="q-link" href="#q-os-0298">例題</a></td></tr>
+                <tr><td>權限：rwx、chmod、檢查順序、目錄權限</td><td>常考</td><td>權限記在 FCB；r4 w2 x1 換算；只用第一個符合的身分；路上每個目錄要 x；刪檔看目錄的 w</td><td><a class="q-link" href="#q-os-0192">例題</a> <a class="q-link" href="#q-os-0294">例題</a> <a class="q-link" href="#q-os-0299">例題</a></td></tr>
+                <tr><td>目錄操作的本質：mv、路徑解析次數</td><td>偶爾</td><td>同 FS 的 mv = 加新項＋刪舊項；每段路徑讀目錄內容＋inode 各一次，symlink 從頭再解析</td><td><a class="q-link" href="#q-os-0174">例題</a> <a class="q-link" href="#q-os-0301">例題</a></td></tr>
+                <tr><td>mmap、page cache、unified VM</td><td>偶爾</td><td>mmap 是 demand paging、在 user space；shared mapping 互相可見；unified page cache 避免 double caching</td><td><a class="q-link" href="#q-os-0165">例題</a> <a class="q-link" href="#q-os-0104">例題</a></td></tr>
+                <tr><td>inode 位置與數量計算</td><td>偶爾</td><td>每 block 的 inode 數 = B / inode 大小；第 i 個在 ⌊i / 每塊個數⌋；位址 = 起點 + i × 大小，再除以 sector 大小</td><td><a class="q-link" href="#q-os-0218">例題</a></td></tr>
+                <tr><td>寫入順序、fsync 與時間比較</td><td>偶爾</td><td>先寫被指向的（資料 → inode → 目錄項）；fsync 拉長 clock time，system call 次數影響 system time</td><td><a class="q-link" href="#q-os-0136">例題</a> <a class="q-link" href="#q-os-0226">例題</a></td></tr>
+                <tr><td>在檔案上設計 KV store（開放題）</td><td>偶爾（成大）</td><td>依序談快取單位、索引、write-back＋log、批次循序寫（LSM）、鎖的順序</td><td><a class="q-link" href="#q-os-0097">例題</a> <a class="q-link" href="#q-os-0129">例題</a> <a class="q-link" href="#q-os-0146">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> consistency semantics 規定鎖什麼時候交給別的行程</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它規定一個行程的修改什麼時候被其他行程看到</span> <a class="q-link" href="#q-os-0082">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分散式檔案系統大多採用 UNIX semantics</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次寫入都要立刻同步太貴，AFS 等用 session semantics</span> <a class="q-link" href="#q-os-0082">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> session semantics 是「一個檔案只有一份映像、當成互斥資源」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 UNIX semantics；session semantics 允許暫時有多份映像</span> <a class="q-link" href="#q-os-0082">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> session semantics 下，別人關檔後我（已開著）馬上看得到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有之後才開啟的 session 看得到</span> <a class="q-link" href="#q-os-0302">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒 mount 的檔案系統也能用路徑存取</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先 mount 到目錄樹上才有路徑</span> <a class="q-link" href="#q-os-0102">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個 partition 都一定有檔案系統</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 可以是 raw partition，例如 swap</span> <a class="q-link" href="#q-os-0192">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> UNIX 靠副檔名決定用什麼程式開</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> kernel 不看副檔名，執行靠權限與 magic number</span> <a class="q-link" href="#q-os-0192">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> mmap 一呼叫就把整個檔案讀進記憶體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只建立對映，用到哪一頁才 page fault 讀入</span> <a class="q-link" href="#q-os-0165">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一個檔案系統內 mv 要複製資料</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只加一個新目錄項、刪掉舊的，資料不動</span> <a class="q-link" href="#q-os-0174">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 程式第一次 open 拿到 fd 0；read 到檔尾回傳 −1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0～2 已被占用，拿最小空號 3；檔尾回傳 0</span> <a class="q-link" href="#q-os-0215">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fork 之後 child 有自己的 file offset</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指向同一個 open-file 項目，offset 共用；open 兩次才各自獨立</span> <a class="q-link" href="#q-os-0296">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> file pointer 和 open count 都放 system-wide 表</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 教材的兩層模型中 file pointer 在 per-process，open count 在 system-wide</span> <a class="q-link" href="#q-os-0292">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> acyclic graph 會有「reference count 不為 0 卻無法存取」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那需要環，只有 general graph 才會，也才需要 GC</span> <a class="q-link" href="#q-os-0147">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> symlink 會讓目標的 link count +1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> symlink 是另一個 inode，只存路徑，不計數</span> <a class="q-link" href="#q-os-0293">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪掉原檔再建同名檔，hard link 和 symlink 都指到新檔</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> symlink 依名字解析會指到新檔，hard link 仍是舊 inode</span> <a class="q-link" href="#q-os-0297">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> rm 之後資料空間立刻釋放</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 link count 和 open count 都歸零才釋放</span> <a class="q-link" href="#q-os-0303">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> owner 不能寫，但群組位元有 w，owner 也在群組裡，所以可以寫</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只看第一個符合的身分，owner 就只看 owner 位元</span> <a class="q-link" href="#q-os-0299">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪除檔案要對檔案有 w 權限</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 刪除是改目錄，看目錄的 w 和 x</span> <a class="q-link" href="#q-os-0299">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ISAM 的 master index 也在磁碟上，要讀 3 次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> master index 在記憶體，只讀 secondary index 和資料共 2 次</span> <a class="q-link" href="#q-os-0105">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 建檔時先寫目錄項，名字才會先出現</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先寫資料、再寫 inode、最後才寫目錄項，當機最多洩漏空間</span> <a class="q-link" href="#q-os-0136">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> inode table 能放幾個檔案取決於資料區有多大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個檔案一個 inode，上限是 inode 的個數</span> <a class="q-link" href="#q-os-0218">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="file-system-interface"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=1ab15064"></script>
+  <script src="../../../assets/js/viz-core.js?v=1ab15064"></script>
+  <script src="../../../assets/js/viz/operating-systems/file-system-interface.js?v=1ab15064"></script>
+</body>
+</html>

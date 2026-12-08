@@ -10,10 +10,10 @@
 |---|---|---|
 | Data Structures（資料結構） | 進行中：10 章、54 個主題（高頻 27 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：13 章、36 個主題（高頻 19 個），已完成 5 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 13 個），已完成 8 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 7 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、38 個主題（高頻 18 個），已完成 3 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、30 個主題（高頻 18 個），已完成 6 個 | Leon《Linear Algebra with Applications》 |
+| Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 13 個），已完成 9 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 8 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、38 個主題（高頻 18 個），已完成 4 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、30 個主題（高頻 18 個），已完成 7 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -50,6 +50,7 @@
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Propositional Logic（命題邏輯） | 輸入命題公式，逐列逐欄填真值表，判斷恆真／矛盾／可滿足；輸入第二式比較是否等價並標出反例 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
+| Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
 
 ### 線性代數已完成的主題
 
@@ -60,6 +61,7 @@
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
 | Diagonalization（對角化） | 輸入 2×2／3×3 矩陣（可用分數），逐步求特徵值與各特徵空間維度、判斷能否對角化、組出 P 與 D 並驗算 AP = PD，再算 Aᵏ = PDᵏP⁻¹ 並看 k → ∞ 的行為 |
+| Symmetric and Hermitian Matrices（對稱矩陣與譜定理） | 兩個動畫：輸入 2×2／3×3 對稱矩陣，逐步求特徵值與特徵空間、重根時正交化、單位化，組出 Q、Λ 並驗算 QᵀAQ = Λ 與譜分解；2×2 時看單位圓經 Qᵀ、Λ、Q 變成橢圓 |
 | Least Squares（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
 
 ### 計算機組織已完成的主題
@@ -73,6 +75,7 @@
 | Data Hazards and Forwarding（資料危障與轉送） | 輸入 2～7 行 MIPS 指令，逐週期看各階段的指令、forwarding unit 比對 rd 算出 ForwardA/B、hazard detection unit 何時插 bubble；另一個動畫逐步重排指令避開 load-use stall |
 | Control Hazards and Branch Prediction（控制危障與分支預測） | 兩個動畫：切換分支決定階段與 stall／predict-not-taken／predict-taken／delayed branch，逐週期看哪些指令被 flush；輸入 T/N 序列或迴圈次數，逐步看 1-bit、2-bit 預測器的狀態轉移與正確率 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
+| Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |
 | Multiprocessors and GPUs（多處理器與 GPU） | 兩個動畫：多核心對共享變數的交錯執行（可窮舉所有交錯結果、加鎖比較）；MSI／MESI snooping 快取一致性逐步模擬，顯示各快取狀態、bus 交易、作廢與 false sharing |
 
 ### 作業系統已完成的主題
@@ -86,6 +89,7 @@
 | Paging and TLB（分頁與 TLB） | 設定頁大小、頁表、TLB 大小，逐個位址切 p/d、查 TLB、查頁表（單層／兩層），算出 TLB 命中率與 EAT |
 | Demand Paging（需求分頁與有效存取時間） | 兩個動畫：輸入參考串列，逐步走 page fault 的處理流程（trap、找 frame、dirty 頁寫回、讀磁碟、更新頁表、重新執行）；輸入存取時間與 fault 率算出 EAT、反推容許的 fault 率並畫出 EAT 曲線 |
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
+| File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
 
 ## 這個專案的重點：CLAUDE.md
 

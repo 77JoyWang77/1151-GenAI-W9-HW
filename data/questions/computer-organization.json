@@ -1709,7 +1709,8 @@
       "topics": [
         "cache-performance",
         "cache-coherence",
-        "cache-mapping"
+        "cache-mapping",
+        "virtual-memory"
       ],
       "level": "exam",
       "type": "選擇",
@@ -6290,6 +6291,180 @@
       "question": "MIPS 的分支有 1 個 delay slot，分支在 ID 決定。下面的程式要編譯器填 delay slot：<pre class=\"code\">      add  $t0, $s1, $s2\n      lw   $t1, 0($t0)\n      beq  $t1, $zero, Skip\n      (delay slot)\n      sub  $t2, $s3, $s4     # 不跳時執行；之後會先寫 $t3 再讀 $t3\n      ...\nSkip: or   $t3, $s5, $s6     # Skip 之後的程式會讀 $t2</pre>已知不跳的那條路在讀 $t3 之前一定會先重新寫入 $t3；Skip 之後的程式會讀 $t2（讀到的必須是跳之前的舊值）。<br>(1) 能不能從分支之前（add 或 lw）搬一條進 slot？<br>(2) 能不能從目標複製 or 進 slot？要怎麼改分支？<br>(3) 能不能從 fall-through 搬 sub 進 slot？<br>(4) 若這個分支大部分時間會跳，應該選哪一種？",
       "answer": "(1) 不能　(2) 可以，分支改跳到 Skip 的下一條　(3) 不能　(4) from target（複製 or）",
       "explanation": "<p><b>(1) 不能</b>：lw 寫的 $t1 是 beq 要比較的值，搬到 beq 後面，beq 就讀到舊的 $t1；add 寫的 $t0 是 lw 的位址，add 必須在 lw 之前，也不能搬到 beq 後面。分支之前的兩條都在分支條件的相依鏈上。</p><p><b>(2) 可以</b>：把 or 複製進 slot，beq 的目標改成 Skip 的下一條（原本的 or 留在 Skip，給其他跳到 Skip 的地方用）。跳的時候 or 本來就要做，等於省下一個週期；不跳的時候 or 白做、寫了 $t3，但那條路在讀 $t3 之前會先重寫 $t3，所以不影響結果。</p><p><b>(3) 不能</b>：sub 放進 slot 後，跳的時候也會執行，把 $t2 改掉，而 Skip 之後的程式要讀 $t2 的舊值，結果會錯。</p><p><b>(4)</b> 大部分時間會跳時，from target 的 slot 在大部分情況下都是有用的工作，選 <b>(2)</b>。如果三種都不合法，只能放 nop，等於每個分支停 1 個週期。</p>"
+    },
+    {
+      "id": "co-0265",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "TLB（translation lookaside buffer）的每一格主要存放什麼？",
+      "choices": [
+        "(A) 最近用過的資料區塊",
+        "(B) 虛擬頁號 → 實體頁號的對應，加上 valid、dirty、保護等位元",
+        "(C) 每個行程頁表的起始位址",
+        "(D) 被換出的頁在磁碟上的位置"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>TLB 是<b>頁表的快取</b>：它的 tag 來自 VPN，資料欄位是 PPN，另外帶著 PTE 裡的 valid、dirty、reference、保護位元，讓 MMU 不必每次都讀記憶體裡的頁表。</p><p>(A) 是資料快取的工作；(C) 是頁表基底暫存器（page table register）；(D) 由 OS 自己的資料結構記錄，TLB 只會放「在記憶體裡」的頁。</p>"
+    },
+    {
+      "id": "co-0266",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）一次記憶體存取會依序查 TLB、（需要時）頁表、實體定址的快取。下列哪些組合<b>不可能</b>發生？",
+      "choices": [
+        "(A) TLB miss、頁表 hit、快取 hit",
+        "(B) TLB hit、頁表 miss（page fault）",
+        "(C) TLB miss、頁表 hit、快取 miss",
+        "(D) TLB hit、快取 miss",
+        "(E) TLB miss、page fault、快取 hit"
+      ],
+      "answer": "(B)(E)",
+      "explanation": "<ul><li>(B) 不可能：頁被換出時 OS 會把它的 TLB entry 作廢，所以 TLB 裡有的對應，頁一定在記憶體中；TLB hit 根本不會去查頁表，更不會 page fault。</li><li>(E) 不可能：page fault 表示頁不在記憶體，資料連主記憶體都沒有，不可能在（實體定址的）快取裡。</li><li>(A) 可能：TLB 太小把這筆對應擠掉了，但資料區塊還留在快取。</li><li>(C)(D) 都是一般情況。</li></ul>"
+    },
+    {
+      "id": "co-0267",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 byte-addressable 系統的虛擬位址 32 位、實體位址 28 位，頁大小 8 KiB，使用單層頁表。<br>(1) page offset 幾位？<br>(2) VPN 幾位？虛擬空間有幾頁？<br>(3) PPN 幾位？實體記憶體有幾個 frame？<br>(4) 若每個 PTE 4 bytes，每個行程的頁表多大？",
+      "answer": "(1) 13 位　(2) 19 位，2<sup>19</sup> = 524,288 頁　(3) 15 位，2<sup>15</sup> = 32,768 個 frame　(4) 2 MiB",
+      "explanation": "<p>8 KiB = 2<sup>13</sup> B → offset <b>13 位</b>，轉換前後不變。</p><p>VPN = 32 − 13 = <b>19 位</b>，虛擬頁數 2<sup>19</sup>；PPN = 28 − 13 = <b>15 位</b>，frame 數 2<sup>15</sup>。虛擬頁比 frame 多 16 倍，所以不可能全部同時在記憶體裡。</p><p>單層頁表要為<b>每一個虛擬頁</b>留一格（不是每個 frame）：2<sup>19</sup> × 4 B = 2<sup>21</sup> B = <b>2 MiB</b>。每個行程一份，100 個行程就要 200 MiB，這就是要用多層頁表的原因。常見錯誤是拿 frame 數 2<sup>15</sup> 去乘。</p>"
+    },
+    {
+      "id": "co-0268",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "虛擬位址 40 位，頁大小 8 KiB。TLB 有 64 格、4-way set associative。<br>(1) TLB 有幾個 set？VPN 中有幾位當 TLB index、幾位當 TLB tag？<br>(2) 這個 TLB 的 reach（全部命中時涵蓋多少記憶體）是多少？<br>(3) 若改用 2 MiB 的 huge page（TLB 格數與組織不變），TLB tag 變幾位？reach 變多少？",
+      "answer": "(1) 16 個 set，index 4 位、tag 23 位　(2) 512 KiB　(3) tag 15 位，reach 128 MiB",
+      "explanation": "<p>(1) offset = log<sub>2</sub>8K = 13，VPN = 40 − 13 = 27 位。set 數 = 64 / 4 = 16 → index 4 位（取 VPN 的最低 4 位），tag = 27 − 4 = <b>23 位</b>。page offset 不參與 TLB 查詢。</p><p>(2) reach = 格數 × 頁大小 = 64 × 8 KiB = <b>512 KiB</b>。程式的工作集超過 512 KiB 時，TLB miss 就會明顯增加。</p><p>(3) 2 MiB = 2<sup>21</sup> → offset 21 位，VPN = 19 位，tag = 19 − 4 = <b>15 位</b>；reach = 64 × 2 MiB = <b>128 MiB</b>，是原本的 256 倍。這就是 huge page 降低 TLB miss rate 的原因。</p>"
+    },
+    {
+      "id": "co-0269",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "32 位虛擬位址、32 位實體位址，頁大小 4 KiB。L1 資料快取 32 KiB、4-way、區塊 64 B，以實體位址的 tag 比對。虛擬位址 0x00403A7C 經 TLB 轉換得到 PPN = 0x001F2。<br>(1) VPN 與 page offset 各是多少？<br>(2) 實體位址是多少？<br>(3) 這個實體位址的快取 tag、index、block offset 各是多少？<br>(4) 若想做成 VIPT（直接用虛擬位址取 index），用虛擬位址算出的 index 是多少？能不能直接這樣做？",
+      "answer": "(1) VPN 0x00403、offset 0xA7C　(2) 0x001F2A7C　(3) tag 0xF9、index 41、offset 0x3C　(4) 105，與實體的 41 不同，不能直接 VIPT",
+      "explanation": "<p>(1) offset 12 位：VPN = 0x00403A7C &gt;&gt; 12 = <b>0x00403</b>，offset = <b>0xA7C</b>。</p><p>(2) PA = PPN 接上 offset = <b>0x001F2A7C</b>。</p><p>(3) block offset = log<sub>2</sub>64 = 6 位；set 數 = 32K / 64 / 4 = 128 → index 7 位；tag = 32 − 7 − 6 = 19 位。<br>offset = 0x1F2A7C 的低 6 位 = <b>0x3C</b>；index = (0x1F2A7C &gt;&gt; 6) mod 128 = <b>41</b>；tag = 0x1F2A7C &gt;&gt; 13 = <b>0xF9</b>。</p><p>(4) index + offset = 13 位 &gt; page offset 12 位，index 的最高 1 位是位址的第 12 位，屬於 VPN／PPN。VA 的第 12 位 = VPN 0x403 的最低位 = 1，PA 的第 12 位 = PPN 0x1F2 的最低位 = 0，所以用 VA 算出 index = (0x403A7C &gt;&gt; 6) mod 128 = <b>105</b>，和實體的 41 差 64。直接用 VA 取 index 會讓同一個實體區塊可能落在兩個 set（synonym），要改成 8-way、縮小成 16 KiB，或靠 page coloring 才行。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-0270",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "頁大小 4 KiB、快取區塊 64 B。要讓 L1 快取可以做成 VIPT 而且不會有 synonym（index 全部取自 page offset）：(1) 若快取是 8-way，容量最大可以多大？(2) 若容量要做到 64 KiB，至少要幾路？",
+      "choices": [
+        "(A) 32 KiB；16 路",
+        "(B) 32 KiB；8 路",
+        "(C) 64 KiB；16 路",
+        "(D) 16 KiB；32 路"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>條件：index + block offset ≤ page offset，等價於「<b>每一路的大小 ≤ 頁大小</b>」，因為每一路大小 = set 數 × 區塊 = 2<sup>index + offset</sup>。</p><p>(1) 每路最多 4 KiB，8 路 → 最大 <b>32 KiB</b>。<br>(2) 64 KiB ÷ 4 KiB = <b>16 路</b>。</p><p>區塊大小在這裡不影響答案：區塊變大，offset 多 1 位，index 就少 1 位，總和不變。</p>"
+    },
+    {
+      "id": "co-0271",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統參數：虛擬位址 12 位、頁大小 512 B（共 8 個虛擬頁）、實體記憶體 4 個 frame。TLB 只有 2 格、全關聯、LRU。快取為直接映射、8 格、區塊 32 B，用實體位址查找。<br>起始狀態：頁表中 VPN 0 → F1、VPN 2 → F3、VPN 4 → F0，其餘頁在磁碟，F2 空著；TLB 有（VPN 2 → F3）、（VPN 4 → F0），兩格的使用時間相同（同時間時先換第一格的 VPN 2）；快取全空。page fault 時有空 frame 就用，否則換掉最久沒被存取的 frame（一開始都沒被存取過的 frame 視為最舊，同樣舊時換編號最小的），被換出的頁其 TLB entry 與快取區塊一併作廢。<br>依序存取虛擬位址（16 進位）：4A0、4A8、010、8F0、4B0、3C0、3C8、E40。對每一次寫出：TLB hit/miss、是否 page fault、實體位址、快取 hit/miss。",
+      "answer": "4A0：TLB hit，PA 6A0，快取 miss｜4A8：TLB hit，PA 6A8，快取 hit｜010：TLB miss（頁表 hit），PA 210，快取 miss｜8F0：TLB miss（頁表 hit），PA 0F0，快取 miss｜4B0：TLB miss（頁表 hit），PA 6B0，快取 hit｜3C0：TLB miss、page fault（放進 F2），PA 5C0，快取 miss｜3C8：TLB hit，PA 5C8，快取 hit｜E40：TLB miss、page fault（換掉 F1 的 VPN 0），PA 240，快取 miss",
+      "explanation": "<p>offset 9 位、VPN 3 位；快取 offset 5 位、index 3 位，tag = PA &gt;&gt; 8。</p><div class=\"table-scroll\"><table><thead><tr><th>VA</th><th>VPN</th><th>TLB</th><th>頁表</th><th>PA</th><th>index / tag</th><th>快取</th><th>TLB 之後</th></tr></thead><tbody><tr><td>4A0</td><td>2</td><td>hit</td><td>—</td><td>6A0</td><td>5 / 6</td><td>miss</td><td>2, 4</td></tr><tr><td>4A8</td><td>2</td><td>hit</td><td>—</td><td>6A8</td><td>5 / 6</td><td>hit</td><td>2, 4</td></tr><tr><td>010</td><td>0</td><td>miss</td><td>hit（F1）</td><td>210</td><td>0 / 2</td><td>miss</td><td>換掉 4 → 2, 0</td></tr><tr><td>8F0</td><td>4</td><td>miss</td><td>hit（F0）</td><td>0F0</td><td>7 / 0</td><td>miss</td><td>換掉 2 → 4, 0</td></tr><tr><td>4B0</td><td>2</td><td>miss</td><td>hit（F3）</td><td>6B0</td><td>5 / 6</td><td><b>hit</b></td><td>換掉 0 → 4, 2</td></tr><tr><td>3C0</td><td>1</td><td>miss</td><td>page fault → F2</td><td>5C0</td><td>6 / 5</td><td>miss</td><td>換掉 4 → 1, 2</td></tr><tr><td>3C8</td><td>1</td><td>hit</td><td>—</td><td>5C8</td><td>6 / 5</td><td>hit</td><td>1, 2</td></tr><tr><td>E40</td><td>7</td><td>miss</td><td>page fault → 換掉 F1</td><td>240</td><td>2 / 2</td><td>miss</td><td>換掉 2 → 1, 7</td></tr></tbody></table></div><p>重點：</p><ul><li>4B0 是 <b>TLB miss 但快取 hit</b>：TLB 只有 2 格，VPN 2 的對應被擠掉了，可是 4A0 搬進來的區塊（PA 6A0～6BF）還在快取裡。TLB miss 只影響位址轉換的時間。</li><li>E40 page fault 時，4 個 frame 的最後存取時間：F0 第 4 次、F1 第 3 次、F2 第 7 次、F3 第 5 次，最舊的是 <b>F1（VPN 0）</b>。VPN 0 改成在磁碟；它在快取第 0 格的區塊（tag 2，屬於 F1）也作廢。</li><li>全程沒有「TLB hit 卻 page fault」或「page fault 卻快取 hit」。</li></ul><p>已用程式模擬驗算（與頁面上的動畫是同一組資料）。</p>"
+    },
+    {
+      "id": "co-0272",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於快取與 TLB 的配合方式（PIPT、VIPT、VIVT），下列敘述哪些正確？",
+      "choices": [
+        "(A) VIVT 快取若沒有在每格加上行程識別碼（ASID/PID），context switch 時必須把快取清空或作廢，否則不同行程的相同虛擬位址會誤判為命中。",
+        "(B) VIPT 快取只要 block offset 落在 page offset 之內，就不會有 synonym 問題。",
+        "(C) PIPT 快取的 hit time 一定包含查 TLB 的時間。",
+        "(D) VIPT 快取的 tag 是實體位址的高位元，所以 tag 比對必須等 TLB 給出 PPN。",
+        "(E) 快取容量與路數不變，只把區塊加大，可以讓 VIPT 的條件更容易成立。",
+        "(F) 快取組態不變，把頁加大，可以讓 VIPT 的條件更容易成立。"
+      ],
+      "answer": "(A)(C)(D)(F)",
+      "explanation": "<ul><li>(A) 對：這是 homonym 問題，同一個 VA 在兩個行程代表不同資料。</li><li>(B) 錯：要 <b>index + block offset</b> 都落在 page offset 內，只有 offset 在內不夠（交大 115 也考過）。</li><li>(C) 對：PIPT 要先轉出實體位址才能取 index，TLB 和快取是串接的。</li><li>(D) 對：VIPT 只有選 set 和 TLB 平行，最後的 tag 比對仍要用 PPN。</li><li>(E) 錯：index + offset = log<sub>2</sub>(容量 / 路數)，區塊加大時 offset 多幾位、index 就少幾位，總和不變。</li><li>(F) 對：page offset 變長，能容納的 index + offset 也變長。</li></ul>"
+    },
+    {
+      "id": "co-0273",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "32 位虛擬與實體位址，頁大小 4 KiB。L1 快取 64 KiB、直接映射、區塊 64 B，做成 VIPT（用虛擬位址取 index、實體位址比 tag）。<br>(1) index 有幾位來自 VPN？<br>(2) 同一個實體區塊最多可能出現在幾個不同的 set？<br>(3) 兩個行程把虛擬位址 0x00005040 與 0x0001C040 對到同一個實體頁，它們各自會用哪一個 set（10 進位）？<br>(4) 若用 page coloring 解決，OS 配置 frame 時必須保證什麼？",
+      "answer": "(1) 4 位　(2) 16 個　(3) set 321 與 set 769　(4) VPN 的最低 4 位要等於 PPN 的最低 4 位（位址第 12～15 位轉換前後相同）",
+      "explanation": "<p>(1) offset 6 位；set 數 = 64K / 64 = 1024 → index 10 位；index + offset = 16 位，比 page offset 12 位多 <b>4 位</b>，也就是位址的第 12～15 位。</p><p>(2) 這 4 位在不同虛擬位址可以是任何值，同一實體區塊可能被放到 2<sup>4</sup> = <b>16</b> 個 set。</p><p>(3) index = (VA &gt;&gt; 6) mod 1024：0x5040 &gt;&gt; 6 = 0x141 = <b>321</b>；0x1C040 &gt;&gt; 6 = 0x701，mod 1024 = 0x301 = <b>769</b>。兩份資料各自被快取，一邊寫入另一邊就讀到舊值。</p><p>(4) page coloring：讓 VA 與 PA 在第 12～15 位相同（VPN 和 PPN 的最低 4 位相同，「顏色」一致），index 就等於用實體位址算的結果，synonym 一定落在同一個 set。其他解法：改成 16-way（每路 4 KiB）、縮小快取，或由硬體在 miss 時檢查其他可能的 set。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-0274",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於虛擬記憶體的保護與 TLB miss／page fault 的處理，下列敘述哪些正確？",
+      "choices": [
+        "(A) 使用者程式寫入唯讀頁時，MMU 在位址轉換時檢查寫入保護位元，產生例外交給作業系統處理。",
+        "(B) 為了讓使用者程式自己快速處理 TLB miss，頁表基底暫存器應該設計成 user mode 也能寫入。",
+        "(C) 在用軟體處理 TLB miss 的架構（例如 MIPS），TLB miss 與 page fault 都會產生例外進入作業系統，但一般的 TLB miss 處理只要十幾條指令。",
+        "(D) TLB 也要有 dirty bit：第一次寫入某頁時要把它設成 1，換頁時作業系統才知道要不要寫回磁碟。",
+        "(E) page fault 處理期間，CPU 通常原地等待磁碟讀完，不會切換到其他行程。"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：保護位元存在 PTE 並被快取在 TLB，每次存取都檢查，違規就是 protection fault（例外）。</li><li>(B) 錯：使用者能改頁表基底就能對應到任何實體記憶體，保護就失效了。修改頁表、頁表暫存器、TLB 都必須是 kernel mode 才能執行的特權指令。</li><li>(C) 對：MIPS 的 TLB miss handler 只需讀出 PTE、寫進 TLB，很短；若 PTE 顯示頁不在記憶體，才進入較長的 page fault 處理。</li><li>(D) 對：虛擬記憶體一律 write-back，dirty bit 決定換出時要不要寫回。</li><li>(E) 錯：讀磁碟要數百萬個 cycle，OS 會讓這個行程進入 waiting，切換到其他行程（cache miss 才是原地等）。</li></ul>"
     }
   ]
 }

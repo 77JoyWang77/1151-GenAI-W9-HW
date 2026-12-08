@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Memory and TLB 虛擬記憶體與 TLB · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="MMU 位址轉換、TLB 組織與 reach、TLB miss 與 page fault、PIPT/VIPT/VIVT 與 synonym。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=1ab15064">
+  <script src="../../../assets/js/theme.js?v=1ab15064"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="memory-hierarchy" data-chno="5" data-topic="computer-organization/memory-hierarchy/virtual-memory" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch5 Memory Hierarchy 記憶體階層 › Virtual Memory and TLB 虛擬記憶體與 TLB</nav>
+      <div class="topic-head">
+        <h1>Virtual Memory and TLB 虛擬記憶體與 TLB<small>MMU 怎麼轉換、TLB 怎麼查、快取怎麼搭配</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Memory Hierarchy</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">MMU</span>
+          <span class="chip">TLB</span>
+          <span class="chip">VIPT</span>
+          <span class="chip">synonym</span>
+          <span class="chip">page fault</span>
+        </div>
+      </div>
+
+      <section id="why-vm">
+        <h2>主記憶體是磁碟的快取</h2>
+        <div class="panel prose">
+          <p>快取讓 CPU 不必每次都等主記憶體；<span class="term">Virtual Memory<small>（虛擬記憶體）</small></span>用同樣的想法再往下一層：把<b>主記憶體當成磁碟的快取</b>。每個行程都以為自己擁有一整塊連續、很大的位址空間（32 位就是 4 GiB），實際上只有正在用的部分放在主記憶體裡，其餘留在磁碟。這樣做有三個好處：</p>
+          <ul>
+            <li><b>程式可以比實體記憶體大</b>：程式看到的位址空間只由虛擬位址的位元數決定（n 位 → 2<sup>n</sup> bytes），和裝了多少 DRAM 無關。</li>
+            <li><b>多個行程安全地共用記憶體</b>：每個行程有自己的位址轉換表，碰不到別人的實體記憶體，這就是隔離與保護。</li>
+            <li><b>載入方便</b>：程式不用放在連續的實體空間，也不用在載入時改位址（relocation 由轉換表負責）。</li>
+          </ul>
+          <p>程式產生的是 <span class="term">Virtual Address<small>（虛擬位址，VA）</small></span>，真正送到記憶體的是 <span class="term">Physical Address<small>（實體位址，PA）</small></span>。轉換的單位是固定大小的 <span class="term">Page<small>（頁）</small></span>，實體記憶體也切成同樣大小的 frame（頁框）。分頁的基本運作（頁表、多層頁表、反向頁表）在作業系統的 <a href="../../operating-systems/main-memory/paging.html">Paging 分頁</a>，page fault 的處理步驟在 <a href="../../operating-systems/virtual-memory/demand-paging.html">Demand Paging 需求分頁</a>；這一頁站在<b>硬體</b>的角度，看 MMU、TLB 怎麼做，以及它們和快取怎麼搭配。</p>
+          <h3>同一套觀念，換了名字</h3>
+          <p>把「快取 ↔ 主記憶體」的關係套到「主記憶體 ↔ 磁碟」上，名詞一一對應：block 變成 page，miss 變成 <span class="term">Page Fault<small>（分頁錯誤）</small></span>。但兩層的代價差太多，設計上的選擇完全不同：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>快取（SRAM ↔ DRAM）</th><th>虛擬記憶體（DRAM ↔ 磁碟）</th><th>為什麼</th></tr></thead>
+              <tbody>
+                <tr><td>搬移單位</td><td>block，16～128 B</td><td>page，4 KiB～數 MiB</td><td>磁碟第一個 byte 很慢、後面很快，一次搬多一點才划算</td></tr>
+                <tr><td>失誤代價</td><td>幾十～幾百 cycle</td><td>數百萬 cycle</td><td>磁碟（甚至 SSD）比 DRAM 慢上千倍以上</td></tr>
+                <tr><td>放置方式</td><td>直接映射或集合關聯</td><td><b>全關聯</b>：任何頁可放任何 frame</td><td>page fault 太貴，要盡量降低失誤率；用頁表查位置，不必平行比對</td></tr>
+                <tr><td>替換</td><td>硬體 LRU／隨機</td><td>OS 軟體，用 reference bit 近似 LRU</td><td>多花一點時間挑得更準，相對於磁碟時間仍然划算</td></tr>
+                <tr><td>寫入策略</td><td>write-through 或 write-back</td><td><b>一律 write-back</b>（dirty bit）</td><td>每次寫入都寫磁碟太慢</td></tr>
+                <tr><td>失誤由誰處理</td><td>硬體（cache controller）</td><td>page fault 由 <b>OS 軟體</b>處理</td><td>等磁碟時 OS 可以切去跑別的行程；cache miss 太短，切換反而更慢</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩層靠的都是 <b>locality</b>：主記憶體裡的頁同樣利用時間區域性（最近用過的頁很可能再用，所以替換挑最久沒用的）與空間區域性（一次搬一整頁）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：page fault 太貴 → 頁大、全關聯、軟體精挑替換對象、write-back，而且一定交給 OS。</p></div>
+        </div>
+      </section>
+
+      <section id="mmu">
+        <h2>MMU 與位址轉換</h2>
+        <div class="panel prose">
+          <p>位址轉換由 CPU 裡的 <span class="term">MMU<small>（Memory Management Unit，記憶體管理單元）</small></span>負責。每一次取指令、每一次 load/store，MMU 都要：</p>
+          <ol>
+            <li>把虛擬位址轉成實體位址（先查 TLB，沒有才讀頁表）。</li>
+            <li>檢查這次存取合不合法：頁在不在記憶體、能不能寫、user mode 能不能碰。不合法就產生例外交給 OS。</li>
+          </ol>
+          <p>MMU <b>不</b>管快取裡放什麼（那是 cache controller），也不決定哪一頁放哪個 frame（那是 OS 寫進頁表的），它只是照頁表轉換並檢查權限。</p>
+          <h3>位址怎麼切</h3>
+          <p>頁大小 2<sup>p</sup> bytes 時，虛擬位址的最低 p 位是 <span class="term">Page Offset<small>（頁內位移）</small></span>，其餘是 <span class="term">VPN<small>（Virtual Page Number，虛擬頁號）</small></span>。轉換只把 VPN 換成 <span class="term">PPN<small>（Physical Page Number，實體頁號，也就是 frame 編號）</small></span>，offset 原封不動接回去：</p>
+          <pre class="formula">VA = [ VPN : (VA 位數 − p) 位 ][ offset : p 位 ]
+PA = [ PPN : (PA 位數 − p) 位 ][ offset : p 位 ]   ← offset 完全相同
+虛擬頁數 = 2^(VA 位數 − p)      frame 數 = 2^(PA 位數 − p)</pre>
+          <p>例：32 位 VA、30 位 PA、4 KiB 頁 → offset 12 位、VPN 20 位（2<sup>20</sup> 個虛擬頁）、PPN 18 位（2<sup>18</sup> 個 frame）。虛擬頁比 frame 多 4 倍，所以一定只有一部分頁在記憶體裡。</p>
+          <p>VA 和 PA 的位數可以不同：VA 決定程式看得到多大的空間，PA 決定機器最多能裝多少實體記憶體。</p>
+          <h3>頁表要多大</h3>
+          <p>單層頁表要為<b>每一個虛擬頁</b>留一格 <span class="term">PTE<small>（Page Table Entry，頁表項）</small></span>，所以大小 = 2<sup>VPN 位數</sup> × PTE 大小。32 位 VA、4 KiB 頁、4 B 的 PTE 就是 2<sup>20</sup> × 4 B = 4 MiB，每個行程一份。頁放大到 8 KiB，格數減半（2<sup>19</sup>），頁表也減半：<b>頁越大，頁表越小</b>（但內部碎片變大）。頁表太大的解法（多層頁表、反向頁表）以及多層頁表每次 TLB miss 要多讀幾次記憶體，見 <a href="../../operating-systems/main-memory/paging.html#multi-level">多層頁表</a>。</p>
+        </div>
+      </section>
+
+      <section id="tlb">
+        <h2>TLB 的組織</h2>
+        <div class="panel prose">
+          <p>頁表放在主記憶體，如果每次存取都先讀頁表，記憶體存取次數直接加倍。所以 MMU 裡有一個專門快取頁表項的小快取：<span class="term">TLB<small>（Translation Lookaside Buffer，轉譯後備緩衝區）</small></span>。含 TLB 的有效存取時間怎麼算，在作業系統的 <a href="../../operating-systems/main-memory/paging.html#eat">有效存取時間 EAT</a>。</p>
+          <h3>TLB 的一格存什麼</h3>
+          <ul>
+            <li><b>tag</b>：VPN 的一部分（或全部），用來比對。</li>
+            <li><b>PPN</b>：命中時直接給出的實體頁號，這是 TLB 的「資料」。</li>
+            <li><b>valid、dirty、reference</b>：dirty 記錄這頁被寫過（換出時要寫回磁碟）；reference 記錄最近被用過（給 OS 近似 LRU 用）。</li>
+            <li><b>保護位元</b>：可讀／可寫／可執行、user 能不能存取。很多 TLB 還有 ASID，讓不同行程的對應可以並存（見 <a href="../../operating-systems/main-memory/paging.html#tlb">TLB：頁表的快取</a>）。</li>
+          </ul>
+          <p>注意 TLB 只看 VPN，<b>page offset 從頭到尾不進 TLB</b>。</p>
+          <h3>全關聯還是集合關聯</h3>
+          <p>TLB 就是一個快取，所以快取的三種組織方式它都能用（觀念見 <a href="cache-mapping.html#associativity">集合關聯與全關聯</a>）：</p>
+          <ul>
+            <li><b>全關聯</b>：小 TLB（幾十格）最常見。沒有 index，<b>整個 VPN 都是 tag</b>，所有格子同時比對，失誤率最低。</li>
+            <li><b>集合關聯</b>：格數多時（例如上百、上千格的 L2 TLB）用，硬體比較省。set 數 = 格數 ÷ 路數，<b>VPN 的最低 log<sub>2</sub>(set 數) 位當 index</b>，VPN 其餘位元當 tag。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vm-tlb-fields"></div>
+            <figcaption><b>圖 1</b>：32 位 VA、4 KiB 頁時 VPN 有 20 位。64 格 4-way 的 TLB 有 16 個 set，VPN 的低 4 位選 set、高 16 位是 tag；改成全關聯，20 位全部是 tag。不管哪一種，12 位的 page offset 都不經過 TLB，直接接到 PPN 後面成為實體位址。</figcaption>
+          </figure>
+          <p>例：40 位 VA、8 KiB 頁 → VPN 27 位。TLB 64 格 4-way → 16 個 set，index 4 位、tag 27 − 4 = 23 位；若是全關聯，tag 27 位。</p>
+          <h3>TLB reach 與 huge page</h3>
+          <p><span class="term">TLB Reach<small>（TLB 涵蓋範圍）</small></span> = TLB 格數 × 頁大小，代表 TLB 全部命中時能涵蓋多少記憶體。64 格、4 KiB 頁只涵蓋 256 KiB，程式的工作集一大就頻繁 TLB miss。<span class="term">Huge Page<small>（大頁，例如 2 MiB、1 GiB）</small></span>讓一格涵蓋更多記憶體：同樣 64 格、2 MiB 頁可涵蓋 128 MiB，是 512 倍，TLB miss rate 因此下降。</p>
+          <p>在虛擬機器上，guest 的頁表位址本身也是 guest 的「實體」位址，還要再經 host 的頁表（EPT／nested paging）轉一次；TLB miss 時變成二維的 page walk，4 層 × 4 層最多約 24 次記憶體存取，所以虛擬化環境更依賴 TLB 命中與 huge page。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tlbLookup() / tlbInsert()（全關聯＋LRU）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="查詢"><div class="code-head">tlbLookup()：所有格子比對 VPN</div><pre class="code">int tlbLookup(int vpn) {
+  for (int i = 0; i &lt; TLBN; i++)
+    if (tlb[i].valid &amp;&amp; tlb[i].vpn == vpn) {
+      tlb[i].lastUsed = now;
+      return tlb[i].ppn;
+    }
+  return -1;
+}</pre></div>
+              <div class="code-block" data-tab="填入"><div class="code-head">tlbInsert()：先找空格，再換掉 LRU</div><pre class="code">void tlbInsert(int vpn, int ppn) {
+  int v = 0;                         /* 先找空格，沒有空格就換掉最久沒用的 */
+  for (int i = 0; i &lt; TLBN; i++) {
+    if (!tlb[i].valid) { v = i; break; }
+    if (tlb[i].lastUsed &lt; tlb[v].lastUsed) v = i;
+  }
+  tlb[v].valid = 1; tlb[v].vpn = vpn; tlb[v].ppn = ppn; tlb[v].lastUsed = now;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="tlb-miss">
+        <h2>TLB miss、page fault 與快取的組合</h2>
+        <div class="panel prose">
+          <p>一次存取依序經過三關：TLB、（TLB 失誤時）頁表、快取。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vm-translation-flow"></div>
+            <figcaption><b>圖 2</b>：一次存取的流程（快取用實體位址）。TLB 命中走綠色路線直接得到 PA；TLB 失誤去讀頁表，PTE valid 就把對應填回 TLB，invalid 才是 page fault，交給 OS 從磁碟載入、更新頁表後重新執行指令。快取失誤只是到主記憶體拿區塊，和前面兩關無關。</figcaption>
+          </figure>
+          <h3>TLB miss 不等於 page fault</h3>
+          <p>TLB 只是頁表的快取，TLB miss 只代表「這筆對應最近沒用、不在 TLB 裡」，頁本身通常好好地在記憶體中，讀頁表就拿得到。只有 PTE 的 valid = 0（頁在磁碟）時才是 page fault。頁表大、TLB 小，所以 TLB miss 比 page fault 常見得多。</p>
+          <h3>TLB miss 由誰處理</h3>
+          <ul>
+            <li><b>硬體處理</b>（x86、ARM）：MMU 裡的 page table walker 依頁表基底暫存器自己走頁表、填 TLB，OS 不介入。</li>
+            <li><b>軟體處理</b>（MIPS 等）：TLB miss 產生例外，OS 的 handler 讀出 PTE、寫進 TLB，通常只要十幾條指令；這個 handler 發現 PTE 是 invalid，才轉進比較長的 page fault 處理。</li>
+          </ul>
+          <p>不管哪一種，<b>page fault 一定由 OS 處理</b>：挑 frame、必要時把 dirty 的舊頁寫回、啟動磁碟讀取，期間把這個行程設成等待、切去跑別的行程，讀完再更新頁表、重新執行那條指令（流程細節見 <a href="../../operating-systems/virtual-memory/demand-paging.html#page-fault">Page Fault 的處理步驟</a>，含 page fault 的有效存取時間見 <a href="../../operating-systems/virtual-memory/demand-paging.html#eat">有效存取時間</a>）。所以 TLB miss 與 page fault 都必須是 <b>precise exception</b>：指令要能在中途停下、之後從頭重來。OS 把某頁換出時，要把它的 PTE 設成 invalid，也要把 TLB 裡對應的那一格作廢。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pageFault()（模擬 OS 換頁）</summary>
+            <div class="code-block"><div class="code-head">pageFault()：找空 frame，否則換掉最久沒用的</div><pre class="code">void pageFault(int vpn) {
+  int f = 0;
+  for (int i = 0; i &lt; FRAMES; i++) {
+    if (frameOwner[i] &lt; 0) { f = i; break; }
+    if (frameUsed[i] &lt; frameUsed[f]) f = i;
+  }
+  int old = frameOwner[f];
+  if (old &gt;= 0) {
+    pt[old].valid = 0;                               /* 被換出的頁改成不在記憶體 */
+    for (int i = 0; i &lt; TLBN; i++)                   /* 它的 TLB entry 也要作廢 */
+      if (tlb[i].valid &amp;&amp; tlb[i].vpn == old) tlb[i].valid = 0;
+    for (int i = 0; i &lt; LINES; i++)                  /* 這個 frame 的快取區塊也作廢 */
+      if (cache[i].valid &amp;&amp; cache[i].tag * LINES * BLOCK / PAGE == f) cache[i].valid = 0;
+  }
+  frameOwner[f] = vpn;
+  pt[vpn].valid = 1;
+  pt[vpn].ppn = f;
+}</pre></div>
+          </details>
+          <h3>經典的組合表</h3>
+          <p>假設快取用實體位址，「頁表」一欄表示頁在不在記憶體（TLB 命中時其實不會去讀頁表）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>TLB</th><th>頁表</th><th>快取</th><th>可能嗎？</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>hit</td><td>hit</td><td>hit</td><td>可能</td><td>最理想，完全不碰主記憶體</td></tr>
+                <tr><td>hit</td><td>hit</td><td>miss</td><td>可能</td><td>轉換很快，但資料要到主記憶體拿</td></tr>
+                <tr><td>miss</td><td>hit</td><td>hit</td><td>可能</td><td>TLB 把這筆對應擠掉了，資料區塊卻還在快取</td></tr>
+                <tr><td>miss</td><td>hit</td><td>miss</td><td>可能</td><td>讀頁表再讀資料，兩次主記憶體存取</td></tr>
+                <tr><td>miss</td><td>miss</td><td>miss</td><td>可能</td><td>page fault，頁從磁碟載入後資料當然不在快取</td></tr>
+                <tr><td>hit</td><td>miss</td><td>任意</td><td><b>不可能</b></td><td>頁被換出時 TLB entry 會作廢，TLB 裡有就一定在記憶體</td></tr>
+                <tr><td>miss</td><td>miss</td><td>hit</td><td><b>不可能</b></td><td>頁不在記憶體，資料不可能在實體定址的快取裡</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 判斷原則：下一關的「在」必須建立在上一層的「在」之上。TLB 有 → 頁一定在記憶體；頁不在記憶體 → 資料一定不在快取。反方向則沒有保證。</p></div>
+        </div>
+      </section>
+
+      <section id="tlb-cache">
+        <h2>TLB 與快取怎麼配合</h2>
+        <div class="panel prose">
+          <p>CPU 送出的是虛擬位址，快取要用哪一種位址來找資料？依「index 用哪個位址取」「tag 存哪個位址」分成三種：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vm-cache-addressing"></div>
+            <figcaption><b>圖 3</b>：三種做法的查找順序。PIPT 要先轉出實體位址才能查快取；VIPT 讓「查 TLB」和「用 offset 選 set」同時進行，最後比對實體 tag；VIVT 完全不必等 TLB，只有快取失誤時才需要轉換。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>PIPT（實體索引、實體標籤）</th><th>VIPT（虛擬索引、實體標籤）</th><th>VIVT（虛擬索引、虛擬標籤）</th></tr></thead>
+              <tbody>
+                <tr><td>hit time</td><td>最長：TLB → 快取串接</td><td>短：TLB 與讀 set 平行</td><td>最短：不必查 TLB</td></tr>
+                <tr><td>synonym（別名）</td><td>沒有</td><td>index + offset ≤ page offset 時沒有</td><td>有</td></tr>
+                <tr><td>context switch</td><td>不用處理</td><td>不用處理（tag 是實體的）</td><td>要清空快取或加 ASID</td></tr>
+                <tr><td>常見用途</td><td>L2、L3</td><td>L1</td><td>少見</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>VIVT 的麻煩有兩個：<span class="term">Synonym<small>（同義詞，又叫 alias 別名）</small></span>是兩個不同的虛擬位址對到同一個實體位址（例如共享記憶體），快取裡會有兩份副本，寫了一份另一份就過時；<span class="term">Homonym<small>（同名異義）</small></span>是同一個虛擬位址在不同行程代表不同資料，所以切換行程要把快取清掉或在每格加 ASID。保護位元也存在 TLB，VIVT 命中時還得另外檢查權限。</p>
+          <p>VIPT 兩邊的好處都拿：它和 PIPT 一樣用實體 tag，沒有 homonym；又和 VIVT 一樣不必等 TLB 就能開始讀 set。注意 VIPT 的好處是<b>縮短 hit time</b>，不是降低 miss rate。</p>
+          <h3>VIPT 的條件</h3>
+          <p>VIPT 用虛擬位址取 index，要保證和用實體位址取的結果相同，選 set 用到的位元（index 加 block offset）必須<b>全部落在 page offset 裡</b>，因為只有 page offset 在轉換前後不變：</p>
+          <pre class="formula">index 位數 + block offset 位數 ≤ page offset 位數
+⇔ set 數 × 區塊大小 ≤ 頁大小
+⇔ 每一路的大小（快取容量 ÷ 路數）≤ 頁大小
+⇔ 快取容量 ≤ 頁大小 × 路數</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vm-vipt-bits"></div>
+            <figcaption><b>圖 4</b>：同樣 4 KiB 頁、16 KiB 快取、32 B 區塊。(a) 4-way 時每路 4 KiB，index 7 位 + offset 5 位剛好 12 位，全部在 page offset 內；(b) 直接映射時 index 9 位，index + offset = 14 位，最高 2 位（紅色）落在 VPN，轉換前後可能不同。</figcaption>
+          </figure>
+          <p>幾個常考的推論：</p>
+          <ul>
+            <li><b>最大容量</b>：4 KiB 頁、8-way → 每路最多 4 KiB，容量最大 32 KiB。</li>
+            <li><b>最少路數</b>：64 KiB 快取、4 KiB 頁 → 至少 64 / 4 = 16 路。直接映射只有 1 路，整個快取都得 ≤ 頁大小。</li>
+            <li><b>超出幾位</b>：index + offset − page offset 就是有幾位 index 取自 VPN。例如 256 set、8 B 區塊、1 KiB 頁：8 + 3 − 10 = 1 位。</li>
+            <li><b>區塊大小不影響條件</b>：容量與路數固定時，區塊加大，offset 多幾位、index 就少幾位，總和不變。</li>
+            <li>只有 block offset 在 page offset 內<b>不夠</b>，index 也要在裡面。</li>
+          </ul>
+          <h3>條件不成立時：synonym</h3>
+          <p>若有 k 位 index 取自 VPN，同一個實體區塊依虛擬位址不同，可能被放到 2<sup>k</sup> 個不同的 set：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vm-synonym"></div>
+            <figcaption><b>圖 5</b>：8 KiB 直接映射快取、32 B 區塊有 256 個 set，index 用到位址第 5～12 位，比 4 KiB 頁的 offset 多 1 位（第 12 位）。兩個行程把 VA1、VA2 對到同一個實體頁，但兩者第 12 位不同，算出的 set 不同，同一份資料在快取裡有兩份。</figcaption>
+          </figure>
+          <p>解法：</p>
+          <ul>
+            <li><b>提高關聯度</b>：容量不變，路數乘 2<sup>k</sup>，讓每路 ≤ 頁大小（現代 L1 常見 32 KiB、8-way、4 KiB 頁，剛好每路 4 KiB）。</li>
+            <li><b>縮小快取</b>或<b>加大頁</b>：讓 page offset 夠長。</li>
+            <li><span class="term">Page Coloring<small>（頁著色）</small></span>：OS 配置 frame 時保證 VPN 與 PPN 的最低 k 位相同，這 k 位轉換前後就不變。</li>
+            <li><b>硬體偵測</b>：失誤時檢查其他 2<sup>k</sup> − 1 個可能的 set，有副本就搬過來或作廢。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz-fields">
+        <h2>動手操作：一個位址切到底</h2>
+        <div class="panel prose">
+          <p>輸入虛擬／實體位址位數、頁大小、TLB 的格數與路數、快取容量、區塊大小、路數，再給一個虛擬位址和 TLB 會給出的 PPN（16 進位）。動畫依序切出 VPN／offset、TLB tag／index，組出實體位址再切成快取的 tag／index／offset，最後畫出 page offset 的邊界判斷能不能 VIPT；不能時會標出超出的位元，並算出要幾路、快取要縮到多小、頁要放到多大才行。容量可以寫 4K、32KiB 或 4096。</p>
+          <p>預設的例子是 32 KiB、4-way、64 B 區塊：每路 8 KiB 比 4 KiB 頁大，超出 1 位；按「剛好 VIPT」改成 8-way，每路 4 KiB 就成立。</p>
+          <details class="code-fold">
+            <summary>看程式碼：vmFields() 切欄位與 VIPT 判斷</summary>
+            <div class="code-block"><div class="code-head">vmFields()：VA → TLB 欄位 → PA → 快取欄位</div><pre class="code">int vmFields(Config c, long va, long ppn) {
+  int offset = log2i(c.pageBytes);                  /* page offset 位元數 */
+  long vpn = va &gt;&gt; offset;                          /* 虛擬頁號：offset 以上的位元 */
+  long pageOff = va &amp; (c.pageBytes - 1);            /* 頁內位移，轉換前後不變 */
+  int tlbIndexBits = log2i(c.tlbEntries / c.tlbWays);
+  long tlbIndex = vpn &amp; ((1L &lt;&lt; tlbIndexBits) - 1); /* VPN 的低位元選 TLB set */
+  long tlbTag = vpn &gt;&gt; tlbIndexBits;                /* VPN 其餘位元當 TLB tag */
+  long pa = (ppn &lt;&lt; offset) | pageOff;              /* TLB 給出 PPN，接上原本的 offset */
+  int blockOff = log2i(c.blockBytes);
+  int indexBits = log2i(c.cacheBytes / c.blockBytes / c.cacheWays);
+  long cIndex = (pa &gt;&gt; blockOff) &amp; ((1L &lt;&lt; indexBits) - 1);
+  long cTag = pa &gt;&gt; (blockOff + indexBits);
+  int over = indexBits + blockOff - offset;         /* cache index 超出 page offset 幾位 */
+  printf("VA 0x%lX：VPN 0x%lX（%d 位）| offset 0x%lX（%d 位）\n", va, vpn, c.vaBits - offset, pageOff, offset);
+  printf("  TLB：tag 0x%lX（%d 位）| index %ld（%d 位）\n", tlbTag, c.vaBits - offset - tlbIndexBits, tlbIndex, tlbIndexBits);
+  printf("  PA 0x%lX：cache tag 0x%lX（%d 位）| index %ld（%d 位）| offset %d 位\n",
+         pa, cTag, c.paBits - indexBits - blockOff, cIndex, indexBits, blockOff);
+  if (over &lt;= 0) printf("  index + offset = %d ≤ %d：可以 VIPT\n", indexBits + blockOff, offset);
+  else printf("  index + offset = %d &gt; %d：有 %d 位 index 來自 VPN，會有 synonym\n", indexBits + blockOff, offset, over);
+  return over;
+}</pre></div>
+          </details>
+        </div>
+        <div class="viz" data-viz="vm-fields"></div>
+      </section>
+
+      <section id="viz-trace">
+        <h2>動手操作：TLB、頁表、快取一起跑</h2>
+        <div class="panel prose">
+          <p>一個縮小的系統：虛擬位址 12 位、頁 512 B（8 個虛擬頁）、4 個 frame；TLB 只有 2 格（故意做小，才看得到被擠掉）、全關聯 LRU；快取直接映射 8 格、區塊 32 B，用實體位址查。page fault 時有空 frame 就用，否則換掉最久沒被存取的 frame，被換出的頁其 TLB entry 和快取區塊一起作廢。輸入最多 8 個 16 進位的虛擬位址，看每一次是 TLB 命中、頁表命中還是 page fault，快取命中還是失誤。</p>
+          <p>預設序列走過所有可能的組合：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>VA</th><th>4A0</th><th>4A8</th><th>010</th><th>8F0</th><th>4B0</th><th>3C0</th><th>3C8</th><th>E40</th></tr></thead>
+              <tbody>
+                <tr><td>TLB</td><td>hit</td><td>hit</td><td>miss</td><td>miss</td><td>miss</td><td>miss</td><td>hit</td><td>miss</td></tr>
+                <tr><td>頁表</td><td>—</td><td>—</td><td>hit</td><td>hit</td><td>hit</td><td>fault</td><td>—</td><td>fault</td></tr>
+                <tr><td>PA</td><td>6A0</td><td>6A8</td><td>210</td><td>0F0</td><td>6B0</td><td>5C0</td><td>5C8</td><td>240</td></tr>
+                <tr><td>快取</td><td>miss</td><td>hit</td><td>miss</td><td>miss</td><td>hit</td><td>miss</td><td>hit</td><td>miss</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>4B0 是 TLB 失誤、快取卻命中：2 格的 TLB 被 VPN 0、4 擠掉了 VPN 2 的對應，但 4A0 帶進來的區塊還在快取。E40 page fault 時 4 個 frame 都滿了，換掉最久沒用的 F1（VPN 0）。「TLB 太小」按鈕輪流存取 3 頁，第二輪全部 TLB 失誤但快取命中；「Thrashing」讓 5 頁輪流搶 4 個 frame，7 次全部 page fault。</p>
+          <details class="code-fold">
+            <summary>看程式碼：access() 一次存取的全程</summary>
+            <div class="code-block"><div class="code-head">access()：TLB → 頁表 → page fault → 快取</div><pre class="code">int access(int va) {
+  int vpn = va / PAGE, off = va % PAGE;
+  int r = 0;
+  now++;
+  int ppn = tlbLookup(vpn);                 /* 1. 先查 TLB */
+  if (ppn &gt;= 0) r |= TLB_HIT;
+  else {
+    if (!pt[vpn].valid) {                   /* 2. 頁不在記憶體：page fault */
+      r |= PAGE_FAULT;
+      pageFault(vpn);                       /* 交給 OS：載入這一頁、更新頁表 */
+    }
+    ppn = pt[vpn].ppn;                      /* 3. 讀頁表拿 PPN */
+    tlbInsert(vpn, ppn);                    /* 填回 TLB，滿了換掉 LRU */
+  }
+  frameUsed[ppn] = now;
+  int pa = ppn * PAGE + off;                /* 4. 實體位址 = PPN 接上 offset */
+  int block = pa / BLOCK, idx = block % LINES, tag = block / LINES;
+  if (cache[idx].valid &amp;&amp; cache[idx].tag == tag) r |= CACHE_HIT;
+  else { cache[idx].valid = 1; cache[idx].tag = tag; }   /* 5. 用實體位址查快取 */
+  return r;
+}</pre></div>
+          </details>
+        </div>
+        <div class="viz" data-viz="vm-trace"></div>
+      </section>
+
+      <section id="protection">
+        <h2>保護：user／kernel 與寫入保護</h2>
+        <div class="panel prose">
+          <p>虛擬記憶體讓每個行程只能碰到自己頁表裡有的 frame，但這個保護要成立，硬體至少要提供三樣東西：</p>
+          <ol>
+            <li><b>兩種執行模式</b>：user mode 與 kernel（supervisor）mode，處理器用一個狀態位元記錄目前是哪一種。</li>
+            <li><b>只有 kernel 能改的狀態</b>：頁表基底暫存器、TLB 的寫入、模式位元本身，都只能在 kernel mode 用特權指令修改。頁表本身也放在 user 對應不到的記憶體。否則使用者程式改一下頁表就能對應到任何實體記憶體。</li>
+            <li><b>切換模式的入口</b>：system call 例外讓 user 程式進入 kernel 的固定入口，回到 user 時再切回來（例如 MIPS 的 syscall 與 eret）。</li>
+          </ol>
+          <p>每個 PTE（以及快取它的 TLB entry）都帶有權限位元：可寫、可執行、user 可存取。MMU 每次轉換都順便檢查，例如對程式碼頁寫入、user 程式碰 kernel 的頁，就產生 <b>protection fault</b>（例外）交給 OS，OS 通常終止這個行程。權限檢查和轉換同時做，不多花時間。</p>
+          <p>寫入保護也被拿來做 copy-on-write：fork 後父子共用的頁先設成唯讀，誰先寫就觸發例外，OS 再複製一份（見 <a href="../../operating-systems/virtual-memory/demand-paging.html#copy-on-write">Copy-on-Write</a>）。共享頁與 valid-invalid 位元見 <a href="../../operating-systems/main-memory/paging.html#protection-sharing">保護與共享</a>。</p>
+          <p>dirty bit 也要在 TLB 裡維護：第一次寫入某頁時把 dirty 設成 1（TLB 是 write-back 的，換掉這格 TLB entry 時要把 dirty、reference 寫回 PTE），OS 換頁時才知道這頁要不要寫回磁碟。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>虛擬記憶體觀念多選（設計選擇、MMU 職責）</td><td>很常考</td><td>從「page fault 極貴」推：頁大、全關聯、軟體替換、write-back、OS 處理；MMU 只做轉換與權限檢查</td><td><a class="q-link" href="#q-co-0023">例題</a> <a class="q-link" href="#q-co-0045">例題</a> <a class="q-link" href="#q-co-0048">例題</a> <a class="q-link" href="#q-co-0052">例題</a> <a class="q-link" href="#q-co-0119">例題</a></td></tr>
+                <tr><td>位址位元計算（VPN、PPN、頁數、頁表大小）</td><td>很常考</td><td>offset = log<sub>2</sub>頁大小；VPN = VA − offset；PPN = PA − offset；PTE 數 = 2<sup>VPN</sup>（不是 frame 數）</td><td><a class="q-link" href="#q-co-0055">例題</a> <a class="q-link" href="#q-co-0122">例題</a> <a class="q-link" href="#q-co-0267">例題</a></td></tr>
+                <tr><td>TLB 組織、reach、huge page</td><td>常考</td><td>set 數 = 格數 ÷ 路數；index 取 VPN 低位、tag = VPN − index；reach = 格數 × 頁大小</td><td><a class="q-link" href="#q-co-0268">例題</a> <a class="q-link" href="#q-co-0067">例題</a></td></tr>
+                <tr><td>TLB miss／page fault／cache miss 的組合</td><td>很常考</td><td>TLB hit → 頁一定在記憶體；page fault → 資料一定不在快取；其餘組合都可能</td><td><a class="q-link" href="#q-co-0133">例題</a> <a class="q-link" href="#q-co-0098">例題</a> <a class="q-link" href="#q-co-0266">例題</a> <a class="q-link" href="#q-co-0271">例題</a></td></tr>
+                <tr><td>能不能 VIPT、最大容量、最少路數、超出幾位</td><td>很常考</td><td>判斷 index + offset ≤ page offset，或每路大小 ≤ 頁大小；最大容量 = 頁 × 路數；最少路數 = 容量 ÷ 頁；超出位數 = index + offset − page offset</td><td><a class="q-link" href="#q-co-0079">例題</a> <a class="q-link" href="#q-co-0174">例題</a> <a class="q-link" href="#q-co-0155">例題</a> <a class="q-link" href="#q-co-0196">例題</a> <a class="q-link" href="#q-co-0270">例題</a></td></tr>
+                <tr><td>同一位址切 VPN／offset 與快取 tag／index／offset</td><td>常考</td><td>先用頁大小切 VA，換 PPN 得 PA；再用區塊大小、set 數切 PA；tag store 題要把 valid、dirty、LRU 位元算進去</td><td><a class="q-link" href="#q-co-0269">例題</a> <a class="q-link" href="#q-co-0195">例題</a></td></tr>
+                <tr><td>PIPT／VIPT／VIVT 比較、synonym</td><td>常考</td><td>比 hit time、alias、context switch；synonym 的 set 數 = 2<sup>超出位數</sup>；解法：加路數、page coloring</td><td><a class="q-link" href="#q-co-0092">例題</a> <a class="q-link" href="#q-co-0140">例題</a> <a class="q-link" href="#q-co-0272">例題</a> <a class="q-link" href="#q-co-0273">例題</a></td></tr>
+                <tr><td>保護與 TLB miss／page fault 的處理者</td><td>偶爾</td><td>權限位元在 PTE／TLB，違規產生例外；頁表只有 kernel 能改；page fault 一定由 OS 處理並切換行程</td><td><a class="q-link" href="#q-co-0274">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> TLB miss 就會 page fault</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> TLB miss 只是對應不在 TLB；頁表的 PTE 也是 invalid 才是 page fault</span> <a class="q-link" href="#q-co-0133">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> TLB hit 也可能 page fault；page fault 時資料可能還在快取</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 換出頁時會作廢 TLB entry；頁不在記憶體，資料不可能在實體定址的快取</span> <a class="q-link" href="#q-co-0266">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> VIPT 的優點是 miss rate 比 PIPT 低</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 優點是 hit time 短（TLB 與讀 set 平行），miss rate 不變</span> <a class="q-link" href="#q-co-0098">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要 block offset 在 page offset 內就能 VIPT</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> index + block offset 都要在 page offset 內</span> <a class="q-link" href="#q-co-0174">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> VIPT 快取最大只能和一頁一樣大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是「每一路」≤ 頁大小，容量上限 = 頁大小 × 路數</span> <a class="q-link" href="#q-co-0079">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 區塊加大可以讓 VIPT 條件成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 容量與路數不變時 index + offset 總和不變，要靠加路數、縮快取或加大頁</span> <a class="q-link" href="#q-co-0272">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 頁越大，頁表越大；虛擬記憶體用 write-through</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 頁越大頁數越少、頁表越小；寫磁碟太慢，一律 write-back</span> <a class="q-link" href="#q-co-0023">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 32 位 VA、8 KB 頁有 2<sup>20</sup> 個 PTE</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> offset 13 位，VPN 19 位，是 2<sup>19</sup> 個；頁表格數看虛擬頁數，不看 frame 數</span> <a class="q-link" href="#q-co-0055">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> cache miss 時 CPU 切去跑別的行程；虛擬記憶體管理和快取控制都是軟體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> cache miss 由硬體處理、原地等；page fault 才由 OS 處理並切換行程</span> <a class="q-link" href="#q-co-0119">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="virtual-memory"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-08 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=1ab15064"></script>
+  <script src="../../../assets/js/viz-core.js?v=1ab15064"></script>
+  <script src="../../../assets/js/viz/computer-organization/virtual-memory.js?v=1ab15064"></script>
+</body>
+</html>

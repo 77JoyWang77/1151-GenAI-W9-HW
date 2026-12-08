@@ -7000,6 +7000,209 @@
       ],
       "answer": "(A)(C)(D)(E)",
       "explanation": "<ul><li>(A) 對：pure demand paging 一頁都不預載，第一條指令就 fault。</li><li>(B) 錯：dirty bit 是<b>硬體在寫入時</b>自動設成 1，表示載入後被改過；OS 換出時讀它決定要不要寫回，載入新頁時清成 0。</li><li>(C) 對：標成唯讀，寫入時才會 trap，OS 才能複製。</li><li>(D) 對：vfork 不複製位址空間，child 改的就是 parent 那一份；parent 在 child exec 或結束後才繼續，所以看得到修改。</li><li>(E) 對：page fault 要等好幾 ms 的磁碟 I/O，行程進 waiting，排程器把 CPU 給其他 ready 的行程。</li></ul>"
+    },
+    {
+      "id": "os-0292",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）一般作業系統教材把開檔資訊分成 per-process open-file table 與 system-wide open-file table。下列資訊哪些放在 <b>system-wide</b> 表？",
+      "choices": [
+        "(A) 檔案在磁碟上的位置",
+        "(B) 這個行程目前讀寫到的位置（file pointer）",
+        "(C) 檔案大小、存取時間等與行程無關的屬性",
+        "(D) file-open count（有幾個開檔動作還沒關閉）",
+        "(E) 這個行程開檔時要求的存取模式（唯讀、讀寫）"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<p>分法的原則是「<b>跟行程有沒有關係</b>」：</p><ul><li>system-wide 表一個檔案一項，放和行程無關的資訊：磁碟位置 (A)、大小與時間 (C)、open count (D)。open count 每 open 一次 +1、close 一次 −1，歸零時才能把這一項移出記憶體。</li><li>per-process 表放「這個行程怎麼用這個檔案」：file pointer (B)、存取權限／模式 (E)。不同行程開同一個檔案，各自讀到不同位置，所以 file pointer 不能和檔案綁在一起。</li></ul><p>實際的 UNIX 多了一層：fd 表 → open-file 項目（offset 放這裡）→ inode。每次 open() 都產生新的 open-file 項目，效果仍是「每次開檔各有自己的 offset」；只有 fork、dup 會讓兩個 fd 共用同一個項目。題目用教材的兩層分法時，file pointer 答 per-process。</p>"
+    },
+    {
+      "id": "os-0293",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）在 UNIX 檔案系統執行 <code>ln a.txt h</code> 與 <code>ln -s a.txt s</code> 之後，下列敘述哪些正確？",
+      "choices": [
+        "(A) h 和 a.txt 是同一個 inode，a.txt 的 link count 變成 2",
+        "(B) s 也和 a.txt 是同一個 inode，link count 變成 3",
+        "(C) s 是一個新的檔案，內容是路徑字串 \"a.txt\"",
+        "(D) 執行 <code>rm a.txt</code> 之後，cat h 仍讀得到原本的內容",
+        "(E) 執行 <code>rm a.txt</code> 之後，cat s 仍讀得到原本的內容"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：hard link 只是在目錄裡多一項指向同一個 inode，link count +1。</li><li>(B) 錯：symbolic link 有<b>自己的 inode</b>，不增加目標的 link count。</li><li>(C) 對：symlink 的內容就是路徑，使用時再去解析。</li><li>(D) 對：rm 只刪掉 a.txt 這個名字，link count 2 → 1，inode 和資料都還在，h 照樣讀得到。</li><li>(E) 錯：s 存的路徑「a.txt」已經找不到，變成 dangling link，cat 會得到 No such file or directory。</li></ul><p>實際在 shell 執行：<code>stat</code> 顯示 a、b 同 inode、nlink = 2；rm a 之後 cat b 印出原內容、cat s 失敗。</p>"
+    },
+    {
+      "id": "os-0294",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "寫出下列 UNIX 權限的對應：(1) <code>chmod 754 f</code> 之後 <code>ls -l</code> 顯示的 9 個權限字元；(2) <code>rw-r-----</code> 的八進位；(3) <code>chmod u=rwx,g=rx,o=x f</code> 等於 chmod 多少？",
+      "answer": "(1) rwxr-xr--　(2) 640　(3) 751",
+      "explanation": "<p>每組三個位元 r = 4、w = 2、x = 1，三組依序是 owner、group、others。</p><ul><li>(1) 7 = 4+2+1 → rwx；5 = 4+1 → r-x；4 → r--。合起來 <code>rwxr-xr--</code>：owner 全部權限、group 可讀可執行、others 只能讀。</li><li>(2) rw- = 4+2 = 6、r-- = 4、--- = 0 → <b>640</b>。</li><li>(3) rwx = 7、rx = 5、x = 1 → <b>751</b>。</li></ul><p>（已用 chmod 加 stat 實際驗算。）</p>"
+    },
+    {
+      "id": "os-0295",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 mount、partition 與 VFS，下列敘述哪些正確？",
+      "choices": [
+        "(A) 把 USB 隨身碟的檔案系統 mount 到 /mnt 之後，原本 /mnt 底下的檔案暫時看不到，umount 後又會出現",
+        "(B) 一顆磁碟的每個 partition 都必須建立一個檔案系統才能使用",
+        "(C) 還沒 mount 的檔案系統可以用完整路徑直接存取",
+        "(D) VFS 讓 open、read 等系統呼叫不必知道底下是 ext4、NTFS 還是 NFS",
+        "(E) mount 要指定 mount point，而 mount point 通常是一個（空的）目錄"
+      ],
+      "answer": "(A)(D)(E)",
+      "explanation": "<ul><li>(A) 對：mount point 原本的內容被新掛上的檔案系統蓋住，卸載後恢復。</li><li>(B) 錯：partition 可以是 raw，例如 swap 空間或資料庫自己管理的區域，不需要檔案系統。</li><li>(C) 錯：檔案系統要 mount 到目錄樹上，才有路徑可以到達它。</li><li>(D) 對：VFS 定義共同介面，把通用操作和各檔案系統的實作分開。</li><li>(E) 對。</li></ul>"
+    },
+    {
+      "id": "os-0296",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "檔案 data 原本不存在。分別執行下面兩個函式（每次都從空檔案開始），執行完 data 的內容各是什麼？<pre class=\"code\">void one(void) {\n  int a = open(\"data\", O_WRONLY | O_CREAT | O_TRUNC, 0644);\n  int b = open(\"data\", O_WRONLY);\n  write(a, \"AAAA\", 4);\n  write(b, \"BB\", 2);\n  close(a); close(b);\n}\nvoid two(void) {\n  int fd = open(\"data\", O_WRONLY | O_CREAT | O_TRUNC, 0644);\n  if (fork() == 0) { write(fd, \"AAAA\", 4); _exit(0); }\n  wait(NULL);\n  write(fd, \"BB\", 2);\n  close(fd);\n}</pre>",
+      "answer": "one()：BBAA（4 bytes）；two()：AAAABB（6 bytes）",
+      "explanation": "<p><b>one()</b>：呼叫了兩次 open()，產生兩個獨立的 open-file 項目，各有自己的 offset，都從 0 開始。a 寫 AAAA 後 a 的 offset = 4；b 的 offset 還是 0，寫 BB 蓋掉前兩個字元 → <b>BBAA</b>。</p><p><b>two()</b>：只 open 一次，fork 之後 child 的 fd 指向<b>同一個</b> open-file 項目，offset 共用。child 寫 AAAA 讓共用的 offset 變 4；parent wait 之後從 4 接著寫 BB → <b>AAAABB</b>。</p><p>常見錯誤是以為 fork 之後 child 有自己的 offset（那樣答案會是 BBAA）。兩段程式都實際執行過，結果就是這兩個。</p>"
+    },
+    {
+      "id": "os-0297",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "在一個空目錄依序執行：<pre class=\"code\">echo hi &gt; a\nln a b\nln -s a s\nrm a\necho new &gt; a</pre>(1) 執行 <code>ln -s</code> 之後（rm 之前），a 的 link count 是多少？(2) <code>rm a</code> 之後、<code>echo new</code> 之前，<code>cat b</code> 和 <code>cat s</code> 各得到什麼？(3) 最後 <code>cat s</code>、<code>cat b</code> 各印出什麼？a 和 b 還是同一個 inode 嗎？",
+      "answer": "(1) 2　(2) cat b 印 hi；cat s 失敗（No such file or directory）　(3) cat s 印 new、cat b 印 hi；不是同一個 inode",
+      "explanation": "<ol><li>ln a b 讓 a、b 指向同一個 inode，link count = <b>2</b>；ln -s 建立的是新的 inode，不影響 a 的 link count。</li><li>rm a 只刪掉 a 這個名字，inode 的 link count 2 → 1，資料還在，所以 cat b 印出 hi。s 存的是字串「a」，現在目錄裡沒有 a 了 → dangling，cat s 失敗。</li><li>echo new &gt; a 建立了一個<b>全新</b>的檔案 a（新的 inode）。symlink 每次使用時才依名字解析，所以 s 現在解析到新的 a，印出 <b>new</b>；b 仍指向舊的 inode，印 <b>hi</b>。a 和 b 已經是兩個不同的 inode，各自 link count 1。</li></ol><p>這題說明 symlink 綁的是「名字」，hard link 綁的是「inode」。（已在 shell 實際執行驗證。）</p>"
+    },
+    {
+      "id": "os-0298",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某檔案由固定長度 128 bytes 的記錄組成，記錄從 0 開始編號，檔案系統的 block 大小是 4 KB，記錄不跨 block。(1) 第 1000 號記錄在檔案的第幾個 block（從 0 起算）、block 內的哪個 byte？(2) 若只能 sequential access，從檔頭開始讀到這筆記錄要讀幾個 block？direct access 要讀幾個？(3) 若改用 ISAM（master index 在記憶體，secondary index 與資料在磁碟），找一筆記錄要幾次磁碟讀取？",
+      "answer": "(1) block 31、offset 1024　(2) sequential 32 個、direct 1 個　(3) 2 次",
+      "explanation": "<p>(1) 一個 block 放 4096 / 128 = 32 筆記錄。第 1000 筆從第 1000 × 128 = 128000 byte 開始：128000 / 4096 = 31 餘 1024 → <b>block 31</b>、block 內 <b>offset 1024</b>（也就是 block 31 的第 1024 / 128 = 8 筆）。</p><p>(2) sequential 只能從頭一個一個讀，要讀 block 0～31 共 <b>32</b> 個；direct access 直接算出 block 31，讀 <b>1</b> 個。這就是資料庫需要 direct access 的原因。</p><p>(3) ISAM：在記憶體的 master index 二分搜尋（不用 I/O）→ 讀一個 secondary index block（1 次）→ 讀資料 block（1 次），共 <b>2</b> 次。</p><p>（已用程式驗算。）</p>"
+    },
+    {
+      "id": "os-0299",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）使用者 amy（群組 staff）、bob（群組 staff）、carl（群組 other）。目錄 <code>/proj</code> 的擁有者 amy、群組 staff、權限 750；檔案 <code>/proj/r.txt</code> 擁有者 amy、群組 staff、權限 460。下列哪些操作會成功？",
+      "choices": [
+        "(A) amy 寫入 r.txt",
+        "(B) bob 寫入 r.txt",
+        "(C) carl 讀取 r.txt",
+        "(D) bob 刪除 r.txt",
+        "(E) amy 先執行 chmod 660 r.txt，再寫入 r.txt"
+      ],
+      "answer": "(B)(E)",
+      "explanation": "<p>UNIX 檢查順序是 owner → group → others，<b>只用第一個符合身分的那組位元</b>；要用路徑存取檔案，還要對路上每個目錄有 x。</p><ul><li>(A) 失敗：amy 是 owner，只看 owner 位元 4 = r--，不能寫；group 位元 rw- 雖然比較寬，但 amy 已經符合 owner，不會再看 group。</li><li>(B) 成功：bob 不是 owner、是 staff，用 group 位元 6 = rw-；/proj 的 group 位元 5 = r-x，有 x 可以經過。</li><li>(C) 失敗：carl 用 others 位元，/proj 的 others 是 ---，連目錄都進不去（r.txt 的 others 也是 ---）。</li><li>(D) 失敗：刪除是修改<b>目錄</b>，要對 /proj 有 w 和 x；bob 在 /proj 只有 r-x。對檔案本身有沒有 w 無關。</li><li>(E) 成功：只有 owner（或 root）能 chmod，不需要對檔案有 w；改成 660 後 owner 位元 rw-。</li></ul><p>（已用程式逐項驗算。）</p>"
+    },
+    {
+      "id": "os-0300",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）目錄結構允許任意 link 時會變成 general graph。下列關於處理「環」的敘述哪些正確？",
+      "choices": [
+        "(A) 只允許對檔案（不允許對目錄）建立 hard link，就能保證目錄結構沒有環",
+        "(B) 有環時，一群互相參照的目錄就算已經沒有任何路徑從根目錄到達，reference count 仍可能不為 0",
+        "(C) garbage collection 先從根目錄走訪標記所有可到達的檔案，再回收沒被標記的空間；在磁碟上執行很耗時",
+        "(D) acyclic graph 也需要 garbage collection，因為 symbolic link 可能 dangling",
+        "(E) 每次新增 link 時執行 cycle detection 可以避免環，但代價是每次加 link 都要走訪，成本高"
+      ],
+      "answer": "(A)(B)(C)(E)",
+      "explanation": "<ul><li>(A) 對：環一定要經過「指向祖先目錄」的邊。只准連到檔案（檔案底下沒有東西），就不會形成環；這正是 UNIX 禁止對目錄建 hard link 的原因。symlink 雖然可以指向目錄，但走訪時跳過 symlink、解析時限制層數（ELOOP），所以不影響。</li><li>(B) 對：自我參照讓 count 至少是 1，卻已經不可達，空間永遠回收不了。</li><li>(C) 對：mark-and-sweep，要走訪整個檔案系統，磁碟上非常慢，所以盡量避免需要它。</li><li>(D) 錯：acyclic graph 用 reference count 就夠了（歸零即可回收）；dangling 是 symlink 使用時才偵測的問題，不是用 garbage collection 解決。</li><li>(E) 對：可行但昂貴，實務上多用 (A) 的限制。</li></ul>"
+    },
+    {
+      "id": "os-0301",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 UNIX 式檔案系統：每個目錄的內容剛好放在一個資料 block；根目錄的 inode 已在記憶體，其他 inode 與 block 都不在快取裡；讀一個 inode 或一個 block 各算 1 次磁碟讀取。(1) <code>open(\"/usr/lib/tool/cfg\")</code> 需要幾次磁碟讀取？之後再讀 cfg 的第一個資料 block，總共幾次？(2) 若 <code>/usr/lib/tool</code> 其實是 symbolic link，內容 <code>/opt/t</code>（存在一個資料 block 裡），而 <code>/opt/t/cfg</code> 存在，同樣的操作總共幾次？",
+      "answer": "(1) open 8 次，加讀第一個 block 共 9 次　(2) 共 14 次（open 13 次＋資料 1 次）",
+      "explanation": "<p>規則：每經過一段路徑名稱，要<b>讀目前目錄的資料 block</b>（找名字）再<b>讀下一個 inode</b>，各 1 次。</p><p>(1) 四段 usr、lib、tool、cfg：</p><div class=\"table-scroll\"><table><tr><th>段</th><th>讀什麼</th><th>次數</th></tr><tr><td>usr</td><td>/ 的資料、usr 的 inode</td><td>2</td></tr><tr><td>lib</td><td>usr 的資料、lib 的 inode</td><td>2</td></tr><tr><td>tool</td><td>lib 的資料、tool 的 inode</td><td>2</td></tr><tr><td>cfg</td><td>tool 的資料、cfg 的 inode</td><td>2</td></tr></table></div><p>open 共 <b>8</b> 次；拿到 cfg 的 inode 才知道資料在哪，再讀 1 個 block，共 <b>9</b> 次。</p><p>(2) 前三段一樣 6 次，但 tool 是 symlink，還要讀它的資料 block 拿到路徑 /opt/t（+1 = 7），然後<b>從根目錄重新解析</b>：opt（/ 的資料、opt inode）2 次、t（opt 的資料、t inode）2 次，再解析剩下的 cfg（t 的資料、cfg inode）2 次，open 共 6 + 1 + 4 + 2 = <b>13</b> 次，加資料 block 共 <b>14</b> 次。</p><p>這也說明 open() 為什麼只做一次：之後 read／write 用 fd 直接找到 inode，不必再解析路徑。實際系統還有 dentry cache 和 inode cache，次數會少很多。（已用程式依同樣規則計數驗算。）</p>"
+    },
+    {
+      "id": "os-0302",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "檔案 f 的內容原本是 v1。依時間順序：① A 開啟 f；② B 開啟 f；③ A 把內容改成 v2 並關閉；④ B 讀 f；⑤ C 開啟並讀 f；⑥ B 把內容改成 v3 並關閉；⑦ D 開啟並讀 f。分別在 (1) UNIX semantics、(2) session semantics（例如 AFS）下，④、⑤、⑦ 各讀到什麼？",
+      "answer": "(1) UNIX：④ v2、⑤ v2、⑦ v3　(2) session：④ v1、⑤ v2、⑦ v3",
+      "explanation": "<p><b>UNIX semantics</b>：寫入<b>立刻</b>對所有已開啟的使用者可見，整個系統只有一份檔案映像。③ 之後任何人讀都是 v2，④ v2、⑤ v2；⑥ 寫入 v3，⑦ 讀到 v3。</p><p><b>Session semantics</b>：從 open 到 close 是一個 session，修改要等 close 後，而且<b>只對之後才 open 的 session 可見</b>，已經開著的人看到的是自己開啟時那一份。</p><ul><li>④ B 在 ② 就開啟了，早於 A 的 close，所以 B 看到的仍是 <b>v1</b>。</li><li>⑤ C 在 ③ 之後才開啟，看到 <b>v2</b>。</li><li>⑦ B 在 ⑥ 關閉時把自己的版本寫回；A、B 都改過，最後關閉的 B 蓋掉 A 的版本，D 讀到 <b>v3</b>（A 的修改不見了，session semantics 下要自己用鎖或版本控制避免）。</li></ul>"
+    },
+    {
+      "id": "os-0303",
+      "topics": [
+        "file-system-interface"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "假設 0、1、2 已經開著，下列程式各個回傳值是多少？buf 讀到什麼？<pre class=\"code\">int fd = open(\"log\", O_RDWR | O_CREAT | O_TRUNC, 0644);\nwrite(fd, \"abcdef\", 6);\nlseek(fd, 2, SEEK_SET);\nint fd2 = dup(fd);\nunlink(\"log\");\nssize_t n1 = read(fd2, a, 3);\nint ex = access(\"log\", F_OK);\nssize_t n2 = read(fd, b, 10);\nclose(fd);\nssize_t n3 = read(fd2, c, 10);</pre>另外，log 的資料 block 什麼時候才真正被釋放？",
+      "answer": "fd = 3、fd2 = 4、n1 = 3（a = \"cde\"）、ex = −1、n2 = 1（b = \"f\"）、n3 = 0；最後一個 fd（fd2）close 之後才釋放",
+      "explanation": "<ol><li>open 拿最小可用的 fd = <b>3</b>；寫 6 bytes 後 offset = 6，lseek 把 offset 設成 2。</li><li>dup 拿下一個最小空位 fd2 = <b>4</b>，和 fd 指向<b>同一個</b> open-file 項目，共用 offset。</li><li>unlink 刪掉目錄項，link count 變 0，但檔案還開著（open count ≠ 0），資料不會釋放。</li><li>read(fd2, a, 3) 從 offset 2 讀 \"cde\"，n1 = <b>3</b>，共用 offset → 5。</li><li>名字已經不存在，access 回傳 <b>−1</b>。</li><li>read(fd, b, 10) 從 5 開始只剩 1 byte \"f\"，n2 = <b>1</b>（讀到的比要求的少不是錯誤），offset → 6。</li><li>close(fd) 後 fd2 還開著，項目留著；read(fd2, …) 從 6 開始已是檔尾，n3 = <b>0</b>。</li></ol><p>link count = 0 而且 open count = 0（fd2 也 close）時，inode 和資料 block 才真正釋放。這就是「刪掉正在寫的 log 檔，磁碟空間卻沒變多」的原因。實際執行的輸出是 fd=3 fd2=4 n1=3 a=cde access=-1 n2=1 b=f n3=0。</p>"
     }
   ]
 }
