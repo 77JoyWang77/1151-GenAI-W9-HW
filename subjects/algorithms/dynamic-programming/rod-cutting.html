@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rod Cutting 切鋼條問題 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="切鋼條的遞迴式、暴力遞迴 2^n 的推導、memo 與 bottom-up、子問題圖、s[] 重建、貪婪反例與各種變形。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
+  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+</head>
+<body data-subject="algorithms" data-chapter="dynamic-programming" data-chno="5" data-topic="algorithms/dynamic-programming/rod-cutting" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch5 Dynamic Programming 動態規劃 › Rod Cutting 切鋼條問題</nav>
+      <div class="topic-head">
+        <h1>Rod Cutting 切鋼條問題<small>枚舉第一段長度：r(n) = max(p_i + r(n − i))，從 2^n 次呼叫降到 Θ(n²)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Dynamic Programming</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">dynamic programming</span>
+          <span class="chip">memoization</span>
+          <span class="chip">bottom-up</span>
+          <span class="chip">rod cutting</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>問題：一根鋼條怎麼切最賺錢</h2>
+        <div class="panel prose">
+          <p>工廠有一根長度 n 的鋼條，可以切成好幾段整數長度再賣。長度 i 的一段賣 p<sub>i</sub> 元（價格表 p[1..n] 事先給定），切割本身不用錢。要怎麼切，總收益才會最大？這就是 <span class="term">Rod Cutting Problem<small>（切鋼條問題）</small></span>，令 r(n) 表示長度 n 的最大收益。</p>
+          <p>這一頁的例子都用同一張價格表（n = 8），第三列是每單位長度賣多少錢，後面討論貪婪法時會用到：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>長度 i</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
+              <tbody>
+                <tr><th>價格 p<sub>i</sub></th><td>2</td><td>6</td><td>12</td><td>15</td><td>19</td><td>22</td><td>26</td><td>29</td></tr>
+                <tr><th>p<sub>i</sub> / i</th><td>2</td><td>3</td><td><b>4</b></td><td>3.75</td><td>3.8</td><td>3.67</td><td>3.71</td><td>3.63</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>整根不切賣 29，但切成 3 + 5 可以賣 12 + 19 = 31，多賺 2 元，約 7%。問題是切法非常多：長度 n 的鋼條在距離左端 1, 2, …, n − 1 的位置各有一個可切點，每個點<b>切或不切</b>獨立決定，所以一共有 <b>2<sup>n−1</sup></b> 種切法。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rod-cutting-ways"></div>
+            <figcaption><b>圖 1</b>：長度 4 有 3 個可切點，共 2<sup>3</sup> = 8 種切法（1 + 3 和 3 + 1 算不同的切點組合，但收益相同）。用這張價格表，長度 4 是整根不切的 15 最好。</figcaption>
+          </figure>
+          <p>n = 8 時是 128 種，還能一個一個試；n = 40 就有約 5.5 × 10<sup>11</sup> 種，暴力枚舉不可行。切鋼條是動態規劃最常拿來入門的例子，因為它的子問題只有一個參數（長度），表格是一維的，很適合拿來比較三種寫法：<b>暴力遞迴</b>、<b>top-down 記憶化</b>、<b>bottom-up 填表</b>。</p>
+        </div>
+      </section>
+
+      <section id="recurrence">
+        <h2>遞迴式：第一段切多長</h2>
+        <div class="panel prose">
+          <p>任何一種切法，從左端數過來都有一個<b>第一段</b>，長度 i 可以是 1～n（i = n 代表整根不切）。第一段賣 p<sub>i</sub>，剩下長度 n − i 的部分要怎麼切，是一個<b>同類型但比較小</b>的問題。剩下那段當然也要用最好的方式賣：如果它的切法不是最好，換成 r(n − i) 的切法，總收益只會變大，和「原本是最佳解」矛盾。這就是 <span class="term">Optimal Substructure<small>（最佳子結構）</small></span>（剪貼論證的完整說明見 <a href="../dynamic-programming/longest-common-subsequence.html#substructure">LCS 的最佳子結構</a>）。所以只要枚舉第一段長度：</p>
+          <pre class="formula">r(0) = 0
+r(n) = max over 1 ≤ i ≤ n of ( p(i) + r(n − i) ),   n ≥ 1
+            └─ 第一段 ─┘ └ 剩下的最佳 ┘</pre>
+          <ul>
+            <li><b>i 要跑到 n</b>：i = n 時 p<sub>n</sub> + r(0) 就是「整根不切」，少了它，r(4) 就會漏掉 15 這個答案。</li>
+            <li><b>r(0) = 0</b> 是 base case：長度 0 沒有東西可以賣。</li>
+            <li>只需要遞迴<b>一邊</b>：第一段直接賣、不再切，剩下的才遞迴。這樣每個切法只會被算到一次。</li>
+          </ul>
+          <p>另一種常見寫法是「切成兩段，兩邊都遞迴」：r(n) = max(p<sub>n</sub>, max<sub>1≤i&lt;n</sub>(r(i) + r(n − i)))。它也對（兩邊各自最好，合起來就是最好），但每格要做兩次遞迴，而且 i 和 n − i 對稱，會重複比較一半。考試看到兩種寫法都要認得，實作通常用一邊遞迴的版本。</p>
+          <h3>切鋼條就是無限背包</h3>
+          <p>把「長度 i 的一段」看成一種物品：重量 i、價值 p<sub>i</sub>，鋼條長度 n 就是背包容量。同一個長度可以切很多段，等於每種物品可以拿無限多個，所以切鋼條是 <a href="knapsack.html#variants">Unbounded Knapsack（無限背包）</a>的一個特例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>無限背包</th><th>切鋼條</th></tr></thead>
+              <tbody>
+                <tr><td>第 i 種物品</td><td>長度 i 的一段</td></tr>
+                <tr><td>重量 w<sub>i</sub>、價值 v<sub>i</sub></td><td>長度 i、價格 p<sub>i</sub></td></tr>
+                <tr><td>容量 W</td><td>鋼條長度 n</td></tr>
+                <tr><td>dp[w] = max(dp[w − w<sub>i</sub>] + v<sub>i</sub>)</td><td>r(j) = max(r(j − i) + p<sub>i</sub>)</td></tr>
+                <tr><td>物品有 n 種、容量 W：O(nW)</td><td>長度有 n 種、容量 n：O(n · n) = O(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>唯一的差別是背包只要求「不超過」容量，鋼條要剛好切完。但只要價格都 ≥ 0 而且長度 1 可以賣，剩下的零頭一定可以切成長度 1 賣掉，兩者答案一樣；如果某些長度不能賣（例如沒有長度 1），就要改成背包的「恰好裝滿」版本，初值用 −∞。反過來，若每種長度<b>最多只能切一段</b>，就不是無限背包，而是 <a href="knapsack.html#recurrence">0/1 背包</a>（要剛好切完就是恰好裝滿的版本），要換成 K[i][w] 的二維遞迴式。</p>
+        </div>
+      </section>
+
+      <section id="naive">
+        <h2>暴力遞迴：呼叫次數是 2<sup>n</sup></h2>
+        <div class="panel prose">
+          <p>把遞迴式直接翻成程式，答案是對的：</p>
+          <details class="code-fold">
+            <summary>看程式碼：cutRod() 直接照遞迴式</summary>
+            <div class="code-block"><div class="code-head">cutRod()：暴力遞迴（指數時間）</div><pre class="code">int cutRod(const int p[], int n) {
+  calls++;
+  if (n == 0) return 0;                        /* 長度 0：沒得賣 */
+  int q = NEG;
+  for (int i = 1; i &lt;= n; i++) {               /* 第一段切 i，剩下 n - i 遞迴 */
+    int t = p[i] + cutRod(p, n - i);
+    if (t &gt; q) q = t;
+  }
+  return q;
+}</pre></div>
+          </details>
+          <p>但它非常慢。r(4) 會呼叫 r(3)、r(2)、r(1)、r(0)；r(3) 又呼叫 r(2)、r(1)、r(0)……同一個長度被算了好幾次：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rod-cutting-recursion-tree"></div>
+            <figcaption><b>圖 2</b>：n = 4 的遞迴呼叫樹，節點上的數字是參數（剩下的長度）。r(2) 被算 2 次（橘色）、r(1) 被算 4 次（藍色），共 16 次呼叫；灰色的 r(0) 葉子有 8 個，正好是 2<sup>3</sup> 種切法。</figcaption>
+          </figure>
+          <h3>推導：T(n) = 2<sup>n</sup></h3>
+          <p>令 T(n) 為呼叫 cutRod(p, n) 時，總共發生幾次呼叫（包含這一次）。它自己算 1 次，再對 j = n − 1, n − 2, …, 0 各呼叫一次：</p>
+          <pre class="formula">T(0) = 1
+T(n) = 1 + T(0) + T(1) + … + T(n − 1)</pre>
+          <p>把 n 換成 n − 1 再相減：T(n) − T(n − 1) = T(n − 1)，也就是 <b>T(n) = 2T(n − 1)</b>，配上 T(0) = 1，得到 <b>T(n) = 2<sup>n</sup></b>（也可以直接用歸納法驗證：1 + (2<sup>0</sup> + 2<sup>1</sup> + … + 2<sup>n−1</sup>) = 1 + (2<sup>n</sup> − 1) = 2<sup>n</sup>）。</p>
+          <p>兩個數字常被搞混，要分清楚：</p>
+          <ul>
+            <li><b>總呼叫次數 2<sup>n</sup></b>（含最外層那一次；不含的話是 2<sup>n</sup> − 1）。n = 4 是 16，n = 30 就超過 10 億次。</li>
+            <li><b>葉子 r(0) 的個數 2<sup>n−1</sup></b>：從根走到一個葉子，沿路的參數 n → n − i<sub>1</sub> → … → 0 就是一種切法（每一步切下 i<sub>k</sub>），所以葉子和切法一一對應。換句話說，暴力遞迴就是把 2<sup>n−1</sup> 種切法全部走一遍。</li>
+          </ul>
+          <p>更細一點，參數為 j（j &lt; n）的呼叫會出現 2<sup>n−j−1</sup> 次：長度 n 從頭切到只剩 j，前面那段 n − j 有 2<sup>n−j−1</sup> 種切法。但<b>不同的</b>參數只有 n + 1 種（0～n）。不同的子問題很少，卻被重算了指數次，這就是 <a href="../dynamic-programming/longest-common-subsequence.html#overlap">Overlapping Subproblems（重疊子問題）</a>。它也是 DP 和 divide and conquer 唯一的本質差別：merge sort 的左右兩半互不重疊，不用存；這裡的子問題一再重複，存起來就省下大量重算。</p>
+        </div>
+      </section>
+
+      <section id="memo-bottom-up">
+        <h2>Top-down 記憶化與 Bottom-up 填表</h2>
+        <div class="panel prose">
+          <p>修正的方法就是把每個 r(j) 算過一次就存起來，有兩種寫法：</p>
+          <ul>
+            <li><span class="term">Memoization<small>（記憶化，top-down）</small></span>：保留遞迴的寫法，多一個表 memo[0..n]，一開始全部設成 −1 代表「還沒算」。進入函式先查表，算過就直接回傳；沒算過才照遞迴式算，算完存進表裡。</li>
+            <li><span class="term">Bottom-up<small>（由下而上）</small></span>：r(j) 只依賴比它短的 r(0..j − 1)，所以 j 由 1 到 n 依序填，每一格用到的值都已經算好，完全不用遞迴。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：記憶化／由下而上</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="bottom-up"><div class="code-head">bottomUpCutRod()：由短到長填 r[]，同時記錄 s[]</div><pre class="code">int bottomUpCutRod(const int p[], int n, int r[], int s[]) {
+  r[0] = 0;
+  for (int j = 1; j &lt;= n; j++) {               /* 長度由短到長 */
+    int q = NEG;
+    for (int i = 1; i &lt;= j; i++)               /* 枚舉第一段長度 i */
+      if (p[i] + r[j - i] &gt; q) {
+        q = p[i] + r[j - i];
+        s[j] = i;                              /* 記下最佳的第一段長度 */
+      }
+    r[j] = q;
+  }
+  return r[n];
+}</pre></div>
+              <div class="code-block" data-tab="記憶化"><div class="code-head">memoCutRod()：top-down，先查表再遞迴</div><pre class="code">int memo[MAXN + 1];
+int memoAux(const int p[], int n) {
+  calls++;
+  if (memo[n] &gt;= 0) return memo[n];            /* 算過了，直接查表 */
+  int q;
+  if (n == 0) q = 0;
+  else {
+    q = NEG;
+    for (int i = 1; i &lt;= n; i++) {
+      int t = p[i] + memoAux(p, n - i);
+      if (t &gt; q) q = t;
+    }
+  }
+  memo[n] = q;                                 /* 第一次算完就存起來 */
+  return q;
+}
+int memoCutRod(const int p[], int n) {
+  for (int j = 0; j &lt;= n; j++) memo[j] = -1;   /* -1 表示還沒算過 */
+  return memoAux(p, n);
+}</pre></div>
+            </div>
+          </details>
+          <p>用例子跑 bottom-up，每格列出所有候選 p<sub>i</sub> + r[j − i]（粗體是最大值）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>j</th><th>候選 p<sub>i</sub> + r[j − i]（i = 1, 2, …, j）</th><th>r[j]</th><th>s[j]</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td><b>2+0</b></td><td>2</td><td>1</td></tr>
+                <tr><td>2</td><td>2+2、<b>6+0</b></td><td>6</td><td>2</td></tr>
+                <tr><td>3</td><td>2+6、6+2、<b>12+0</b></td><td>12</td><td>3</td></tr>
+                <tr><td>4</td><td>2+12、6+6、12+2、<b>15+0</b></td><td>15</td><td>4</td></tr>
+                <tr><td>5</td><td>2+15、6+12、12+6、15+2、<b>19+0</b></td><td>19</td><td>5</td></tr>
+                <tr><td>6</td><td>2+19、6+15、<b>12+12</b>、15+6、19+2、22+0</td><td>24</td><td>3</td></tr>
+                <tr><td>7</td><td>2+24、6+19、<b>12+15</b>、<b>15+12</b>、19+6、22+2、26+0</td><td>27</td><td>3</td></tr>
+                <tr><td>8</td><td>2+27、6+24、<b>12+19</b>、15+15、<b>19+12</b>、22+6、26+2、29+0</td><td>31</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>r[8] = 31 就是答案。j = 7、8 有平手：程式用 <code>&gt;</code>，平手時保留先出現的 i，所以 s[7] = s[8] = 3。s[j] 記錄「長度 j 的最佳切法，第一段切多長」，下一節靠它重建切法。</p>
+          <h3>三種寫法比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>暴力遞迴</th><th>top-down 記憶化</th><th>bottom-up</th></tr></thead>
+              <tbody>
+                <tr><td>時間</td><td>Θ(2<sup>n</sup>)</td><td>Θ(n²)</td><td>Θ(n²)</td></tr>
+                <tr><td>函式呼叫次數</td><td>2<sup>n</sup></td><td>n(n+1)/2 + 1</td><td>1（沒有遞迴）</td></tr>
+                <tr><td>n = 8 的呼叫／比較次數</td><td>256 次呼叫</td><td>37 次呼叫（9 次計算 + 28 次查表）</td><td>36 次比較</td></tr>
+                <tr><td>額外空間</td><td>遞迴堆疊 Θ(n)</td><td>表 Θ(n) + 堆疊 Θ(n)</td><td>表 Θ(n)</td></tr>
+                <tr><td>計算順序</td><td>—</td><td>需要時才算，自動決定</td><td>要自己排好（由短到長）</td></tr>
+                <tr><td>會不會算到用不到的子問題</td><td>—</td><td>不會</td><td>會（全部都填）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>memo 版的呼叫次數怎麼來的：每個長度 j 只有第一次被呼叫時會真的算，算的時候對 i = 1..j 各呼叫一次，所以全部加起來是 1（最外層）+ (1 + 2 + … + n) = n(n+1)/2 + 1。其中 n + 1 次是第一次遇到（真的計算），其餘 n(n−1)/2 次都是查表直接回傳。n = 30 時 memo 只要 466 次，暴力遞迴要 2<sup>30</sup> ≈ 10.7 億次。</p>
+          <p>兩種 DP 的<b>漸近時間相同</b>，差別在常數與適用情況：bottom-up 沒有函式呼叫的成本，也不怕遞迴太深；top-down 寫起來和遞迴式一模一樣，而且只算真正需要的子問題。切鋼條的每個子問題都會用到，所以兩者做的事一樣多；但有些問題（例如只會用到少數狀態的稀疏 DP）top-down 可以省下很多格子。</p>
+        </div>
+      </section>
+
+      <section id="subproblem-graph">
+        <h2>子問題圖：為什麼是 Θ(n²)</h2>
+        <div class="panel prose">
+          <p>把每個子問題 r(j) 畫成一個點，「r(j) 直接用到 r(j − i)」畫成一條 j → j − i 的有向邊，就得到 <span class="term">Subproblem Graph<small>（子問題圖）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rod-cutting-subproblem-graph"></div>
+            <figcaption><b>圖 3</b>：n = 4 的子問題圖。每個點 j 都有邊連到所有比它小的點，共 4 + 3 + 2 + 1 = 10 條邊。綠色的邊 4 → 0 是「整根不切」，也是這張價格表長度 4 的最佳選擇。</figcaption>
+          </figure>
+          <p>它把 DP 的成本說得很清楚：</p>
+          <ul>
+            <li><b>點數 = 子問題個數</b>：n + 1 個，所以表格大小、空間是 Θ(n)。</li>
+            <li><b>邊數 = 總共要比較的候選數</b>：點 j 有 j 條出邊，總共 1 + 2 + … + n = n(n+1)/2 條，所以時間是 Θ(n²)。</li>
+            <li>DP 的時間 = Σ（每個子問題的選擇數）= 點數 + 邊數，<b>不是固定的 O(n²)</b>：LCS 是 Θ(mn) 個子問題、每個 O(1)；Matrix-Chain Multiplication 矩陣鏈乘法（籌備中）是 Θ(n²) 個子問題、每個 O(n) 種選擇，共 Θ(n³)。</li>
+            <li><b>bottom-up 的填表順序就是子問題圖的反向拓撲順序</b>：一定要先算完一個點指向的所有點，才能算它。圖一定是 DAG（有環就代表子問題互相依賴，沒辦法遞迴，也沒辦法填表）。</li>
+            <li>top-down memo 等於在子問題圖上做 DFS：每個點第一次被拜訪時展開它的出邊，之後再被指到就直接查表。</li>
+          </ul>
+          <p>子問題圖還給了另一個看法：把邊 j → j − i 的權重設為 p<sub>i</sub>，從 n 走到 0 的每一條路徑都是一種切法，路徑權重和就是收益，所以 <b>r(n) 是 DAG 上從 n 到 0 的最長路徑</b>。很多 DP 都可以這樣看成 DAG 上的最佳路徑問題，表格裡也順便存了所有子問題的最佳值（例如 r[5] = 19 就是長度 5 的答案）。但表格只存每個子問題的最佳值，要找「第二好的切法」並不能直接從表裡讀出來。</p>
+          <h3>Θ(n²) 是真正的多項式時間</h3>
+          <p>背包的 O(nW) 是 <a href="knapsack.html#complexity">偽多項式時間</a>，因為容量 W 只用 log W 個位元輸入。切鋼條的「容量」也是 n，但輸入本身就是一張有 n 個價格的表，輸入長度至少 n，所以 Θ(n²) 是輸入長度的多項式，不是偽多項式。兩者差在 n 是「一個數字的值」還是「輸入有幾項」。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入價格 p[1], p[2], …（最多 10 個，個數就是鋼條長度 n）。預設做法是 <b>bottom-up</b>：每一格 r[j] 都把 j 個候選 p[i] + r[j − i] 排在第 i 欄，綠色是最大值、藍色是它用到的 p[i] 和 r[j − i]；填完後依 s[] 一段一段切下鋼條（紫色是剛切下的一段）。</p>
+          <p>按「做法」切換成 <b>top-down memo</b>：第 j 欄是 memo[j] 和呼叫 r(j)。r(j) 的第一個呼叫 r(j − 1) 往左畫、真的遞迴下去；其他呼叫 r(j − 2)、…、r(0) 往下掛，因為那時 memo 已經有值，標成青色的「直接查表」。最後會列出 memo 的呼叫次數和純遞迴的 2<sup>n</sup> 對照。</p>
+        </div>
+        <div class="viz" data-viz="rod-cutting-dp"></div>
+      </section>
+
+      <section id="reconstruct">
+        <h2>重建最佳切法：s[] 記第一段</h2>
+        <div class="panel prose">
+          <p>r[n] 只告訴我們最多賣多少。要知道怎麼切，在填表時多記一個 s[j] = 讓 r[j] 達到最大值的 i，也就是長度 j 最佳切法的<b>第一段長度</b>（上一節 bottomUpCutRod 裡的 <code>s[j] = i;</code>）。重建時從長度 n 開始：</p>
+          <ol>
+            <li>第一段切 s[n]。</li>
+            <li>剩下長度 n − s[n]，它的最佳切法正好是子問題 r(n − s[n]) 的切法，所以再查 s[n − s[n]]。</li>
+            <li>重複到長度變成 0。</li>
+          </ol>
+          <details class="code-fold">
+            <summary>看程式碼：printCutRod() 依 s[] 重建</summary>
+            <div class="code-block"><div class="code-head">printCutRod()：每次切下 s[n]，n 扣掉它</div><pre class="code">void printCutRod(const int s[], int n) {
+  while (n &gt; 0) {
+    printf("%d ", s[n]);
+    n -= s[n];
+  }
+  printf("\n");
+}</pre></div>
+          </details>
+          <p>例子：s[8] = 3 → 切 3，剩 5；s[5] = 5 → 整段賣，剩 0。切法是 <b>3 + 5</b>，收益 12 + 19 = 31，和 r[8] 一致。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>剩下長度</th><th>查表</th><th>切下</th><th>收益累計</th></tr></thead>
+              <tbody>
+                <tr><td>8</td><td>s[8] = 3</td><td>3（賣 12）</td><td>12</td></tr>
+                <tr><td>5</td><td>s[5] = 5</td><td>5（賣 19）</td><td>31</td></tr>
+                <tr><td>0</td><td colspan="3">結束</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>重點：</p>
+          <ul>
+            <li>每一步長度至少減 1，最多 n 步，重建是 O(n)。它要用 <code>while</code> 一路往下查，不是只看 s[n] 一格。</li>
+            <li>s[] 只存「第一段」，不存整個切法，所以只要 Θ(n) 空間。</li>
+            <li>沒記 s[] 也可以重建：在長度 j 時找一個 i 使得 r[j] = p<sub>i</sub> + r[j − i]，但每一步要重新掃 O(j) 個候選。</li>
+            <li>平手時最佳切法不唯一（例如 3 + 5 和 5 + 3），s[] 只會記其中一個；收益最大值則是唯一的。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="greedy">
+        <h2>貪婪法為什麼不行</h2>
+        <div class="panel prose">
+          <p>直覺的貪婪：每次切「單位長度價格 p<sub>i</sub>/i 最高」而且放得下的一段，剩下的再照同樣方法切。例子中長度 3 的單價 4 最高，所以貪婪會先切兩段 3，剩下 2 只能整段賣 6：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rod-cutting-greedy"></div>
+            <figcaption><b>圖 4</b>：長度 8。貪婪切 3 + 3 + 2 得 30；最佳是 3 + 5 得 31。貪婪只看眼前最划算的一段，沒想到剩下的長度 2 單價只有 3，拖累了總收益。</figcaption>
+          </figure>
+          <p>最小的反例只要長度 4：p[1..4] = 1, 6, 10, 11，單價分別是 1、3、3.33、2.75。貪婪先切 3（單價最高），剩 1，得 10 + 1 = 11；但切 2 + 2 可以得 6 + 6 = 12。</p>
+          <p>為什麼會錯？貪婪要正確，需要 <span class="term">Greedy-choice Property<small>（貪婪選擇性質）</small></span>：某個「眼前最好」的選擇一定出現在某個最佳解裡。切鋼條沒有這個性質，因為長度是整數、要剛好切完，先拿了最划算的一段，剩下的長度可能湊不出好價錢。這和 <a href="knapsack.html#fractional">0/1 背包不能用 v/w 貪婪</a>是同一個原因（無限背包同樣不行）。只有東西可以任意切成小數長度時，單價最高的那種才能把整根填滿，貪婪才對。所以只要「眼前最好」可能拖累後面，就要像 DP 一樣<b>把每一種第一段都試過</b>。</p>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>變形：切割成本、限制段數、限制段長</h2>
+        <div class="panel prose">
+          <p>考題常在切鋼條上加條件。改遞迴式的思路都一樣：先想清楚「第一段切 i」之後多了什麼代價、剩下的子問題要多記什麼資訊。</p>
+          <h3>每切一刀要付成本 c</h3>
+          <p>第一段 i &lt; n 代表在位置 i 切了一刀，要扣 c；i = n 是整根不切，<b>不用扣</b>。剩下那段的刀數由 r(n − i) 自己負責扣：</p>
+          <pre class="formula">r(n) = max( p(n),  max over 1 ≤ i &lt; n of ( p(i) + r(n − i) − c ) )</pre>
+          <p>例子中 c = 1 時最佳仍是 3 + 5，收益 31 − 1 = 30；c = 2 時 3 + 5 剩 29，和整根賣 29 平手；c = 3 時整根不切的 29 最好。常見的錯誤是把 c 也扣在 i = n 那一項，變成「不切也要付錢」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cutRodCost() 每刀成本 c</summary>
+            <div class="code-block"><div class="code-head">cutRodCost()：只有 i &lt; j 才扣 c</div><pre class="code">int cutRodCost(const int p[], int n, int c, int r[], int s[]) {
+  r[0] = 0;
+  for (int j = 1; j &lt;= n; j++) {
+    int q = p[j];                              /* 整根不切：不用付成本 */
+    s[j] = j;
+    for (int i = 1; i &lt; j; i++)                /* 第一段 i &lt; j：切一刀，付 c */
+      if (p[i] + r[j - i] - c &gt; q) {
+        q = p[i] + r[j - i] - c;
+        s[j] = i;
+      }
+    r[j] = q;
+  }
+  return r[n];
+}</pre></div>
+          </details>
+          <h3>最多切成 k 段</h3>
+          <p>只知道剩下的長度不夠了，還要知道剩下<b>還能切幾段</b>，所以狀態多一維。令 R[t][j] = 長度 j、最多 t 段的最大收益：</p>
+          <pre class="formula">R[0][0] = 0,   R[0][j] = −∞ （j &gt; 0：0 段湊不出正的長度）
+R[t][j] = max( R[t−1][j],  max over 1 ≤ i ≤ j of ( p(i) + R[t−1][j − i] ) )</pre>
+          <p>R[t−1][j] 那一項代表「t − 1 段就夠了」，讓意思是「最多」t 段；拿掉它就變成「恰好」t 段。初值一定要用 −∞ 表示不可能，用 0 的話「0 段賣出長度 5、收益 0」會被當成合法答案拿去比。答案 R[k][n]，表格 (k+1)(n+1) 格、每格 O(n)，時間 O(kn²)。例子中 k = 1 只能整根賣 29，k = 2 就能切 3 + 5 得 31。分成 k + 1 段、最小化最大段和這類「分段」考題，也是在枚舉切點之外多帶一個段數維度。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cutRodPieces() 最多 k 段</summary>
+            <div class="code-block"><div class="code-head">cutRodPieces()：R[t][j]，不可行用 NEG</div><pre class="code">int cutRodPieces(const int p[], int n, int k) {
+  R[0][0] = 0;
+  for (int j = 1; j &lt;= n; j++) R[0][j] = NEG;  /* 0 段湊不出正的長度 */
+  for (int t = 1; t &lt;= k; t++)
+    for (int j = 0; j &lt;= n; j++) {
+      R[t][j] = R[t - 1][j];                   /* 最多 t − 1 段就夠 */
+      for (int i = 1; i &lt;= j; i++)             /* 第一段 i，剩下最多 t − 1 段 */
+        if (R[t - 1][j - i] != NEG &amp;&amp; p[i] + R[t - 1][j - i] &gt; R[t][j])
+          R[t][j] = p[i] + R[t - 1][j - i];
+    }
+  return R[k][n];
+}</pre></div>
+          </details>
+          <h3>每段長度最多 L</h3>
+          <p>不用多一維，只要限制第一段的範圍：i 只跑 1～min(j, L)。每格最多 L 個候選，時間 Θ(nL)。例子中 L = 4 時最佳是 4 + 4（或 2 + 3 + 3），得 30；L = 2 只能 2 + 2 + 2 + 2，得 24。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cutRodMaxLen() 每段最長 L</summary>
+            <div class="code-block"><div class="code-head">cutRodMaxLen()：第一段只能 1..min(j, L)</div><pre class="code">int cutRodMaxLen(const int p[], int n, int L, int r[]) {
+  r[0] = 0;
+  for (int j = 1; j &lt;= n; j++) {
+    r[j] = NEG;
+    for (int i = 1; i &lt;= j &amp;&amp; i &lt;= L; i++)     /* 第一段只能 1..min(j, L) */
+      if (p[i] + r[j - i] &gt; r[j]) r[j] = p[i] + r[j - i];
+  }
+  return r[n];
+}</pre></div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>變形</th><th>遞迴式的改法</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td>基本</td><td>r(n) = max<sub>1≤i≤n</sub>(p<sub>i</sub> + r(n − i))</td><td>Θ(n²)</td></tr>
+                <tr><td>每刀成本 c</td><td>i &lt; n 的候選扣 c，i = n 不扣</td><td>Θ(n²)</td></tr>
+                <tr><td>最多 k 段</td><td>多一維 R[t][j]，初值 −∞</td><td>O(kn²)</td></tr>
+                <tr><td>每段最長 L</td><td>i 只跑到 min(j, L)</td><td>Θ(nL)</td></tr>
+                <tr><td>每種長度最多一段</td><td>變成 0/1 背包 K[i][w]</td><td>Θ(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>同一類題目：枚舉「最後一段」的一維 DP</h3>
+          <p>切鋼條的模式是：狀態只有一個「到哪裡為止」的參數，轉移時枚舉最後（或第一）一段從哪裡開始。很多換皮題都是這個模式，時間通常是 O(n²)，重建方法也都是「記下最佳的上一站，再往回走」：</p>
+          <ul>
+            <li><b>旅館停靠</b>：沿路有 n 家旅館，每天走 x 公里罰 (20 − x)²。令 P[i] = 停在第 i 家為止的最小罰分，枚舉前一晚住的 j：P[i] = min<sub>j&lt;i</sub>(P[j] + (20 − (a<sub>i</sub> − a<sub>j</sub>))²)。和切鋼條一樣是 O(n²)，記 prev[i] 重建，貪婪同樣會錯 <a class="q-link" href="#q-ncu-111-software-qa-2">例題</a></li>
+            <li><b>不能選相鄰</b>：f[i] = max(f[i−1], v<sub>i</sub> + f[i−2])，每一步只有「選或不選第 i 個」兩種，O(n)；冷卻兩班就改成 f[i−3] <a class="q-link" href="#q-ncku-115-software-ii-2">例題</a></li>
+            <li><b>分段最小化最大段和</b>：在枚舉切點之外多一維「還要分幾段」，不合法的狀態設 ∞ <a class="q-link" href="#q-ntu-113-software-10">例題</a> <a class="q-link" href="#q-ntu-113-software-11">例題</a></li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 設計這類 DP 照 <a href="../dynamic-programming/longest-common-subsequence.html#related">DP 的四個步驟</a>：(1) 最佳解的最後一段（或第一段）是什麼；(2) 寫出「枚舉這一段 + 子問題最佳值」的遞迴式與 base case；(3) 依子問題由小到大填表；(4) 記下每格的選擇（s[]、prev[]），最後往回走重建。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DP 性質、DP 與 divide and conquer 的差別</td><td>很常考</td><td>DP 需要最佳子結構＋重疊子問題；和 D&amp;C 的差別只在子問題是否重疊；時間依問題而定，不是固定 O(n²)</td><td><a class="q-link" href="#q-ncu-113-software-20">例題</a> <a class="q-link" href="#q-ncu-113-software-4">例題</a> <a class="q-link" href="#q-ntu-112-software-11">例題</a> <a class="q-link" href="#q-ncu-114-software-19">例題</a></td></tr>
+                <tr><td>暴力遞迴 vs memo vs bottom-up</td><td>很常考</td><td>暴力 T(n) = 1 + Σ T(j) = 2<sup>n</sup>；memo 呼叫 n(n+1)/2 + 1 次；兩種 DP 都 Θ(n²)</td><td><a class="q-link" href="#q-ncu-111-software-2">例題</a> <a class="q-link" href="#q-al-rod-cutting-03">例題</a> <a class="q-link" href="#q-al-rod-cutting-04">例題</a> <a class="q-link" href="#q-al-rod-cutting-08">例題</a></td></tr>
+                <tr><td>寫遞迴式（含換皮題）</td><td>很常考</td><td>枚舉第一段（或最後一段）i，r(n) = max(p<sub>i</sub> + r(n − i))，寫出 base case 與符號意義</td><td><a class="q-link" href="#q-al-rod-cutting-01">例題</a> <a class="q-link" href="#q-ncu-111-software-qa-2">例題</a></td></tr>
+                <tr><td>填 r[]、s[] 並重建切法</td><td>很常考</td><td>j 由 1 到 n，每格列出 j 個候選取最大、記 s[j]；從 n 開始反覆切 s[n]</td><td><a class="q-link" href="#q-al-rod-cutting-02">例題</a> <a class="q-link" href="#q-ncku-115-software-ii-2">例題</a></td></tr>
+                <tr><td>變形：切割成本、限制段數或段長</td><td>常考</td><td>成本只扣在 i &lt; n；段數多一維、不可行設 −∞；段長限制 i 的範圍</td><td><a class="q-link" href="#q-al-rod-cutting-05">例題</a> <a class="q-link" href="#q-al-rod-cutting-07">例題</a> <a class="q-link" href="#q-ntu-113-software-10">例題</a> <a class="q-link" href="#q-ntu-113-software-11">例題</a></td></tr>
+                <tr><td>貪婪（單位長度價格）反例</td><td>常考</td><td>找單價最高的長度先切後，剩下的長度單價很差的例子，例如 p = 1, 6, 10, 11、n = 4</td><td><a class="q-link" href="#q-al-rod-cutting-06">例題</a> <a class="q-link" href="#q-ncu-111-software-qa-2">例題</a></td></tr>
+                <tr><td>子問題圖、複雜度與背包的關係</td><td>偶爾</td><td>點 n + 1 個、邊 n(n+1)/2 條；填表順序是反向拓撲順序；Θ(n²) 是真正的多項式</td><td><a class="q-link" href="#q-al-rod-cutting-09">例題</a> <a class="q-link" href="#q-ntu-112-software-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞迴式的 i 只跑 1～n − 1，或寫成 max(r(i) + r(n − i)) 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定要包含整根不切的 p<sub>n</sub>；r(0) = 0 是 base case</span> <a class="q-link" href="#q-al-rod-cutting-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 暴力遞迴的呼叫次數是 2<sup>n−1</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 總呼叫 2<sup>n</sup>（含第一次）；2<sup>n−1</sup> 是切法數，也是 r(0) 葉子的個數</span> <a class="q-link" href="#q-al-rod-cutting-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> memo 比 bottom-up 漸近更快（或更慢）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都是 Θ(n²)，差在常數、遞迴深度、會不會算到用不到的子問題</span> <a class="q-link" href="#q-al-rod-cutting-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DP 的時間一定是 O(n²)、一定用二維表</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時間 = 子問題數 × 每個的選擇數；切鋼條是一維表，LCS 二維、matrix-chain 是 Θ(n³)</span> <a class="q-link" href="#q-ncu-113-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DP 和 divide and conquer 的差別在怎麼切、怎麼合併</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 本質差別只有子問題是否重疊</span> <a class="q-link" href="#q-ncu-113-software-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 查 s[n] 一次就知道整個切法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> s[j] 只是第一段，要 while 迴圈反覆切下 s[n]、n −= s[n]</span> <a class="q-link" href="#q-al-rod-cutting-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每次切單位長度價格最高的一段就是最佳</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 剩下的長度可能賣不好，貪婪不保證最佳，要用 DP 比較每一種第一段</span> <a class="q-link" href="#q-al-rod-cutting-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有切割成本時，每個候選都扣 c</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 整根不切（i = n）不用付成本，只有 i &lt; n 才扣</span> <a class="q-link" href="#q-al-rod-cutting-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 限制段數時，不可行的狀態初值設 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要設 −∞（最小化問題設 ∞），否則不可能的切法會被當成合法答案</span> <a class="q-link" href="#q-ntu-113-software-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="rod-cutting"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz/algorithms/rod-cutting.js?v=b735ea50"></script>
+</body>
+</html>

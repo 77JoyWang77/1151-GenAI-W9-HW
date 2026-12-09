@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Floyd-Warshall Algorithm Floyd-Warshall 演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="Floyd-Warshall：DP 遞迴式、k 在最外層、就地更新、D 矩陣填表、Π 路徑重建、負環偵測、遞移閉包">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
+  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/floyd-warshall" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Floyd-Warshall Algorithm Floyd-Warshall 演算法</nav>
+      <div class="topic-head">
+        <h1>Floyd-Warshall Algorithm Floyd-Warshall 演算法<small>所有點對最短路徑：只准用前 k 個頂點當中繼點，三層迴圈逐輪填 D 矩陣</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">all-pairs shortest paths</span>
+          <span class="chip">dynamic programming</span>
+          <span class="chip">negative cycle</span>
+          <span class="chip">transitive closure</span>
+          <span class="chip">predecessor matrix</span>
+        </div>
+      </div>
+
+      <section id="apsp">
+        <h2>所有點對最短路徑：要一整張距離表</h2>
+        <div class="panel prose">
+          <p>導航軟體要預先算好「任兩個路口之間」的最短時間、網路路由要知道每個節點到每個節點的延遲，這種問題叫 <span class="term">All-Pairs Shortest Paths<small>（所有點對最短路徑，APSP）</small></span>：輸入一張有向加權圖 G = (V, E)，輸出一個 |V| × |V| 的表，第 i 列第 j 行是 i 到 j 的最短距離 δ(i, j)。</p>
+          <p>單源的演算法已經有了：邊權非負用 <a href="dijkstra.html">Dijkstra</a>、有負邊用 <a href="bellman-ford.html">Bellman-Ford</a>，最直接的想法是「每個頂點當起點各跑一次」（<a href="dijkstra.html#variants">Dijkstra 頁</a>已經比較過這種做法）。<span class="term">Floyd-Warshall Algorithm<small>（Floyd-Warshall 演算法）</small></span>換一個角度：不從起點往外擴，而是用 <span class="term">Dynamic Programming<small>（動態規劃）</small></span>，一次把整張表從「不准繞路」慢慢放寬到「哪裡都能繞」。它的特色：</p>
+          <ul>
+            <li><b>允許負權重邊</b>，只要沒有負環；跑完看對角線還能<b>偵測負環</b>。</li>
+            <li>程式只有<b>三層迴圈</b>，時間 Θ(V³)、空間 Θ(V²)，和邊數無關，適合<b>稠密圖</b>。</li>
+            <li>多記一個前驅矩陣 Π，就能還原任兩點之間的路徑。</li>
+          </ul>
+          <h3>輸入與輸出都是矩陣</h3>
+          <p>頂點編號 1..n，圖用 <span class="term">Adjacency Matrix<small>（相鄰矩陣）</small></span> W 表示：</p>
+          <pre class="formula">w_ij = 0          若 i = j（自己到自己不用走）
+w_ij = 邊權       若有邊 i → j
+w_ij = ∞          若沒有邊 i → j</pre>
+          <p>輸出兩個 n × n 矩陣：距離矩陣 D（d<sub>ij</sub> = δ(i, j)）和前驅矩陣 Π（i 到 j 的最短路徑上，j 的前一站）。考題「寫出初始矩陣」時，最常見的錯誤是把沒有邊的格子寫成 0：0 代表「免費直達」，∞ 才代表「走不到」。列是起點、行是終點，也不要寫反。</p>
+          <p>最短路徑的基本觀念（負環讓距離變成 −∞、沒有負環時最短路徑可以取成簡單路徑、最佳子結構）在 <a href="bellman-ford.html#problem">Bellman-Ford 頁</a>講過，這裡直接用。</p>
+        </div>
+      </section>
+
+      <section id="dp">
+        <h2>DP 的子問題：只准用前 k 個頂點當中繼點</h2>
+        <div class="panel prose">
+          <p>一條簡單路徑 p = ⟨v<sub>1</sub>, v<sub>2</sub>, …, v<sub>l</sub>⟩ 中，頭尾以外的頂點 v<sub>2</sub>, …, v<sub>l−1</sub> 叫 <span class="term">Intermediate Vertex<small>（中繼點、中間點）</small></span>。Floyd-Warshall 的子問題用「允許哪些頂點當中繼點」來分層：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：d<sub>ij</sub><sup>(k)</sup> = 從 i 到 j、<b>所有中繼點都在 {1, 2, …, k} 裡</b>的路徑中，最短的長度。D<sup>(k)</sup> 是由 d<sub>ij</sub><sup>(k)</sup> 組成的 n × n 矩陣。</p></div>
+          <ul>
+            <li><b>k = 0</b>：不准有任何中繼點，只能直接走一條邊，所以 D<sup>(0)</sup> = W。</li>
+            <li><b>k = n</b>：所有頂點都能當中繼點，d<sub>ij</sub><sup>(n)</sup> 就是真正的最短距離 δ(i, j)。</li>
+            <li>k 限制的是<b>可以經過的頂點</b>，不是邊數。「最多用 k 條邊」是另一種 DP（矩陣乘法式，後面會比較）。</li>
+          </ul>
+          <h3>遞迴式：經過 k 或不經過 k</h3>
+          <p>看「中繼點只能用 1..k」的最短路徑 p，只有兩種情況：</p>
+          <ol>
+            <li><b>p 不經過 k</b>：p 的中繼點其實都在 {1..k−1}，長度就是 d<sub>ij</sub><sup>(k−1)</sup>。</li>
+            <li><b>p 經過 k</b>：沒有負環時最短路徑是簡單路徑，k 只出現一次。把 p 在 k 切成 i ⇝ k 和 k ⇝ j 兩段，兩段的中繼點都在 {1..k−1}，而且各自都是最短的（最佳子結構，否則換成更短的那段，整條也會更短），長度 d<sub>ik</sub><sup>(k−1)</sup> + d<sub>kj</sub><sup>(k−1)</sup>。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="floyd-warshall-split"></div>
+            <figcaption><b>圖 1</b>：d<sub>ij</sub><sup>(k)</sup> 的最短路徑只有兩種：(a) 不經過 k，等於 d<sub>ij</sub><sup>(k−1)</sup>；(b) 經過 k 一次，在 k 切開的兩段都只用 1..k−1 當中繼點。虛線代表一段路徑，不一定是一條邊。</figcaption>
+          </figure>
+          <p>兩者取小，就是考題最常要你填的式子：</p>
+          <pre class="formula">d_ij^(k) = w_ij                                         , k = 0
+d_ij^(k) = min( d_ij^(k-1),  d_ik^(k-1) + d_kj^(k-1) )   , k ≥ 1</pre>
+          <p>這是標準的 DP：子問題 d<sub>ij</sub><sup>(k)</sup> 有 n × n × (n + 1) 個，每個都由上一層的三個值在 O(1) 內算出，所以總共 Θ(n³)。它和 <a href="../dynamic-programming/longest-common-subsequence.html#related">LCS</a> 一樣是「建表、依序填完所有子問題」，不是 Dijkstra、Prim 那種一路做出選擇不回頭的 greedy。</p>
+          <h3>等號與嚴格不等式：k 一定在路徑上嗎</h3>
+          <p>從遞迴式可以讀出兩件常被拿來出觀念題的事：</p>
+          <ul>
+            <li>若 d<sub>ij</sub><sup>(k−1)</sup> <b>&gt;</b> d<sub>ik</sub><sup>(k−1)</sup> + d<sub>kj</sub><sup>(k−1)</sup>（嚴格），經過 k 比任何不經過 k 的路都短，所以<b>每一條</b>中繼點在 1..k 的最短路徑都經過 k。</li>
+            <li>若 d<sub>ij</sub><sup>(k)</sup> <b>=</b> d<sub>ik</sub><sup>(k−1)</sup> + d<sub>kj</sub><sup>(k−1)</sup>，只能說<b>有一條</b>最短路徑經過 k；可能同時有一條不經過 k、一樣長的路（平手）。程式用 &lt; 比較，平手時不更新，記錄下來的那條路徑就不經過 k。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>三層迴圈：k 在最外層、可以就地更新</h2>
+        <div class="panel prose">
+          <p>照遞迴式由 k = 1 填到 k = n。實作時只用一個矩陣 d，每一輪直接覆寫；同時維護前驅矩陣 pi（下一節說明）：</p>
+          <details class="code-fold">
+            <summary>看程式碼：initFW() 與 floydWarshall()</summary>
+            <div class="code-block"><div class="code-head">initFW()：D(0) = W、Π(0)；floydWarshall()：三層迴圈就地更新</div><pre class="code">void initFW(void) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) {
+      d[i][j] = (i == j) ? 0 : w[i][j];                 /* D(0) = W，對角線 0 */
+      pi[i][j] = (i != j &amp;&amp; w[i][j] != INF) ? i : NIL;  /* 有邊 i→j：j 的前一站是 i */
+    }
+}
+
+void floydWarshall(void) {
+  for (int k = 0; k &lt; n; k++)              /* 第 k 輪：多允許 k 當中繼點 */
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++)
+        if (d[i][k] != INF &amp;&amp; d[k][j] != INF &amp;&amp;
+            d[i][k] + d[k][j] &lt; d[i][j]) { /* 先到 k 再到 j 比較短 */
+          d[i][j] = d[i][k] + d[k][j];
+          pi[i][j] = pi[k][j];             /* j 的前一站改成 k⇝j 那段的前一站 */
+        }
+}</pre></div>
+          </details>
+          <p>和 Bellman-Ford 一樣，用一個大整數代表 ∞ 時要先判斷 d[i][k]、d[k][j] 不是 INF：「∞ + 負數」會變成比 ∞ 小的數，被誤當成一條路。</p>
+          <h3>為什麼 k 一定要在最外層</h3>
+          <p>遞迴式說：算 D<sup>(k)</sup> 時，要用到<b>整個</b> D<sup>(k−1)</sup>（特別是第 k 列和第 k 行）。k 在最外層，一輪做完才換下一個 k，第 k 輪開始時矩陣剛好就是 D<sup>(k−1)</sup>。</p>
+          <p>如果把 k 放到最內層（for i → for j → for k），每一格 (i, j) 只在一個時間點把所有 k 試一次，那時其他格子可能還沒算好，之後也不會再回來看。需要兩個以上中繼點的路徑就會漏掉：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="floyd-warshall-loop-order"></div>
+            <figcaption><b>圖 2</b>：鏈 1 → 4 → 3 → 2。k 在最內層時，算 d[1][2] 的當下 d[1][3] 和 d[4][2] 都還是 ∞，d[1][2] 就永遠停在 ∞；k 在最外層才會先在 k = 3 算出 d[4][2] = 4，再在 k = 4 組出 d[1][2] = 6。</figcaption>
+          </figure>
+          <p>k 固定之後，同一輪的各格互不影響（下一段說明），所以 <b>i、j 兩層的順序可以互換</b>，只有 k 的位置不能動。</p>
+          <h3>就地更新為什麼是對的</h3>
+          <p>定義上 D<sup>(k)</sup> 要從 D<sup>(k−1)</sup> 算，好像需要兩個矩陣。但第 k 輪<b>不會改到第 k 列和第 k 行</b>：</p>
+          <pre class="formula">d_ik^(k) = min( d_ik^(k-1), d_ik^(k-1) + d_kk^(k-1) ) = d_ik^(k-1)    （沒有負環時 d_kk = 0）
+d_kj^(k) = min( d_kj^(k-1), d_kk^(k-1) + d_kj^(k-1) ) = d_kj^(k-1)</pre>
+          <p>第 k 輪每一格只讀自己、d[i][k]、d[k][j]。d[i][j] 自己這一輪只被寫一次，讀到的是舊值；d[i][k]、d[k][j] 不管已經「更新」過了沒，值都和上一輪一樣。所以覆寫版每一格算出的仍然是 d<sub>ij</sub><sup>(k)</sup>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>版本</th><th>時間</th><th>空間</th></tr></thead>
+              <tbody>
+                <tr><td>照定義保存 D<sup>(0)</sup>～D<sup>(n)</sup></td><td>Θ(n³)</td><td>Θ(n³)：n + 1 個 n × n 矩陣</td></tr>
+                <tr><td>兩個矩陣輪流用</td><td>Θ(n³)</td><td>Θ(n²)</td></tr>
+                <tr><td><b>一個矩陣就地更新</b>（上面的程式）</td><td>Θ(n³)</td><td><b>Θ(n²)</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>時間永遠是 n 輪 × n² 格 = n³ 次比較，每次 O(1)，和邊數無關；最好、最差情況都一樣是 Θ(n³)。</p>
+        </div>
+      </section>
+
+      <section id="trace">
+        <h2>例子：從 D⁽⁰⁾ 一輪一輪填到 D⁽⁴⁾</h2>
+        <div class="panel prose">
+          <p>頂點 1..4，有一條負邊（u→v: 權重）：</p>
+          <pre class="formula">1→2: 4   2→3: −2   2→4: 6   3→4: 3   3→1: 7   4→1: 2</pre>
+          <p>手算的訣竅：第 k 輪只會用到<b>第 k 行</b>（誰走得到 k，d<sub>ik</sub>）和<b>第 k 列</b>（k 走得到誰，d<sub>kj</sub>）。先圈出第 k 行、第 k 列中不是 ∞ 的數，把它們兩兩相加，和對應的格子比；第 k 列、第 k 行、對角線不用算，∞ 加任何數也不用算。這樣每輪只要比幾格，不用真的算 16 次。</p>
+          <div class="table-scroll"><table><thead><tr><th>D⁽⁰⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>0</td><td>4</td><td>∞</td><td>∞</td></tr><tr><th>2</th><td>∞</td><td>0</td><td>−2</td><td>6</td></tr><tr><th>3</th><td>7</td><td>∞</td><td>0</td><td>3</td></tr><tr><th>4</th><td>2</td><td>∞</td><td>∞</td><td>0</td></tr></tbody></table></div>
+          <ul>
+            <li><b>k = 1</b>：d<sub>32</sub> = 7 + 4 = 11（原本 ∞）、d<sub>42</sub> = 2 + 4 = 6（原本 ∞）。</li>
+            <li><b>k = 2</b>：d<sub>13</sub> = 4 + (−2) = 2（原本 ∞）、d<sub>14</sub> = 4 + 6 = 10（原本 ∞）、d<sub>43</sub> = 6 + (−2) = 4（原本 ∞）。</li>
+            <li><b>k = 3</b>：d<sub>14</sub> = 2 + 3 = 5（原本 10）、d<sub>21</sub> = −2 + 7 = 5（原本 ∞）、d<sub>24</sub> = −2 + 3 = 1（原本 6）。</li>
+            <li><b>k = 4</b>：d<sub>21</sub> = 1 + 2 = 3（原本 5）、d<sub>31</sub> = 3 + 2 = 5（原本 7）、d<sub>32</sub> = 3 + 6 = 9（原本 11）。</li>
+          </ul>
+          <p>每一輪結束的矩陣如下（粗體是這一輪改過的格子）：</p>
+          <div class="table-scroll"><table><thead><tr><th>D⁽¹⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>0</td><td>4</td><td>∞</td><td>∞</td></tr><tr><th>2</th><td>∞</td><td>0</td><td>−2</td><td>6</td></tr><tr><th>3</th><td>7</td><td><b>11</b></td><td>0</td><td>3</td></tr><tr><th>4</th><td>2</td><td><b>6</b></td><td>∞</td><td>0</td></tr></tbody></table></div>
+          <div class="table-scroll"><table><thead><tr><th>D⁽²⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>0</td><td>4</td><td><b>2</b></td><td><b>10</b></td></tr><tr><th>2</th><td>∞</td><td>0</td><td>−2</td><td>6</td></tr><tr><th>3</th><td>7</td><td>11</td><td>0</td><td>3</td></tr><tr><th>4</th><td>2</td><td>6</td><td><b>4</b></td><td>0</td></tr></tbody></table></div>
+          <div class="table-scroll"><table><thead><tr><th>D⁽³⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>0</td><td>4</td><td>2</td><td><b>5</b></td></tr><tr><th>2</th><td><b>5</b></td><td>0</td><td>−2</td><td><b>1</b></td></tr><tr><th>3</th><td>7</td><td>11</td><td>0</td><td>3</td></tr><tr><th>4</th><td>2</td><td>6</td><td>4</td><td>0</td></tr></tbody></table></div>
+          <div class="table-scroll"><table><thead><tr><th>D⁽⁴⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>0</td><td>4</td><td>2</td><td>5</td></tr><tr><th>2</th><td><b>3</b></td><td>0</td><td>−2</td><td>1</td></tr><tr><th>3</th><td><b>5</b></td><td><b>9</b></td><td>0</td><td>3</td></tr><tr><th>4</th><td>2</td><td>6</td><td>4</td><td>0</td></tr></tbody></table></div>
+          <p>幾個值得注意的地方：</p>
+          <ul>
+            <li><b>d<sub>14</sub> 改了兩次</b>：∞ → 10（k = 2，1→2→4）→ 5（k = 3，1→2→3→4 = 4 − 2 + 3）。中間的 D<sup>(k)</sup> 只是「中繼點受限」的答案，不是最終值。</li>
+            <li><b>d<sub>21</sub> 也改了兩次</b>：∞ → 5（k = 3，2→3→1 = −2 + 7）→ 3（k = 4，2→3→4→1 = −2 + 3 + 2）。</li>
+            <li><b>直達邊不一定最短</b>：3→1 直接走是 7，繞 3→4→1 只要 5；2→4 直接走是 6，經過負邊 2→3→4 只要 1。</li>
+            <li>對角線一直是 0，沒有負環，D<sup>(4)</sup> 就是答案。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入有向加權邊（格式「起點&gt;終點:權重」，可以有負權重，最多 6 個頂點；頂點依名稱排序，這個順序就是 k 的順序）。左邊是圖，右邊是矩陣。每一輪先把第 k 列、第 k 行標成青色（中繼點的來源），再逐格比較 d[i][k] + d[k][j] 和 d[i][j]：藍框是正在比較的三格，橘色表示這一格被更新；一輪結束顯示 D<sup>(k)</sup>，紫色是這一輪改過的格子。第 k 列、第 k 行，以及 d[i][k] 或 d[k][j] 是 ∞ 的格子不可能變小，動畫直接跳過（程式仍會跑滿 n³ 次）。</p>
+          <ul>
+            <li>「顯示：D／Π」切換右邊顯示距離或前驅矩陣，停在同一步；「顯示：逐格／逐輪」切換每一步的粒度。</li>
+            <li>「模式：遞移閉包」把 min、+ 換成 OR、AND，看布林版的 Warshall 演算法。</li>
+            <li>「考古題」是一題 4 顆衛星的延遲網路（A..D，有負邊）；「有負環」看對角線怎麼變紅；「6 個頂點」是另一題考古題的圖，建議用逐輪看。</li>
+            <li>跑完後在右邊輸入「起點&gt;終點」按「查路徑」，看 Π 怎麼從終點一路往回還原路徑。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="fw-run"></div>
+      </section>
+
+      <section id="path">
+        <h2>前驅矩陣 Π 與路徑重建</h2>
+        <div class="panel prose">
+          <p>D 只給距離。要印出路徑，另外維護 <span class="term">Predecessor Matrix<small>（前驅矩陣）</small></span> Π：π<sub>ij</sub> 是「i 到 j 目前找到的最短路徑上，j 的前一站」。它的角色和單源演算法裡的 π[v] 一樣，只是每個起點各有一列。</p>
+          <ul>
+            <li><b>初始 Π<sup>(0)</sup></b>：有邊 i→j（i ≠ j）時 π<sub>ij</sub> = i，因為唯一的路就是這條邊；否則 π<sub>ij</sub> = NIL。</li>
+            <li><b>第 k 輪更新</b>：d<sub>ij</sub> 被改成 d<sub>ik</sub> + d<sub>kj</sub> 時，新路徑是 i ⇝ k ⇝ j，j 的前一站是「k ⇝ j 那段」的前一站，所以 <b>π<sub>ij</sub> ← π<sub>kj</sub></b>。不是 π<sub>ij</sub> ← k：只有 k→j 剛好是一條邊時兩者才一樣。</li>
+            <li>沒有更新時 π<sub>ij</sub> 不動。</li>
+          </ul>
+          <p>前面例子的 Π<sup>(0)</sup> 和跑完的 Π<sup>(4)</sup>：</p>
+          <div class="table-scroll"><table><thead><tr><th>Π⁽⁰⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>–</td><td>1</td><td>–</td><td>–</td></tr><tr><th>2</th><td>–</td><td>–</td><td>2</td><td>2</td></tr><tr><th>3</th><td>3</td><td>–</td><td>–</td><td>3</td></tr><tr><th>4</th><td>4</td><td>–</td><td>–</td><td>–</td></tr></tbody></table></div>
+          <div class="table-scroll"><table><thead><tr><th>Π⁽⁴⁾</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead><tbody><tr><th>1</th><td>–</td><td>1</td><td>2</td><td>3</td></tr><tr><th>2</th><td>4</td><td>–</td><td>2</td><td>3</td></tr><tr><th>3</th><td>4</td><td>1</td><td>–</td><td>3</td></tr><tr><th>4</th><td>4</td><td>1</td><td>2</td><td>–</td></tr></tbody></table></div>
+          <h3>從終點往回查</h3>
+          <p>要印 i 到 j 的路徑，固定在<b>第 i 列</b>，從 j 開始查前一站，再查「i 到那一站」的前一站，直到回到 i，最後倒過來印。用遞迴寫最自然：先遞迴印出 i 到 π<sub>ij</sub>，再印 j。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="floyd-warshall-path-rebuild"></div>
+            <figcaption><b>圖 3</b>：還原 3 到 2 的路徑：π<sub>32</sub> = 1、π<sub>31</sub> = 4、π<sub>34</sub> = 3，回到起點 3 就停，倒過來是 3 → 4 → 1 → 2，長度 9 等於 d<sub>32</sub>。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：printPath()：沿 Π 遞迴印出路徑</summary>
+            <div class="code-block"><div class="code-head">printPath()：先印 i 到 j 的前一站，再印 j</div><pre class="code">void printPath(int i, int j) {
+  if (i == j) printf("%d", i + 1);
+  else if (pi[i][j] == NIL) printf("（%d 走不到 %d）", i + 1, j + 1);
+  else {
+    printPath(i, pi[i][j]);                /* 先印 i 到 j 的前一站 */
+    printf(" → %d", j + 1);
+  }
+}</pre></div>
+          </details>
+          <p>印一條路徑最多走 n − 1 步，O(n)。另一種寫法是記「中繼點矩陣」：更新時記下 k，印路徑時遞迴印 i ⇝ k 和 k ⇝ j 兩段；兩種都對，考題若給了 Π 的定義，就照它的定義查。</p>
+        </div>
+      </section>
+
+      <section id="negative-cycle">
+        <h2>負邊可以，負環要偵測</h2>
+        <div class="panel prose">
+          <p>遞迴式只要求「最短路徑可以取成簡單路徑」，這在<b>沒有負環</b>時成立，跟邊權正負無關。所以 Floyd-Warshall 可以直接處理負權重邊，這是它比「跑 V 次 Dijkstra」強的地方（Dijkstra 為什麼遇到負邊會錯，見 <a href="dijkstra.html#negative-edges">Dijkstra 頁</a>）。</p>
+          <h3>對角線變負 ⇔ 有負環</h3>
+          <p>d<sub>ii</sub> 從 0 開始，只有在找到「從 i 出發、繞回 i、總長 &lt; 0」的路時才會變小，那條路就是（或包含）一個負環。反過來，若 i 在某個負環上，到第 n 輪所有頂點都能當中繼點時，這個環一定會把 d<sub>ii</sub> 拉成負數。所以：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 跑完之後，<b>某個 d<sub>ii</sub> &lt; 0 ⇔ 頂點 i 在一個負環上</b>；對角線全是 0 ⇔ 圖上沒有負環。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="floyd-warshall-neg-cycle"></div>
+            <figcaption><b>圖 4</b>：環 1 → 2 → 3 → 1 的總和是 −1。跑完後 d<sub>11</sub>、d<sub>22</sub>、d<sub>33</sub> 都是負的（紅色），4 不在環上，d<sub>44</sub> = 0。這時矩陣其他數字沒有意義。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：hasNegCycle()：檢查對角線</summary>
+            <div class="code-block"><div class="code-head">hasNegCycle()：在 floydWarshall() 之後呼叫</div><pre class="code">int hasNegCycle(void) {
+  for (int i = 0; i &lt; n; i++)
+    if (d[i][i] &lt; 0) return 1;             /* 對角線變負：i 在某個負環上 */
+  return 0;
+}</pre></div>
+          </details>
+          <p>注意幾件事：</p>
+          <ul>
+            <li><b>負邊 ≠ 負環</b>。前面的例子有 2→3: −2，但每個環的總和都 ≥ 0（最短的環 1→2→3→4→1 = 7），最短路徑照樣有定義。</li>
+            <li>有負環時，<b>能經過負環</b>的點對沒有最短路徑（−∞），演算法算出的有限數字只是剛好停在那裡的值，不能拿來當答案。要判斷 i 到 j 是不是 −∞：存在 k 使 d<sub>kk</sub> &lt; 0，而且 i 走得到 k、k 走得到 j。</li>
+            <li>和 Bellman-Ford 比：Bellman-Ford 只能看出「從起點走得到的負環」；Floyd-Warshall 看的是整張圖，任何地方的負環都會出現在對角線上。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度與所有點對方法比較</h2>
+        <div class="panel prose">
+          <p>Floyd-Warshall 是 <b>Θ(V³) 時間、Θ(V²) 空間</b>，不管圖稀疏還是稠密都一樣。它好不好，要看和其他做法比。下表都是算出全部 V² 個距離：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>時間</th><th>稀疏圖 E ≈ V</th><th>稠密圖 E ≈ V²</th><th>負邊</th></tr></thead>
+              <tbody>
+                <tr><td>V 次 Dijkstra（陣列）</td><td>O(V³)</td><td>O(V³)</td><td>O(V³)</td><td>不行</td></tr>
+                <tr><td>V 次 Dijkstra（binary heap）</td><td>O(V(V + E) lg V)</td><td>O(V² lg V)</td><td>O(V³ lg V)</td><td>不行</td></tr>
+                <tr><td>V 次 Dijkstra（Fibonacci heap）</td><td>O(V² lg V + VE)</td><td>O(V² lg V)</td><td>O(V³)</td><td>不行</td></tr>
+                <tr><td>V 次 Bellman-Ford</td><td>O(V²E)</td><td>O(V³)</td><td>O(V⁴)</td><td>可以</td></tr>
+                <tr><td><b>Floyd-Warshall</b></td><td><b>Θ(V³)</b></td><td>Θ(V³)</td><td>Θ(V³)</td><td>可以，能偵測負環</td></tr>
+                <tr><td>Johnson（籌備中）</td><td>O(VE + V² lg V)</td><td>O(V² lg V)</td><td>O(V³)</td><td>可以，能偵測負環</td></tr>
+                <tr><td>矩陣乘法式＋重複平方</td><td>Θ(V³ lg V)</td><td>Θ(V³ lg V)</td><td>Θ(V³ lg V)</td><td>可以</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>稠密圖</b>：大家都是 Θ(V³) 起跳，Floyd-Warshall 只有三層迴圈、常數小、程式短，還允許負邊，通常選它。</li>
+            <li><b>稀疏圖</b>：V = 1000、E = 3000 時，Floyd-Warshall 要 10<sup>9</sup> 次比較，V 次 heap 版 Dijkstra 或 Johnson 演算法（籌備中）大約 10<sup>7</sup>，差了將近百倍。邊權非負用 Dijkstra；有負邊用 Johnson：先跑一次 Bellman-Ford 把邊權重新調整成非負，再跑 V 次 Dijkstra。</li>
+            <li><b>不能保證 O(VE)</b>：輸出本身就有 V² 個數字，E &lt; V 時 O(VE) 連寫出答案都不夠；目前一般圖（含負邊）最好的是 Johnson 的 O(VE + V² lg V)。</li>
+            <li>題目說「需要時能快速查到任兩點的最短路徑」，就是要事先把整張表算好（APSP），之後每次查詢 O(1)。</li>
+          </ul>
+          <h3>另一種 DP：矩陣乘法式</h3>
+          <p>如果把子問題定成「<b>最多用 m 條邊</b>」：l<sub>ij</sub><sup>(m)</sup> = min<sub>k</sub>(l<sub>ik</sub><sup>(m−1)</sup> + w<sub>kj</sub>)，形式和矩陣乘法 c<sub>ij</sub> = Σ<sub>k</sub> a<sub>ik</sub> · b<sub>kj</sub> 一模一樣，只是把 Σ 換成 min、× 換成 +（min-plus 乘法），每次 Θ(n³)。沒有負環時最短路徑最多 n − 1 條邊，要算到 L<sup>(n−1)</sup>：</p>
+          <ul>
+            <li>一次乘一個 W：n − 2 次乘法，Θ(n⁴)。</li>
+            <li><b>重複平方</b>：L<sup>(1)</sup> → L<sup>(2)</sup> → L<sup>(4)</sup> → …，乘到 2<sup>t</sup> ≥ n − 1 為止，⌈lg(n − 1)⌉ 次，Θ(n³ lg n)。超過 n − 1 沒關係，m ≥ n − 1 後 L<sup>(m)</sup> 不會再變。</li>
+          </ul>
+          <p>Floyd-Warshall 每輪多開放一個中繼點只要 Θ(n²)，比「多一條邊」的 Θ(n³) 便宜，所以少了一個 lg n。</p>
+        </div>
+      </section>
+
+      <section id="closure">
+        <h2>遞移閉包：Warshall 布林版</h2>
+        <div class="panel prose">
+          <p>有時只想知道「i <b>走不走得到</b> j」，不在乎多遠。把所有走得到的點對 (i, j) 收集起來，就是圖的 <span class="term">Transitive Closure<small>（遞移閉包）</small></span>，用一個 0/1 矩陣 T 表示：t<sub>ij</sub> = 1 ⇔ 有一條長度 ≥ 1 的路徑從 i 走到 j。用關係的語言說，它是包含原關係的最小遞移關係（離散數學的 Closures and Warshall's Algorithm 閉包與 Warshall 演算法（籌備中）會從關係的角度再講一次）。</p>
+          <p>子問題完全一樣，只是把 min 換成 OR、把 + 換成 AND：</p>
+          <pre class="formula">t_ij^(0) = 1  若有邊 i → j，否則 0
+t_ij^(k) = t_ij^(k-1)  OR  ( t_ik^(k-1)  AND  t_kj^(k-1) )</pre>
+          <p>意思是：只用 1..k 當中繼點就走得到 j，要嘛不經過 k 就走得到，要嘛 i 走得到 k 而且 k 走得到 j。</p>
+          <details class="code-fold">
+            <summary>看程式碼：transitiveClosure()：Warshall 演算法</summary>
+            <div class="code-block"><div class="code-head">transitiveClosure()：T(0) 是相鄰矩陣，三層迴圈改成 OR / AND</div><pre class="code">void transitiveClosure(void) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++)
+      t[i][j] = (w[i][j] != INF);          /* T(0)：有邊 i→j 才是 1 */
+  for (int k = 0; k &lt; n; k++)
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++)
+        t[i][j] = t[i][j] || (t[i][k] &amp;&amp; t[k][j]);   /* 經過 k 也走得到 */
+}</pre></div>
+          </details>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="floyd-warshall-closure"></div>
+            <figcaption><b>圖 5</b>：邊 1→2、2→3、3→1、3→4。T<sup>(0)</sup> 是相鄰矩陣；跑完的 T<sup>(4)</sup> 中 1、2、3 互相走得到，也都走得到 4（紫色是新增的 1）；對角線是 1 代表該頂點在環上；4 沒有出邊，整列都是 0。</figcaption>
+          </figure>
+          <ul>
+            <li><b>對角線的定義要看題目</b>：上面 T<sup>(0)</sup> 對角線是 0，跑完 t<sub>ii</sub> = 1 表示 i 在某個環上（離散數學的遞移閉包 R⁺ 就是這樣）。若題目定義「每個頂點都走得到自己」（長度 0 的路徑也算），一開始就把對角線設為 1，只有對角線不同。</li>
+            <li><b>為什麼不直接用最短距離版</b>：結果一樣（d<sub>ij</sub> &lt; ∞ ⇔ 走得到），但布林運算比整數加法、比較便宜，而且一個位元就能存一格，用位元運算還能一次處理一整列。時間仍是 Θ(n³)。</li>
+            <li>只要可達性時，對每個頂點跑一次 BFS/DFS 是 O(V(V + E))，稀疏圖更快（見 <a href="../../data-structures/graph/bfs-dfs.html">BFS 與 DFS</a>）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>遞迴式、d<sub>ij</sub><sup>(k)</sup> 的定義填空</td><td>很常考</td><td>d<sub>ij</sub><sup>(k)</sup> = min(d<sub>ij</sub><sup>(k−1)</sup>, d<sub>ik</sub><sup>(k−1)</sup> + d<sub>kj</sub><sup>(k−1)</sup>)；k = 0 是 w<sub>ij</sub>；k 限制中繼點，不是邊數</td><td><a class="q-link" href="#q-ncku-114-software-18">例題</a> <a class="q-link" href="#q-ncku-110-software-9">例題</a> <a class="q-link" href="#q-al-floyd-warshall-01">例題</a></td></tr>
+                <tr><td>有負邊的圖：寫初始矩陣、算最短距離與路徑</td><td>很常考</td><td>沒邊填 ∞、對角線 0、列 = 起點；先找環確認沒有負環；直達邊不一定最短；用 Π 或回推寫出路徑</td><td><a class="q-link" href="#q-ncku-115-software-ii-3">例題</a> <a class="q-link" href="#q-ncku-110-software-9">例題</a></td></tr>
+                <tr><td>D<sup>(k)</sup> 逐步填表</td><td>常考</td><td>第 k 輪只看第 k 行、第 k 列不是 ∞ 的數兩兩相加；k 列、k 行、對角線不變；每輪抄一個矩陣</td><td><a class="q-link" href="#q-al-floyd-warshall-04">例題</a></td></tr>
+                <tr><td>複雜度：時間、空間、就地更新</td><td>常考</td><td>Θ(V³) 和邊數無關；就地更新只要一個矩陣 Θ(V²)，因為第 k 輪不改第 k 列、第 k 行</td><td><a class="q-link" href="#q-ntu-111-software-20">例題</a> <a class="q-link" href="#q-al-floyd-warshall-08">例題</a></td></tr>
+                <tr><td>選演算法、DP 或 greedy</td><td>常考</td><td>有負邊不能用 Dijkstra；稠密圖選 Floyd-Warshall、稀疏圖選 Johnson 或 V 次 Dijkstra；Floyd-Warshall、LCS 是 DP，Dijkstra、Kruskal 是 greedy</td><td><a class="q-link" href="#q-nycu-110-software-7">例題</a> <a class="q-link" href="#q-nycu-111-software-6">例題</a> <a class="q-link" href="#q-ncu-115-software-8">例題</a> <a class="q-link" href="#q-al-floyd-warshall-09">例題</a></td></tr>
+                <tr><td>負環偵測</td><td>偶爾</td><td>跑完看對角線，d<sub>ii</sub> &lt; 0 ⇔ i 在負環上；負邊不等於負環</td><td><a class="q-link" href="#q-ncu-115-software-8">例題</a> <a class="q-link" href="#q-al-floyd-warshall-03">例題</a> <a class="q-link" href="#q-al-floyd-warshall-07">例題</a></td></tr>
+                <tr><td>遞迴式的性質：等號與 k 是否在路徑上</td><td>偶爾</td><td>嚴格 &gt; ⇒ 每條最短路徑都經過 k；等號只能說有一條經過 k（可能平手）</td><td><a class="q-link" href="#q-ncu-114-software-7">例題</a></td></tr>
+                <tr><td>前驅矩陣 Π 與路徑重建</td><td>偶爾</td><td>Π<sup>(0)</sup>：有邊時 π<sub>ij</sub> = i；更新時 π<sub>ij</sub> ← π<sub>kj</sub>；固定第 i 列從終點往回查</td><td><a class="q-link" href="#q-al-floyd-warshall-05">例題</a> <a class="q-link" href="#q-ncku-115-software-ii-3">例題</a></td></tr>
+                <tr><td>迴圈順序、就地更新的證明</td><td>偶爾</td><td>k 必須在最外層，i、j 可互換；k 在最內層用鏈狀反例；證明第 k 列、第 k 行不變</td><td><a class="q-link" href="#q-al-floyd-warshall-02">例題</a> <a class="q-link" href="#q-al-floyd-warshall-10">例題</a> <a class="q-link" href="#q-al-floyd-warshall-08">例題</a></td></tr>
+                <tr><td>變形：遞移閉包、最小環、矩陣乘法式</td><td>偶爾</td><td>min/+ 換成 OR/AND；對角線初值改 ∞ 求最小環；min-plus 重複平方 Θ(n³ lg n)</td><td><a class="q-link" href="#q-al-floyd-warshall-06">例題</a> <a class="q-link" href="#q-al-floyd-warshall-12">例題</a> <a class="q-link" href="#q-al-floyd-warshall-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 初始矩陣沒有邊的格子填 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有邊填 ∞、對角線填 0；列是起點、行是終點</span> <a class="q-link" href="#q-ncku-115-software-ii-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 直達的邊就是最短路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有負邊時繞路可能更短，例如 4→5 直達是 3，繞 4→1→5 只要 −5</span> <a class="q-link" href="#q-ncku-110-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> d<sub>ij</sub><sup>(k)</sup> 是最多用 k 條邊的最短距離</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> k 限制的是可以當中繼點的頂點 {1..k}，「最多 m 條邊」是矩陣乘法式的定義</span> <a class="q-link" href="#q-al-floyd-warshall-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三層迴圈的順序可以隨便排</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> k 必須在最外層；放最內層會漏掉需要多個中繼點的路徑，i、j 才可以互換</span> <a class="q-link" href="#q-al-floyd-warshall-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 就地更新會讀到被改過的值，一定要兩個矩陣，空間 Θ(n³)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 k 輪不會改第 k 列、第 k 行，就地更新是對的，空間 Θ(n²)</span> <a class="q-link" href="#q-ntu-111-software-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 更新時 π<sub>ij</sub> ← k</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> j 的前一站是 k ⇝ j 那段的前一站：π<sub>ij</sub> ← π<sub>kj</sub></span> <a class="q-link" href="#q-al-floyd-warshall-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> d<sub>ij</sub><sup>(k)</sup> 等於經過 k 的長度，k 就一定在最短路徑上</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 等號可能是平手，只能說有一條經過 k；嚴格小於才代表一定經過 k</span> <a class="q-link" href="#q-ncu-114-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有負邊就不能用，或矩陣出現負數就是有負環</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 負邊可以，只要沒有負環；負環要看對角線 d<sub>ii</sub> &lt; 0</span> <a class="q-link" href="#q-al-floyd-warshall-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Floyd-Warshall 和 Dijkstra 一樣是 greedy</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它依「可用的中繼點」逐層填表，是 DP</span> <a class="q-link" href="#q-nycu-110-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 所有點對一律用 Floyd-Warshall 最快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它固定 Θ(V³)；稀疏圖用 Johnson 或 V 次 Dijkstra 快很多</span> <a class="q-link" href="#q-al-floyd-warshall-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="floyd-warshall"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz/algorithms/floyd-warshall.js?v=b735ea50"></script>
+</body>
+</html>

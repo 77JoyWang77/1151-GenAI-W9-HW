@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Huffman Coding 霍夫曼編碼 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="霍夫曼編碼：prefix code、min-heap 建樹、總位元數速算、平手、交換論證證明與三元 Huffman。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
+  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+</head>
+<body data-subject="algorithms" data-chapter="greedy" data-chno="6" data-topic="algorithms/greedy/huffman-coding" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch6 Greedy Algorithms 貪婪演算法 › Huffman Coding 霍夫曼編碼</nav>
+      <div class="topic-head">
+        <h1>Huffman Coding 霍夫曼編碼<small>每次合併兩個最小的：prefix code、建樹、碼長計算與交換論證</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Greedy Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">greedy</span>
+          <span class="chip">prefix code</span>
+          <span class="chip">min-heap</span>
+          <span class="chip">exchange argument</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要變長編碼</h2>
+        <div class="panel prose">
+          <p>電腦存文字時，每個字元都要換成一串 0/1。最直接的做法是 <span class="term">Fixed-Length Code<small>（固定長度編碼）</small></span>：有 n 種字元，就給每個字元 ⌈lg n⌉ 個 bits。例如一份檔案只用到 A～F 六種字元，⌈lg 6⌉ = 3，A = 000、B = 001、…、F = 101，100 個字元就要 300 bits。</p>
+          <p>可是字元出現的次數通常差很多。假設這 100 個字元裡 A 出現 30 次、D 25 次、E 15 次、C 12 次、F 10 次、B 只有 8 次。固定長度讓很少出現的 B 和最常出現的 A 用一樣多的 bits，顯然浪費。<span class="term">Variable-Length Code<small>（變長編碼）</small></span>的想法是：<b>常出現的字元給短碼字，少出現的給長碼字</b>，讓總位元數變少，這就是資料壓縮的基本原理（ZIP 的 DEFLATE、JPEG、MP3 的最後一步都用到它）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>字元</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>總位元數</th></tr></thead>
+              <tbody>
+                <tr><td>頻率</td><td>30</td><td>8</td><td>12</td><td>25</td><td>15</td><td>10</td><td>100 個字元</td></tr>
+                <tr><td>固定長度</td><td>000</td><td>001</td><td>010</td><td>011</td><td>100</td><td>101</td><td>3 × 100 = 300</td></tr>
+                <tr><td>Huffman</td><td>11</td><td>000</td><td>100</td><td>01</td><td>101</td><td>001</td><td>245</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Huffman 編碼讓 A、D 只用 2 bits，B、C、E、F 用 3 bits，總共 30·2 + 25·2 + (8 + 12 + 15 + 10)·3 = 245 bits，平均每個字元 2.45 bits，比固定長度少 55 bits，省了 18.3%。省多少取決於頻率有多懸殊：頻率都一樣時一點也省不了，越集中在少數字元，省得越多（後面考古題的 9 種字元例子省了 29%）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-fixed-vs-huffman"></div>
+            <figcaption><b>圖 1</b>：同一組頻率的兩棵編碼樹（往左是 0、往右是 1，葉子底下的數字是頻率）。(a) 固定長度：6 個字元都在第 3 層，紅色節點只有一個子節點，代表碼字 11x 沒用到；(b) Huffman：頻率高的 A、D 在第 2 層，總位元數從 300 降到 245。</figcaption>
+          </figure>
+          <p>變長編碼有一個新問題：碼字長短不一，解碼時怎麼知道一個字元在哪裡結束？下一節的 prefix code 解決它；再下一節的 Huffman 演算法告訴我們怎麼找到<b>總位元數最少</b>的那一組碼字。</p>
+        </div>
+      </section>
+
+      <section id="prefix-code">
+        <h2>Prefix Code 與編碼樹</h2>
+        <div class="panel prose">
+          <h3>為什麼要 prefix-free</h3>
+          <p>假設 A = 0、B = 01、C = 1。收到「01」時，可以讀成 B，也可以讀成 A 接 C，答案不唯一。問題出在 A 的碼字 0 是 B 的碼字 01 的<b>開頭</b>。</p>
+          <p><span class="term">Prefix Code<small>（前綴碼）</small></span>規定：<b>沒有任何一個碼字是另一個碼字的前綴</b>（所以也有人叫它 prefix-free code，名字裡的 prefix 指的是「不能當別人的前綴」）。這樣從頭讀位元時，一旦讀到的位元剛好湊成某個碼字，它就不可能是更長碼字的開頭，可以立刻輸出、從下一位重新開始，解碼結果唯一，而且不用往後偷看。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 可以證明：任何可以唯一解碼的編碼，都找得到一個碼長完全相同的 prefix code。所以找最佳編碼時只要在 prefix code 裡找就好，不會吃虧。</p></div>
+          <h3>用二元樹表示</h3>
+          <p>把每個碼字看成從根出發的路徑：0 往左、1 往右，走完的位置放那個字元。這棵樹叫 <span class="term">Code Tree<small>（編碼樹）</small></span>。</p>
+          <ul>
+            <li><b>prefix code ⇔ 字元都在葉子上</b>。如果某字元在內部節點，它的碼字就是底下所有碼字的前綴（圖 2(a) 的 A）。</li>
+            <li><b>解碼 = 沿樹往下走</b>：從根開始，0 往左、1 往右，走到葉子就輸出那個字元，再回到根。每個位元只看一次，總時間和位元數成正比。</li>
+            <li><b>碼長 = 葉子的深度</b>。字元 c 的頻率 f(c)、深度 d<sub>T</sub>(c)，編碼整份檔案需要的位元數是
+              <pre class="formula">B(T) = Σ f(c) · d_T(c)       （對所有字元 c 加總）</pre>
+              這就是 <span class="term">Weighted External Path Length<small>（加權外部路徑長）</small></span>：葉子又叫外部節點，把每片葉子的「深度 × 權重」加起來。如果用機率 p(c) 取代次數，同一個式子算出的就是<b>平均碼長</b>（bits/字元）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-prefix"></div>
+            <figcaption><b>圖 2</b>：(a) A 放在內部節點（紅色），它的碼字 0 是 B 的碼字 01 的前綴，「01」有兩種讀法；(b) 三個字元都在葉子上，讀到葉子就確定是哪個字元。</figcaption>
+          </figure>
+          <h3>最佳編碼樹一定「每個內部節點都有兩個子節點」</h3>
+          <p>如果某個內部節點只有一個子節點（圖 1(a) 的紅色節點），把它刪掉、讓子樹往上接，底下每個碼字都短 1 bit，成本變小。所以<b>最佳的編碼樹中，每個內部節點都恰好有兩個子節點</b>。有 n 片葉子的這種樹，內部節點恰好 n − 1 個（由 n<sub>0</sub> = n<sub>2</sub> + 1，見<a href="../../data-structures/tree/binary-tree-properties.html#properties">二元樹的三個基本性質</a>），總共 2n − 1 個節點。</p>
+          <p>用語提醒：考卷英文常把這種樹叫 full binary tree（也有人叫 proper binary tree 或 2-tree）。但有些資料結構教材的「完滿二元樹」指的是每一層都填滿的樹（<a href="../../data-structures/tree/binary-tree-properties.html#special-trees">特殊的二元樹</a>），兩者不同；Huffman tree 只要求內部節點都有兩個子節點，不要求每層都滿。把每個空指標換成一個外部節點畫出的 <span class="term">Extended Binary Tree<small>（延伸二元樹）</small></span>也正好是這種形狀，字元就是它的外部節點。</p>
+          <p>這個性質常拿來出「哪些樹<b>不可能</b>是 Huffman tree」：有任何內部節點只有一個子節點，就可以排除（<a class="q-link" href="#q-nycu-110-software-3">例題</a>）。換成碼長的說法，葉子深度 d<sub>i</sub> 必須滿足 Σ 2<sup>−d<sub>i</sub></sup> = 1：大於 1 代表根本排不成 prefix code，小於 1 代表樹上有空位。</p>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>Huffman 演算法：每次合併兩個最小的</h2>
+        <div class="panel prose">
+          <p><span class="term">Huffman Coding<small>（霍夫曼編碼）</small></span>由下往上建樹，是<a href="activity-selection.html#greedy-idea">貪婪演算法</a>的經典例子：</p>
+          <ol>
+            <li>每個字元各自是一棵只有一個節點的樹，權重是它的頻率。全部放進一個以頻率為鍵的 <span class="term">Min-Heap<small>（最小堆積）</small></span>（<a href="../../data-structures/tree/heap.html#why-heap">priority queue</a>）。</li>
+            <li>重複 n − 1 次：取出頻率最小的兩棵樹 x、y，建一個新節點 z 當它們的父親，f(z) = f(x) + f(y)，把 z 放回 heap。</li>
+            <li>heap 只剩一棵樹，它的根就是 Huffman tree 的根。從根往下，左邊補 0、右邊補 1，走到葉子就是那個字元的碼字。</li>
+          </ol>
+          <p>直覺：頻率最小的兩個字元最「不怕」碼字長，就讓它們待在最深的地方；把它們綁在一起之後，這一對就像一個頻率是兩者相加的新字元，問題少了一個字元，用同一招繼續做。</p>
+          <h3>逐步追蹤例子</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾次</th><th>heap 內容（小 → 大）</th><th>取出</th><th>新節點</th></tr></thead>
+              <tbody>
+                <tr><td>開始</td><td>B8 F10 C12 E15 D25 A30</td><td>—</td><td>—</td></tr>
+                <tr><td>1</td><td>B8 F10 C12 E15 D25 A30</td><td>B8、F10</td><td>[18]</td></tr>
+                <tr><td>2</td><td>C12 E15 [18] D25 A30</td><td>C12、E15</td><td>[27]</td></tr>
+                <tr><td>3</td><td>[18] D25 [27] A30</td><td>[18]、D25</td><td>[43]</td></tr>
+                <tr><td>4</td><td>[27] A30 [43]</td><td>[27]、A30</td><td>[57]</td></tr>
+                <tr><td>5</td><td>[43] [57]</td><td>[43]、[57]</td><td>[100]＝根</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-example-steps"></div>
+            <figcaption><b>圖 3</b>：左邊是 5 次合併，右邊是長出來的樹（紫色是合併出來的內部節點，綠色是根）。先取出的放左邊、標 0，後取出的放右邊、標 1；每次合併的和加起來 18 + 27 + 43 + 57 + 100 = 245，剛好就是總位元數。</figcaption>
+          </figure>
+          <p>注意第 3 次：合併出來的 [18] 比原字元 D25 還小，所以先和 D 合併；新節點和原字元在 heap 裡是一視同仁的，不是「先把字元用完再合併內部節點」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：用 min-heap 建 Huffman tree</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="huffman()"><div class="code-head">huffman()：n − 1 次「取兩個最小、合併、放回」</div><pre class="code">int huffman(const char ch[], const long freq[], int n) {
+  poolSize = heapSize = 0;
+  for (int i = 0; i &lt; n; i++)
+    heapPush(newNode(ch[i], freq[i], -1, -1));   /* 逐一插入 O(n log n)；也可以 build-heap O(n) */
+  for (int k = 1; k &lt; n; k++) {                  /* n - 1 次合併 */
+    int x = heapPop();                           /* 最小的 → 左子（碼字補 0） */
+    int y = heapPop();                           /* 第二小的 → 右子（碼字補 1） */
+    heapPush(newNode(0, pool[x].freq + pool[y].freq, x, y));
+  }
+  return heapPop();                              /* 剩下的唯一一棵樹就是根 */
+}</pre></div>
+              <div class="code-block" data-tab="min-heap"><div class="code-head">heapPush() / heapPop()：存節點索引，依頻率比較</div><pre class="code">int heap[MAXNODE + 1];   /* heap[1..heapSize]，1-based */
+int heapSize = 0;
+
+/* 頻率小的優先；同頻率時先建立的（索引小）優先，讓結果固定 */
+int less(int a, int b) {
+  if (pool[a].freq != pool[b].freq) return pool[a].freq &lt; pool[b].freq;
+  return a &lt; b;
+}
+
+void heapPush(int x) {
+  int i = ++heapSize;
+  while (i &gt; 1 &amp;&amp; less(x, heap[i / 2])) {   /* 比父節點小就往上浮 */
+    heap[i] = heap[i / 2];
+    i /= 2;
+  }
+  heap[i] = x;
+}
+
+int heapPop(void) {
+  int top = heap[1], last = heap[heapSize--];
+  int i = 1;
+  while (2 * i &lt;= heapSize) {               /* 最後一個補到根，往下沉 */
+    int c = 2 * i;
+    if (c + 1 &lt;= heapSize &amp;&amp; less(heap[c + 1], heap[c])) c++;
+    if (!less(heap[c], last)) break;
+    heap[i] = heap[c];
+    i = c;
+  }
+  heap[i] = last;
+  return top;
+}</pre></div>
+              <div class="code-block" data-tab="節點"><div class="code-head">Node 與 newNode()：葉子和內部節點放在同一個陣列</div><pre class="code">typedef struct {
+  char ch;          /* 葉節點的字元；內部節點為 0 */
+  long freq;        /* 頻率（內部節點 = 兩個子樹頻率和） */
+  int left, right;  /* 子節點在 pool 的索引，-1 表示沒有 */
+} Node;
+
+Node pool[MAXNODE];
+int poolSize = 0;
+
+int newNode(char ch, long freq, int left, int right) {
+  pool[poolSize].ch = ch;
+  pool[poolSize].freq = freq;
+  pool[poolSize].left = left;
+  pool[poolSize].right = right;
+  return poolSize++;
+}</pre></div>
+            </div>
+          </details>
+          <h3>複雜度</h3>
+          <ul>
+            <li><b>合併</b>：n − 1 次，每次 2 次 extract-min、1 次 insert，heap 大小不超過 n，每次 O(lg n)，共 <b>O(n lg n)</b>。這是整個演算法的瓶頸。</li>
+            <li><b>建初始 heap</b>：逐一 insert 是 O(n lg n)；用由下往上的 build-heap 只要 O(n)（見<a href="../../data-structures/tree/heap.html#build-heap">Heap 的建立 heap</a>）。不管哪種，總時間都是 O(n lg n)。</li>
+            <li><b>產生編碼表</b>：走一遍 2n − 1 個節點，O(n)（不算寫出碼字的長度）。</li>
+            <li>如果改用沒排序的陣列，每次線性找最小，n − 1 次合併各 O(n)，變成 O(n<sup>2</sup>)。</li>
+          </ul>
+          <h3>頻率已排好序：兩個 queue，O(n)</h3>
+          <p>有一個好用的觀察：<b>合併出來的頻率是遞增的</b>。每次合併的是當下最小的兩個，下一次的兩個都不會比它們小，和也就不會比較小。所以準備兩個 queue：Q1 放排好序的原字元，Q2 依序放合併出來的節點（自動排好序）。每次要取最小，只要比較兩個 queue 的頭，O(1)；n − 1 次合併共 O(n)。輸入沒排序時，先排序要 O(n lg n)，和 heap 版同階。</p>
+          <details class="code-fold">
+            <summary>看程式碼：已排序輸入的兩個 queue 版本</summary>
+            <div class="code-block"><div class="code-head">huffmanSorted()：q1 放原字元、q2 放合併出來的節點</div><pre class="code">/* q1 放原始字元（已排序），q2 放合併出來的節點（產生的順序本來就遞增） */
+int pickMin(const int q1[], int *h1, int t1, const int q2[], int *h2, int t2) {
+  if (*h2 &gt;= t2 || (*h1 &lt; t1 &amp;&amp; pool[q1[*h1]].freq &lt;= pool[q2[*h2]].freq))
+    return q1[(*h1)++];
+  return q2[(*h2)++];
+}
+
+int huffmanSorted(const char ch[], const long freq[], int n) {
+  int q1[MAXN], q2[MAXN], h1 = 0, t1 = 0, h2 = 0, t2 = 0;
+  poolSize = 0;
+  for (int i = 0; i &lt; n; i++) q1[t1++] = newNode(ch[i], freq[i], -1, -1);
+  for (int k = 1; k &lt; n; k++) {
+    int x = pickMin(q1, &amp;h1, t1, q2, &amp;h2, t2);
+    int y = pickMin(q1, &amp;h1, t1, q2, &amp;h2, t2);
+    q2[t2++] = newNode(0, pool[x].freq + pool[y].freq, x, y);
+  }
+  return q2[t2 - 1];
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入「字元:頻率」（例如 <code>A:30 B:8</code>），或直接輸入一段字串讓程式自動統計（不含空白，最多 10 種字元）。左欄是 min-heap 的內容，由小到大排，越上面越先被取出；右邊是森林。每次合併分三步：取出最小的（橘色）、取出第二小的、建立新節點放回（紫色）。合併完成後左欄變成編碼表，下方列出總位元數、平均碼長和固定長度的比較。</p>
+          <p>「碼字」按鈕切換左 0 右 1 或左 1 右 0；「平手」按鈕切換同頻率時誰先取出（先放入的優先，或合併出來的節點優先），用「平手 1,1,2,2」可以看到兩種規則長出不同的樹、總位元數卻一樣。建好樹後，在位元串框輸入 0/1 按「解碼」，看指標怎麼沿著樹走、走到葉子輸出字元再回到根；位元串最後如果停在內部節點，會提示碼字不完整。</p>
+        </div>
+        <div class="viz" data-viz="huffman-build"></div>
+      </section>
+
+      <section id="cost">
+        <h2>編碼表、總位元數與平均碼長</h2>
+        <div class="panel prose">
+          <p>考題最常見的形式：給一張頻率（或機率）表，要你寫出碼字、某字元的碼長、總位元數或平均碼長，再和固定長度比較。步驟固定：</p>
+          <ol>
+            <li><b>建樹</b>：每次合併最小的兩個，把每次的和寫下來。</li>
+            <li><b>碼長</b>：每個字元的碼長 = 它在樹上的深度 = 它被「捲進」合併的次數。</li>
+            <li><b>碼字</b>：如果題目規定「左 0 右 1」「頻率小的放左邊」，照規定從根往下寫；沒規定時碼字不唯一，只有碼長有意義。</li>
+            <li><b>總位元數</b>：Σ 頻率 × 碼長。</li>
+          </ol>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 速算：<b>總位元數 = 每次合併的和全部加起來</b>（所有內部節點的權重和，<b>不含</b>葉子）。因為字元 c 每被合併一次，碼字就多 1 bit，它的頻率也正好被算進那次合併的和一次。用兩種算法互相驗算，最不容易算錯。</p></div>
+          <h3>例：考古題的 9 個字元</h3>
+          <p>頻率 A12、L3、G13、O23、R1、I5、T16、H21、M6，共 100 個字元（<a class="q-link" href="#q-ncku-110-software-2">例題</a>）：</p>
+          <pre class="formula">R1 + L3 = 4      [4] + I5 = 9      M6 + [9] = 15     A12 + G13 = 25
+[15] + T16 = 31  H21 + O23 = 44    [25] + [31] = 56  [44] + [56] = 100
+總位元數 = 4 + 9 + 15 + 25 + 31 + 44 + 56 + 100 = 284</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>碼長</th><th>字元（頻率）</th><th>小計</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>H21、O23</td><td>88</td></tr>
+                <tr><td>3</td><td>A12、G13、T16</td><td>123</td></tr>
+                <tr><td>4</td><td>M6</td><td>24</td></tr>
+                <tr><td>5</td><td>I5</td><td>25</td></tr>
+                <tr><td>6</td><td>R1、L3</td><td>24</td></tr>
+                <tr><td colspan="2">合計 Σ f × 碼長</td><td>284</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>和固定長度比</b>：9 種字元要 ⌈lg 9⌉ = 4 bits（不是 lg 9 ≈ 3.17，bits 一定是整數），共 400 bits。Huffman 用 284 bits，少 116 bits，約省 29%；平均每個字元從 4 bits 降到 2.84 bits。比例比頁首例子的 18.3% 大，因為這組頻率更懸殊（R 只出現 1 次、O 出現 23 次）。</p>
+          <h3>機率版：平均碼長</h3>
+          <p>題目給機率 p(c) 時，平均碼長 L = Σ p(c) · 碼長，單位是 bits/字元。合併規則完全一樣（拿機率合併），速算也一樣：L = 所有合併的和相加。小心機率加總不一定剛好是 1（考卷有時四捨五入），算平均時用的是題目給的數字（<a class="q-link" href="#q-ntu-112-software-3">例題</a>）。</p>
+          <h3>編碼與解碼</h3>
+          <p>編碼就是查表把每個字元換成碼字串起來。解碼沿著樹走：讀 0 往左、讀 1 往右，到葉子輸出並回到根，每個位元 O(1)。最後如果停在內部節點，表示最後一個碼字不完整（資料被截斷）。例如頁首的編碼表，<code>11000101</code> = 11 | 000 | 101 = A B E。</p>
+          <details class="code-fold">
+            <summary>看程式碼：產生編碼表與解碼</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="編碼表"><div class="code-head">assignCodes()：從根往下，左 0 右 1</div><pre class="code">char code[256][MAXN + 1];
+
+void assignCodes(int v, char buf[], int depth) {
+  if (pool[v].left == -1) {                      /* 葉節點：路徑就是碼字 */
+    buf[depth] = '\0';
+    strcpy(code[(unsigned char)pool[v].ch], depth ? buf : "0");   /* 只有一種字元時給它 "0" */
+    return;
+  }
+  buf[depth] = '0'; assignCodes(pool[v].left, buf, depth + 1);
+  buf[depth] = '1'; assignCodes(pool[v].right, buf, depth + 1);
+}</pre></div>
+              <div class="code-block" data-tab="解碼"><div class="code-head">decode()：沿樹走，到葉子輸出再回到根</div><pre class="code">int decode(int root, const char *bits, char out[]) {
+  int v = root, len = 0;
+  for (const char *p = bits; *p; p++) {
+    v = (*p == '0') ? pool[v].left : pool[v].right;
+    if (pool[v].left == -1) {                    /* 到葉子：一個字元解完 */
+      out[len++] = pool[v].ch;
+      v = root;
+    }
+  }
+  out[len] = '\0';
+  return v == root;                              /* 停在根才表示最後一個碼字完整 */
+}</pre></div>
+              <div class="code-block" data-tab="總位元數"><div class="code-head">totalBits() / internalSum() / fixedLen()：兩種算法與固定長度</div><pre class="code">/* 總位元數，算法一：Σ freq × 碼長（加權外部路徑長） */
+long totalBits(const char ch[], const long freq[], int n) {
+  long sum = 0;
+  for (int i = 0; i &lt; n; i++)
+    sum += freq[i] * (long)strlen(code[(unsigned char)ch[i]]);
+  return sum;
+}
+
+/* 總位元數，算法二：所有內部節點的頻率和（每次合併的和加起來） */
+long internalSum(void) {
+  long sum = 0;
+  for (int v = 0; v &lt; poolSize; v++)
+    if (pool[v].left != -1) sum += pool[v].freq;
+  return sum;
+}
+
+/* 固定長度編碼：n 種字元需要 ⌈lg n⌉ bits */
+int fixedLen(int n) {
+  int b = 0;
+  while ((1 &lt;&lt; b) &lt; n) b++;
+  return b ? b : 1;
+}</pre></div>
+            </div>
+          </details>
+          <p>特殊情況：只有一種字元時，樹只有一個節點，深度 0，但碼字不能是空字串，慣例給它 1 bit（"0"）。</p>
+        </div>
+      </section>
+
+      <section id="ties">
+        <h2>平手：樹不唯一，成本相同</h2>
+        <div class="panel prose">
+          <p>heap 裡有兩個以上頻率相同的節點時，取哪一個都合法。不同的選法會長出<b>不同形狀的樹</b>，個別字元的碼長甚至可能不同，但<b>總位元數一定相同</b>，都是最佳值（每種選法都符合下一節的證明）。</p>
+          <p>例如 a1、b1、c2、d2：先合併 a + b = 2，這時 heap 裡有 [ab]2、c2、d2 三個 2，任選兩個：</p>
+          <ul>
+            <li>選 [ab] 和 c：得到碼長 a3、b3、c2、d1，成本 3 + 3 + 4 + 2 = 12。</li>
+            <li>選 c 和 d：得到碼長全部是 2，成本 2 + 2 + 4 + 4 = 12。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-ties"></div>
+            <figcaption><b>圖 4</b>：同一組頻率 a1、b1、c2、d2 的兩棵 Huffman tree。d 的碼長在 (a) 是 1、在 (b) 是 2，可是兩棵樹的總成本都是 12。</figcaption>
+          </figure>
+          <p>除了平手，<b>左右對調</b>也會改變碼字：每個內部節點的兩個子樹都可以交換，碼字跟著改，但碼長不變。所以「最佳 prefix code 不唯一」是對的敘述（<a class="q-link" href="#q-ncu-113-software-19">例題</a>）。</p>
+          <h3>考題指定規則時要照做</h3>
+          <ul>
+            <li>「頻率小的當左子（左 0 右 1）」：先取出的放左邊，這也是本頁和動畫的預設。</li>
+            <li>「同頻率時，原字元優先於合併出來的節點」或「依字母順序」：照指定的順序取出。沒有指定時，詳解裡寫一句「平手任選，碼長可能不同、總位元數不變」最保險。</li>
+            <li>題目只問總位元數或平均碼長時，平手怎麼選都一樣；問某個字元的碼長、碼字時，才需要擔心平手（<a class="q-link" href="#q-al-huffman-coding-07">例題</a>）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="proof">
+        <h2>正確性證明：交換論證</h2>
+        <div class="panel prose">
+          <p>貪婪法要成立，需要 greedy-choice property 與 optimal substructure 兩個性質，證明的標準工具是交換論證；這些觀念在<a href="activity-selection.html#greedy-idea">活動選擇問題的「貪婪法」</a>和<a href="activity-selection.html#proof">「正確性證明：交換論證」</a>已經講過，這裡直接套到 Huffman。設 x、y 是頻率最小的兩個字元。</p>
+          <h3>引理一（貪婪選擇）：x、y 可以是最深層的兄弟</h3>
+          <p><b>敘述</b>：存在一棵最佳編碼樹，其中 x 和 y 是同一個父親底下的兄弟，而且在最深層。</p>
+          <p><b>證明</b>：取任一棵最佳樹 T。</p>
+          <ol>
+            <li>最佳樹的每個內部節點都有兩個子節點，所以最深的葉子 a 一定有兄弟 b，b 也是最深的葉子。設 f(a) ≤ f(b)、f(x) ≤ f(y)。</li>
+            <li>x、y 是最小的兩個，所以 f(x) ≤ f(a)、f(y) ≤ f(b)；a、b 最深，所以 d(a) ≥ d(x)、d(b) ≥ d(y)。</li>
+            <li>交換 x 和 a 得到 T′，只有這兩片葉子的深度互換：
+              <pre class="formula">B(T) − B(T′) = f(x)d(x) + f(a)d(a) − f(x)d(a) − f(a)d(x)
+             = (f(a) − f(x)) · (d(a) − d(x))  ≥ 0</pre>
+              兩個括號都不是負的，所以 B(T′) ≤ B(T)。</li>
+            <li>同理再交換 y 和 b 得到 T″，B(T″) ≤ B(T′) ≤ B(T)。T 是最佳的，所以三者相等，T″ 也是最佳樹，而且 x、y 在 T″ 中是最深層的兄弟。∎</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-exchange"></div>
+            <figcaption><b>圖 5</b>：交換論證。最小的 x、y（橘色）原本比較淺，最深的兄弟是 a、b（藍色）；把它們互換，頻率小的往下、頻率大的往上，成本只會變少或不變。</figcaption>
+          </figure>
+          <p>注意敘述是「<b>存在</b>一棵」最佳樹，不是「所有」最佳樹：頻率有平手時，可能有別的最佳樹 x、y 不是兄弟。考題問「哪個性質直接支撐 Huffman 的貪婪選擇」，答案就是「最小的兩個可以是最深層的兄弟」，只說同深度或只說最小的最深都不夠，因為演算法做的事是把它們<b>合併成同一個父親</b>（<a class="q-link" href="#q-ntu-115-software-18">例題</a>）。</p>
+          <h3>引理二（最佳子結構）：合併後的問題</h3>
+          <p>把 x、y 換成一個新字元 z，f(z) = f(x) + f(y)，得到少一個字元的字元集 C′。若 T′ 是 C′ 的最佳樹，把葉子 z 展開成以 x、y 為子節點的內部節點得到 T，則 T 是 C 的最佳樹。</p>
+          <pre class="formula">x、y 的深度 = d(z) + 1  ⇒  B(T) = B(T′) + f(x) + f(y)</pre>
+          <p><b>證明</b>（反證）：若有 T<sub>0</sub> 比 T 好，由引理一可以假設 x、y 在 T<sub>0</sub> 是兄弟；把它們縮回 z 得到 C′ 的樹，成本 B(T<sub>0</sub>) − f(x) − f(y) &lt; B(T) − f(x) − f(y) = B(T′)，和 T′ 最佳矛盾。∎</p>
+          <p>兩個引理合起來對字元數做歸納：第一步合併 x、y 不會錯（引理一），之後 Huffman 做的事等於對 C′ 跑 Huffman，得到 C′ 的最佳樹，展開回去就是 C 的最佳樹（引理二）。順帶一提，B(T) = B(T′) + f(x) + f(y) 也證明了上一節的速算：每次合併讓總成本多出這次合併的和。</p>
+        </div>
+      </section>
+
+      <section id="entropy-kary">
+        <h2>熵下界與 k 元 Huffman</h2>
+        <div class="panel prose">
+          <h3>平均碼長的下界：熵</h3>
+          <p>字元機率 p<sub>i</sub> 的 <span class="term">Entropy<small>（熵）</small></span> H = −Σ p<sub>i</sub> lg p<sub>i</sub>，是任何可以唯一解碼的編碼，平均碼長的下界。Huffman 的平均碼長 L 滿足</p>
+          <pre class="formula">H ≤ L &lt; H + 1</pre>
+          <ul>
+            <li>機率都是 2 的負整數次方（1/2、1/4、1/8、1/8）時，Huffman 剛好給每個字元 −lg p<sub>i</sub> 個 bits，L = H = 1.75。</li>
+            <li>差距最大的情況是某個字元機率很高：兩個字元機率 0.9、0.1，H ≈ 0.469，可是每個字元至少 1 bit，L = 1。把字元兩兩一組再編碼（4 種組合），平均可以降到 0.645 bits/字元，越長的組越接近熵（<a class="q-link" href="#q-al-huffman-coding-12">例題</a>）。</li>
+          </ul>
+          <h3>k 元 Huffman：先補 0 頻率的虛擬字元</h3>
+          <p>碼字用 0、1、2 三種符號（三元）時，每次改成合併<b>最小的 3 個</b>，樹變成每個內部節點有 3 個子節點。每合併一次，節點數少 2；要從 m 個節點一路合併到剩 1 個，(m − 1) 必須是 2 的倍數。一般化到 k 元：(m − 1) 要是 (k − 1) 的倍數。</p>
+          <p>字元數 n 不符合時，先補 <b>(k − 1 − (n − 1) mod (k − 1)) mod (k − 1)</b> 個頻率 0 的虛擬字元。它們頻率最小，第一次就被合併，所以「子節點不滿」的那個內部節點會出現在<b>最深層</b>；如果不補，最後一次合併會只剩 2 個節點，空位浪費在根，碼長最短的位置。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="huffman-ternary"></div>
+            <figcaption><b>圖 6</b>：6 個字元 a5、b5、c2、d2、e1、f1 的三元 Huffman tree。(6 − 1) mod 2 = 1，補一個頻率 0 的虛擬字元（虛線），它和 e、f 一起最先合併；去掉它之後，只有最深層的 [2] 少一個子節點。</figcaption>
+          </figure>
+          <p>判斷題的結論：三元 Huffman tree 中，除了最多一個在最深層的內部節點只有 2 個子節點，其他內部節點都要有 3 個子節點（<a class="q-link" href="#q-nycu-110-software-21">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：k 元 Huffman 的虛擬字元數與成本</summary>
+            <div class="code-block"><div class="code-head">dummyCount() / karyCost()：補 0 再每次合併 k 個最小的</div><pre class="code">int dummyCount(int n, int k) {
+  return (k - 1 - (n - 1) % (k - 1)) % (k - 1);
+}
+
+/* 回傳總成本（Σ freq × 深度）；只算數值，不保留樹 */
+long karyCost(const long freq[], int n, int k) {
+  long a[MAXN + 8];
+  int m = 0;
+  long cost = 0;
+  for (int i = 0; i &lt; n; i++) a[m++] = freq[i];
+  for (int d = dummyCount(n, k); d &gt; 0; d--) a[m++] = 0;   /* 虛擬字元 */
+  while (m &gt; 1) {
+    long s = 0;
+    for (int t = 0; t &lt; k; t++) {               /* 取 k 個最小（選擇法，示範用） */
+      int mi = 0;
+      for (int j = 1; j &lt; m; j++) if (a[j] &lt; a[mi]) mi = j;
+      s += a[mi];
+      a[mi] = a[--m];
+    }
+    cost += s;                                   /* 每個內部節點的權重都算一次 */
+    a[m++] = s;
+  }
+  return cost;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與比較</h2>
+        <div class="panel prose">
+          <h3>最佳合併順序</h3>
+          <p>同樣的「每次合併最小的兩個」也解決 <span class="term">Optimal Merge Pattern<small>（最佳合併順序）</small></span>：有好幾個排好序的檔案，每次只能兩兩合併，合併長度 p、q 的檔案要搬 p + q 筆紀錄。把合併過程畫成樹，每筆紀錄被搬的次數就是它所在檔案（葉子）的深度，總搬動數 = Σ 長度 × 深度，和 Huffman 的成本一模一樣（<a class="q-link" href="#q-al-huffman-coding-14">例題</a>）。</p>
+          <h3>和其他問題比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>做法</th><th>差別</th></tr></thead>
+              <tbody>
+                <tr><td>Huffman Coding</td><td>貪婪，O(n lg n)</td><td>字元只放在葉子、葉子順序可以任意排，所以能自由合併任兩個</td></tr>
+                <tr><td>Optimal BST（籌備中）</td><td>動態規劃，O(n<sup>3</sup>)</td><td>key 要維持中序的大小順序，只能合併相鄰的區間，貪婪不成立</td></tr>
+                <tr><td><a href="activity-selection.html">Activity Selection</a></td><td>貪婪，O(n lg n)</td><td>同樣用交換論證；選的是最早結束的活動</td></tr>
+                <tr><td><a href="../../data-structures/graph/minimum-spanning-tree.html">最小生成樹</a></td><td>貪婪（Kruskal、Prim）</td><td>cut property 也是交換論證；Kruskal 和 Huffman 都是「每次挑最小的合併兩個集合」</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>分類題（divide and conquer、DP、greedy）裡，Huffman 一律歸 greedy（<a class="q-link" href="#q-nycu-111-software-39">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>給頻率表，求碼長、總位元數、平均碼長</td><td>很常考</td><td>每次合併最小的兩個並寫下和；碼長 = 深度；總位元數 = 合併的和全部相加，再用 Σ f × 碼長驗算</td><td><a class="q-link" href="#q-ncku-110-software-2">例題</a> <a class="q-link" href="#q-ntu-112-software-3">例題</a> <a class="q-link" href="#q-al-huffman-coding-05">例題</a></td></tr>
+                <tr><td>寫出碼字、編碼一段字串、和固定長度比較</td><td>很常考</td><td>照題目的左右規則寫碼字；固定長度用 ⌈lg n⌉；省多少用百分比說明</td><td><a class="q-link" href="#q-ncu-113-software-19">例題</a> <a class="q-link" href="#q-al-huffman-coding-06">例題</a></td></tr>
+                <tr><td>哪些樹（碼長組合）不可能是 Huffman tree</td><td>常考</td><td>二元：每個內部節點都要 2 個子節點、Σ 2<sup>−d</sup> = 1；三元：最多一個不滿、且在最深層</td><td><a class="q-link" href="#q-nycu-110-software-3">例題</a> <a class="q-link" href="#q-nycu-110-software-21">例題</a> <a class="q-link" href="#q-al-huffman-coding-13">例題</a></td></tr>
+                <tr><td>正確性：greedy-choice 引理與證明</td><td>常考</td><td>存在最佳樹使最小的兩個是最深層兄弟；交換後成本差 (f(a) − f(x))(d(a) − d(x)) ≥ 0</td><td><a class="q-link" href="#q-ntu-115-software-18">例題</a> <a class="q-link" href="#q-al-huffman-coding-09">例題</a> <a class="q-link" href="#q-al-huffman-coding-10">例題</a></td></tr>
+                <tr><td>平手、最佳碼是否唯一</td><td>常考</td><td>平手和左右對調都會改變碼字或碼長，但總成本不變</td><td><a class="q-link" href="#q-ncu-113-software-19">例題</a> <a class="q-link" href="#q-al-huffman-coding-07">例題</a></td></tr>
+                <tr><td>演算法分類（greedy / DP / D&amp;C）</td><td>常考</td><td>Huffman、MST、活動選擇是 greedy；Optimal BST、LCS 是 DP</td><td><a class="q-link" href="#q-nycu-111-software-39">例題</a></td></tr>
+                <tr><td>prefix code 判斷、解碼</td><td>偶爾</td><td>沒有碼字是另一個的前綴 ⇔ 字元都在葉子；解碼沿樹走、到葉子回根</td><td><a class="q-link" href="#q-al-huffman-coding-01">例題</a> <a class="q-link" href="#q-al-huffman-coding-03">例題</a></td></tr>
+                <tr><td>複雜度、實作</td><td>偶爾</td><td>heap：O(n lg n)；已排序用兩個 queue：O(n)；n − 1 次合併、2n − 1 個節點</td><td><a class="q-link" href="#q-al-huffman-coding-08">例題</a> <a class="q-link" href="#q-al-huffman-coding-02">例題</a></td></tr>
+                <tr><td>k 元 Huffman、熵、最佳合併順序</td><td>偶爾</td><td>補 0 頻率字元使 (m − 1) 被 (k − 1) 整除；H ≤ L &lt; H + 1；合併檔案同 Huffman</td><td><a class="q-link" href="#q-al-huffman-coding-11">例題</a> <a class="q-link" href="#q-al-huffman-coding-12">例題</a> <a class="q-link" href="#q-al-huffman-coding-14">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 先把原字元都兩兩合併完，再合併內部節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 合併出來的節點和原字元一起放在 heap 裡比，誰小先取誰</span> <a class="q-link" href="#q-ncku-110-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 總位元數 = 所有節點（含葉子）的權重和</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只加內部節點（每次合併的和）；加了葉子就多算了一次總頻率</span> <a class="q-link" href="#q-al-huffman-coding-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 9 種字元的固定長度是 lg 9 ≈ 3.17 bits</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要取上高斯 ⌈lg 9⌉ = 4 bits；比較時寫出省了幾 bits、幾 %</span> <a class="q-link" href="#q-ncku-110-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一組頻率的 Huffman 碼長是唯一的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平手時碼長可能不同，只有總成本保證相同</span> <a class="q-link" href="#q-al-huffman-coding-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 題目規定小的放左邊，碼字照自己習慣寫</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 碼長不受影響，但碼字會 0/1 對調；照題目規定寫</span> <a class="q-link" href="#q-al-huffman-coding-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 頻率最高的字元碼長一定是 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 頻率差不多時大家都一樣長（8 個等頻字元都是 3 bits）</span> <a class="q-link" href="#q-al-huffman-coding-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有內部節點只有一個子節點的樹也可能是 Huffman tree</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Huffman tree 每個內部節點都恰好兩個子節點；只有一個子節點的可以縮掉，一定更短</span> <a class="q-link" href="#q-nycu-110-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> greedy-choice 引理只要說「最小的兩個在同一層」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要是同一個父親的兄弟、在最深層，而且是「存在某棵」最佳樹</span> <a class="q-link" href="#q-ntu-115-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三元 Huffman 直接每次合併 3 個，最後剩 2 個就合併 2 個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先補 0 頻率的虛擬字元，讓不滿的節點在最深層；不補會變差</span> <a class="q-link" href="#q-al-huffman-coding-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> prefix code 是「每個碼字都有共同前綴」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是「沒有碼字是另一個碼字的前綴」，所以能逐位元唯一解碼</span> <a class="q-link" href="#q-al-huffman-coding-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Huffman 平均碼長可以低於熵，或一定等於熵</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> H ≤ L &lt; H + 1；只有機率都是 2 的負次方時才相等</span> <a class="q-link" href="#q-al-huffman-coding-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="huffman-coding"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
+  <script src="../../../assets/js/viz/algorithms/huffman-coding.js?v=b735ea50"></script>
+</body>
+</html>
