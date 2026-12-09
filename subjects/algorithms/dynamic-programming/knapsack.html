@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0/1 Knapsack 0/1 背包問題 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="0/1 背包的遞迴式、DP 填表與回溯、一維陣列為何由大到小、偽多項式，以及分數背包貪婪與各種變形。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b45af75f">
+  <script src="../../../assets/js/theme.js?v=b45af75f"></script>
+</head>
+<body data-subject="algorithms" data-chapter="dynamic-programming" data-chno="5" data-topic="algorithms/dynamic-programming/knapsack" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch5 Dynamic Programming 動態規劃 › 0/1 Knapsack 0/1 背包問題</nav>
+      <div class="topic-head">
+        <h1>0/1 Knapsack 0/1 背包問題<small>第 i 個物品拿或不拿：K[i][w] 只看上一列的兩格</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Dynamic Programming</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">dynamic programming</span>
+          <span class="chip">0/1 knapsack</span>
+          <span class="chip">fractional knapsack</span>
+          <span class="chip">pseudo-polynomial</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>問題：容量有限，要裝最值錢的組合</h2>
+        <div class="panel prose">
+          <p>小偷帶著一個最多只能背 W 公斤的背包，眼前有 n 件物品，第 i 件重 w<sub>i</sub>、值 v<sub>i</sub>。每件物品只能<b>整件拿或不拿</b>（不能切一半），要怎麼挑，才能在總重不超過 W 的前提下讓總價值最大？這就是 <span class="term">0/1 Knapsack Problem<small>（0/1 背包問題）</small></span>，「0/1」指的是每件物品的選擇變數 x<sub>i</sub> 只能是 0 或 1：</p>
+          <pre class="formula">最大化  v(1)·x(1) + v(2)·x(2) + … + v(n)·x(n)
+限制    w(1)·x(1) + w(2)·x(2) + … + w(n)·x(n) ≤ W，   x(i) ∈ {0, 1}</pre>
+          <p>它的原型到處都是：預算有限要挑哪些專案、伺服器記憶體有限要快取哪些檔案、考前時間有限要讀哪些章節（考題也常把它包裝成「教室時間有限，要排哪些課」）。只要看到「每樣東西有<b>成本</b>和<b>收益</b>、總成本有<b>上限</b>、每樣<b>選或不選</b>」，就是背包問題。</p>
+          <p>這一頁的例子都用同一組資料：4 個物品，重量 1、3、4、5，價值 3、7、10、12，容量 W = 7。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="knapsack-items"></div>
+            <figcaption><b>圖 1</b>：直覺「先拿最貴的」會拿物品 4（12）再塞物品 1，只得 15；最佳是物品 2 + 3，剛好裝滿 7，價值 17。單看哪個物品貴、哪個物品划算都不保證最佳。</figcaption>
+          </figure>
+          <h3>暴力法為什麼不行</h3>
+          <p>每個物品拿或不拿，共有 2<sup>n</sup> 種組合，逐一算總重和總價值，時間 O(n · 2<sup>n</sup>)。n = 4 只有 16 種，n = 40 就有約 1.1 × 10<sup>12</sup> 種。而「先拿最貴的」「先拿最划算的」這類 greedy 又會像圖 1 一樣出錯（後面 <a href="#fractional">分數背包</a>一節會詳細說明）。我們需要動態規劃。</p>
+        </div>
+      </section>
+
+      <section id="recurrence">
+        <h2>遞迴式：最後一個物品拿或不拿</h2>
+        <div class="panel prose">
+          <p>DP 的套路和 <a href="../dynamic-programming/longest-common-subsequence.html#substructure">LCS 的最佳子結構</a>一樣：先看「最後一個決定」。只考慮前 i 個物品、容量 w 時，第 i 個物品只有兩種可能：</p>
+          <ul>
+            <li><b>不拿</b>第 i 個：容量 w 全部留給前 i − 1 個，最好能拿到「前 i − 1 個、容量 w」的最佳值。</li>
+            <li><b>拿</b>第 i 個（前提是 w<sub>i</sub> ≤ w）：得到 v<sub>i</sub>，剩下 w − w<sub>i</sub> 的容量給前 i − 1 個，最好能拿到「前 i − 1 個、容量 w − w<sub>i</sub>」的最佳值。</li>
+          </ul>
+          <p>最佳解一定是其中一種，而且不管是哪一種，剩下的部分也必須是對應子問題的最佳解（否則換成更好的子問題解，整體會更好，用剪貼論證就能證明）。令 <b>K[i][w] = 只考慮前 i 個物品、容量 w 時的最大價值</b>，得到：</p>
+          <pre class="formula">          ┌ 0                                         若 i = 0 或 w = 0
+K[i][w] = ┤ K[i−1][w]                                 若 w(i) &gt; w（放不下，只能不拿）
+          └ max( K[i−1][w],  K[i−1][w − w(i)] + v(i) )  若 w(i) ≤ w
+                 └─ 不拿 ─┘   └──────── 拿 ────────┘</pre>
+          <p>答案是 K[n][W]。注意「拿」那一項是 K[<b>i − 1</b>][w − w<sub>i</sub>]：拿了第 i 個之後，只能再從前 i − 1 個裡面挑，這就是「每個物品最多一個」的意思。如果寫成 K[i][w − w<sub>i</sub>]，等於拿完還可以再拿第 i 個，變成另一個問題（<a href="#variants">無限背包</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="knapsack-recurrence"></div>
+            <figcaption><b>圖 2</b>：K[i][w] 只看上一列的兩格：正上方（不拿）和往左 w<sub>i</sub> 格（拿，再加 v<sub>i</sub>）。圖中是例子的第 3 個物品（w = 4、v = 10）在 w = 7：拿比較好，17 &gt; 10。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 換皮題的辨識法：先找出「重量」（會用掉的資源：時間、記憶體、錢）、「價值」（要最大化的東西）、「容量」（資源上限），再直接套 K[i][w] 的遞迴式，把字母換成題目的符號。</p></div>
+        </div>
+      </section>
+
+      <section id="table">
+        <h2>由下而上填表</h2>
+        <div class="panel prose">
+          <p>直接照遞迴式寫遞迴，同一個 (i, w) 會從不同路徑被重複呼叫，最壞是指數時間；但不同的子問題只有 (n+1)(W+1) 種，這正是<a href="../dynamic-programming/longest-common-subsequence.html#overlap">重疊子問題</a>，存表就好。K[i][w] 只依賴第 i − 1 列，所以<b>一列一列</b>填（每列內 w 的順序不重要），第 0 列全是 0。</p>
+          <p>例子（W = 7）填完的表如下，每列標出物品 (w, v)：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i (w, v)</th><th>w = 0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead>
+              <tbody>
+                <tr><th>0</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+                <tr><th>1 (1, 3)</th><td>0</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
+                <tr><th>2 (3, 7)</th><td>0</td><td>3</td><td>3</td><td>7</td><td>10</td><td>10</td><td>10</td><td>10</td></tr>
+                <tr><th>3 (4, 10)</th><td>0</td><td>3</td><td>3</td><td>7</td><td>10</td><td>13</td><td>13</td><td><b>17</b></td></tr>
+                <tr><th>4 (5, 12)</th><td>0</td><td>3</td><td>3</td><td>7</td><td>10</td><td>13</td><td>15</td><td><b>17</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個值得看的格子：</p>
+          <ul>
+            <li>K[2][4] = max(K[1][4], K[1][1] + 7) = max(3, 3 + 7) = 10：容量 4 剛好放物品 1、2。</li>
+            <li>K[3][7] = max(K[2][7], K[2][3] + 10) = max(10, 7 + 10) = 17：拿物品 3 之後剩 3，前兩個在容量 3 最多拿 7。</li>
+            <li>K[4][6] = max(K[3][6], K[3][1] + 12) = max(13, 3 + 12) = 15：容量 6 時拿物品 4 + 1 比較好。</li>
+            <li>K[4][7] = max(K[3][7], K[3][2] + 12) = max(17, 15) = 17：容量 7 時不拿物品 4 反而比較好，右下角 17 就是答案。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：knapsack() 二維填表</summary>
+            <div class="code-block"><div class="code-head">knapsack()：由下而上填 K[i][w]</div><pre class="code">int knapsack(int n, const int wt[], const int val[], int W) {
+  for (int w = 0; w &lt;= W; w++) K[0][w] = 0;    /* 沒有物品可拿，價值 0 */
+  for (int i = 1; i &lt;= n; i++)
+    for (int w = 0; w &lt;= W; w++) {
+      K[i][w] = K[i - 1][w];                   /* 不拿第 i 個：正上方 */
+      if (wt[i] &lt;= w &amp;&amp; K[i - 1][w - wt[i]] + val[i] &gt; K[i][w])
+        K[i][w] = K[i - 1][w - wt[i]] + val[i]; /* 拿第 i 個：上一列往左 wt[i] 格 + val[i] */
+    }
+  return K[n][W];
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入物品的重量、價值（最多 6 個，用空白隔開）和容量 W（≤ 12）。橘色是正在填的格子，藍色是它依賴的兩格：正上方代表不拿、上一列往左 w<sub>i</sub> 格代表拿，綠色箭頭指出採用了哪一個。填完後從右下角回溯，紫色的格子就是拿了該物品的地方。</p>
+          <p>按「做法」可以切換：<b>一維，w 由大到小</b>（正確的省空間寫法）、<b>一維，w 由小到大（錯）</b>（紅色表示讀到了這一輪已更新的值，格子下方的「1×3」代表物品 1 被拿了 3 次），以及<b>分數背包貪婪</b>（和 0/1 的答案對照）。</p>
+        </div>
+        <div class="viz" data-viz="knapsack-dp"></div>
+      </section>
+
+      <section id="traceback">
+        <h2>回溯：找出到底拿了哪些物品</h2>
+        <div class="panel prose">
+          <p>K[n][W] 只告訴我們最大價值。要知道拿了哪些物品，從右下角 (n, W) 往上走，每一列問一個問題：<b>K[i][w] 和正上方 K[i−1][w] 一樣嗎？</b></p>
+          <ul>
+            <li><b>不一樣</b>：不拿第 i 個達不到這個值，所以<b>一定拿了</b>第 i 個。記下來，容量扣掉 w<sub>i</sub>，往上一列的 w − w<sub>i</sub> 走。</li>
+            <li><b>一樣</b>：不拿也能達到，就當作沒拿，往正上方走。</li>
+          </ul>
+          <p>例子的路徑：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位置</th><th>比較</th><th>結論</th><th>下一步</th></tr></thead>
+              <tbody>
+                <tr><td>(4, 7)</td><td>K[4][7] = 17 = K[3][7]</td><td>沒拿物品 4</td><td>(3, 7)</td></tr>
+                <tr><td>(3, 7)</td><td>K[3][7] = 17 ≠ K[2][7] = 10</td><td><b>拿物品 3</b></td><td>(2, 7 − 4 = 3)</td></tr>
+                <tr><td>(2, 3)</td><td>K[2][3] = 7 ≠ K[1][3] = 3</td><td><b>拿物品 2</b></td><td>(1, 3 − 3 = 0)</td></tr>
+                <tr><td>(1, 0)</td><td>K[1][0] = 0 = K[0][0]</td><td>沒拿物品 1</td><td>結束</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>拿物品 2、3，總重 3 + 4 = 7、總價值 7 + 10 = 17，和 K[4][7] 一致。回溯每列只走一步，O(n)。它需要<b>完整的二維表</b>，不用另外存「箭頭」：拿或不拿可以由 K 值本身判斷出來。</p>
+          <p>最大價值是唯一的，但<b>最佳組合不一定唯一</b>。「一樣就當沒拿」和「K[i][w] = K[i−1][w − w<sub>i</sub>] + v<sub>i</sub> 就當拿了」兩種規則，在有平手時可能走出不同但都正確的組合。</p>
+          <details class="code-fold">
+            <summary>看程式碼：traceback() 回溯</summary>
+            <div class="code-block"><div class="code-head">traceback()：值和正上方不同就是拿了</div><pre class="code">void traceback(int n, const int wt[], int W, int take[]) {
+  int w = W;
+  for (int i = n; i &gt;= 1; i--) {
+    if (K[i][w] != K[i - 1][w]) {              /* 和正上方不同：一定拿了第 i 個 */
+      take[i] = 1;
+      w -= wt[i];
+    } else {
+      take[i] = 0;                             /* 一樣：不拿也能達到，就當作沒拿 */
+    }
+  }
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="space">
+        <h2>一維陣列省空間：w 為什麼要由大到小</h2>
+        <div class="panel prose">
+          <p>第 i 列只用到第 i − 1 列，所以可以只留一個陣列 dp[0..W]，讓它從「第 i − 1 列」原地變成「第 i 列」：</p>
+          <pre class="formula">for i = 1 to n
+    for w = W down to w(i)          ← 一定要由大到小
+        dp[w] = max(dp[w], dp[w − w(i)] + v(i))</pre>
+          <p>關鍵在於 dp[w − w<sub>i</sub>]：遞迴式要的是 K[<b>i − 1</b>][w − w<sub>i</sub>]，也就是<b>舊值</b>。w − w<sub>i</sub> 在 w 的左邊，</p>
+          <ul>
+            <li><b>由大到小</b>：更新 dp[w] 時，左邊的格子這一輪都還沒碰過，dp[w − w<sub>i</sub>] 還是第 i − 1 列的值，正確。</li>
+            <li><b>由小到大</b>：左邊的格子這一輪已經更新過，dp[w − w<sub>i</sub>] 可能已經拿了第 i 個物品，再加 v<sub>i</sub> 就是<b>同一個物品拿兩次</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="knapsack-1d-direction"></div>
+            <figcaption><b>圖 3</b>：只有物品 1（w = 1、v = 3）時。由大到小，每格都讀到上一輪的 0，最多拿一次；由小到大，dp[2] 讀到剛更新的 dp[1] = 3，再加 3 變 6，一路累加到 15，物品 1 被拿了 5 次。</figcaption>
+          </figure>
+          <p>用例子跑由小到大的版本，第 1 輪就把物品 1 拿了 7 次，dp[7] = 21，比正確答案 17 還大。由小到大其實是另一個問題的正確解法：每種物品可以拿無限多次的<a href="#variants">無限背包</a>。</p>
+          <p>代價：一維陣列只留最後一列，<b>沒辦法回溯</b>出拿了哪些物品（除非另外記錄每個物品在每個容量有沒有被拿，那又回到 O(nW) 空間）。只要最大價值時用一維，要組合時用二維。</p>
+          <details class="code-fold">
+            <summary>看程式碼：一維陣列（由大到小／由小到大）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="0/1：由大到小"><div class="code-head">knapsack1D()：O(W) 空間</div><pre class="code">int knapsack1D(int n, const int wt[], const int val[], int W) {
+  int dp[MAXW + 1] = {0};
+  for (int i = 1; i &lt;= n; i++)
+    for (int w = W; w &gt;= wt[i]; w--)           /* 由大到小：dp[w - wt[i]] 還是上一輪的值 */
+      if (dp[w - wt[i]] + val[i] &gt; dp[w])
+        dp[w] = dp[w - wt[i]] + val[i];
+  return dp[W];
+}</pre></div>
+              <div class="code-block" data-tab="由小到大＝無限背包"><div class="code-head">knapsackUnbounded()：w 由小到大，每種物品可拿多次</div><pre class="code">int knapsackUnbounded(int n, const int wt[], const int val[], int W) {
+  int dp[MAXW + 1] = {0};
+  for (int i = 1; i &lt;= n; i++)
+    for (int w = wt[i]; w &lt;= W; w++)           /* 由小到大：dp[w - wt[i]] 可能已經拿過第 i 個 */
+      if (dp[w - wt[i]] + val[i] &gt; dp[w])
+        dp[w] = dp[w - wt[i]] + val[i];
+  return dp[W];
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度：O(nW) 是偽多項式</h2>
+        <div class="panel prose">
+          <p>表格有 (n+1)(W+1) 格，每格 O(1)：</p>
+          <ul>
+            <li><b>時間</b>：Θ(nW)；回溯再加 O(n)。</li>
+            <li><b>空間</b>：二維 Θ(nW)，一維 Θ(W)（但不能回溯）。</li>
+          </ul>
+          <p>Θ(nW) 看起來很像多項式，但它<b>不是</b>輸入長度的多項式。輸入裡的 W 只用約 log<sub>2</sub> W 個位元寫下來，W 每多 1 個位元，表格寬度就變兩倍。例如 W 從 1,000 變成 1,000,000,000，輸入只多寫了 6 位數，表格卻寬了一百萬倍。這種「對數值的大小是多項式、對輸入長度是指數」的時間叫 <span class="term">Pseudo-polynomial Time<small>（偽多項式時間）</small></span>，完整的說明在 <a href="../np-completeness/p-np.html#pseudo-polynomial">P、NP 與 NP 完備的偽多項式時間</a>一節。</p>
+          <p>重點整理：</p>
+          <ul>
+            <li>0/1 背包的判定版（「能不能達到價值 ≥ V」）是 <b>NP-complete</b>，所以 O(nW) 的 DP 不代表 P = NP。</li>
+            <li>它是 <b>weakly</b> NP-complete：數字小（W 被 n 的多項式限制）時 DP 就是真正的多項式時間。例如每個 w<sub>i</sub> ≤ n<sup>2</sup>，總重最多 n<sup>3</sup>，容量超過它就全拿，否則表格最多 n × n<sup>3</sup>。</li>
+            <li>W 很大但價值很小時，可以改用「以價值為索引」的 DP：M[i][p] = 前 i 個物品湊出價值恰好 p 的<b>最小重量</b>，表格 n × Σv<sub>i</sub>，答案是 M[n][p] ≤ W 的最大 p。把價值等比例縮小再做這個 DP，就得到背包的 <span class="term">FPTAS<small>（完全多項式時間近似機制）</small></span>：誤差 ε 內的近似解，時間是 n 和 1/ε 的多項式。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="fractional">
+        <h2>分數背包可以 greedy，0/1 不行</h2>
+        <div class="panel prose">
+          <p>如果物品<b>可以切開</b>（例如金沙、液體），x<sub>i</sub> 可以是 0 到 1 之間的任何實數，這叫 <span class="term">Fractional Knapsack<small>（分數背包）</small></span>。它有很簡單的 greedy：</p>
+          <ol>
+            <li>算每個物品的<b>單位價值</b> v<sub>i</sub> / w<sub>i</sub>（每 1 單位重量值多少）。</li>
+            <li>依單位價值由大到小，能整個拿就整個拿。</li>
+            <li>第一個放不下的物品，切下剛好填滿剩餘容量的那一部分，結束。</li>
+          </ol>
+          <p>為什麼對？假設某個最佳解沒有把單位價值最高的物品拿滿，卻拿了一些單位價值較低的物品。把低單位價值的那部分換成等重的高單位價值物品，總重不變、總價值不會變小，所以「先拿單位價值最高的」一定可以出現在某個最佳解中（<span class="term">Greedy-choice Property<small>（貪婪選擇性質）</small></span>）。拿完之後剩下的又是同類型的子問題。時間是排序的 O(n log n)。</p>
+          <p>但 0/1 背包<b>不能切</b>，這個交換論證就失效了：換掉的重量不一定剛好湊得出來，greedy 先拿的小東西可能留下用不完的空間。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="knapsack-greedy-compare"></div>
+            <figcaption><b>圖 4</b>：同一組資料。分數背包照單位價值拿 1、3，再切物品 4 的 2/5，得 17.8；同樣的順序但不能切，拿完 1、3 剩 2 格放不下任何東西，只得 13；0/1 的最佳是 2 + 3 = 17。0/1 最佳值永遠 ≤ 分數背包的值。</figcaption>
+          </figure>
+          <p>考題最常用的反例：容量 50，物品 (w = 10, v = 60)、(20, 100)、(30, 120)，單位價值 6、5、4。greedy 拿前兩個得 160，剩 20 放不下第三個；最佳是拿後兩個得 220。最小的反例只要 2 個物品：容量 2，物品 (1, 2) 和 (2, 3)，greedy 拿單位價值 2 的那個得 2，最佳是拿另一個得 3。</p>
+          <p>另一個常見錯誤是依<b>總價值</b>由大到小拿（那是圖 1 的「先拿最貴的」），連分數背包都不保證最佳；排序的鍵一定是 v<sub>i</sub> / w<sub>i</sub>。同樣用 greedy-choice property 判斷能不能貪婪的還有 <a href="../greedy/activity-selection.html">Activity Selection（活動選擇問題）</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fractionalKnapsack() 分數背包</summary>
+            <div class="code-block"><div class="code-head">fractionalKnapsack()：依 v/w 由大到小，最後一個切一部分</div><pre class="code">double fractionalKnapsack(int n, const int wt[], const int val[], int W) {
+  int idx[MAXN + 1];
+  for (int i = 1; i &lt;= n; i++) idx[i] = i;
+  for (int i = 2; i &lt;= n; i++) {               /* 插入排序；交叉相乘比較 val/wt，避免浮點誤差 */
+    int x = idx[i], j = i - 1;
+    while (j &gt;= 1 &amp;&amp; val[idx[j]] * wt[x] &lt; val[x] * wt[idx[j]]) {
+      idx[j + 1] = idx[j];
+      j--;
+    }
+    idx[j + 1] = x;
+  }
+  double total = 0;
+  int room = W;                                /* 背包剩下的容量 */
+  for (int k = 1; k &lt;= n &amp;&amp; room &gt; 0; k++) {
+    int i = idx[k];
+    if (wt[i] &lt;= room) {                       /* 整個放得下：整個拿 */
+      total += val[i];
+      room -= wt[i];
+    } else {                                   /* 放不下：切下 room / wt[i] 那一部分 */
+      total += (double)val[i] * room / wt[i];
+      room = 0;
+    }
+  }
+  return total;
+}</pre></div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>0/1 背包</th><th>分數背包</th></tr></thead>
+              <tbody>
+                <tr><td>x<sub>i</sub></td><td>0 或 1</td><td>0 ≤ x<sub>i</sub> ≤ 1</td></tr>
+                <tr><td>解法</td><td>DP，Θ(nW)</td><td>greedy（依 v/w），O(n log n)</td></tr>
+                <tr><td>greedy-choice property</td><td>沒有</td><td>有</td></tr>
+                <tr><td>難度</td><td>判定版 NP-complete</td><td>在 P 裡</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>變形：無限背包、恰好裝滿、Subset Sum</h2>
+        <div class="panel prose">
+          <h3>無限背包</h3>
+          <p>每種物品有無限多個，可以重複拿，叫 <span class="term">Unbounded Knapsack<small>（無限背包）</small></span>。拿了第 i 種之後<b>還可以再拿第 i 種</b>，所以「拿」那一項留在同一列：</p>
+          <pre class="formula">K[i][w] = max( K[i−1][w],  K[i][w − w(i)] + v(i) )
+或只用一維：dp[w] = max over i with w(i) ≤ w of ( dp[w − w(i)] + v(i) )，dp[0] = 0</pre>
+          <p>一維寫法就是 w <b>由小到大</b>的那個迴圈（上一節的「錯誤」版本，在這裡是對的）。注意無限背包也不能用「單位價值最高的塞滿」：容量不一定是它重量的倍數，剩下的空間可能浪費。把一根長度 n 的鋼條切段賣錢的 Rod Cutting 切鋼條問題（籌備中）也是無限背包的一種。</p>
+          <p>每種物品最多 c<sub>i</sub> 個（有限個數）時，可以把它拆成 c<sub>i</sub> 個 0/1 物品；更省的做法是拆成 1、2、4、…個一組，只要 O(log c<sub>i</sub>) 個物品。</p>
+          <h3>恰好裝滿</h3>
+          <p>要求總重量<b>剛好</b>等於 W，只要改初值：dp[0] = 0，其他 dp[w] = −∞（湊不出來）。轉移式不變，−∞ 加任何價值仍是 −∞。最後 dp[W] 仍是 −∞ 就代表無解。一般版本全部初值 0，是因為「沒裝滿」也算合法。</p>
+          <h3>Subset Sum</h3>
+          <p><span class="term">Subset Sum<small>（子集合和）</small></span>：給 n 個正整數，能不能選出一些數，總和恰好是 T？它就是「價值 = 重量」的恰好裝滿背包，用布林陣列 can[t]，同樣 t 由大到小，O(nT)：</p>
+          <ul>
+            <li>把 can 換成計數 cnt[t] += cnt[t − a<sub>i</sub>]，就是「和為 T 的子集有幾個」。</li>
+            <li>反過來，令 w<sub>i</sub> = v<sub>i</sub> = a<sub>i</sub>、W = T，問最大價值是否 ≥ T，就把 Subset Sum 歸約到 0/1 背包的判定版。Subset Sum 是 NP-complete（證明見 <a href="../np-completeness/np-reductions.html#subset-sum">VERTEX-COVER → SUBSET-SUM</a>），所以背包判定版也是 NP-complete。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：恰好裝滿與 Subset Sum</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="恰好裝滿"><div class="code-head">knapsackExact()：初值 −∞</div><pre class="code">int knapsackExact(int n, const int wt[], const int val[], int W) {
+  int dp[MAXW + 1];
+  dp[0] = 0;
+  for (int w = 1; w &lt;= W; w++) dp[w] = NEG;    /* 容量 w 還湊不出來 */
+  for (int i = 1; i &lt;= n; i++)
+    for (int w = W; w &gt;= wt[i]; w--)
+      if (dp[w - wt[i]] != NEG &amp;&amp; dp[w - wt[i]] + val[i] &gt; dp[w])
+        dp[w] = dp[w - wt[i]] + val[i];
+  return dp[W];                                /* NEG 表示無法剛好裝滿 */
+}</pre></div>
+              <div class="code-block" data-tab="Subset Sum"><div class="code-head">subsetSum()：can[t] 由大到小</div><pre class="code">int subsetSum(int n, const int a[], int T) {
+  int can[MAXW + 1] = {0};
+  can[0] = 1;                                  /* 什麼都不選，總和 0 */
+  for (int i = 1; i &lt;= n; i++)
+    for (int t = T; t &gt;= a[i]; t--)
+      if (can[t - a[i]]) can[t] = 1;
+  return can[T];
+}</pre></div>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>變形</th><th>一維迴圈方向</th><th>初值</th><th>答案</th></tr></thead>
+              <tbody>
+                <tr><td>0/1 背包</td><td>w 由大到小</td><td>全部 0</td><td>dp[W]</td></tr>
+                <tr><td>無限背包</td><td>w 由小到大</td><td>全部 0</td><td>dp[W]</td></tr>
+                <tr><td>恰好裝滿</td><td>由大到小（0/1）</td><td>dp[0] = 0，其他 −∞</td><td>dp[W]（−∞ 表示無解）</td></tr>
+                <tr><td>Subset Sum</td><td>由大到小</td><td>can[0] = true，其他 false</td><td>can[T]</td></tr>
+                <tr><td>Subset Sum 計數</td><td>由大到小</td><td>cnt[0] = 1，其他 0</td><td>cnt[T]</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 背包式 DP 的共通骨架：狀態是「考慮到第幾個 × 用了多少資源」，每個物品做一次「拿或不拿」的決定。設計新的 DP（例如有兩種資源限制的二維背包、要先依某個順序排序再做的題目）時，先想清楚狀態的兩個維度，再照 <a href="../dynamic-programming/longest-common-subsequence.html#related">DP 的四個步驟</a>寫出遞迴式。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>greedy 能不能解 0/1 背包、給反例</td><td>很常考</td><td>分數背包依 v/w 的 greedy 最佳；0/1 不行，舉 50／(10,60)(20,100)(30,120) 或 2 物品的最小反例</td><td><a class="q-link" href="#q-ncku-115-software-15">例題</a> <a class="q-link" href="#q-ncu-115-software-4">例題</a> <a class="q-link" href="#q-nycu-112-software-25">例題</a> <a class="q-link" href="#q-al-knapsack-08">例題</a></td></tr>
+                <tr><td>寫遞迴式（含換皮題）</td><td>很常考</td><td>找出重量、價值、容量；寫 K[i][w] = max(K[i−1][w], K[i−1][w − w<sub>i</sub>] + v<sub>i</sub>)，放不下只能不拿</td><td><a class="q-link" href="#q-ncku-114-software-16">例題</a> <a class="q-link" href="#q-al-knapsack-01">例題</a></td></tr>
+                <tr><td>填表、回溯找出物品</td><td>很常考</td><td>第 0 列填 0，一列一列填；從 K[n][W] 往上，和正上方不同就是拿了、w 扣 w<sub>i</sub></td><td><a class="q-link" href="#q-nycu-112-software-25">例題</a> <a class="q-link" href="#q-al-knapsack-04">例題</a></td></tr>
+                <tr><td>分數背包計算</td><td>常考</td><td>算 v/w、由大到小排序，整個拿到放不下為止，最後一個切一部分</td><td><a class="q-link" href="#q-ntu-111-software-22">例題</a> <a class="q-link" href="#q-al-knapsack-02">例題</a></td></tr>
+                <tr><td>O(nW) 是否多項式、NP-complete</td><td>常考</td><td>W 用 log W 位元輸入，O(nW) 是偽多項式；判定版 NP-complete；分數版在 P</td><td><a class="q-link" href="#q-nycu-111-software-31">例題</a> <a class="q-link" href="#q-al-knapsack-07">例題</a> <a class="q-link" href="#q-al-p-np-06">例題</a></td></tr>
+                <tr><td>一維陣列與無限背包</td><td>常考</td><td>0/1 的 w 由大到小（讀舊值）；無限背包由小到大，dp[w] = max(dp[w − w<sub>i</sub>] + v<sub>i</sub>)</td><td><a class="q-link" href="#q-ntu-114-software-6">例題</a> <a class="q-link" href="#q-al-knapsack-03">例題</a> <a class="q-link" href="#q-al-knapsack-05">例題</a></td></tr>
+                <tr><td>恰好裝滿、Subset Sum、近似</td><td>偶爾</td><td>恰好裝滿初值 −∞；Subset Sum 是價值 = 重量的背包；近似用 trimming（FPTAS）</td><td><a class="q-link" href="#q-ntu-114-software-19-b">例題</a> <a class="q-link" href="#q-al-knapsack-06">例題</a> <a class="q-link" href="#q-al-knapsack-09">例題</a></td></tr>
+                <tr><td>背包式 DP 設計</td><td>偶爾</td><td>先決定處理順序（必要時排序），狀態「前 i 個 × 資源量」，每個物品拿或不拿</td><td><a class="q-link" href="#q-nycu-112-software-26">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 0/1 背包照 v/w 由大到小拿就是最佳</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有分數背包可以；0/1 不能切，先拿的小東西會浪費空間</span> <a class="q-link" href="#q-ncku-115-software-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分數背包依總價值由大到小拿</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 排序的鍵是單位價值 v<sub>i</sub> / w<sub>i</sub></span> <a class="q-link" href="#q-ntu-111-software-22">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「拿」那一項寫成 K[i][w − w<sub>i</sub>] + v<sub>i</sub></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0/1 要回到上一列 K[i−1][…]；留在同一列是無限背包</span> <a class="q-link" href="#q-al-knapsack-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一維陣列的 w 由小到大比較自然</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由小到大會讀到這一輪已更新的值，同一物品拿兩次；0/1 要由大到小</span> <a class="q-link" href="#q-al-knapsack-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> O(nW) 是多項式時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> W 只用 log W 位元表示，O(nW) 是偽多項式；判定版仍是 NP-complete</span> <a class="q-link" href="#q-nycu-111-software-31">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 回溯時每一列都要算「拿」那一項；最佳組合是唯一的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要比 K[i][w] 和正上方：不同就是拿了；最大價值唯一，組合可能不唯一</span> <a class="q-link" href="#q-al-knapsack-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 恰好裝滿和一般版一樣全部初值 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 dp[0] = 0，其他設 −∞，否則「沒裝滿」也會被算進來</span> <a class="q-link" href="#q-al-knapsack-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 無限背包就把單位價值最高的塞滿</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 容量不一定整除，要用 dp[w] = max(dp[w − w<sub>i</sub>] + v<sub>i</sub>) 填表</span> <a class="q-link" href="#q-ntu-114-software-6">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="knapsack"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz-core.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz/algorithms/knapsack.js?v=b45af75f"></script>
+</body>
+</html>

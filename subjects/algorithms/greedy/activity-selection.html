@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity Selection 活動選擇問題 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="活動選擇問題：各種貪婪準則的反例、最早結束的交換論證、帶權版 DP 與最少教室數。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b45af75f">
+  <script src="../../../assets/js/theme.js?v=b45af75f"></script>
+</head>
+<body data-subject="algorithms" data-chapter="greedy" data-chno="6" data-topic="algorithms/greedy/activity-selection" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch6 Greedy Algorithms 貪婪演算法 › Activity Selection 活動選擇問題</nav>
+      <div class="topic-head">
+        <h1>Activity Selection 活動選擇問題<small>最早結束的貪婪法、交換論證，以及帶權版為什麼要改用 DP</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Greedy Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">greedy</span>
+          <span class="chip">exchange argument</span>
+          <span class="chip">interval scheduling</span>
+          <span class="chip">weighted DP</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>問題：一間教室最多能排幾個活動</h2>
+        <div class="panel prose">
+          <p>學校只有一間大禮堂，社團交來一疊借用申請，每個申請寫著開始和結束時間。兩個時間重疊的活動不能同時借，你要怎麼排，才能讓<b>最多個</b>活動借到？這就是 <span class="term">Activity Selection Problem<small>（活動選擇問題）</small></span>，也叫 <span class="term">Interval Scheduling<small>（區間排程）</small></span>。它是貪婪演算法最經典的入門題：題目簡單、直覺很多，但大部分直覺都是錯的。</p>
+          <h3>定義</h3>
+          <ul>
+            <li>有 n 個活動 a<sub>1</sub>, …, a<sub>n</sub>，活動 a<sub>i</sub> 有開始時間 s<sub>i</sub> 和結束時間 f<sub>i</sub>（s<sub>i</sub> &lt; f<sub>i</sub>），佔用<b>半開區間</b> [s<sub>i</sub>, f<sub>i</sub>)。</li>
+            <li>a<sub>i</sub> 和 a<sub>j</sub> <span class="term">Compatible<small>（相容）</small></span>：兩個區間不重疊，也就是 <b>s<sub>i</sub> ≥ f<sub>j</sub> 或 s<sub>j</sub> ≥ f<sub>i</sub></b>。</li>
+            <li>目標：找一個兩兩相容的子集合，讓活動<b>個數最多</b>（不是總時間最長）。</li>
+          </ul>
+          <p>半開區間是考題最常埋的細節：[1, 4) 和 [4, 6) 在時間 4 剛好交棒，前一個 4 點結束、下一個 4 點開始，<b>相容</b>。如果題目寫成閉區間 [1, 4]、[4, 6]，兩者在時間 4 重疊，就不相容了，作答前先看清楚。</p>
+          <h3>例子</h3>
+          <p>整頁都用這 9 個活動當例子（字母是申請的順序，不是時間順序）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>活動</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th><th>H</th><th>I</th></tr></thead>
+              <tbody>
+                <tr><td>s</td><td>4</td><td>0</td><td>2</td><td>6</td><td>1</td><td>8</td><td>3</td><td>9</td><td>5</td></tr>
+                <tr><td>f</td><td>7</td><td>3</td><td>5</td><td>9</td><td>8</td><td>11</td><td>4</td><td>12</td><td>10</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="activity-selection-example"></div>
+            <figcaption><b>圖 1</b>：9 個活動依結束時間 f 由上往下排。綠色的 B、G、A、F 兩兩不重疊（G 在 4 結束、A 在 4 開始，相接不算重疊），共 4 個；用程式枚舉全部 2<sup>9</sup> = 512 個子集，相容的子集最多也只有 4 個。</figcaption>
+          </figure>
+          <h3>暴力法為什麼不行</h3>
+          <p>每個活動選或不選，共 2<sup>n</sup> 個子集，每個子集要檢查兩兩是否重疊，總共 O(n<sup>2</sup> · 2<sup>n</sup>)。n = 9 時只有 512 個子集，還算得動；n = 40 時 2<sup>40</sup> 約 1.1 兆，已經不可能。本頁的動畫和練習題答案都用暴力枚舉驗算過，但真正的解法要靠問題的結構：排序後掃一次就好，O(n log n)。</p>
+        </div>
+      </section>
+
+      <section id="greedy-idea">
+        <h2>貪婪法：每一步只做眼前最好的選擇</h2>
+        <div class="panel prose">
+          <p><span class="term">Greedy Algorithm<small>（貪婪演算法）</small></span>的做法是：每一步都依某個準則做出「現在看起來最好」的選擇，<b>選了就不回頭</b>，然後只剩一個比較小的子問題，繼續用同一招。它通常非常快（排序加一次掃描），但只有在問題具備下面兩個性質時才保證得到最佳解：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>意思</th><th>在活動選擇裡</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Greedy-Choice Property<small>（貪婪選擇性質）</small></span></td><td>存在一個最佳解，包含貪婪法第一步選的那個元素</td><td>某個最佳解包含最早結束的活動 a<sub>1</sub></td></tr>
+                <tr><td><span class="term">Optimal Substructure<small>（最佳子結構）</small></span></td><td>做完第一個選擇後，原問題的最佳解 = 這個選擇 + 剩下子問題的最佳解</td><td>選 a<sub>1</sub> 後，剩下「在 f<sub>1</sub> 之後才開始的活動」，對它們的最佳解加上 a<sub>1</sub> 就是整體最佳解</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個性質缺一不可。<a href="../dynamic-programming/knapsack.html">0/1 背包問題</a>有最佳子結構，但沒有貪婪選擇性質（依「價值/重量」先拿最划算的，可能把背包塞得不剛好），所以只能用 DP。反過來，「只要有最佳子結構就能貪婪」是常見的錯誤敘述。</p>
+          <h3>和動態規劃比一比</h3>
+          <p>DP 和貪婪都需要最佳子結構，差別在<b>什麼時候做選擇</b>：</p>
+          <ul>
+            <li><b>DP</b>：不知道哪個選擇最好，所以把每個選擇對應的子問題<b>全部</b>解完（由下而上填表），再比較取最好的。例如 LCS 的 c[i][j] 要先知道上、左、左上三格，見 <a href="../dynamic-programming/longest-common-subsequence.html#related">最長共同子序列的「DP 的四個步驟」</a>。</li>
+            <li><b>貪婪</b>：先證明「某個選擇一定不會錯」，<b>先選再解</b>，每一步只剩一個子問題，不用回頭比較。</li>
+          </ul>
+          <p>活動選擇其實也可以寫成 DP：令 S<sub>ij</sub> 為「在 a<sub>i</sub> 結束後開始、在 a<sub>j</sub> 開始前結束」的活動，c[i][j] = max over k of (c[i][k] + c[k][j] + 1)，要填 O(n<sup>2</sup>) 格、每格試 O(n) 個 k，共 O(n<sup>3</sup>)。貪婪選擇性質告訴我們不用試所有的 k，直接選最早結束的就好，於是降到 O(n log n)。這也是設計貪婪演算法的標準路線：<b>先想 DP 的結構，再證明其中一個選擇永遠安全</b>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 貪婪法的正確性<b>一定要證明</b>，不能靠「試了幾個例子都對」。下一節會看到，幾個聽起來很合理的準則都有反例。</p></div>
+        </div>
+      </section>
+
+      <section id="criteria">
+        <h2>該貪什麼：四種準則與反例</h2>
+        <div class="panel prose">
+          <p>「每一步選一個活動」的準則有很多種，考題最愛問哪些正確。結論先講：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>準則（每次挑相容活動中…）</th><th>正確嗎</th><th>理由或反例</th></tr></thead>
+              <tbody>
+                <tr><td><b>最早結束</b>（f 最小）</td><td>正確</td><td>留給後面的時間最多；交換論證證明見下一節</td></tr>
+                <tr><td>最晚開始（s 最大）</td><td>正確</td><td>把時間軸左右翻轉，就是「最早結束」</td></tr>
+                <tr><td>最早開始（s 最小）</td><td>錯</td><td>[0, 9)、[1, 3)、[4, 6)、[6, 8)：先選 [0, 9) 只得 1 個，最佳 3 個</td></tr>
+                <tr><td>最晚結束（f 最大）</td><td>錯</td><td>和最早開始對稱，同一組反例也會先選到 [0, 9)</td></tr>
+                <tr><td>最短（f − s 最小）</td><td>錯</td><td>[0, 5)、[4, 7)、[6, 11)：最短的 [4, 7) 同時擋住另外兩個，只得 1 個，最佳 2 個</td></tr>
+                <tr><td>最少衝突（和最少活動重疊）</td><td>錯</td><td>需要 11 個活動的反例（圖 2(c)），最佳 4 個，它只選到 3 個</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="activity-selection-counterexamples"></div>
+            <figcaption><b>圖 2</b>：三個錯誤準則的反例。(a) 最早開始的 A 一個佔滿全部時間；(b) 最短的 B 雖然短，卻剛好卡在 A、C 的交界；(c) H 只和 B、C 兩個重疊，是衝突最少的，但選了它之後上排 4 個就只剩 A、D 能用，加上 H 只有 3 個。</figcaption>
+          </figure>
+          <p>為什麼「最少衝突」這麼難舉反例？因為它在大部分隨機資料上都對。我們用程式在 3000 組隨機資料上比對暴力法，「最早開始」錯了 564 組、「最短」錯了 83 組，「最少衝突」一組都沒錯，必須刻意構造（圖 2(c)：上排 4 個相接的活動，B、C 上方各疊 3 個重複的區間，讓它們的衝突數變大，中間的 H 就變成衝突最少）。這正說明了「試幾個例子都對」不能當作證明。</p>
+          <p>「最短」雖然不是最佳，但不會差太多：每個被選的最短活動最多擋掉最佳解裡的 2 個活動，所以它至少拿到最佳解的一半（練習題有證明）。</p>
+        </div>
+      </section>
+
+      <section id="proof">
+        <h2>正確性證明：交換論證</h2>
+        <div class="panel prose">
+          <p>證明貪婪法最常用的工具是 <span class="term">Exchange Argument<small>（交換論證）</small></span>：拿一個任意的最佳解，把它的某個元素換成貪婪法的選擇，證明換完<b>仍然合法、而且不會變差</b>。這樣就知道「貪婪的選擇一定出現在某個最佳解裡」。</p>
+          <h3>定理一（貪婪選擇性質）</h3>
+          <p>令 a<sub>1</sub> 是所有活動中結束時間最早的。則存在一個最大相容子集包含 a<sub>1</sub>。</p>
+          <p><b>證明</b>：取任意一個最佳解 OPT，把它的活動依結束時間排序，第一個記作 x<sub>1</sub>。</p>
+          <ol>
+            <li>若 x<sub>1</sub> = a<sub>1</sub>，OPT 已經包含 a<sub>1</sub>，得證。</li>
+            <li>否則令 OPT′ = OPT − {x<sub>1</sub>} ∪ {a<sub>1</sub>}。因為 a<sub>1</sub> 結束得最早，f(a<sub>1</sub>) ≤ f(x<sub>1</sub>)。OPT 裡其他活動 x<sub>k</sub>（k ≥ 2）都和 x<sub>1</sub> 相容且排在它後面，所以 s(x<sub>k</sub>) ≥ f(x<sub>1</sub>) ≥ f(a<sub>1</sub>)，也就是它們都和 a<sub>1</sub> 相容。</li>
+            <li>所以 OPT′ 兩兩相容，而且 |OPT′| = |OPT|，OPT′ 也是最佳解，而且包含 a<sub>1</sub>。∎</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="activity-selection-exchange"></div>
+            <figcaption><b>圖 3</b>：交換論證。把最佳解的第一個活動 x<sub>1</sub> 換成最早結束的 a<sub>1</sub>：a<sub>1</sub> 結束得不比 x<sub>1</sub> 晚，所以原本排在 x<sub>1</sub> 後面的 x<sub>2</sub>、x<sub>3</sub> 照樣接得上，個數沒變。</figcaption>
+          </figure>
+          <h3>定理二（最佳子結構）</h3>
+          <p>選了 a<sub>1</sub> 之後，令 S′ = { a<sub>i</sub> : s<sub>i</sub> ≥ f<sub>1</sub> }（所有和 a<sub>1</sub> 相容的活動）。若 A′ 是 S′ 的最佳解，則 {a<sub>1</sub>} ∪ A′ 是原問題的最佳解。</p>
+          <p><b>證明</b>（剪貼論證）：由定理一，存在最佳解 OPT 包含 a<sub>1</sub>，而 OPT − {a<sub>1</sub>} 裡的活動都和 a<sub>1</sub> 相容，所以是 S′ 的一個可行解，個數 ≤ |A′|。因此 |{a<sub>1</sub>} ∪ A′| = 1 + |A′| ≥ 1 + |OPT − {a<sub>1</sub>}| = |OPT|，它也是最佳解。∎</p>
+          <p>兩個定理合起來，對活動個數做<b>數學歸納法</b>：每一步選最早結束的活動都安全，剩下的子問題形式和原問題一樣，所以一路選下去得到的就是最佳解。</p>
+          <h3>考試時的寫法（套用到其他貪婪題）</h3>
+          <ol>
+            <li><b>說清楚貪婪的選擇</b>：例如「每次選相容活動中結束最早的」。</li>
+            <li><b>取任意最佳解</b>，找出它和貪婪解<b>第一個不同</b>的地方。</li>
+            <li><b>交換</b>：把最佳解在那裡的元素換成貪婪的選擇，證明仍然合法（相容、不超重…）而且目標值沒有變差。</li>
+            <li><b>歸納</b>：重複交換，最佳解可以一步步變成貪婪解，而值從來沒有變差，所以貪婪解也是最佳。</li>
+          </ol>
+          <p>另一種常見寫法是 <span class="term">Greedy Stays Ahead<small>（貪婪保持領先）</small></span>：設貪婪解依序選了 g<sub>1</sub>, g<sub>2</sub>, …，最佳解依結束時間排序為 o<sub>1</sub>, o<sub>2</sub>, …，用歸納法證明對每個 k 都有 f(g<sub>k</sub>) ≤ f(o<sub>k</sub>)：貪婪法每一步都「結束得不比最佳解晚」。如果最佳解比貪婪解多一個 o<sub>m+1</sub>，它在 f(o<sub>m</sub>) ≥ f(g<sub>m</sub>) 之後開始，貪婪法當時也能選它，矛盾。</p>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>遞迴版與迭代版</h2>
+        <div class="panel prose">
+          <p>有了正確性，演算法就很簡單：<b>依結束時間排序，由左到右掃，能接上就選</b>。因為已經依 f 排序，新活動只需要和「最後選進來的那一個」比：它的 f 是目前選到的活動中最大的，只要 s<sub>i</sub> ≥ 它的 f，就和所有已選的活動都相容。</p>
+          <h3>逐步追蹤例子</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>順序</th><th>活動</th><th>[s, f)</th><th>上一個選的 f</th><th>判斷</th><th>已選</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>B</td><td>[0, 3)</td><td>—</td><td>第一個，選</td><td>B</td></tr>
+                <tr><td>2</td><td>G</td><td>[3, 4)</td><td>3</td><td>3 ≥ 3，選</td><td>B G</td></tr>
+                <tr><td>3</td><td>C</td><td>[2, 5)</td><td>4</td><td>2 &lt; 4，跳過</td><td>B G</td></tr>
+                <tr><td>4</td><td>A</td><td>[4, 7)</td><td>4</td><td>4 ≥ 4，選</td><td>B G A</td></tr>
+                <tr><td>5</td><td>E</td><td>[1, 8)</td><td>7</td><td>1 &lt; 7，跳過</td><td>B G A</td></tr>
+                <tr><td>6</td><td>D</td><td>[6, 9)</td><td>7</td><td>6 &lt; 7，跳過</td><td>B G A</td></tr>
+                <tr><td>7</td><td>I</td><td>[5, 10)</td><td>7</td><td>5 &lt; 7，跳過</td><td>B G A</td></tr>
+                <tr><td>8</td><td>F</td><td>[8, 11)</td><td>7</td><td>8 ≥ 7，選</td><td>B G A F</td></tr>
+                <tr><td>9</td><td>H</td><td>[9, 12)</td><td>11</td><td>9 &lt; 11，跳過</td><td>B G A F</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果是 B、G、A、F，共 4 個。注意最佳解<b>不唯一</b>：暴力法找到 {B, G, A, F}、{B, G, A, H}、{B, G, D, H} 三組都是 4 個。題目問「最多幾個」只有一個答案，問「選出哪些」要照題目指定的準則做。</p>
+          <details class="code-fold">
+            <summary>看程式碼：最早結束的貪婪法（迭代版／遞迴版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="迭代版"><div class="code-head">greedySelect()：排序後掃一次</div><pre class="code">int compatible(Act x, Act y) {
+  return x.s &gt;= y.f || y.s &gt;= x.f;
+}
+
+int greedySelect(Act a[], int n, int sel[]) {
+  qsort(a, n, sizeof(Act), byFinish);   /* 依結束時間排序：O(n log n) */
+  int cnt = 0, last = -1;               /* last：最後一個選進來的活動 */
+  for (int i = 0; i &lt; n; i++) {
+    if (last == -1 || a[i].s &gt;= a[last].f) {   /* 在上一個選的活動結束後才開始 */
+      sel[cnt++] = i;
+      last = i;
+    }                                   /* 否則和 a[last] 重疊，跳過 */
+  }
+  return cnt;
+}</pre></div>
+              <div class="code-block" data-tab="遞迴版"><div class="code-head">recSelect()：a 已依 f 排序，剛選了 a[k]</div><pre class="code">int recSelect(const Act a[], int k, int n, int sel[], int cnt) {
+  int m = k + 1;
+  while (m &lt; n &amp;&amp; a[m].s &lt; a[k].f)      /* 和 a[k] 重疊，跳過 */
+    m++;
+  if (m &gt;= n) return cnt;               /* 後面沒有相容的活動了 */
+  sel[cnt++] = m;
+  return recSelect(a, m, n, sel, cnt);
+}
+/* 呼叫方式：sel[0] = 0; cnt = recSelect(a, 0, n, sel, 1);（第一個結束的一定選） */</pre></div>
+            </div>
+          </details>
+          <h3>複雜度</h3>
+          <ul>
+            <li><b>排序</b>：O(n log n)，這是整個演算法的瓶頸。</li>
+            <li><b>掃描</b>：每個活動只被看一次，O(n)。遞迴版也一樣：每次呼叫的 while 迴圈從上一次停下的地方繼續往後找，m 一路只增不減，所有呼叫加起來也只看過每個活動一次，是 O(n) 而不是 O(n<sup>2</sup>)。</li>
+            <li>如果輸入<b>已經依結束時間排好</b>，總時間就是 Θ(n)；沒排好則是 Θ(n log n)。考題常寫「assume the activities are sorted by finish time」，答案就是 O(n)。</li>
+            <li>空間：迭代版 O(1) 額外空間（不算輸出）；遞迴版是尾遞迴，最壞 O(n) 堆疊深度。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入活動（每個寫成 <code>s-f</code>，用空白隔開，最多 12 個，時間 0～24），每個活動畫成時間軸上的一段區間。預設準則是「最早結束」：先依 f 排序，再由上往下掃，綠色是選進來的、紅色是和已選活動重疊而排除的，綠色直線是目前最後一個選中活動的結束時間。按「準則」可以切換成最早開始、最短、最少衝突、最晚開始、最晚結束；最後一步都會和暴力枚舉的最佳解比較，準則錯了會用青色標出真正的最佳解。三個「反例」按鈕會自動切到對應的準則。按「模式」或「帶權例子」切到帶權版（輸入寫成 <code>s-f:w</code>，最多 8 個），看 p(j) 和 M[j] 的 DP 表怎麼填。</p>
+        </div>
+        <div class="viz" data-viz="activity-select"></div>
+      </section>
+
+      <section id="weighted">
+        <h2>帶權活動選擇：貪婪失效，改用 DP</h2>
+        <div class="panel prose">
+          <p>如果每個活動有權重 w<sub>i</sub>（例如租金），目標改成<b>總權重最大</b>，這就是 <span class="term">Weighted Interval Scheduling<small>（帶權區間排程）</small></span>。這時所有貪婪準則都會失效。以這 6 個活動為例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>活動</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th></tr></thead>
+              <tbody>
+                <tr><td>[s, f)</td><td>[2, 8)</td><td>[0, 3)</td><td>[6, 9)</td><td>[1, 5)</td><td>[7, 11)</td><td>[4, 6)</td></tr>
+                <tr><td>w</td><td>7</td><td>2</td><td>2</td><td>4</td><td>5</td><td>4</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>最早結束</b>：選 B、F、C，總權重 2 + 4 + 2 = 8。C 的權重很小卻擋住了 E。</li>
+            <li><b>權重最大</b>：先選 A（7），它和其他 5 個全部重疊，總權重只有 7。</li>
+            <li><b>最佳</b>：B、F、E，總權重 2 + 4 + 5 = 11（暴力枚舉 64 個子集驗算過）。</li>
+          </ul>
+          <h3>DP 的遞迴式</h3>
+          <p>先依結束時間排序，排序後的第 j 個活動記作 j（f<sub>1</sub> ≤ f<sub>2</sub> ≤ … ≤ f<sub>n</sub>）。定義：</p>
+          <ul>
+            <li><b>p(j)</b>：在 j 開始之前就結束的活動中編號最大的，也就是滿足 f<sub>i</sub> ≤ s<sub>j</sub> 的最大 i &lt; j；沒有就是 0。因為依 f 排序，1, 2, …, p(j) 全都和 j 相容，p(j)+1, …, j−1 全都和 j 重疊。</li>
+            <li><b>M[j]</b>：只能從活動 1～j 中選時的最大總權重。</li>
+          </ul>
+          <p>看最後一個活動 j 選或不選：選 j 的話，和 j 重疊的 p(j)+1～j−1 都不能用，剩下的子問題剛好是 1～p(j)；不選 j 的話，子問題是 1～j−1。</p>
+          <pre class="formula">M[0] = 0
+M[j] = max( w_j + M[p(j)],  M[j − 1] )      j = 1, 2, …, n
+答案 = M[n]</pre>
+          <p>這是標準的 DP：兩個選擇都要算完才知道哪個好（不能事先證明哪一個一定安全），和不帶權版「直接選最早結束」形成對比。</p>
+          <h3>例子：填表</h3>
+          <p>排序後 1 = B[0, 3)、2 = D[1, 5)、3 = F[4, 6)、4 = A[2, 8)、5 = C[6, 9)、6 = E[7, 11)。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>j</th><th>0</th><th>1 (B)</th><th>2 (D)</th><th>3 (F)</th><th>4 (A)</th><th>5 (C)</th><th>6 (E)</th></tr></thead>
+              <tbody>
+                <tr><td>w<sub>j</sub></td><td>—</td><td>2</td><td>4</td><td>4</td><td>7</td><td>2</td><td>5</td></tr>
+                <tr><td>p(j)</td><td>—</td><td>0</td><td>0</td><td>1</td><td>0</td><td>3</td><td>3</td></tr>
+                <tr><td>w<sub>j</sub> + M[p(j)]</td><td>—</td><td>2</td><td>4</td><td>4 + 2 = 6</td><td>7</td><td>2 + 6 = 8</td><td>5 + 6 = 11</td></tr>
+                <tr><td>M[j − 1]</td><td>—</td><td>0</td><td>2</td><td>4</td><td>6</td><td>7</td><td>8</td></tr>
+                <tr><td>M[j]</td><td>0</td><td>2</td><td>4</td><td>6</td><td>7</td><td>8</td><td>11</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例如 p(6) = 3：E 在時間 7 開始，前面結束時間 ≤ 7 的活動是 B(3)、D(5)、F(6)，編號最大的是 3（F）；A 在 8 才結束，和 E 重疊。M[6] = max(5 + M[3], M[5]) = max(11, 8) = 11。</p>
+          <p><b>找出選了哪些</b>：從 j = n 倒推，若 w<sub>j</sub> + M[p(j)] ≥ M[j−1] 就代表選 j，跳到 p(j)；否則跳到 j − 1。j = 6 選 E → 跳到 3，選 F → 跳到 1，選 B → 跳到 0，得到 {B, F, E}。</p>
+          <details class="code-fold">
+            <summary>看程式碼：帶權活動選擇（p(j) 二分搜尋、填表、倒推）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="填表"><div class="code-head">weightedSchedule()：a[1..n] 已依 f 排序</div><pre class="code">int weightedSchedule(const Act a[], int n, int p[], int M[]) {
+  M[0] = 0;
+  for (int j = 1; j &lt;= n; j++) {
+    p[j] = computeP(a, j);
+    int take = a[j].w + M[p[j]];        /* 選 j：前面只剩 1..p(j) 可以用 */
+    int skip = M[j - 1];                /* 不選 j */
+    M[j] = take &gt; skip ? take : skip;
+  }
+  return M[n];
+}</pre></div>
+              <div class="code-block" data-tab="p(j)"><div class="code-head">computeP()：二分搜尋 f_i ≤ s_j 的最大 i</div><pre class="code">int computeP(const Act a[], int j) {
+  int lo = 1, hi = j - 1, ans = 0;      /* f 已排序，可以二分搜尋 */
+  while (lo &lt;= hi) {
+    int mid = (lo + hi) / 2;
+    if (a[mid].f &lt;= a[j].s) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return ans;
+}</pre></div>
+              <div class="code-block" data-tab="倒推"><div class="code-head">findSolution()：從 M 表找出選了哪些</div><pre class="code">void findSolution(const Act a[], const int p[], const int M[], int j) {
+  while (j &gt; 0) {
+    if (a[j].w + M[p[j]] &gt;= M[j - 1]) { /* 選 j 比較好（平手也選） */
+      printf("%c ", a[j].name);
+      j = p[j];
+    } else {
+      j = j - 1;
+    }
+  }
+}</pre></div>
+            </div>
+          </details>
+          <h3>複雜度</h3>
+          <ul>
+            <li>排序 O(n log n)；每個 p(j) 用二分搜尋 O(log n)，全部 O(n log n)；填表每格 O(1)，共 O(n)。總共 <b>O(n log n)</b>。</li>
+            <li>p(j) 如果用線性往回找，最壞 O(n<sup>2</sup>)；先把開始時間也排序，用兩個指標合併的方式可以 O(n) 算完全部 p(j)，但排序本身仍是 O(n log n)。</li>
+            <li><b>不加記憶化的遞迴</b> F(j) = max(w<sub>j</sub> + F(p(j)), F(j−1)) 最壞是指數時間：若每個活動都只和前一個重疊（p(j) = j − 2），呼叫次數滿足 T(j) = T(j−1) + T(j−2) + 1，和費氏數列一樣以約 1.618<sup>n</sup> 的速度成長。加上 memo 或由小到大填表後，每個 M[j] 只算一次。</li>
+            <li>所有權重都是 1 時，M[n] 就等於不帶權版的答案，可以拿來驗算貪婪法。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="partitioning">
+        <h2>最少教室數：區間分割</h2>
+        <div class="panel prose">
+          <p>換個問法：<b>全部</b>活動都要辦，教室要開幾間才夠？這叫 <span class="term">Interval Partitioning<small>（區間分割）</small></span>，也就是區間圖的著色問題。</p>
+          <ul>
+            <li><b>下界</b>：定義 <span class="term">Depth<small>（深度）</small></span>為「同一時刻最多有幾個活動在進行」。深度是 d 的那一刻，d 個活動要 d 間不同的教室，所以至少要 d 間。</li>
+            <li><b>貪婪法剛好達到下界</b>：依<b>開始時間</b>排序，每個活動放進任何一間已經空出來的教室，沒有就新開一間。新開第 k 間時，代表已開的 k − 1 間在這個活動開始的那一刻都還有人用，加上它自己就有 k 個活動同時進行，所以 k ≤ d。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 最少教室數 = 最大重疊深度。計算時把開始、結束時間分別排序，掃描時間軸：遇到開始 +1、遇到結束 −1，過程中的最大值就是答案。同一時刻有結束也有開始時，半開區間要<b>先處理結束</b>（[1, 4) 和 [4, 6) 可以共用教室）。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="activity-selection-rooms"></div>
+            <figcaption><b>圖 4</b>：例子的 9 個活動依開始時間分配教室，共用 4 間。時間 6 到 7 之間 A、D、E、I 同時進行（直線穿過的 4 個），深度是 4，所以不可能少於 4 間。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：minRooms() 掃描時間軸</summary>
+            <div class="code-block"><div class="code-head">minRooms()：最大同時進行的活動數</div><pre class="code">int minRooms(const Act a[], int n) {
+  int st[MAXN], fi[MAXN], rooms = 0, best = 0, j = 0;
+  for (int i = 0; i &lt; n; i++) { st[i] = a[i].s; fi[i] = a[i].f; }
+  qsort(st, n, sizeof(int), cmpInt);
+  qsort(fi, n, sizeof(int), cmpInt);
+  for (int i = 0; i &lt; n; i++) {
+    while (j &lt; n &amp;&amp; fi[j] &lt;= st[i]) {   /* 在這個開始時間之前結束的，教室空出來 */
+      rooms--;
+      j++;
+    }
+    rooms++;                            /* 新活動佔一間 */
+    if (rooms &gt; best) best = rooms;
+  }
+  return best;
+}</pre></div>
+          </details>
+          <p>時間 O(n log n)（兩次排序，掃描時 i、j 都只往前走，O(n)）。注意這題和活動選擇問的東西不一樣：活動選擇是「一間教室最多辦幾個」，區間分割是「全部辦完最少幾間」。另一個相關的問法是「最少刪掉幾個活動，剩下的就兩兩不重疊」，答案是 n 減掉活動選擇的最大個數。</p>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>其他用交換論證的貪婪題</h2>
+        <div class="panel prose">
+          <p>考古題常把活動選擇的證明手法搬到其他排程問題上。共同的套路是：<b>猜一個排序準則，然後比較「相鄰兩個交換前後」目標值的變化</b>，證明照準則排序時交換只會變差（或不變）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>貪婪準則</th><th>交換論證的關鍵</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>單機排程，最小化加權完成時間 Σ w<sub>i</sub>f<sub>i</sub></td><td>依 p<sub>i</sub>/w<sub>i</sub> 由小到大（Smith's rule）</td><td>相鄰 i、j 交換，總和變化 w<sub>i</sub>p<sub>j</sub> − w<sub>j</sub>p<sub>i</sub>；p<sub>i</sub>/w<sub>i</sub> ≤ p<sub>j</sub>/w<sub>j</sub> 時 i 在前不會更差</td><td><a class="q-link" href="#q-ncku-114-software-17">例題</a></td></tr>
+                <tr><td>單機排程，最小化最大延遲 max(f<sub>i</sub> − d<sub>i</sub>)</td><td>依截止時間 d 由小到大（EDF）</td><td>相鄰的「逆序」（d 大的在前）交換後，兩者的最大延遲不會變大</td><td><a class="q-link" href="#q-al-activity-selection-12">例題</a></td></tr>
+                <tr><td>有截止日的課程，最多能修幾門</td><td>依截止日排序，加入後超時就丟掉目前最長的那門（max-heap）</td><td>同樣門數下，總天數越少越好，留給後面最多空間；O(n log n)</td><td><a class="q-link" href="#q-ncu-115-software-19">例題</a></td></tr>
+                <tr><td>兩個陣列配對，最大化 Σ A[i]·B[π(i)]</td><td>兩邊都排序，大配大、小配小</td><td>a ≤ b、c ≤ d 時 ac + bd ≥ ad + bc：交叉的配對交換後不會變差</td><td><a class="q-link" href="#q-nycu-114-software-5">例題</a></td></tr>
+                <tr><td>Fractional Knapsack（分數背包）</td><td>依 v<sub>i</sub>/w<sub>i</sub> 由大到小拿，最後一個可以切開</td><td>把最佳解中單位價值較低的部分換成較高的，總價值不減</td><td><a class="q-link" href="#q-ntu-111-software-22">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>分數背包可以貪婪，是因為物品可以切開，背包永遠能剛好裝滿；0/1 背包問題不能切，照單位價值拿可能留下用不到的空間。例如容量 50，物品（重 10, 值 60）、（20, 100）、（30, 120），照單位價值拿前兩個只得 160，拿後兩個卻有 220。</p>
+          <p>圖論裡的 MST 也是貪婪法，它的正確性靠的是 cut property，本質上同樣是交換論證：把最佳樹中跨過切割的邊換成最輕的邊，總重不會變大，見<a href="../../data-structures/graph/minimum-spanning-tree.html#cut-cycle">最小生成樹的 cut property 與 cycle property</a>。霍夫曼編碼（籌備中）則是把兩個頻率最低的字元交換到最深的位置。</p>
+        </div>
+      </section>
+
+      <section id="greedy-vs-dp">
+        <h2>貪婪還是 DP：分類題怎麼判斷</h2>
+        <div class="panel prose">
+          <p>考古題常列一串問題，問哪些用 greedy、哪些用 DP、哪些用 divide and conquer。判斷的關鍵是：<b>能不能證明某個局部選擇永遠安全</b>？能就是貪婪；必須比較多個子問題的答案才知道怎麼選，就是 DP。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>方法</th><th>判斷理由</th></tr></thead>
+              <tbody>
+                <tr><td>活動選擇（不帶權）、區間圖的最大獨立集</td><td>貪婪</td><td>最早結束的活動一定在某個最佳解裡</td></tr>
+                <tr><td>帶權活動選擇</td><td>DP</td><td>選或不選最後一個都要算，O(n log n)</td></tr>
+                <tr><td>最少教室數（區間分割）</td><td>貪婪</td><td>依開始時間分配，達到深度下界</td></tr>
+                <tr><td>分數背包 ／ 0/1 背包問題</td><td>貪婪 ／ DP</td><td>能切開才有貪婪選擇性質</td></tr>
+                <tr><td>MST（Kruskal、Prim）、霍夫曼編碼（籌備中）、<a href="../graph-algorithms/dijkstra.html">Dijkstra 演算法</a></td><td>貪婪</td><td>cut property、交換最深的兩個葉子、非負邊權下取出時距離已定</td></tr>
+                <tr><td>LCS、最佳二元搜尋樹（籌備中）、Floyd-Warshall 演算法（籌備中）、矩陣鏈乘法（籌備中）</td><td>DP</td><td>子問題重疊，要比較多種切法</td></tr>
+                <tr><td>找零錢：硬幣 {1, 5, 10, 50} ／ {1, 3, 4}</td><td>貪婪 ／ DP</td><td>{1, 3, 4} 湊 6：貪婪拿 4 + 1 + 1 共 3 枚，最佳 3 + 3 只要 2 枚</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>在一般圖上，最大獨立集是 NP-hard；但活動之間的重疊關係構成的 <span class="term">Interval Graph<small>（區間圖）</small></span>上，它就是活動選擇問題，用貪婪法 O(n log n) 解得掉（見 <a href="../np-completeness/p-np.html">P、NP 與 NP 完備</a>中「特殊圖上變簡單」的例子）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>哪個貪婪準則正確、舉反例</td><td>很常考</td><td>最早結束、最晚開始正確；最早開始、最晚結束、最短、最少衝突各背一個反例</td><td><a class="q-link" href="#q-nycu-110-software-27">例題</a> <a class="q-link" href="#q-al-activity-selection-05">例題</a></td></tr>
+                <tr><td>手算選出的活動、最多幾個</td><td>常考</td><td>依 f 排序，記住最後選的 f，s ≥ f 才選；相接不算重疊</td><td><a class="q-link" href="#q-al-activity-selection-04">例題</a> <a class="q-link" href="#q-al-activity-selection-13">例題</a></td></tr>
+                <tr><td>證明最早結束正確</td><td>常考</td><td>交換論證：最佳解的第一個換成 a<sub>1</sub> 仍相容、個數不變；再用最佳子結構歸納</td><td><a class="q-link" href="#q-al-activity-selection-09">例題</a> <a class="q-link" href="#q-al-activity-selection-10">例題</a></td></tr>
+                <tr><td>帶權版的遞迴式、p(j)、填表</td><td>常考</td><td>依 f 排序；M[j] = max(w<sub>j</sub> + M[p(j)], M[j−1])；p(j) 二分搜尋，總共 O(n log n)</td><td><a class="q-link" href="#q-ncku-114-software-15">例題</a> <a class="q-link" href="#q-al-activity-selection-06">例題</a> <a class="q-link" href="#q-al-activity-selection-11">例題</a></td></tr>
+                <tr><td>其他排程問題的貪婪準則</td><td>常考</td><td>猜排序鍵，比較相鄰兩個交換前後的目標值</td><td><a class="q-link" href="#q-ncku-114-software-17">例題</a> <a class="q-link" href="#q-ncu-115-software-19">例題</a> <a class="q-link" href="#q-nycu-114-software-5">例題</a> <a class="q-link" href="#q-al-activity-selection-12">例題</a></td></tr>
+                <tr><td>貪婪的兩個性質、greedy / DP / D&amp;C 分類</td><td>常考</td><td>能證明局部選擇安全才是貪婪；只有最佳子結構不夠</td><td><a class="q-link" href="#q-ncu-115-software-4">例題</a> <a class="q-link" href="#q-nycu-111-software-39">例題</a> <a class="q-link" href="#q-ncu-111-software-2">例題</a> <a class="q-link" href="#q-al-activity-selection-14">例題</a></td></tr>
+                <tr><td>分數背包的挑選順序</td><td>常考</td><td>依 v/w 由大到小，最後一個切開；0/1 背包不行</td><td><a class="q-link" href="#q-ntu-111-software-22">例題</a></td></tr>
+                <tr><td>複雜度</td><td>偶爾</td><td>排好序 Θ(n)；沒排序 Θ(n log n)；遞迴版也是一次掃描</td><td><a class="q-link" href="#q-al-activity-selection-03">例題</a></td></tr>
+                <tr><td>最少教室數、最少刪除數</td><td>偶爾</td><td>教室數 = 最大重疊深度；刪除數 = n − 最多相容個數</td><td><a class="q-link" href="#q-al-activity-selection-07">例題</a> <a class="q-link" href="#q-al-activity-selection-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 選最短的活動最省時間，一定最好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最短的可能剛好卡在兩個活動中間；只有最早結束（和對稱的最晚開始）保證最佳</span> <a class="q-link" href="#q-nycu-110-software-27">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 選衝突最少的活動，總不會錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 大部分資料都對，但有 11 個活動的反例；「試了都對」不是證明</span> <a class="q-link" href="#q-al-activity-selection-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> [1, 4) 和 [4, 6) 在 4 碰到，算重疊</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 半開區間 s<sub>j</sub> ≥ f<sub>i</sub> 就相容；題目若是閉區間才算重疊</span> <a class="q-link" href="#q-al-activity-selection-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 帶權版也選最早結束，或先選權重最大的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩種都有反例，要用 DP：M[j] = max(w<sub>j</sub> + M[p(j)], M[j−1])</span> <a class="q-link" href="#q-al-activity-selection-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> p(j) 就是 j − 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> p(j) 是 f<sub>i</sub> ≤ s<sub>j</sub> 的最大 i，中間和 j 重疊的都要跳過</span> <a class="q-link" href="#q-ncku-114-software-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 活動選擇只要 O(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 排好序才是 O(n)；含排序是 O(n log n)</span> <a class="q-link" href="#q-al-activity-selection-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有最佳子結構就能用貪婪</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要有貪婪選擇性質；0/1 背包有最佳子結構卻不能貪婪</span> <a class="q-link" href="#q-al-activity-selection-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有截止日的課程題，超時就丟掉最短的（min-heap）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要丟最長的，門數不變、總天數最少，用 max-heap</span> <a class="q-link" href="#q-ncu-115-software-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小化加權完成時間時，權重大的先做</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要看比值 p<sub>i</sub>/w<sub>i</sub> 由小到大，只看 w 或只看 p 都不對</span> <a class="q-link" href="#q-ncku-114-software-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最少教室數就是某個活動重疊的活動數 + 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要看同一時刻最多幾個在進行（深度）；和同一個活動重疊的活動彼此不一定重疊</span> <a class="q-link" href="#q-al-activity-selection-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="activity-selection"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz-core.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz/algorithms/activity-selection.js?v=b45af75f"></script>
+</body>
+</html>

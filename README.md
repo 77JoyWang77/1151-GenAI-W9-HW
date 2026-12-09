@@ -9,7 +9,7 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：10 章、54 個主題（高頻 27 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、41 個主題（高頻 20 個），已完成 8 個 | Cormen 等《Introduction to Algorithms》 |
+| Algorithms（演算法） | 進行中：14 章、41 個主題（高頻 20 個），已完成 11 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 9 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 8 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、38 個主題（高頻 18 個），已完成 7 個 | Rosen《Discrete Mathematics and Its Applications》 |
@@ -38,10 +38,13 @@
 | 主題 | 互動動畫 |
 |---|---|
 | Asymptotic Notation（漸近符號） | 兩個動畫：從 28 個內建函數挑 f、g，在對數座標畫出兩條曲線與比值，逐步找出 c、n₀ 並判斷 O／Ω／Θ／o／ω（含不可比較的例子）；把一組函數用插入排序依成長速度排好，每次比較都列出 lg 式子的主項 |
-| Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
 | Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
+| Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
 | Longest Common Subsequence（最長共同子序列） | 自己輸入兩個字串，一格一格填 LCS 長度表，再從右下角照箭頭回溯找出 LCS；可切換平手往上／往左，比較不同的 LCS |
-| Bellman-Ford（Bellman-Ford 演算法） | 輸入有向加權邊（可含負邊），照輸入的邊順序逐輪 relax，表格列出每輪的 d／π；第 V 輪檢查負環並把整個負環標紅；可切換逐邊／逐輪，比較好、壞邊順序的收斂輪數 |
+| 0/1 Knapsack（0/1 背包問題） | 輸入物品的重量、價值與容量 W，逐格填 DP 表並標出依賴的「不拿／拿」兩格，最後回溯找出選了哪些物品；可切換一維陣列（w 由大到小，以及由小到大為什麼會錯）與分數背包貪婪作對照 |
+| Activity Selection（活動選擇問題） | 輸入活動的開始、結束時間，畫在時間軸上，依選定的貪婪準則（預設最早結束）逐步挑選並排除衝突，最後和暴力最佳解比較、標出錯誤準則的反例；可切換帶權版，逐格填 p(j) 與 DP 表 |
+| Bellman-Ford Algorithm（Bellman-Ford 演算法） | 輸入有向加權邊（可含負邊），照輸入的邊順序逐輪 relax，表格列出每輪的 d／π；第 V 輪檢查負環並把整個負環標紅；可切換逐邊／逐輪，比較好、壞邊順序的收斂輪數 |
+| Dijkstra's Algorithm（Dijkstra 演算法） | 輸入加權邊（有向／無向），逐步取出 d 最小的頂點並 relax 出邊，表格列出每一步的 d／π 與 priority queue，最後畫出最短路徑樹；輸入負邊時說明為什麼不適用，也可照跑並和正確答案比較 |
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |

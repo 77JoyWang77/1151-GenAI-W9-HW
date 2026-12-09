@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dijkstra's Algorithm Dijkstra 演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="Dijkstra：S 集合與取 d 最小、追蹤表、正確性證明、負邊反例、陣列與 heap 複雜度、和 Prim 比較">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b45af75f">
+  <script src="../../../assets/js/theme.js?v=b45af75f"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/dijkstra" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Dijkstra's Algorithm Dijkstra 演算法</nav>
+      <div class="topic-head">
+        <h1>Dijkstra's Algorithm Dijkstra 演算法<small>邊權非負的單源最短路徑：每次取出 d 最小的頂點就確定，再 relax 它的出邊</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">shortest path</span>
+          <span class="chip">greedy</span>
+          <span class="chip">priority queue</span>
+          <span class="chip">relaxation</span>
+          <span class="chip">negative weight</span>
+        </div>
+      </div>
+
+      <section id="why-dijkstra">
+        <h2>為什麼需要 Dijkstra：邊權非負的單源最短路徑</h2>
+        <div class="panel prose">
+          <p>導航要算「從這裡到每個地方最快要多久」、網路路由要算「封包到每台路由器的最小延遲」，都是 <span class="term">Single-Source Shortest Paths<small>（單源最短路徑）</small></span>：給一張加權圖和起點 s，求 s 到每個頂點的最短距離 δ(s, v)。這類應用有個共同點：<b>邊權都不會是負的</b>，距離、時間、延遲只會越加越多。</p>
+          <p>已經學過的兩個工具各有限制：</p>
+          <ul>
+            <li><a href="../../data-structures/graph/bfs-dfs.html">BFS</a> 一層一層往外擴，只在<b>每條邊權重都一樣</b>時保證最短，O(V + E)。</li>
+            <li><a href="bellman-ford.html">Bellman-Ford</a> 允許負邊，但要做 |V| − 1 輪、每輪 relax 所有邊，O(VE)，稠密圖會到 O(V³)。</li>
+          </ul>
+          <p><span class="term">Dijkstra's Algorithm<small>（Dijkstra 演算法）</small></span>是兩者中間的答案：把 BFS「由近到遠一圈一圈擴張」的想法推廣到不同的邊權，每次確定一個「目前最近」的頂點，每條邊只 relax 一次。用 binary heap 實作是 O((V + E) lg V)，比 Bellman-Ford 快很多，代價是<b>要求所有邊權 ≥ 0</b>。</p>
+          <p>本頁沿用 Bellman-Ford 頁講過的共通基礎，不再重講：d[v]（目前找到的距離，永遠 ≥ δ(s, v)）、π[v]（前一個頂點）、<a href="bellman-ford.html#relaxation">relax、三角不等式、最佳子結構與最短路徑樹</a>；負環為什麼讓最短路徑失去意義也在 <a href="bellman-ford.html#problem">那一頁的開頭</a>。</p>
+        </div>
+      </section>
+
+      <section id="idea">
+        <h2>核心想法：集合 S，每次取出 d 最小的頂點</h2>
+        <div class="panel prose">
+          <p>Dijkstra 把頂點分成兩群，並維護一個 <span class="term">Priority Queue<small>（優先佇列）</small></span>：</p>
+          <ul>
+            <li><b>集合 S</b>：最短距離<b>已經確定</b>的頂點，d 不會再變。</li>
+            <li><b>S 外的頂點</b>：d 是目前找到的最好結果，可能還會變小。其中 d 有限的頂點（已經找到某條路）就是 priority queue 裡的候選，key 是 d。</li>
+          </ul>
+          <p>演算法只有三步：</p>
+          <ol>
+            <li><b>初始化</b>：d[s] = 0，其他 d = ∞、π = 無；S = ∅。</li>
+            <li><b>取出</b>：從 S 外挑 d 最小的頂點 u（extract-min），把 u 加入 S。此時 d[u] 就是 δ(s, u)。</li>
+            <li><b>relax u 的出邊</b>：對每條邊 (u, v)、v 不在 S，若 d[u] + w(u, v) &lt; d[v]，就更新 d[v] 和 π[v] = u。重複第 2、3 步，直到所有頂點都進入 S，或剩下的頂點 d 都是 ∞（走不到）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dijkstra-sets"></div>
+            <figcaption><b>圖 1</b>：下一節例子執行到一半（已取出 S、B、C）。綠色是 S，d 已確定；藍色是 priority queue 裡的候選，d 是目前最好的值；下一步取出 d 最小的 A。藍綠色是目前的 π 邊，灰色的邊起點在 S 裡但沒被採用。</figcaption>
+          </figure>
+          <p>為什麼「d 最小的那個」可以直接確定？直覺是：所有還沒找到的路，都要先從 S 走出來、經過某個 S 外的頂點。S 外 d 最小的 u，已經是「走出 S 的第一站」裡最近的，其他頂點再加上非負的邊，只會更遠，不可能繞回來比 d[u] 更短。嚴格的證明在後面的「正確性」一節。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話：Dijkstra 是<b>依距離由近到遠</b>確定每個頂點的 BFS。取出的順序就是 δ(s, v) 由小到大的順序。</p></div>
+          <p>下面是最直接的實作：用相鄰矩陣，「找 d 最小」直接掃一遍所有頂點，done[] 記錄誰在 S 裡。d 平手時取編號小的（考題通常也會這樣規定，或要求依字母順序）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dijkstra()（相鄰矩陣、陣列版 O(V²)）</summary>
+            <div class="code-block"><div class="code-head">dijkstra()：w[u][v] = INF 表示沒有邊</div><pre class="code">void dijkstra(int s) {
+  for (int v = 0; v &lt; n; v++) {
+    d[v] = INF;
+    pi[v] = -1;
+    done[v] = 0;
+  }
+  d[s] = 0;
+  cntOrder = 0;
+  for (int k = 0; k &lt; n; k++) {
+    int u = -1;
+    for (int v = 0; v &lt; n; v++)            /* 在 S 外找 d 最小的頂點（平手取編號小的） */
+      if (!done[v] &amp;&amp; d[v] != INF &amp;&amp; (u == -1 || d[v] &lt; d[u])) u = v;
+    if (u == -1) break;                    /* 剩下的頂點都走不到 */
+    done[u] = 1;                           /* u 加入 S：d[u] 就是最短距離 */
+    order[cntOrder++] = u;
+    for (int v = 0; v &lt; n; v++)            /* relax u 的每一條出邊 */
+      if (w[u][v] != INF &amp;&amp; !done[v] &amp;&amp; d[u] + w[u][v] &lt; d[v]) {
+        d[v] = d[u] + w[u][v];
+        pi[v] = u;
+      }
+  }
+}</pre></div>
+          </details>
+          <p>幾個細節：(1) 找最小時要排除 d = ∞ 的頂點，全部都是 ∞ 就代表剩下的走不到，可以 break；(2) relax 時加 <code>!done[v]</code>：S 裡的頂點已確定，不用再看（邊權非負時，這條件拿掉結果也一樣，因為不可能更新成功）；(3) 每個頂點只會被取出一次，所以它的出邊只 relax 一次，全部加起來每條邊恰好一次。</p>
+          <p>演算法結束後，π 構成以 s 為根的最短路徑樹。要印出 s 到 v 的路徑，從 v 沿 π 往回走，遞迴倒過來印：</p>
+          <details class="code-fold">
+            <summary>看程式碼：printPath() 印出最短路徑</summary>
+            <div class="code-block"><div class="code-head">printPath()：先印 s 到 π[v] 的路徑，再印 v</div><pre class="code">void printPath(int s, int v) {
+  if (v == s) {
+    printf("%c", name[s]);
+  } else if (pi[v] == -1) {
+    printf("（走不到）");
+  } else {
+    printPath(s, pi[v]);
+    printf(" -&gt; %c", name[v]);
+  }
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="trace">
+        <h2>例子：一步一步追蹤 d[]、π[] 與 priority queue</h2>
+        <div class="panel prose">
+          <p>有向圖，頂點 S、A、B、C、D、E，起點 S，10 條邊（u→v: 權重）：</p>
+          <pre class="formula">S→A: 10   S→B: 3   S→C: 8   B→A: 4   B→C: 2
+A→D: 2    C→D: 7   C→E: 4   D→E: 1   B→E: 9</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dijkstra-trace-graph"></div>
+            <figcaption><b>圖 2</b>：(a) 例子的圖；(b) 跑完 Dijkstra 的結果，綠色的 5 條邊是 π 構成的最短路徑樹，頂點旁是最短距離。直達邊 S→A、S→C、B→E 都沒被採用。</figcaption>
+          </figure>
+          <p>每一列是「取出某個頂點、relax 完它的出邊」之後的狀態，格子寫 d / π，粗體是這一步改過的值；最後一欄是取出之後 priority queue 的內容（S 外、d 有限的頂點，依 d 排序）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>取出（d）</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>這一步做了什麼</th><th>priority queue</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>∞</td><td>∞</td><td>∞</td><td>∞</td><td>∞</td><td>d[S] = 0</td><td>S 0</td></tr>
+                <tr><td>S（0）</td><td><b>10 / S</b></td><td><b>3 / S</b></td><td><b>8 / S</b></td><td>∞</td><td>∞</td><td>relax S→A、S→B、S→C</td><td>B 3、C 8、A 10</td></tr>
+                <tr><td>B（3）</td><td><b>7 / B</b></td><td>3 / S</td><td><b>5 / B</b></td><td>∞</td><td><b>12 / B</b></td><td>B→A：3 + 4 = 7 &lt; 10；B→C：5 &lt; 8；B→E：12</td><td>C 5、A 7、E 12</td></tr>
+                <tr><td>C（5）</td><td>7 / B</td><td>3 / S</td><td>5 / B</td><td><b>12 / C</b></td><td><b>9 / C</b></td><td>C→D：12；C→E：5 + 4 = 9 &lt; 12</td><td>A 7、E 9、D 12</td></tr>
+                <tr><td>A（7）</td><td>7 / B</td><td>3 / S</td><td>5 / B</td><td><b>9 / A</b></td><td>9 / C</td><td>A→D：7 + 2 = 9 &lt; 12</td><td>D 9、E 9</td></tr>
+                <tr><td>D（9）</td><td>7 / B</td><td>3 / S</td><td>5 / B</td><td>9 / A</td><td>9 / C</td><td>D、E 平手取 D；D→E：10 不比 9 小</td><td>E 9</td></tr>
+                <tr><td>E（9）</td><td>7 / B</td><td>3 / S</td><td>5 / B</td><td>9 / A</td><td>9 / C</td><td>E 沒有出邊</td><td>（空）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>取出順序 <b>S, B, C, A, D, E</b>，對應的 d 是 0, 3, 5, 7, 9, 9，<b>不會遞減</b>，這是 Dijkstra 一定有的性質，追蹤完可以拿來自我檢查。幾個常考的觀察：</p>
+          <ul>
+            <li><b>被更新不等於確定</b>：A 先拿到 10，取出 B 後才變 7；E 從 12 變 9；D 從 12 變 9。一個頂點可以被更新好幾次，只有<b>取出</b>的那一刻才確定。</li>
+            <li><b>直達邊不一定最短</b>：S→A = 10，繞 S→B→A 只要 7。</li>
+            <li><b>平手</b>：D、E 都是 9。題目規定「平手取字母小的」就先取 D；換成先取 E，d 完全一樣，只是取出順序不同。用 binary heap 實作時，平手誰先出來取決於 heap 的形狀，本頁的 C 程式 heap 版取出順序就是 S, B, C, A, <b>E, D</b>，d 完全相同。</li>
+          </ul>
+          <p>最短路徑：S→B（3）、S→B→C（5）、S→B→A（7）、S→B→A→D（9）、S→B→C→E（9）。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入加權邊（格式「起點&gt;終點:權重」）和起點，看 Dijkstra 每次從 priority queue（下方）取出 d 最小的頂點：橘色是目前取出的 u，取出後就加入 S 變成綠色；接著逐條 relax u 的出邊，藍色是沒有更新的邊，橘色的邊和紫色的值是這一步的更新。右邊的表格一列是一次取出後的 d / π。最後綠色的邊就是最短路徑樹。按「圖：有向」可以切換成無向圖（每條邊兩個方向都能走，也可以寫成 A-B:4）。</p>
+          <p>輸入負權重的邊時，動畫會先說明 Dijkstra 為什麼不適用；按「負邊仍執行」可以照跑一次，最後和 Bellman-Ford 算出的正確答案比較，算錯的頂點標紅。「負邊反例」就是一個會算錯三個頂點的例子。</p>
+        </div>
+        <div class="viz" data-viz="dij-run"></div>
+      </section>
+
+      <section id="correctness">
+        <h2>正確性：取出時 d 已是最短距離</h2>
+        <div class="panel prose">
+          <p>Dijkstra 是 <span class="term">Greedy Algorithm<small>（貪婪演算法）</small></span>：每一步都做當下看起來最好的選擇（取 d 最小的頂點），而且選了就不反悔。greedy 要正確，必須證明這個選擇永遠安全，也就是 <span class="term">Greedy-Choice Property<small>（貪婪選擇性質）</small></span>。對 Dijkstra 來說，要證的是：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定理</b>：若所有邊權 ≥ 0，每次頂點 u 被加入 S 時，d[u] = δ(s, u)。</p></div>
+          <p>證明會用到兩個 <a href="bellman-ford.html#relaxation">relax 的基本性質</a>：(i) 任何時候 d[v] ≥ δ(s, v)（d 一定是某條真實路徑的長度）；(ii) 最短路徑的子路徑也是最短路徑。</p>
+          <h3>證明（反證法）</h3>
+          <p>假設定理不成立，令 u 是<b>第一個</b>加入 S 時 d[u] ≠ δ(s, u) 的頂點。</p>
+          <ol>
+            <li>u ≠ s，因為 s 第一個加入，d[s] = 0 = δ(s, s)。u 也一定走得到，否則 d[u] = ∞ = δ(s, u)。</li>
+            <li>取一條 s 到 u 的最短路徑 p。p 從 S 裡的 s 出發，到 S 外的 u 結束，中間一定有一步跨出 S。令 <b>y</b> 是 p 上第一個不在 S 的頂點，x 是它前一個（在 S 裡）。p = s ⇝ x → y ⇝ u。</li>
+            <li><b>d[y] = δ(s, y)</b>：x 比 u 早進 S，而 u 是第一個出錯的，所以 x 進 S 時 d[x] = δ(s, x)，那時 relax 了邊 (x, y)，得 d[y] ≤ δ(s, x) + w(x, y) = δ(s, y)（性質 ii）；再由性質 i，d[y] = δ(s, y)。</li>
+            <li><b>δ(s, y) ≤ δ(s, u)</b>：y 在最短路徑上排在 u 前面，y ⇝ u 這段的邊權都 ≥ 0。<b>這是唯一用到「邊權非負」的地方。</b></li>
+            <li>演算法在 S 外挑了 u 而不是 y，所以 d[u] ≤ d[y]。</li>
+          </ol>
+          <p>串起來：<b>d[y] = δ(s, y) ≤ δ(s, u) ≤ d[u] ≤ d[y]</b>。頭尾都是 d[y]，中間全部相等，所以 d[u] = δ(s, u)，矛盾。證畢。（y 可能就是 u 本身，證明一樣成立。）</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dijkstra-proof"></div>
+            <figcaption><b>圖 3</b>：證明的示意。虛線框是 S；s 到 u 的最短路徑在 x → y 第一次跨出 S。d[y] 已經正確，而 y ⇝ u 的邊權 ≥ 0，所以 u 不可能比 d[y] 更近；u 又是 S 外 d 最小的，只能剛好相等。</figcaption>
+          </figure>
+          <h3>推論</h3>
+          <ul>
+            <li><b>取出順序就是距離順序</b>：每次取出的 d 不會比上一次小（新加入 S 的頂點只會讓別人的 d 變成 ≥ 它自己的值）。</li>
+            <li><b>只要某個頂點 t 被取出，就可以停</b>：只問 s 到 t 時，取出 t 那一刻答案已確定，不用跑完。</li>
+            <li><b>Dijkstra 是 greedy，不是 DP</b>：它沒有建表依序填所有子問題，而是靠上面的貪婪選擇性質，一路做出不反悔的選擇。考題常把 Dijkstra、Prim、Kruskal（greedy）和 Floyd-Warshall、LCS（DP）放在一起問。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="negative-edges">
+        <h2>負邊為什麼會錯：證明哪一步斷掉</h2>
+        <div class="panel prose">
+          <p>最小的反例在 <a href="bellman-ford.html#compare">Bellman-Ford 頁的比較</a>：S→A 2、S→B 3、B→A −2，Dijkstra 先把 A 以 2 定案，之後才發現 S→B→A = 1。這裡從證明的角度看它錯在哪裡：證明的第 4 步需要「y ⇝ u 這段權重 ≥ 0」，那個例子裡 u = A、y = B，y ⇝ u 就是 B→A = −2，δ(S, B) = 3 卻大於 δ(S, A) = 1，不等式斷了，u 提早被定案。</p>
+          <p>錯誤還會<b>往下傳</b>。動畫的「負邊反例」：S→A 1、S→B 4、A→C 2、B→A −4、C→D 1。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頂點</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
+              <tbody>
+                <tr><td>Dijkstra 的 d（取出順序 S, A, C, B, D）</td><td>1</td><td>4</td><td>3</td><td>4</td></tr>
+                <tr><td>正確的 δ（Bellman-Ford）</td><td><b>0</b></td><td>4</td><td><b>2</b></td><td><b>3</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A 被以 1 提早確定，它的出邊只在那時 relax 一次，C 和 D 就跟著錯。就算實作上允許 B→A 把 d[A] 改成 0，A 已經不會再被取出，C、D 仍然停在錯的值。</p>
+          <h3>精確的說法：「可能」錯，不是「一定」錯</h3>
+          <ul>
+            <li>有負邊時 Dijkstra <b>沒有正確性保證</b>，有些圖剛好算對（例如負邊 u→v 在 v 被取出之前就已經 relax 過），但沒有保證就不能用。考題寫「Dijkstra fails if…」通常要你答「對」，嚴格的意思是 may fail。</li>
+            <li>一種會算對的特殊情況：<b>只有從起點 s 出發的邊是負的</b>。最短路徑是簡單路徑，y ⇝ u 這段不會再經過 s，裡面全是非負邊，證明照樣成立（練習題有完整證明）。</li>
+            <li><b>無向圖有一條負邊就等於有負環</b>：u—v 權重 −3，來回走 u→v→u 就是 −6，最短距離沒有定義，連 Bellman-Ford 也只能回報負環。</li>
+            <li>把「已取出的頂點如果又變近，就放回 queue 重新處理」的版本，在沒有負環時答案會對，但最差情況會慢到指數時間，失去 Dijkstra 的意義。</li>
+          </ul>
+          <h3>有負邊時改用什麼</h3>
+          <ul>
+            <li>單一起點：<a href="bellman-ford.html">Bellman-Ford</a>，O(VE)，還能偵測負環。</li>
+            <li>DAG：依拓撲順序 relax 一輪，Θ(V + E)，負邊沒關係（見 <a href="bellman-ford.html#edge-order">Bellman-Ford 頁</a>）。</li>
+            <li>所有點對：Floyd-Warshall 演算法（籌備中），或 Johnson 演算法（籌備中）：先用 Bellman-Ford 求出 h(v)，把邊權改成 w(u, v) + h(u) − h(v) ≥ 0，再跑 V 次 Dijkstra。這種「依頂點調整」的重新加權讓每條 s ⇝ t 路徑都剛好多 h(s) − h(t)，最短路徑不變；把每條邊加同一個常數就不行（見後面的觀念題）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>實作與複雜度：陣列、binary heap、Fibonacci heap</h2>
+        <div class="panel prose">
+          <p>不管怎麼實作，Dijkstra 都做這些 priority queue 操作：每個頂點 insert 一次、extract-min 一次（共 V 次），每條邊最多觸發一次 decrease-key（relax 成功時，共 ≤ E 次）。總時間 = 各操作次數 × 每次的成本：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>priority queue</th><th>insert（V 次）</th><th>extract-min（V 次）</th><th>decrease-key（≤ E 次）</th><th>總時間</th></tr></thead>
+              <tbody>
+                <tr><td>未排序陣列（直接用 d[]）</td><td>O(1)</td><td>O(V)：掃一遍</td><td>O(1)：直接改 d[v]</td><td><b>O(V² + E) = O(V²)</b></td></tr>
+                <tr><td>binary heap</td><td>O(lg V)</td><td>O(lg V)</td><td>O(lg V)：往上浮</td><td><b>O((V + E) lg V)</b></td></tr>
+                <tr><td>Fibonacci heap</td><td>O(1)</td><td>O(lg V) 均攤</td><td>O(1) 均攤</td><td><b>O(E + V lg V)</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>heap 怎麼做 extract-min（取根、最後一個補上來往下沉）和往上浮，在<a href="../../data-structures/tree/heap.html#delete-max">資料結構的 Heap 頁</a>有完整說明（那裡是 max heap，這裡反過來用 min heap）。<b>decrease-key</b> 就是「某個元素的 key 變小了」：在 min heap 裡它只可能比父節點小，所以做一次往上浮，O(lg V)。要做到這件事，必須知道頂點 v 現在在 heap 的哪個位置，所以多存一個 where[v] 陣列，每次交換都同步更新。</p>
+          <details class="code-fold">
+            <summary>看程式碼：陣列版／binary heap 版</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="binary heap O((V+E) lg V)"><div class="code-head">dijkstraHeap()：相鄰串列 + 可 decrease-key 的 min-heap</div><pre class="code">int extractMin(void) {                     /* O(log V)：取根，最後一個補上來往下沉 */
+  int u = heap[1];
+  swapNode(1, hsize);
+  hsize--;
+  where[u] = 0;
+  if (hsize &gt; 0) siftDown(1);
+  return u;
+}
+
+void decreaseKey(int v) {                  /* d[v] 剛變小：只可能往上浮，O(log V) */
+  siftUp(where[v]);
+}
+
+void dijkstraHeap(int s) {
+  for (int v = 0; v &lt; n; v++) {
+    d[v] = INF;
+    pi[v] = -1;
+    done[v] = 0;
+    where[v] = 0;
+  }
+  hsize = 0;
+  cntOrder = 0;
+  d[s] = 0;
+  heapInsert(s);
+  while (hsize &gt; 0) {
+    int u = extractMin();                  /* 共 V 次 */
+    done[u] = 1;
+    order[cntOrder++] = u;
+    for (int e = head[u]; e != -1; e = nxt[e]) {   /* 每條邊只看一次：共 E 次 */
+      int v = to[e];
+      if (!done[v] &amp;&amp; d[u] + wt[e] &lt; d[v]) {
+        d[v] = d[u] + wt[e];
+        pi[v] = u;
+        if (where[v] == 0) heapInsert(v);  /* 第一次發現 v：放進 heap */
+        else decreaseKey(v);               /* 已在 heap 裡：往上調整 */
+      }
+    }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="陣列 O(V²)"><div class="code-head">dijkstra()：掃一遍找 d 最小</div><pre class="code">void dijkstra(int s) {
+  for (int v = 0; v &lt; n; v++) {
+    d[v] = INF;
+    pi[v] = -1;
+    done[v] = 0;
+  }
+  d[s] = 0;
+  cntOrder = 0;
+  for (int k = 0; k &lt; n; k++) {
+    int u = -1;
+    for (int v = 0; v &lt; n; v++)            /* 在 S 外找 d 最小的頂點（平手取編號小的） */
+      if (!done[v] &amp;&amp; d[v] != INF &amp;&amp; (u == -1 || d[v] &lt; d[u])) u = v;
+    if (u == -1) break;                    /* 剩下的頂點都走不到 */
+    done[u] = 1;                           /* u 加入 S：d[u] 就是最短距離 */
+    order[cntOrder++] = u;
+    for (int v = 0; v &lt; n; v++)            /* relax u 的每一條出邊 */
+      if (w[u][v] != INF &amp;&amp; !done[v] &amp;&amp; d[u] + w[u][v] &lt; d[v]) {
+        d[v] = d[u] + w[u][v];
+        pi[v] = u;
+      }
+  }
+}</pre></div>
+            </div>
+          </details>
+          <h3>稀疏圖、稠密圖該選哪個</h3>
+          <p>heap 把「找最小」從 O(V) 降到 O(lg V)，代價是每次 decrease-key 從 O(1) 變成 O(lg V)。所以要比的是 V² 和 E lg V：</p>
+          <ul>
+            <li><b>稀疏圖</b>（E = O(V)，例如道路網、格點圖每個點最多 4 條邊）：heap 版 O(V lg V)，遠勝陣列版 O(V²)。V = 10<sup>4</sup>、E = 3 × 10<sup>4</sup> 時，約 5.3 × 10<sup>5</sup> 對 10<sup>8</sup>，heap 只要陣列的 0.5%。</li>
+            <li><b>稠密圖</b>（E = Θ(V²)）：heap 版變成 O(V² lg V)，反而比陣列版的 O(V²) 慢 lg V 倍；同樣 V = 10<sup>4</sup>、E = 4 × 10<sup>7</sup> 時，heap 約 5.3 × 10<sup>8</sup>，是陣列版的 5 倍多。</li>
+            <li><b>打平點</b>：E lg V ≈ V²，也就是 E ≈ V² / lg V。V = 10<sup>4</sup> 時約 7.5 × 10<sup>6</sup> 條邊。</li>
+            <li><b>Fibonacci heap</b> 的 O(E + V lg V) 兩種情況都不輸：稀疏時 O(V lg V)、稠密時 O(V²)。它是理論上最好的界，但常數大、實作複雜，實務上很少用；考題問「最好的時間複雜度」時寫它。</li>
+          </ul>
+          <p>還有兩個實作細節常被問：</p>
+          <ul>
+            <li><b>相鄰矩陣配 heap 沒有意義</b>：取出 u 後要找它的出邊，矩陣得掃一整列 O(V)，V 次就是 O(V²)，heap 省下的又賠回去了。heap 版要配<b>相鄰串列</b>。</li>
+            <li><b>不支援 decrease-key 的 heap</b>（例如 C++ 的 priority_queue）：relax 成功就把 (新的 d, v) 再 push 一次，取出時若 d 比 d[v] 大就是過期的、直接丟掉。heap 最多有 E 個元素，總共 O(E lg E) = O(E lg V)（因為 E ≤ V²，lg E ≤ 2 lg V）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="vs-prim">
+        <h2>和 Prim 比較：程式幾乎一樣，答案完全不同</h2>
+        <div class="panel prose">
+          <p><a href="../../data-structures/graph/minimum-spanning-tree.html#prim">Prim 演算法</a>和 Dijkstra 的骨架一模一樣：都從一個點開始長一棵樹，都用 priority queue 每次取出 key 最小的頂點，取出後更新鄰居的 key，也都可以用陣列 O(V²)、binary heap O((V + E) lg V)、Fibonacci heap O(E + V lg V) 實作。唯一的差別在<b>更新式</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Dijkstra</th><th>Prim</th></tr></thead>
+              <tbody>
+                <tr><td>key 的意義</td><td>d[v]：s 到 v 目前最短的<b>累加距離</b></td><td>key[v]：v 用<b>一條邊</b>接到樹上的最小權重</td></tr>
+                <tr><td>更新式</td><td><code>d[v] = min(d[v], d[u] + w(u, v))</code></td><td><code>key[v] = min(key[v], w(u, v))</code></td></tr>
+                <tr><td>得到的樹</td><td>最短路徑樹：每個頂點到 s 的距離最小</td><td>最小生成樹：所有邊的總和最小</td></tr>
+                <tr><td>圖</td><td>有向或無向</td><td>無向</td></tr>
+                <tr><td>負邊</td><td>可能算錯</td><td>沒問題（只比較邊的大小）</td></tr>
+                <tr><td>起點</td><td>結果依起點而定</td><td>任選，總成本不變</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩棵樹一般不同，「最短路徑樹就是 MST」「MST 上的路徑就是最短路徑」都是錯的，反例在 <a href="../../data-structures/graph/minimum-spanning-tree.html#vs-shortest-path">MST 頁的比較</a>。兩者都是 greedy；Kruskal 也是 greedy，而 Floyd-Warshall（籌備中）是 DP。</p>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>單一目的地、所有點對與建模</h2>
+        <div class="panel prose">
+          <p>Dijkstra 本身只解「單一起點到所有頂點」，其他問法都要轉一下：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問法</th><th>做法</th><th>時間（binary heap）</th></tr></thead>
+              <tbody>
+                <tr><td>單一點對 s → t</td><td>從 s 跑，<b>t 被取出時就停</b>（取出即確定）。最差情況和跑完一樣</td><td>O((V + E) lg V)</td></tr>
+                <tr><td>單一目的地：所有頂點 → t</td><td>把每條邊<b>反向</b>，從 t 跑一次；反向圖 t 到 v 的路徑就是原圖 v 到 t 的路徑。無向圖不用反向</td><td>O((V + E) lg V)，只要一次</td></tr>
+                <tr><td>多個起點，到最近的那個</td><td>加一個超級起點，連到每個起點、權重 0，跑一次</td><td>O((V + E) lg V)</td></tr>
+                <tr><td>所有點對</td><td>每個頂點各跑一次</td><td>O(V(V + E) lg V)；陣列版 O(V³)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>所有點對：跑 V 次 Dijkstra 還是 Floyd-Warshall</h3>
+          <ul>
+            <li><b>稀疏圖</b>：V 次 heap Dijkstra 是 O(V² lg V)，比 Floyd-Warshall（籌備中）的 Θ(V³) 快。V = 1000、E = 4000 時約 5 × 10<sup>7</sup> 對 10<sup>9</sup>。</li>
+            <li><b>稠密圖</b>：V 次 heap 版變成 O(V³ lg V)，不划算；V 次陣列版是 O(V³)，和 Floyd-Warshall 同級，而 Floyd-Warshall 只有三層迴圈、常數小，還允許負邊，通常選它。</li>
+            <li><b>有負邊</b>：不能直接跑 V 次 Dijkstra，用 Floyd-Warshall 或 Johnson（皆籌備中）。Johnson 總共 O(V(V + E) lg V)（binary heap）或 O(VE + V² lg V)（Fibonacci heap），適合稀疏圖。</li>
+          </ul>
+          <h3>建模：成本在點上、乘法的可靠度</h3>
+          <ul>
+            <li><b>點權（格點）</b>：每格有「進入成本」c(v)，就對每對相鄰格建<b>有向邊</b> u→v，權重 c(v)。兩個方向權重不同，所以一定要是有向圖；成本非負就能用 Dijkstra。格點圖每個點最多 4 條邊，E ≈ 4N，heap 版 O(N lg N)，陣列版 O(N²)：4K 影像約 830 萬像素，兩者差幾十萬倍。</li>
+            <li><b>「每步走最便宜的鄰格」不是 Dijkstra</b>：那是只看一步的 greedy，沒有比較整條路徑的累積成本，很容易被一開始便宜、後面很貴的區域困住。Dijkstra 的 greedy 比的是<b>從起點累積的 d</b>，這是它正確的關鍵。</li>
+            <li><b>最可靠路徑</b>：每條邊有成功機率 p ∈ (0, 1]，要讓乘積最大。取 −log p 當邊權：乘積最大 ⇔ Σ(−log p) 最小，而且 −log p ≥ 0，可以用 Dijkstra。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="properties">
+        <h2>觀念題：唯一性、邊權變換、最短路徑條數</h2>
+        <div class="panel prose">
+          <h3>最短距離唯一，最短路徑不一定唯一</h3>
+          <p>δ(s, v) 是一個數，由圖決定；但達到這個數的路徑可以有好幾條。平手時先取誰、π 記哪一個，只影響最短路徑樹選了哪一條，不影響 d。注意：<b>「邊權互不相同 → 唯一」是 MST 的性質，最短路徑不成立</b>，因為比的是路徑的<b>總和</b>：s→a 1、a→t 4 和 s→b 2、b→t 3 四條邊權重都不同，兩條路都是 5。</p>
+          <h3>邊權變換：什麼會改變最短路徑</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>對每條邊做的事</th><th>最短路徑會變嗎</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>乘上常數 c &gt; 0</td><td>不會</td><td>每條路徑都乘 c，大小順序不變；δ 也乘 c</td></tr>
+                <tr><td>加上常數 c &gt; 0</td><td><b>可能會</b></td><td>k 條邊的路徑多加 k·c，邊數多的路吃虧</td></tr>
+                <tr><td>平方（邊權為正）</td><td><b>可能會</b></td><td>3 條權重 1 的路（3）對直達 2：平方後 3 對 4，換人</td></tr>
+                <tr><td>w(u, v) + h(u) − h(v)（Johnson）</td><td>不會</td><td>每條 s ⇝ t 路徑都剛好多 h(s) − h(t)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dijkstra-add-constant"></div>
+            <figcaption><b>圖 4</b>：(a) 原圖 s 到 t 最短是走三條邊的 3（綠色），直達要 4；(b) 每條邊都加 2 之後，三條邊的路變成 9，直達只有 6，最短路徑換成直達邊。所以「把負邊都加成非負再跑 Dijkstra」是錯的。</figcaption>
+          </figure>
+          <h3>數最短路徑的條數</h3>
+          <p>題目問「s 到 t 的最短路徑有幾條」時，在 Dijkstra 的順序上多做一個 DP：cnt[s] = 1，依取出順序（d 由小到大）處理每個 u，對每條邊 (u, v)，如果 d[u] + w(u, v) = d[v]（u 是 v 在某條最短路徑上的前一點），就 cnt[v] += cnt[u]。要求<b>邊權 &gt; 0</b>：有 0 權重邊時，d 相同的兩個頂點互相是前一點，處理順序會出錯；有 0 權重的環時條數甚至是無限多。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countPaths() 數最短路徑條數</summary>
+            <div class="code-block"><div class="code-head">countPaths()：先跑 dijkstra()，再依取出順序累加</div><pre class="code">void countPaths(int s) {
+  dijkstra(s);                             /* 先求 d 與取出順序 */
+  for (int v = 0; v &lt; n; v++) cnt[v] = 0;
+  cnt[s] = 1;
+  for (int k = 0; k &lt; cntOrder; k++) {     /* 依 d 由小到大處理 */
+    int u = order[k];
+    for (int v = 0; v &lt; n; v++)
+      if (w[u][v] != INF &amp;&amp; d[u] + w[u][v] == d[v])
+        cnt[v] += cnt[u];                  /* 經過 u 的最短路徑也到得了 v */
+  }
+}</pre></div>
+          </details>
+          <p>例：無向圖 S—A 1、S—B 2、A—B 1、A—C 3、B—C 2、B—D 4、C—D 1，從 S 出發 d = (S 0, A 1, B 2, C 4, D 5)。B 有兩條（S—B、S—A—B），C 由 A（1 + 3 = 4）和 B（2 + 2 = 4）都能等長到達，cnt[C] = 1 + 2 = 3；D 只能由 C 等長到達（B 那條是 6），cnt[D] = 3。（已用程式驗算。）</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>追蹤取出順序、每步 d / π、priority queue 內容</td><td>很常考</td><td>每次取 S 外 d 最小（注意平手規則）；只 relax 取出頂點的出邊、只更新 S 外的頂點；每次取出抄一列；檢查取出的 d 不遞減</td><td><a class="q-link" href="#q-al-dijkstra-04">例題</a> <a class="q-link" href="#q-al-dijkstra-05">例題</a></td></tr>
+                <tr><td>有負邊：能不能用、反例、改用什麼</td><td>很常考</td><td>Dijkstra 取出即定案需要邊權 ≥ 0，負邊「可能」出錯；先找環確認沒有負環；單源用 Bellman-Ford，全點對用 Floyd-Warshall / Johnson</td><td><a class="q-link" href="#q-ncu-115-software-8">例題</a> <a class="q-link" href="#q-ncku-115-software-ii-3">例題</a> <a class="q-link" href="#q-ncu-113-software-11">例題</a> <a class="q-link" href="#q-al-dijkstra-07">例題</a></td></tr>
+                <tr><td>實作與複雜度：陣列、heap、Fibonacci heap</td><td>常考</td><td>V 次 extract-min + ≤ E 次 decrease-key，乘上每次成本；稠密圖選陣列 O(V²)、稀疏圖選 heap</td><td><a class="q-link" href="#q-ncku-115-software-ii-4">例題</a> <a class="q-link" href="#q-al-dijkstra-02">例題</a> <a class="q-link" href="#q-al-dijkstra-06">例題</a></td></tr>
+                <tr><td>演算法分類：greedy 或 DP、和 Prim 比較</td><td>常考</td><td>Dijkstra、Prim、Kruskal 是 greedy；Floyd-Warshall、LCS 是 DP；Prim 只比單一邊權</td><td><a class="q-link" href="#q-nycu-110-software-7">例題</a> <a class="q-link" href="#q-nycu-111-software-6">例題</a> <a class="q-link" href="#q-ncu-115-software-4">例題</a> <a class="q-link" href="#q-al-dijkstra-03">例題</a></td></tr>
+                <tr><td>情境建模：格點、單一目的地、所有點對</td><td>常考</td><td>點權 → 有向邊權；目的地 → 反向圖；全點對：稀疏跑 V 次 Dijkstra、稠密用 Floyd-Warshall</td><td><a class="q-link" href="#q-ncku-115-software-ii-4">例題</a> <a class="q-link" href="#q-al-dijkstra-11">例題</a> <a class="q-link" href="#q-al-dijkstra-12">例題</a></td></tr>
+                <tr><td>正確性證明</td><td>偶爾</td><td>反證：第一個出錯的 u、最短路徑上第一個 S 外的 y；d[y] = δ(s, y) ≤ δ(s, u) ≤ d[u] ≤ d[y]；指出用到非負邊權的那一步</td><td><a class="q-link" href="#q-al-dijkstra-08">例題</a> <a class="q-link" href="#q-al-dijkstra-09">例題</a></td></tr>
+                <tr><td>觀念：唯一性、邊權加／乘常數、最短路徑條數</td><td>偶爾</td><td>乘正數不變、加常數會變；權重互異不保證唯一；條數依 d 由小到大累加</td><td><a class="q-link" href="#q-ncu-113-software-12">例題</a> <a class="q-link" href="#q-al-dijkstra-10">例題</a> <a class="q-link" href="#q-al-dijkstra-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 頂點第一次被 relax 更新，d 就確定了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 被更新只代表找到一條路；從 priority queue 取出時才確定，之前可能被改好幾次</span> <a class="q-link" href="#q-al-dijkstra-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 直達邊就是最短路徑</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 繞路可能更短；有負邊時連 Dijkstra 都不能信，要用 Bellman-Ford</span> <a class="q-link" href="#q-ncu-113-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有負邊 Dijkstra 一定算錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是「可能」算錯、沒有保證；例如只有起點的出邊是負的時仍然正確</span> <a class="q-link" href="#q-al-dijkstra-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把每條邊都加一個常數變成非負，就能用 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊數多的路徑被加得多，最短路徑會改變；乘正數才不變</span> <a class="q-link" href="#q-al-dijkstra-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 無向圖有負邊時，改用 Bellman-Ford 就能算出最短距離</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 無向的負邊來回走就是負環，最短距離沒有定義，Bellman-Ford 也只能回報負環</span> <a class="q-link" href="#q-al-dijkstra-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Dijkstra 是動態規劃</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是 greedy：每次取 d 最小、不反悔；Floyd-Warshall 才是 DP</span> <a class="q-link" href="#q-nycu-110-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 heap 一定比陣列快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 稠密圖 E = Θ(V²) 時 heap 版 O(V² lg V) 比陣列版 O(V²) 慢</span> <a class="q-link" href="#q-al-dijkstra-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 邊權互不相同，最短路徑就唯一</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 MST 的性質；不同路徑的總和可以相等</span> <a class="q-link" href="#q-al-dijkstra-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每一步走成本最低的鄰居，就是最短路徑</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只看一步的 greedy 會被困住；Dijkstra 比的是從起點累積的距離</span> <a class="q-link" href="#q-ncku-115-software-ii-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 求所有點到 t 的距離要跑 V 次 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 把邊反向，從 t 跑一次就好</span> <a class="q-link" href="#q-al-dijkstra-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="dijkstra"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz-core.js?v=b45af75f"></script>
+  <script src="../../../assets/js/viz/algorithms/dijkstra.js?v=b45af75f"></script>
+</body>
+</html>
