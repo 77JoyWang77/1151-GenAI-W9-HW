@@ -406,7 +406,7 @@
 
 ```js
 {
-  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub }],
+  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub, tone }],  // tone："red" | "black"，和 state 無關的固定底色（例如紅黑樹），外框仍依 state
   edges:    [{ from, to, state, directed: false, dashed: false }],   // dashed：虛線（例如 claim edge、可能但尚未發生的關係）
   pointers: [{ id, label, target: nodeId, dir: "up"|"down"|"left"|"right", state }],
   labels:   [{ id, x, y, text, cls: "title"|"strong"|"warn", anchor: "start"|"middle"|"end" }],
@@ -435,6 +435,8 @@ Player 的其他選項與方法：
 | `removed` | 紅 | 將被刪除 |
 | `visited` | 青 | 已經走過 |
 | `muted` / `ghost` | 淡灰 / 虛線 | 不重要、哨兵（如 eos）/ 空位 |
+
+節點本身有固定屬性要上色時（例如紅黑樹的紅、黑），用 `tone` 而不是新增 state：`tone` 決定底色，`state` 照舊決定外框，兩種意義可以同時看得出來。
 
 ### 9.5 動畫規則
 

@@ -276,7 +276,7 @@
           g._shape.setAttribute("width", w); g._shape.setAttribute("height", hh);
         } else g._shape.setAttribute("r", r);
         g._geom = { shape, w, h: hh, r };
-        g.setAttribute("class", "vnode s-" + (n.state || "default"));
+        g.setAttribute("class", "vnode s-" + (n.state || "default") + (n.tone ? " tone-" + n.tone : "")); // tone：和 state 無關的固定底色（例如紅黑樹的紅、黑）
         g._label.textContent = n.label == null ? "" : n.label;
         g._sub.textContent = n.sub || "";
         g._sub.setAttribute("y", shape === "box" ? hh / 2 + 15 : r + 15);

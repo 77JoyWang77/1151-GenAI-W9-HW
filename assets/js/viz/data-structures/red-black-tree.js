@@ -254,7 +254,8 @@
   // ==CODE-END==
 
   // 紅黑的畫法：黑 = 方形、紅 = 圓形
-  const SHAPE = (c) => (c === "R" ? { shape: "circle", r: 20 } : { shape: "box", w: 38, h: 38 });
+  // 形狀之外再加 tone 上色：紅 = 紅底、黑 = 黑底；外框仍是 state（處理中、找到等）
+  const SHAPE = (c) => (c === "R" ? { shape: "circle", r: 20, tone: "red" } : { shape: "box", w: 38, h: 38, tone: "black" });
   const CN = (c) => (c === "R" ? "紅" : "黑");
 
   register("rbt", function (root) {
@@ -342,11 +343,11 @@
         if (opt.nil.par !== null) edges.push({ from: opt.nil.par, to: "nil", state: "muted", dashed: true });
       }
       // 圖例：方形 = 黑、圓形 = 紅（每一格都畫，不靠顏色）
-      nodes.push({ id: "lgB", label: "", x: 30, y: H - 24, shape: "box", w: 30, h: 30, state: "default" });
-      nodes.push({ id: "lgR", label: "", x: 140, y: H - 24, shape: "circle", r: 15, state: "default" });
+      nodes.push({ id: "lgB", label: "", x: 30, y: H - 24, shape: "box", w: 30, h: 30, state: "default", tone: "black" });
+      nodes.push({ id: "lgR", label: "", x: 140, y: H - 24, shape: "circle", r: 15, state: "default", tone: "red" });
       const labels = [
-        { id: "lgBt", x: 52, y: H - 24, text: "方形 = 黑", anchor: "start" },
-        { id: "lgRt", x: 162, y: H - 24, text: "圓形 = 紅", anchor: "start" },
+        { id: "lgBt", x: 52, y: H - 24, text: "黑（方形）", anchor: "start" },
+        { id: "lgRt", x: 162, y: H - 24, text: "紅（圓形）", anchor: "start" },
       ];
       if (opt.info) labels.push({ id: "info", x: W - 16, y: H - 24, text: opt.info, anchor: "end", cls: "strong" });
       if (rootId === null && !opt.nil) labels.push({ id: "empty", x: W / 2, y: 160, text: "（空樹 root = NULL）" });
@@ -625,8 +626,8 @@
     Object.assign(nd("fgB", "", 24, y, "B"), { w: 26, h: 26 }), Object.assign(nd("fgR", "", 134, y, "R"), { r: 13 }),
   ];
   const legendText = (y) => [
-    { id: "fgBt", x: 44, y, text: "方形 = 黑", anchor: "start" },
-    { id: "fgRt", x: 154, y, text: "圓形 = 紅", anchor: "start" },
+    { id: "fgBt", x: 44, y, text: "黑（方形）", anchor: "start" },
+    { id: "fgRt", x: 154, y, text: "紅（圓形）", anchor: "start" },
   ];
 
   // 圖 1：一棵合法的紅黑樹，畫出 NIL，標出每條路徑的黑節點數
