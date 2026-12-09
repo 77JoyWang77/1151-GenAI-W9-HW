@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bellman-Ford Algorithm Bellman-Ford 演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="Bellman-Ford：relax 與最短路徑樹、V−1 輪的理由、負環偵測與找出、邊的順序、差分約束、和 Dijkstra 比較">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a9d6678e">
+  <script src="../../../assets/js/theme.js?v=a9d6678e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/bellman-ford" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Bellman-Ford Algorithm Bellman-Ford 演算法</nav>
+      <div class="topic-head">
+        <h1>Bellman-Ford Algorithm Bellman-Ford 演算法<small>允許負權重邊的單源最短路徑：|V| − 1 輪 relax 所有邊，第 |V| 輪抓出負環</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">shortest path</span>
+          <span class="chip">negative weight</span>
+          <span class="chip">negative cycle</span>
+          <span class="chip">difference constraints</span>
+          <span class="chip">relaxation</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>單源最短路徑與負權重邊</h2>
+        <div class="panel prose">
+          <p>給一張有向加權圖 G = (V, E) 和一個起點 s，想知道 s 到每個頂點最便宜要花多少。這就是 <span class="term">Single-Source Shortest Paths<small>（單源最短路徑）</small></span>。邊的權重可以是距離、時間、費用，也可以是<b>負的</b>：例如「走這條路線會拿到補助」「這筆換匯會賺錢」，或是後面會講的差分約束，邊權本來就有正有負。</p>
+          <p>如果所有邊的權重都一樣，用 <a href="../../data-structures/graph/bfs-dfs.html">BFS</a> 一層一層往外擴，就能找到「邊數最少」的路徑。權重不一樣時，邊數少不代表比較便宜；邊權全部非負時可以用 Dijkstra 演算法（籌備中）；一旦出現負權重，Dijkstra 就可能算錯（本頁最後有反例），這時要用 <span class="term">Bellman-Ford Algorithm<small>（Bellman-Ford 演算法）</small></span>。它比較慢，但能處理負邊，還能告訴你圖上有沒有負環。</p>
+          <h3>定義</h3>
+          <ul>
+            <li>一條路徑 p = ⟨v<sub>0</sub>, v<sub>1</sub>, …, v<sub>k</sub>⟩ 的權重 w(p) 是路上所有邊權的總和。</li>
+            <li><b>最短距離</b> δ(s, v)：所有 s 到 v 的路徑中最小的權重；沒有路可以到 v 時 δ(s, v) = ∞。</li>
+            <li><span class="term">Negative-Weight Cycle<small>（負環）</small></span>：權重總和 &lt; 0 的環。</li>
+          </ul>
+          <h3>負環讓最短路徑失去意義</h3>
+          <p>如果 s 走得到一個負環，每繞一圈總權重就再變小一點，可以無限繞下去，所以從這個負環走得到的頂點，最短距離是 <b>−∞</b>，「最短路徑」沒有定義。注意兩個細節：(1) 只有「s 走得到負環」而且「從負環走得到」的頂點受影響，和 s 不相連的負環完全不影響答案；(2) 負<b>邊</b>不等於負<b>環</b>，只要每個環的總和 ≥ 0，有負邊的圖最短路徑照樣有定義。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bellman-ford-neg-cycle"></div>
+            <figcaption><b>圖 1</b>：(a) S 走得到環 A→B→C→A（1 − 3 + 1 = −1），A、B、C 和環走得到的 D 最短距離都是 −∞；(b) 同一個負環，但 S 走不到它，S 到 D 的最短距離照常是 4，環上的頂點對 S 來說是 ∞（走不到）。</figcaption>
+          </figure>
+          <p>反過來說，沒有負環時，最短路徑一定可以取成<b>簡單路徑</b>（不重複經過頂點）：路徑中如果有環，環的權重 ≥ 0，拿掉它不會變長。簡單路徑最多經過 |V| 個頂點，也就是最多 <b>|V| − 1 條邊</b>。這個數字就是 Bellman-Ford 要跑幾輪的來源。</p>
+        </div>
+      </section>
+
+      <section id="relaxation">
+        <h2>共通基礎：relax、三角不等式與最短路徑樹</h2>
+        <div class="panel prose">
+          <p>Bellman-Ford、Dijkstra、DAG 最短路徑這些演算法，骨架都一樣：替每個頂點維護兩個值，再反覆對邊做 relax。</p>
+          <ul>
+            <li><b>d[v]</b>：目前找到的 s 到 v 的距離。一開始 d[s] = 0、其他 ∞。它永遠是某條真實路徑的長度，所以 <b>d[v] ≥ δ(s, v)</b>（上界性質），只會越變越小。</li>
+            <li><b>π[v]</b>：那條路徑上 v 的前一個頂點（predecessor），用來把路徑還原出來。</li>
+          </ul>
+          <p><span class="term">Relaxation<small>（鬆弛）</small></span>一條邊 (u, v)，就是問「先走到 u、再走這條邊，會不會比目前到 v 的路更近？」會的話就更新：</p>
+          <pre class="formula">if d[u] + w(u, v) &lt; d[v]:
+    d[v] = d[u] + w(u, v)
+    π[v] = u</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bellman-ford-relax"></div>
+            <figcaption><b>圖 2</b>：relax 邊 (u, v)，權重 2。(a) d[u] + 2 = 5 比 d[v] = 9 小，更新 d[v] = 5、π[v] = u；(b) 5 不比 d[v] = 4 小，什麼都不改。</figcaption>
+          </figure>
+          <p>實作要注意 <b>d[u] = ∞ 時不能 relax</b>：還沒有路走到 u，就不能用 u 去更新別人。用一個很大的整數代表 ∞ 時，「∞ + 負數」會變成比 ∞ 小的數，被誤當成一條路，所以要先判斷 d[u] != INF。</p>
+          <details class="code-fold">
+            <summary>看程式碼：initSingleSource() 與 relax()</summary>
+            <div class="code-block"><div class="code-head">initSingleSource() 與 relax()</div><pre class="code">void initSingleSource(int s) {
+  for (int v = 0; v &lt; n; v++) {
+    d[v] = INF;           /* 還不知道怎麼走到 v */
+    pi[v] = -1;
+  }
+  d[s] = 0;               /* 起點到自己距離 0 */
+}
+
+int relax(int u, int v, int w) {
+  if (d[u] != INF &amp;&amp; d[u] + w &lt; d[v]) {   /* 先到 u 再走 (u,v) 比較近 */
+    d[v] = d[u] + w;
+    pi[v] = u;
+    return 1;
+  }
+  return 0;               /* d[u] = ∞ 時不能 relax：∞ 加負數還是 ∞ */
+}</pre></div>
+          </details>
+          <h3>三個撐起正確性的性質</h3>
+          <ul>
+            <li><b>最佳子結構</b>：最短路徑的任何一段子路徑也是最短路徑。如果 s ⇝ u → v 是到 v 的最短路徑，那 s ⇝ u 一定是到 u 的最短路徑，否則換成更短的那條，整條也會更短。所以「算出 d[u] 再 relax (u, v)」就能得到 d[v]。</li>
+            <li><span class="term">Triangle Inequality<small>（三角不等式）</small></span>：對每條邊 (u, v)，δ(s, v) ≤ δ(s, u) + w(u, v)。到 v 的最短路不會比「先最短到 u 再走 (u, v)」還長。演算法結束時，d 對每條邊都滿足這個不等式，也就是<b>沒有邊能再 relax</b>。</li>
+            <li><b>Path-relaxation 性質</b>：若 ⟨s = v<sub>0</sub>, v<sub>1</sub>, …, v<sub>k</sub>⟩ 是一條最短路徑，只要 (v<sub>0</sub>,v<sub>1</sub>)、(v<sub>1</sub>,v<sub>2</sub>)、…、(v<sub>k−1</sub>,v<sub>k</sub>) <b>依序</b>被 relax 過（中間可以夾雜其他邊、其他次 relax），之後 d[v<sub>k</sub>] 就等於 δ(s, v<sub>k</sub>)，不會再變。</li>
+          </ul>
+          <h3>最短路徑樹</h3>
+          <p>演算法結束（而且沒有負環）時，把每個 v 連到 π[v]，得到一棵以 s 為根的樹，叫 <span class="term">Shortest-Path Tree<small>（最短路徑樹）</small></span>：樹上從 s 到 v 的路徑就是一條最短路徑。要印出 s 到 v 的路徑，從 v 沿 π 往回走到 s，再倒過來。最短路徑樹和最小生成樹是不同的東西，可以看 <a href="../../data-structures/graph/minimum-spanning-tree.html">MST 頁的比較</a>。</p>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>Bellman-Ford：|V| − 1 輪，每輪 relax 所有邊</h2>
+        <div class="panel prose">
+          <p>Bellman-Ford 的做法非常直接：不挑順序、不用 priority queue，<b>每一輪把所有邊照固定順序各 relax 一次</b>，總共跑 |V| − 1 輪；最後再掃一次所有邊，如果還有邊能 relax，就代表有負環。</p>
+          <ol>
+            <li><b>初始化</b>：d[s] = 0，其他 d = ∞、π = 無。</li>
+            <li><b>主迴圈</b>：重複 |V| − 1 輪，每輪對每條邊 (u, v) 做 relax。</li>
+            <li><b>第 |V| 輪檢查</b>：再看一次每條邊，若 d[u] + w(u, v) &lt; d[v]，回傳「有負環」；否則 d[] 就是最短距離，π 構成最短路徑樹。</li>
+          </ol>
+          <p>下面的程式多了一個常見的改良：某一輪整輪都沒有更新，就<b>提前停止</b>（為什麼可以停，後面「邊的順序與提前停止」會解釋）。不加這行也完全正確，只是固定跑滿 |V| − 1 輪。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bellmanFord()（含提前停止與負環檢查）</summary>
+            <div class="code-block"><div class="code-head">bellmanFord()：回傳 1 表示沒有負環、0 表示有</div><pre class="code">int bellmanFord(int s) {
+  initSingleSource(s);
+  passes = 0;
+  for (int i = 1; i &lt;= n - 1; i++) {      /* 最多 |V|-1 輪 */
+    int changed = 0;
+    for (int j = 0; j &lt; m; j++)           /* 每一輪照順序 relax 每一條邊 */
+      if (relax(e[j].u, e[j].v, e[j].w)) changed = 1;
+    passes = i;
+    if (!changed) break;                  /* 整輪沒有更新：之後也不會再變，提前停止 */
+  }
+  for (int j = 0; j &lt; m; j++)             /* 第 |V| 輪：還能變小就代表有負環 */
+    if (d[e[j].u] != INF &amp;&amp; d[e[j].u] + e[j].w &lt; d[e[j].v])
+      return 0;
+  return 1;                               /* 沒有負環，d[] 就是最短距離 */
+}</pre></div>
+          </details>
+          <h3>例子：照給定的順序追蹤</h3>
+          <p>頂點 S、A、B、C、D，起點 S。每一輪照這個順序處理 8 條邊（u→v: 權重）：</p>
+          <pre class="formula">A→C: 2   C→D: 3   B→A: −3   S→A: 5   S→B: 4   B→D: 7   D→B: −1   A→D: 6</pre>
+          <p>考題常說「依照下列順序 relax」，就要<b>嚴格照題目的順序</b>一條一條做，而且同一輪中前面的邊剛更新的值，後面的邊會立刻用到。</p>
+          <ul>
+            <li><b>第 1 輪</b>：A→C、C→D、B→A 的起點都還是 ∞，不能 relax；S→A 得 A = 5；S→B 得 B = 4；B→D 得 D = 4 + 7 = 11；D→B：11 − 1 = 10 不比 4 小；A→D：5 + 6 = 11 不比 11 小。</li>
+            <li><b>第 2 輪</b>：A→C 得 C = 5 + 2 = 7；C→D 得 D = 7 + 3 = 10；B→A：4 − 3 = 1 &lt; 5，A = 1、π[A] = B；S→A、S→B、B→D、D→B 都不變；A→D：1 + 6 = 7 &lt; 10，D = 7、π[D] = A。</li>
+            <li><b>第 3 輪</b>：A→C：1 + 2 = 3 &lt; 7，C = 3；C→D：3 + 3 = 6 &lt; 7，D = 6、π[D] = C；其他不變。</li>
+            <li><b>第 4 輪</b>：所有邊都不能再 relax，提前停止。第 |V| 輪檢查也通過：沒有負環。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>每輪結束時 d / π</th><th>S</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
+              <tbody>
+                <tr><th>初始</th><td>0</td><td>∞</td><td>∞</td><td>∞</td><td>∞</td></tr>
+                <tr><th>第 1 輪</th><td>0</td><td>5 / S</td><td>4 / S</td><td>∞</td><td>11 / B</td></tr>
+                <tr><th>第 2 輪</th><td>0</td><td><b>1 / B</b></td><td>4 / S</td><td>7 / A</td><td>7 / A</td></tr>
+                <tr><th>第 3 輪</th><td>0</td><td>1 / B</td><td>4 / S</td><td><b>3 / A</b></td><td><b>6 / C</b></td></tr>
+                <tr><th>第 4 輪</th><td>0</td><td>1 / B</td><td>4 / S</td><td>3 / A</td><td>6 / C</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最短距離 A = 1、B = 4、C = 3、D = 6，最短路徑樹是 S→B→A→C→D（S→B、B→A、A→C、C→D）。注意兩件事：直達邊 S→A = 5 不是到 A 的最短路，繞 B 再走負邊才是 1；D 的值從 11 → 10 → 7 → 6 改了好幾次，每次都是因為它前面的頂點變得更近。這個例子的最短路徑樹有 4 層，卻 3 輪就算完，原因是第 3 輪裡 A→C 剛好排在 C→D 前面。</p>
+        </div>
+      </section>
+
+      <section id="why">
+        <h2>為什麼 |V| − 1 輪就夠、第 |V| 輪為什麼抓得到負環</h2>
+        <div class="panel prose">
+          <h3>|V| − 1 輪就夠</h3>
+          <p>假設 s 走不到負環。任取一個走得到的頂點 v，它有一條最短路徑是簡單路徑 s = v<sub>0</sub> → v<sub>1</sub> → … → v<sub>k</sub> = v，而且 k ≤ |V| − 1。</p>
+          <ul>
+            <li>第 1 輪會 relax 所有邊，當然包括 (v<sub>0</sub>, v<sub>1</sub>)。那時 d[v<sub>0</sub>] = 0 已經正確，所以 d[v<sub>1</sub>] 變成 δ(s, v<sub>1</sub>)。</li>
+            <li>第 2 輪會 relax 到 (v<sub>1</sub>, v<sub>2</sub>)，那時 d[v<sub>1</sub>] 已經正確，所以 d[v<sub>2</sub>] 正確。</li>
+            <li>依此類推，<b>第 i 輪結束時 d[v<sub>i</sub>] 一定正確</b>，第 k 輪後 d[v] = δ(s, v)。</li>
+          </ul>
+          <p>這就是 path-relaxation 性質：每一輪至少把最短路徑「往前推進一條邊」。最長的簡單路徑有 |V| − 1 條邊，所以 |V| − 1 輪後所有頂點都正確。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bellman-ford-path-rounds"></div>
+            <figcaption><b>圖 3</b>：s 到 v4 的最短路徑有 4 條邊。不管邊的順序怎麼排，第 i 輪一定會處理到路徑上的第 i 條邊，所以第 i 輪後 d[vi] 一定正確；順序剛好由前到後時，甚至一輪就能推到底。</figcaption>
+          </figure>
+          <p>注意「第 i 輪後保證正確」是<b>最差情況</b>的保證。同一輪中，前面的邊更新過的值會立刻被後面的邊拿去用，所以順序好的時候，一輪可以往前推好幾條邊。</p>
+          <h3>第 |V| 輪抓得到負環</h3>
+          <p><b>沒有負環 → 檢查通過</b>：|V| − 1 輪後每個 d 都是 δ，由三角不等式 δ(s, v) ≤ δ(s, u) + w(u, v)，沒有任何邊還能 relax。</p>
+          <p><b>有負環 → 檢查一定失敗</b>：設 s 走得到負環 v<sub>0</sub> → v<sub>1</sub> → … → v<sub>k</sub> = v<sub>0</sub>，總權重 &lt; 0。用反證法，假設檢查時每條邊都不能 relax，那麼環上每條邊都有 d[v<sub>i</sub>] ≤ d[v<sub>i−1</sub>] + w(v<sub>i−1</sub>, v<sub>i</sub>)。把 k 條不等式加起來，左右兩邊的 d 是同一批頂點，互相抵消，剩下 0 ≤ 環的總權重 &lt; 0，矛盾。所以環上至少有一條邊還能 relax。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話：沒有負環時，最短路徑最多 |V| − 1 條邊，|V| − 1 輪一定算完；算完還能變小，就只剩一個解釋：有走得到的負環。</p></div>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入有向加權邊（格式「起點&gt;終點:權重」，可以有負權重，邊的輸入順序就是每一輪 relax 的順序）和起點，看每一輪逐邊 relax：藍色是正在處理但沒有更新的邊，橘色表示這一步更新了 d 和 π；右邊的表格每一列是一輪結束時的 d / π，紫色是該輪改過的值。主迴圈結束後做第 |V| 輪檢查：沒有負環時，綠色的邊就是最短路徑樹；有負環時會用 π 找出負環並標成紅色。按「顯示：逐邊」可以切換成一輪一步。「順序好」「順序壞」是同一張圖換了邊的順序，前者 1 輪就收斂，後者要跑滿 |V| − 1 = 4 輪。</p>
+        </div>
+        <div class="viz" data-viz="bf-run"></div>
+      </section>
+
+      <section id="edge-order">
+        <h2>邊的順序與提前停止</h2>
+        <div class="panel prose">
+          <p>Bellman-Ford 沒有規定每一輪要用什麼順序處理邊。這個自由度帶來三個常考的結論：</p>
+          <ol>
+            <li><b>最終答案和順序無關</b>：沒有負環時，跑完一定是 d[v] = δ(s, v)，最短距離只有一個值。順序只影響<b>中間每一輪的 d</b>、需要幾輪，以及有多條一樣短的路徑時 π 選到哪一條。所以追蹤題「第 k 輪後的 d」一定要照題目給的順序做，換個順序答案就不同。</li>
+            <li><b>輪數可以少到 1 輪</b>：如果邊的順序讓最短路徑樹上的邊<b>由淺到深</b>出現（父邊排在子邊前面），每條樹邊被處理時，起點的 d 已經是最終值，第 1 輪就全部正確。DAG 依 Topological Sort 拓撲排序（籌備中）的順序處理每個頂點的出邊就是這種情況，所以 DAG 上的最短路徑只要一輪 relax，Θ(V + E)，而且負邊也沒關係（DAG 不會有環）。</li>
+            <li><b>最差要 |V| − 1 輪</b>：樹邊<b>由深到淺</b>排時，每一輪只能往下推進一層。若最短路徑樹最深的頂點用了 h 條邊，不管順序怎麼排，h 輪內一定收斂；h 最大是 |V| − 1。</li>
+          </ol>
+          <p>拿動畫裡「順序好／順序壞」這張圖算一次（6 條邊、5 個頂點、起點 S，最短路徑 S→A→B→C→D 有 4 條邊）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>邊的順序</th><th>每一輪更新了什麼</th><th>收斂輪數 P</th><th>實際跑的輪數</th></tr></thead>
+              <tbody>
+                <tr><td>S→A, S→C, A→B, A→D, B→C, C→D（由淺到深）</td><td>第 1 輪：A = 2、C = 6、B = 1、D = 7、C = 4、D = 2；第 2 輪：無</td><td>1</td><td>2</td></tr>
+                <tr><td>C→D, B→C, A→D, A→B, S→C, S→A（倒過來）</td><td>第 1 輪：C = 6、A = 2；第 2 輪：D = 4、B = 1；第 3 輪：C = 4；第 4 輪：D = 2</td><td>4</td><td>4（|V| − 1 輪跑滿）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種順序最後都得到 A = 2、B = 1、C = 4、D = 2，只有過程不同。</p>
+          <h3>提前停止與「收斂需要幾輪」</h3>
+          <p>如果某一輪把所有邊都看過，<b>沒有任何 d 改變</b>，下一輪看到的 d 完全一樣，結果也會一樣，之後永遠不會再變，可以直接停（程式裡的 <code>if (!changed) break;</code>）。停下來之後第 |V| 輪的檢查一定通過，因為那一輪已經證明沒有邊能 relax。</p>
+          <p>考題常用的定義是：「<b>第 P + 1 輪沒有任何改進，就說需要 P 輪收斂</b>」。注意兩個數字的差別：</p>
+          <ul>
+            <li><b>收斂輪數 P</b>：最後一次有更新的那一輪。</li>
+            <li><b>實際跑的輪數</b>：有提前停止時是 P + 1（多跑一輪才知道沒有變化），除非 P 已經是 |V| − 1。</li>
+          </ul>
+          <p>本頁前面的例子 P = 3、實際跑 4 輪；「順序好」那張圖 P = 1、實際跑 2 輪。</p>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度：O(VE)</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>部分</th><th>邊串列／adjacency list</th><th>adjacency matrix</th></tr></thead>
+              <tbody>
+                <tr><td>初始化</td><td>Θ(V)</td><td>Θ(V)</td></tr>
+                <tr><td>一輪 relax 所有邊</td><td>Θ(E)</td><td>Θ(V²)（要掃整個矩陣才找得到所有邊）</td></tr>
+                <tr><td>主迴圈 |V| − 1 輪</td><td>O(VE)</td><td>O(V³)</td></tr>
+                <tr><td>第 |V| 輪檢查</td><td>Θ(E)</td><td>Θ(V²)</td></tr>
+                <tr><td><b>總計</b></td><td><b>O(VE)</b></td><td><b>O(V³)</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>O(VE) 是「最差情況」：有提前停止時，邊的順序好的話 2 輪就停，最好情況是 Θ(V + E)；最差（每一輪都還在更新）仍要 |V| − 1 輪。稠密圖 E 接近 V²，O(VE) 就是 O(V³)。空間只要 d[]、π[] 和邊本身，Θ(V + E)。</p>
+          <p>和邊權非負時用的 Dijkstra 演算法（籌備中）比，O(VE) 慢很多（Dijkstra 用 binary heap 是 O((V + E) log V)）。Bellman-Ford 用速度換到兩樣東西：<b>允許負邊</b>，以及<b>偵測負環</b>。如果要每一對頂點的最短距離，對每個頂點各跑一次是 O(V²E)，通常改用 Floyd-Warshall 演算法（籌備中）的 Θ(V³)，或 Johnson 演算法（籌備中）：先用一次 Bellman-Ford 把邊權重新調整成非負，再對每個頂點跑 Dijkstra。</p>
+        </div>
+      </section>
+
+      <section id="find-cycle">
+        <h2>找出負環本身</h2>
+        <div class="panel prose">
+          <p>第 |V| 輪檢查只告訴我們「有負環」。題目若要求「印出一個負環」，可以利用 π：</p>
+          <ol>
+            <li>找到第 |V| 輪還能 relax 的邊 (u, v)，令 π[v] = u。</li>
+            <li>從 v 沿 π 往回走 |V| 步，停在頂點 x。</li>
+            <li>從 x 再沿 π 繞一圈回到 x，經過的頂點就是一個負環（π 是往回指的，倒過來才是前進方向）。</li>
+          </ol>
+          <p><b>為什麼走 |V| 步一定在環上？</b> 如果從 v 沿 π 往回走不會進入環，那它是一條往回到 s 的簡單鏈，最多 |V| − 1 步就到 s、走不下去。走得了 |V| 步，就代表鏈上有頂點重複，已經繞進 π 形成的環裡。可以證明此時 π 形成的環權重一定是負的（環上每條邊在最後一次被設定時都是「變小」的方向，加起來會得到負的總和）。</p>
+          <p>以動畫的「有負環」為例：邊 S→A: 3、A→B: 2、B→C: −6、C→A: 1、C→D: 2、S→D: 4，環 A→B→C→A 的權重 2 − 6 + 1 = −3。每一輪 A、B、C 都再減 3，4 輪後 d = (S 0, A −9, B −4, C −10, D −8)。檢查時 A→B：−9 + 2 = −7 &lt; −4 還能 relax，設 π[B] = A；從 B 往回走 5 步：B → A → C → B → A → C，停在 C；從 C 繞一圈：C → B → A → C，倒過來得 <b>A → B → C → A</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：findNegCycle() 找出負環</summary>
+            <div class="code-block"><div class="code-head">findNegCycle()：在 bellmanFord() 回傳 0 之後呼叫</div><pre class="code">int findNegCycle(int cyc[]) {
+  int x = -1;
+  for (int j = 0; j &lt; m &amp;&amp; x == -1; j++)
+    if (d[e[j].u] != INF &amp;&amp; d[e[j].u] + e[j].w &lt; d[e[j].v]) {
+      pi[e[j].v] = e[j].u;                /* 這條邊還能 relax：記下前驅 */
+      x = e[j].v;
+    }
+  if (x == -1) return 0;                  /* 沒有負環 */
+  for (int i = 0; i &lt; n; i++) x = pi[x];  /* 沿 pi 往回走 |V| 步，一定已經走進環裡 */
+  int k = 0, y = x;
+  do {                                    /* 從 x 繞一圈回到 x，收集環上的頂點 */
+    cyc[k++] = y;
+    y = pi[y];
+  } while (y != x);
+  for (int i = 0; i &lt; k / 2; i++) {       /* pi 是往回指的，倒過來才是前進方向 */
+    int t = cyc[i]; cyc[i] = cyc[k - 1 - i]; cyc[k - 1 - i] = t;
+  }
+  return k;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="difference-constraints">
+        <h2>差分約束系統</h2>
+        <div class="panel prose">
+          <p><span class="term">Difference Constraints<small>（差分約束）</small></span>是一組形如 x<sub>i</sub> − x<sub>j</sub> ≤ c 的不等式，每條只限制兩個變數的差。排程（「工作 i 最晚要在工作 j 開始後 c 小時內開始」）、時序分析都會出現。問題是：有沒有一組 x 同時滿足全部的不等式？有的話給一組。這是考研的常客，可以完全用 Bellman-Ford 解決。</p>
+          <h3>為什麼和最短路徑有關</h3>
+          <p>把 x<sub>i</sub> − x<sub>j</sub> ≤ c 改寫成 <b>x<sub>i</sub> ≤ x<sub>j</sub> + c</b>，它和三角不等式 d[v] ≤ d[u] + w(u, v) 長得一模一樣：x<sub>j</sub> 扮演 d[u]、x<sub>i</sub> 扮演 d[v]、c 扮演邊權。所以最短距離 δ 天生就滿足這些不等式。</p>
+          <h3>建圖（constraint graph）</h3>
+          <ol>
+            <li>每個變數 x<sub>i</sub> 對應一個頂點 v<sub>i</sub>。</li>
+            <li>每條 x<sub>i</sub> − x<sub>j</sub> ≤ c 對應一條邊 <b>v<sub>j</sub> → v<sub>i</sub></b>，權重 c。方向是「減號後面的變數指向前面的變數」，這是最容易弄反的地方。</li>
+            <li>加一個<b>虛擬源點</b> v<sub>0</sub>，連到每個 v<sub>i</sub>，權重 0。它保證每個頂點都走得到，所以任何一個負環都會被檢查到。</li>
+            <li>從 v<sub>0</sub> 跑 Bellman-Ford。</li>
+          </ol>
+          <h3>結論：無解 ⇔ 有負環</h3>
+          <ul>
+            <li><b>沒有負環 → 有解</b>：取 x<sub>i</sub> = δ(v<sub>0</sub>, v<sub>i</sub>)。由三角不等式，對每條邊 v<sub>j</sub> → v<sub>i</sub> 都有 δ(v<sub>0</sub>, v<sub>i</sub>) ≤ δ(v<sub>0</sub>, v<sub>j</sub>) + c，正好就是 x<sub>i</sub> − x<sub>j</sub> ≤ c。因為 v<sub>0</sub> 直接連到每個點（權重 0），這組解每個分量都 ≤ 0。</li>
+            <li><b>有負環 → 無解</b>：負環 v<sub>1</sub> → v<sub>2</sub> → … → v<sub>k</sub> → v<sub>1</sub> 上的邊對應 k 條不等式，把它們加起來，每個變數一加一減全部消掉，左邊是 0，右邊是環的權重 &lt; 0，得到 0 ≤ 負數，不可能。（v<sub>0</sub> 只有出邊，不會在環上，所以負環一定完全由約束邊組成。）</li>
+            <li><b>解不唯一</b>：只要 x 是解，每個分量同加一個常數 d 仍是解（差不變），所以有解就有無限多組。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bellman-ford-constraint-graph"></div>
+            <figcaption><b>圖 4</b>：約束 x1 − x2 ≤ 3、x2 − x3 ≤ −2、x3 − x1 ≤ c 的 constraint graph（虛線是虛擬源點 v0 的 0 權重邊）。(a) c = −2：環 v1→v3→v2→v1 權重 −1，三條相加得 0 ≤ −1，無解；(b) c = −1：環權重 0，沒有負環，x = (δ(v1), δ(v2), δ(v3)) = (0, −3, −1) 是一組解。</figcaption>
+          </figure>
+          <p>驗算圖 4(b)：x1 − x2 = 3 ≤ 3、x2 − x3 = −2 ≤ −2、x3 − x1 = −1 ≤ −1，三條都剛好成立。</p>
+          <h3>常見變形</h3>
+          <ul>
+            <li><b>x<sub>i</sub> − x<sub>j</sub> ≥ c</b>：兩邊乘 −1 變成 x<sub>j</sub> − x<sub>i</sub> ≤ −c，邊 v<sub>i</sub> → v<sub>j</sub>、權重 −c。</li>
+            <li><b>等式 x<sub>i</sub> − x<sub>j</sub> = c</b>：拆成 ≤ c 和 ≥ c 兩條，也就是兩條方向相反的邊（權重 c 和 −c）。</li>
+            <li><b>求 x<sub>k</sub> − x<sub>1</sub> 的最大值</b>：沿任何一條 v<sub>1</sub> 到 v<sub>k</sub> 的路徑把不等式相加，得 x<sub>k</sub> − x<sub>1</sub> ≤ 路徑長；每條路徑都給一個上界，最緊的是<b>最短</b>路徑，所以最大值 = δ(v<sub>1</sub>, v<sub>k</sub>)（從 v<sub>1</sub> 出發跑，取 x<sub>i</sub> = δ(v<sub>1</sub>, v<sub>i</sub>) 就能達到）。不要誤以為「最大值」要找最長路徑。</li>
+            <li><b>求 x<sub>k</sub> − x<sub>1</sub> 的最小值</b>：等於 −(x<sub>1</sub> − x<sub>k</sub> 的最大值) = −δ(v<sub>k</sub>, v<sub>1</sub>)。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：solveDifference() 解差分約束</summary>
+            <div class="code-block"><div class="code-head">solveDifference()：建 constraint graph、加虛擬源點、跑 Bellman-Ford</div><pre class="code">int solveDifference(int N, int K, const int a[], const int b[], const int c[], int x[]) {
+  n = N + 1;
+  m = 0;
+  for (int k = 0; k &lt; K; k++)
+    e[m++] = (Edge){b[k], a[k], c[k]};    /* x_a - x_b &lt;= c  →  邊 b → a，權重 c */
+  for (int i = 1; i &lt;= N; i++)
+    e[m++] = (Edge){0, i, 0};             /* 虛擬源點 v0 連到每個變數，權重 0 */
+  if (!bellmanFord(0)) return 0;          /* 有負環：無解 */
+  for (int i = 1; i &lt;= N; i++) x[i] = d[i];
+  return 1;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和 Dijkstra 比較：為什麼負邊會讓它出錯</h2>
+        <div class="panel prose">
+          <p>Dijkstra 演算法（籌備中）每次從還沒定案的頂點中取出 d 最小的那個，<b>一取出就定案</b>，之後不再更新。它的理由是：其他頂點的 d 都比較大，再繞過去只會更遠。這個「繞路只會更遠」靠的是<b>所有邊權 ≥ 0</b>。只要有負邊，先取出的頂點之後仍可能被一條經過負邊的路變得更近。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bellman-ford-dijkstra-counter"></div>
+            <figcaption><b>圖 5</b>：S→A 2、S→B 3、B→A −2。(a) Dijkstra 先取出 A（d = 2 最小）並定案，之後處理 B 時才發現 S→B→A = 1，但 A 已經定案，答案停在 2；(b) Bellman-Ford 會再 relax B→A，得到正確的 1。</figcaption>
+          </figure>
+          <p>常見的誤解是「把所有邊權都加上同一個正數，讓它們變成非負，再跑 Dijkstra」。這不行：一條路徑有 k 條邊就會多加 k 次，邊數多的路徑被懲罰得比較重，最短路徑可能因此改變。（Johnson 演算法（籌備中）用的是另一種「依頂點調整」的重新加權，才不會改變最短路徑。）</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Bellman-Ford</th><th>Dijkstra（binary heap）</th><th>DAG 最短路徑</th></tr></thead>
+              <tbody>
+                <tr><td>可用的圖</td><td>任何有向圖，邊權可負</td><td>邊權必須 ≥ 0</td><td>只限 DAG，邊權可負</td></tr>
+                <tr><td>怎麼 relax</td><td>|V| − 1 輪，每輪所有邊</td><td>每個頂點取出時 relax 它的出邊，每條邊一次</td><td>依拓撲順序，每條邊一次</td></tr>
+                <tr><td>偵測負環</td><td>可以（第 |V| 輪）</td><td>不行</td><td>不會有環</td></tr>
+                <tr><td>時間</td><td>O(VE)</td><td>O((V + E) log V)</td><td>Θ(V + E)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>選演算法的順序：邊權都一樣 → BFS；DAG → 拓撲順序 relax 一輪；邊權非負 → Dijkstra；有負邊或要檢查負環 → Bellman-Ford；要所有點對 → Floyd-Warshall 或 Johnson（皆籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>照給定的邊順序追蹤每一輪的 d / π</td><td>很常考</td><td>嚴格照題目順序；d[u] = ∞ 的邊跳過；同一輪中剛更新的值後面立刻用；每輪結束抄一列表格</td><td><a class="q-link" href="#q-al-0169">例題</a> <a class="q-link" href="#q-al-0225">例題</a></td></tr>
+                <tr><td>收斂需要幾輪、哪種邊順序最好</td><td>很常考</td><td>P = 最後一次有更新的輪；樹邊由淺到深 → 1 輪；最差 = 最短路徑樹深度，上限 |V| − 1</td><td><a class="q-link" href="#q-al-0180">例題</a> <a class="q-link" href="#q-al-0181">例題</a> <a class="q-link" href="#q-al-0182">例題</a> <a class="q-link" href="#q-al-0226">例題</a></td></tr>
+                <tr><td>有負邊的圖算最短距離</td><td>很常考</td><td>先找環確認沒有負環；跑 Bellman-Ford 或依結構手算；直達邊不一定最短</td><td><a class="q-link" href="#q-al-0030">例題</a> <a class="q-link" href="#q-al-0031">例題</a> <a class="q-link" href="#q-al-0140">例題</a></td></tr>
+                <tr><td>差分約束：求可行解或判斷無解</td><td>常考</td><td>x<sub>i</sub> − x<sub>j</sub> ≤ c → 邊 v<sub>j</sub>→v<sub>i</sub>；加 v<sub>0</sub>；有負環無解，否則 x<sub>i</sub> = δ(v<sub>0</sub>, v<sub>i</sub>)；最後逐條代回檢查</td><td><a class="q-link" href="#q-al-0017">例題</a> <a class="q-link" href="#q-al-0103">例題</a> <a class="q-link" href="#q-al-0229">例題</a></td></tr>
+                <tr><td>差分約束：差值的最大／最小值</td><td>常考</td><td>max(x<sub>k</sub> − x<sub>1</sub>) = δ(v<sub>1</sub>, v<sub>k</sub>)；min = −δ(v<sub>k</sub>, v<sub>1</sub>)；等式拆兩條邊</td><td><a class="q-link" href="#q-al-0085">例題</a> <a class="q-link" href="#q-al-0231">例題</a></td></tr>
+                <tr><td>觀念：負邊、負環、Dijkstra 為何失敗、選演算法</td><td>常考</td><td>負環 → 走得到的點 −∞；Dijkstra 取出即定案需要邊權 ≥ 0；全點對用 Floyd-Warshall / Johnson</td><td><a class="q-link" href="#q-al-0123">例題</a> <a class="q-link" href="#q-al-0165">例題</a> <a class="q-link" href="#q-al-0228">例題</a></td></tr>
+                <tr><td>虛擬碼填空、複雜度</td><td>偶爾</td><td>初值 ∞ 與 0；relax 和檢查都用 &lt;；O(VE)、相鄰矩陣 O(V³)</td><td><a class="q-link" href="#q-al-0169">例題</a> <a class="q-link" href="#q-al-0224">例題</a></td></tr>
+                <tr><td>證明正確性、找出負環</td><td>偶爾</td><td>path-relaxation 證 |V| − 1 輪；負環上不等式相加得矛盾；沿 π 走 |V| 步再繞一圈</td><td><a class="q-link" href="#q-al-0230">例題</a> <a class="q-link" href="#q-al-0227">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 直達的邊就是最短路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有負邊時繞路可能更短，例如 0→1→3 = 5 比直達 0→3 = 6 短</span> <a class="q-link" href="#q-al-0030">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 第 1 輪就能用前面還是 ∞ 的頂點去更新</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> d[u] = ∞ 的邊不能 relax；順序在前的邊看到的是當下的值，要照題目給的順序做</span> <a class="q-link" href="#q-al-0225">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Bellman-Ford 一定要跑 |V| − 1 輪才收斂</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 收斂輪數 P 是最後一次有更新的那一輪，由邊的順序和最短路徑樹深度決定，可以少到 1 輪</span> <a class="q-link" href="#q-al-0180">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換一個邊的順序，最後的最短距離也會不同</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 順序只影響中間過程與輪數，沒有負環時最後一定是 δ(s, v)</span> <a class="q-link" href="#q-al-0232">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有負邊就有負環，或有負環所有距離都是 −∞</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 負環是總和 &lt; 0 的環；只有起點走得到、又能從負環走到的頂點才是 −∞</span> <a class="q-link" href="#q-al-0223">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把邊權都加一個常數變成非負，就能用 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊數多的路徑被加得比較多，最短路徑會改變；有負邊要用 Bellman-Ford</span> <a class="q-link" href="#q-al-0228">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> x<sub>i</sub> − x<sub>j</sub> ≤ c 建成邊 v<sub>i</sub> → v<sub>j</sub></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 改寫成 x<sub>i</sub> ≤ x<sub>j</sub> + c，對應邊 v<sub>j</sub> → v<sub>i</sub>、權重 c</span> <a class="q-link" href="#q-al-0017">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> x<sub>k</sub> − x<sub>1</sub> 的最大值要找最長路徑</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每條路徑都是一個上界，最緊的上界是最短路徑 δ(v<sub>1</sub>, v<sub>k</sub>)</span> <a class="q-link" href="#q-al-0085">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 差分約束的解只有 Bellman-Ford 算出的那一組</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個分量同加一個常數仍是解，有解就有無限多組</span> <a class="q-link" href="#q-al-0103">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="bellman-ford"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz-core.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz/algorithms/bellman-ford.js?v=a9d6678e"></script>
+</body>
+</html>

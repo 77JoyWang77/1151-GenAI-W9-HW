@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maximum Flow 最大流 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="流網路、殘餘網路與反向邊、Ford–Fulkerson 與 Edmonds–Karp、最大流最小割定理與常見建圖轉換。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a9d6678e">
+  <script src="../../../assets/js/theme.js?v=a9d6678e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="network-flow" data-chno="9" data-topic="algorithms/network-flow/maximum-flow" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch9 Network Flow 網路流 › Maximum Flow 最大流</nav>
+      <div class="topic-head">
+        <h1>Maximum Flow 最大流<small>殘餘網路、增廣路徑、Edmonds–Karp 與最大流最小割定理</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Network Flow</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">Ford-Fulkerson</span>
+          <span class="chip">Edmonds-Karp</span>
+          <span class="chip">residual network</span>
+          <span class="chip">min cut</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要網路流</h2>
+        <div class="panel prose">
+          <p>想像一個輸油管線網：油從煉油廠 s 出發，經過好幾個中繼站，最後送到港口 t。每一段管子都有「每小時最多能流多少」的上限，中繼站本身不能存油，流進來多少就要流出去多少。問題是：<b>每小時最多能把多少油從 s 送到 t？</b></p>
+          <p>這就是 <span class="term">Maximum Flow<small>（最大流）</small></span> 問題。它和最短路徑很不一樣：最短路徑只要找<b>一條</b>最好的路，最大流要同時利用<b>很多條</b>路，而且這些路會共用管子、互相搶容量。光是「每次挑一條路塞滿」的貪婪做法就可能卡住（後面會看到），需要一個能「反悔」的機制，也就是殘餘網路裡的反向邊。</p>
+          <p>最大流本身就是考研常考的計算題，但它更重要的地方在於：很多看起來和「流」無關的問題都能<b>歸約</b>成最大流，例如二分圖最大匹配、邊不相交路徑的最大條數、球隊是否已經被淘汰、把圖切成兩半的最小代價（最小割）。學會建圖，就能用同一套演算法解一大類問題。</p>
+          <p>這一頁的路線：先定義流網路與合法的流，再講殘餘網路與增廣路徑，接著是 Ford–Fulkerson 方法與它的改良 Edmonds–Karp，最後用最大流最小割定理證明演算法是對的，並整理常見的建圖轉換與應用。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>流網路的定義：容量限制與流量守恆</h2>
+        <div class="panel prose">
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Flow Network<small>（流網路）</small></span> G = (V, E)：一張有向圖，每條邊 (u, v) 有非負的 <span class="term">Capacity<small>（容量）</small></span> c(u, v) ≥ 0（不是邊的點對視為 c = 0），並指定一個 <span class="term">Source<small>（源點）</small></span> s 和一個 <span class="term">Sink<small>（匯點）</small></span> t。</div>
+          <p>一個 <span class="term">Flow<small>（流）</small></span> 是替每條邊指定一個數 f(u, v)，要滿足兩個條件：</p>
+          <ol>
+            <li><b>容量限制</b>（capacity constraint）：0 ≤ f(u, v) ≤ c(u, v)。流量不能是負的，也不能超過管子的上限。</li>
+            <li><b>流量守恆</b>（flow conservation）：除了 s 和 t 以外的每個點 v，流進 v 的總量 = 流出 v 的總量。只有 s 可以「產生」流、t 可以「吸收」流。</li>
+          </ol>
+          <p>流的值 |f| 定義成 <b>s 的淨流出量</b>：</p>
+          <pre class="formula">|f| = Σ f(s, v) − Σ f(v, s)
+    = Σ f(v, t) − Σ f(t, v)   （守恆保證兩邊相等）</pre>
+          <p>注意是<b>淨</b>流量。如果有邊從 t 往外流（或流回 s），要扣掉；只看「流進 t 的某一條邊」會算錯。下圖是一個合法的流：每條邊都標 f/c，b 點流入 3 + 5 = 8、流出 8，其他中間點流入流出都是 0 或相等，所以 |f| = 8。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-network"></div>
+            <figcaption><b>圖 1</b>：一個合法的流，邊上標「流量/容量」，青色是有流量的邊。每條邊 f ≤ c，中間的點流入 = 流出；|f| 從 s 算或從 t 算都是 8。</figcaption>
+          </figure>
+          <h3>兩個常見的模型假設</h3>
+          <ul>
+            <li><b>沒有邊進入 s、沒有邊離開 t</b>：很多教材這樣假設，所以「s 沒有流入、t 沒有流出」。題目沒有這個假設時（例如有 t→d 的邊），一定要用淨流量算 |f|。</li>
+            <li><b>沒有 <span class="term">Antiparallel Edges<small>（反平行邊）</small></span></b>：不允許 u→v 和 v→u 同時存在。這只是為了讓殘餘網路的定義乾淨；真的有的話，在其中一條中間插一個新點 x（u→x→v，兩段容量都等於原本的容量）就消掉了，最大流不變（第 8 節）。</li>
+          </ul>
+          <h3>另一種寫法：skew symmetry</h3>
+          <p>有些教材（和下方的 C 程式）用「淨流量」的定義：f(u, v) 可以是負的，規定 <span class="term">Skew Symmetry<small>（反對稱）</small></span> f(u, v) = −f(v, u)。從 u 送 3 到 v，就記 f(u, v) = 3、f(v, u) = −3。這樣容量限制變成 f(u, v) ≤ c(u, v)（反方向沒有邊時 c = 0，−3 ≤ 0 自動成立），守恆變成「對每個中間點 v，Σ<sub>u</sub> f(u, v) = 0」。兩種寫法算出的最大流完全一樣，只是記帳方式不同；考題說「forward flow 和 backflow 互為相反數」就是在講這個寫法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：資料結構與合法性檢查</summary>
+            <div class="code-block">
+              <div class="code-head">cap[][]、flow[][] 與 isValidFlow()</div>
+              <pre class="code">int n;                        /* 頂點數，編號 0 ~ n-1 */
+int cap[MAXV][MAXV];          /* cap[u][v]：邊 u→v 的容量（沒有邊就是 0） */
+int flow[MAXV][MAXV];         /* flow[u][v]：u→v 的淨流量，維持 flow[v][u] == -flow[u][v] */
+char name[MAXV][8];           /* 頂點名稱，只用來印出路徑 */
+
+int isValidFlow(int s, int t) {
+  for (int u = 0; u &lt; n; u++)
+    for (int v = 0; v &lt; n; v++)
+      if (flow[u][v] &gt; cap[u][v]) return 0;           /* 超過容量 */
+  for (int v = 0; v &lt; n; v++) {
+    if (v == s || v == t) continue;
+    int net = 0;
+    for (int u = 0; u &lt; n; u++) net += flow[u][v];    /* 流入 - 流出（skew symmetry 讓兩者合成一個和） */
+    if (net != 0) return 0;
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="residual">
+        <h2>殘餘網路與增廣路徑</h2>
+        <div class="panel prose">
+          <p>最直覺的貪婪法是：找一條 s 到 t 還沒塞滿的路，把它塞滿，重複到找不到為止。問題是先選的路可能「擋住」更好的安排，而且選了就不能改。解法是允許<b>把已經送出去的流退回來</b>，這就要用到殘餘網路。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 給一個流 f，<span class="term">Residual Network<small>（殘餘網路）</small></span> G<sub>f</sub> 的每條邊表示「還能再改變多少」：原圖的邊 u→v（流量 f、容量 c）產生<b>兩條</b>殘餘邊：<br>‧ 正向邊 u→v，殘餘容量 c<sub>f</sub>(u, v) = c − f：還能再多送多少。<br>‧ 反向邊 v→u，殘餘容量 c<sub>f</sub>(v, u) = f：最多能退回多少。<br>殘餘容量為 0 的邊不畫出來。</div>
+          <p>在 G<sub>f</sub> 上從 s 到 t 的一條簡單路徑叫 <span class="term">Augmenting Path<small>（增廣路徑）</small></span>。路徑上最小的殘餘容量叫 <span class="term">Bottleneck<small>（瓶頸）</small></span> b。沿著它 <b>augment</b>（增廣）：</p>
+          <ul>
+            <li>走的是正向邊 u→v：原圖 f(u, v) 加 b。</li>
+            <li>走的是反向邊 v→u：原圖 f(u, v) <b>減</b> b，也就是把原本送往 v 的流退回 u、改走別條路。</li>
+          </ul>
+          <p>增廣之後每條邊仍然 0 ≤ f ≤ c（因為 b 不超過任何一段的殘餘容量），路徑上每個中間點「進一單位、出一單位」守恆也不受影響，只有 s 多送出 b，所以新的流仍然合法，而且 |f| 增加 b。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-residual"></div>
+            <figcaption><b>圖 2</b>：(a) 送了三次之後的流，|f| = 13；(b) 對應的殘餘網路。a→b 的流量 3 在 (b) 變成反向邊 b→a（容量 3）。下一條增廣路徑 s→c→b→a→d→t 走過 b→a，意思是「原本 a→b 的 3 單位不要了，a 改把流送到 d」，b 空出來的位置讓 c 送來的流使用。</figcaption>
+          </figure>
+          <p>圖 2 (a) 裡，從 s 出發的路看起來都被堵住了：s→a 滿了，s→c 雖然還有 6，但 c 往前的 c→d 滿了、c→b→t 的 b→t 也滿了。沒有殘餘網路的話會以為 13 就是答案。但在 (b) 裡，c→b 還有 8，b 可以沿反向邊 b→a 走到 a，a→d 還有 14、d→t 還有 6，於是又能送 min(6, 8, 3, 14, 6) = 3。實際效果是：a 的 3 單位改走 a→d，原本 a→b 那 3 單位的位置讓給 c→b。最大流是 16。</p>
+          <p>練習算殘餘容量的口訣：<b>正向剩多少（c − f），反向退多少（f）</b>。最常見的錯是把兩個方向搞反，例如 7/8 的邊，正向殘餘是 1、反向是 7。</p>
+          <details class="code-fold">
+            <summary>看程式碼：殘餘容量 residual()</summary>
+            <div class="code-block">
+              <div class="code-head">residual()：用 skew symmetry 一行算出正向與反向</div>
+              <pre class="code">int residual(int u, int v) {
+  return cap[u][v] - flow[u][v];
+}</pre>
+            </div>
+          </details>
+          <p>用 flow[u][v] = −flow[v][u] 記帳的好處是：反向邊不必另外建。原圖沒有 v→u 時 cap[v][u] = 0、flow[v][u] = −f，residual(v, u) = 0 − (−f) = f，正好是可退回的量。</p>
+        </div>
+      </section>
+
+      <section id="ford-fulkerson">
+        <h2>Ford–Fulkerson 方法與終止性</h2>
+        <div class="panel prose">
+          <p><span class="term">Ford–Fulkerson Method<small>（Ford–Fulkerson 方法）</small></span> 就是把上一節的操作重複到底：</p>
+          <pre class="formula">f ← 0
+while G_f 上存在 s→t 的增廣路徑 P:
+    b ← P 上最小的殘餘容量
+    沿 P 增廣 b
+return f</pre>
+          <p>它叫「方法」而不是「演算法」，因為<b>沒有規定怎麼找路徑</b>：用 DFS、BFS 或任何方式都可以。正確性（停下來時一定是最大流）由下面第 7 節的最大流最小割定理保證；這裡先看它會不會停、要跑多久。</p>
+          <h3>整數容量：一定會停，時間 O(E·|f*|)</h3>
+          <p>如果所有容量都是整數，初始流 0 是整數，每次的瓶頸是整數的差，所以流量一直是整數，每次增廣 |f| <b>至少加 1</b>。最大流 |f*| 有上限（例如 s 出去的容量總和），所以最多增廣 |f*| 次。每次用 DFS 或 BFS 找路徑是 O(V + E) = O(E)（假設每個點都連得到 s，E ≥ V − 1），總時間 <b>O(E·|f*|)</b>。</p>
+          <p>這同時證明了 <span class="term">Integrality Theorem<small>（整數性定理）</small></span>：容量都是整數時，<b>存在一個每條邊流量都是整數的最大流</b>，而且 Ford–Fulkerson 找到的就是。很多歸約（匹配、邊不相交路徑）都靠這一點：單位容量的圖上，每條邊的流量只會是 0 或 1。</p>
+          <h3>O(E·|f*|) 不是多項式</h3>
+          <p>|f*| 是一個<b>數值</b>，輸入只要 log |f*| 個位元就寫得下，所以 O(E·|f*|) 是 pseudo-polynomial（偽多項式），容量很大時會很慢。經典的壞例子如圖 3：四個點，四條容量 C 的邊，中間一條容量 1 的 a→b。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-ff-worst"></div>
+            <figcaption><b>圖 3</b>：Ford–Fulkerson 的最壞例子。(a) 第一次走 s→a→b→t，瓶頸是中間的 1；(b) 殘餘網路長出反向邊 b→a，第二次走 s→b→a→t 又只送 1，並把 a→b 的流退掉。兩條路輪流走，每次 +1，最大流 2C 要增廣 2C 次。</figcaption>
+          </figure>
+          <p>最大流顯然是 2C（s→a→t 和 s→b→t 各送 C）。如果運氣好，兩次增廣就結束；但如果每次都選經過中間那條邊的路，每次只送 1，要 <b>2C 次</b>。C = 10<sup>9</sup> 時就是 20 億次，而輸入只有 5 條邊。這說明找路徑的方式很重要。</p>
+          <p>容量是<b>無理數</b>時更糟：Ford–Fulkerson 可能永遠不會停，流量甚至可能收斂到一個不是最大流的值。考試只要記得「整數（或有理數）容量才保證終止」。</p>
+        </div>
+      </section>
+
+      <section id="edmonds-karp">
+        <h2>Edmonds–Karp：用 BFS 找最短增廣路徑</h2>
+        <div class="panel prose">
+          <p><span class="term">Edmonds–Karp Algorithm<small>（Edmonds–Karp 演算法）</small></span> 是 Ford–Fulkerson 加一條規則：<b>每次用 BFS 找「邊數最少」的增廣路徑</b>。BFS 本身的做法見 <a href="../../data-structures/graph/bfs-dfs.html#bfs">BFS 與 DFS</a>，這裡只是在殘餘網路上跑、而且只走殘餘容量 &gt; 0 的邊。注意「最短」指的是<b>邊數</b>，不是容量最大，也不是權重最小。</p>
+          <p>這條規則讓時間和容量大小無關：</p>
+          <ol>
+            <li><b>距離不會變小</b>：令 δ<sub>f</sub>(s, v) 是殘餘網路上 s 到 v 的最少邊數。每次沿最短路徑增廣後，對每個 v，δ<sub>f</sub>(s, v) 只會變大或不變（新長出的反向邊都是從「比較遠的點指回比較近的點」，抄不了捷徑）。</li>
+            <li><b>每條邊當瓶頸的次數有限</b>：增廣路徑上殘餘容量等於 b 的邊叫 critical edge，增廣後它就從殘餘網路消失。u→v 當 critical 時 δ(v) = δ(u) + 1；它要再出現，必須有一次增廣走過 v→u，那時 δ(u) = δ(v) + 1，所以 δ(u) 至少增加了 2。距離最大是 V − 1，所以每條邊最多當 O(V) 次 critical。</li>
+            <li>每次增廣至少有一條 critical edge，殘餘網路最多 2E 條邊，所以<b>增廣次數 O(VE)</b>；每次 BFS O(E)，總時間 <b>O(VE²)</b>。</li>
+          </ol>
+          <p>O(VE²) 只看圖的大小，是真正的多項式時間。所以「Ford–Fulkerson 能不能修改成多項式時間？」答案是可以，Edmonds–Karp 就是。圖 3 的例子用 BFS：最短的路是 s→a→t 和 s→b→t（2 條邊），經過 a→b 的路有 3 條邊，BFS 根本不會先選它，2 次就結束。</p>
+          <h3>完整走一遍</h3>
+          <p>用圖 2 的網路（頂點順序 s, a, b, c, d, t，BFS 依這個順序看鄰居）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>BFS 找到的最短增廣路徑</th><th>路徑上的殘餘容量</th><th>瓶頸</th><th>|f|</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>s→a→b→t（3 條邊）</td><td>3, 16, 8</td><td>3</td><td>3</td></tr>
+                <tr><td>2</td><td>s→c→b→t（3 條邊）</td><td>16, 13, 5</td><td>5</td><td>8</td></tr>
+                <tr><td>3</td><td>s→c→d→t（3 條邊）</td><td>11, 5, 11</td><td>5</td><td>13</td></tr>
+                <tr><td>4</td><td>s→c→b→a→d→t（5 條邊，b→a 是反向邊）</td><td>6, 8, 3, 14, 6</td><td>3</td><td>16</td></tr>
+                <tr><td>5</td><td colspan="4">BFS 從 s 只到得了 {s, c, b}，找不到路徑，最大流 = 16</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意路徑長度 3, 3, 3, 5 不會變短，這正是上面第 1 點的性質。第 4 輪如果不允許走反向邊，演算法會停在 13，答案就錯了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bfs() 與 edmondsKarp()</summary>
+            <div class="code-block">
+              <div class="code-head">Edmonds–Karp（相鄰矩陣版）</div>
+              <pre class="code">int bfs(int s, int t, int parent[]) {
+  int queue[MAXV], head = 0, tail = 0;
+  for (int v = 0; v &lt; n; v++) parent[v] = -1;
+  parent[s] = s;
+  queue[tail++] = s;
+  while (head &lt; tail) {
+    int u = queue[head++];
+    for (int v = 0; v &lt; n; v++)
+      if (parent[v] == -1 &amp;&amp; residual(u, v) &gt; 0) {   /* 還有殘餘容量才走得過去 */
+        parent[v] = u;
+        if (v == t) return 1;                         /* 找到 t 就可以停 */
+        queue[tail++] = v;
+      }
+  }
+  return 0;                                           /* t 走不到：已經是最大流 */
+}
+
+int edmondsKarp(int s, int t) {
+  int parent[MAXV], total = 0;
+  while (bfs(s, t, parent)) {
+    int b = INF;
+    for (int v = t; v != s; v = parent[v])           /* 沿路徑找最小的殘餘容量 */
+      if (residual(parent[v], v) &lt; b) b = residual(parent[v], v);
+    for (int v = t; v != s; v = parent[v]) {
+      flow[parent[v]][v] += b;                        /* 正向加 b */
+      flow[v][parent[v]] -= b;                        /* 反向減 b：之後可以退回 */
+    }
+    total += b;
+    printPath(s, t, parent, b);
+  }
+  return total;
+}</pre>
+            </div>
+          </details>
+          <p>這份程式用相鄰矩陣，BFS 每次要看 V² 個點對，所以實際是 O(VE)·O(V²) = O(V³E)；O(VE²) 是用相鄰串列、BFS 為 O(E) 時的分析。考試寫 Edmonds–Karp 的複雜度一律寫 <b>O(VE²)</b>。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：逐步執行 Edmonds–Karp</h2>
+        <div class="panel prose">
+          <p>動畫每一輪分三步：BFS 找最短增廣路徑（藍色，點下方的 d 是 BFS 層數）、找瓶頸（橘色）、增廣並更新流量（紫色）。找不到路徑後，從 s 在殘餘網路可達的點畫成綠色的 S，紅色是從 S 指向 T 的割邊，最後一步驗證它們的容量和等於最大流。</p>
+          <p>預設顯示殘餘網路：數字是殘餘容量，虛線是反向邊。按「切換：原圖流量」可以在同一步改看 f/c。輸入格式是「起點-終點:容量」，用空白隔開，源點叫 s、匯點叫 t，最多 8 個點、14 條邊。快捷例子：「反平行邊」裡 a→b 和 b→a 同時存在；「FF 最壞例」是圖 3 取 C = 100，看 BFS 兩次就結束；「成大 112」是考古題的圖。</p>
+        </div>
+        <div class="viz" data-viz="maxflow-ek"></div>
+      </section>
+
+      <section id="min-cut">
+        <h2>最大流最小割定理</h2>
+        <div class="panel prose">
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一個 <span class="term">s-t Cut<small>（s-t 割）</small></span> (S, T) 把頂點分成兩堆，s ∈ S、t ∈ T。它的容量 c(S, T) = <b>所有從 S 指向 T 的邊的容量和</b>。從 T 指回 S 的邊不算。</div>
+          <p>割可以想成「把這些邊剪斷，s 就流不到 t」，所以容量只算 S→T 方向。給一個流 f，穿過割的<b>淨</b>流量 f(S, T) = （S→T 的流量和）−（T→S 的流量和），由守恆可以證明它對每個割都等於 |f|。於是：</p>
+          <pre class="formula">|f| = f(S, T) ≤ （S→T 的流量和） ≤ c(S, T)</pre>
+          <p>這叫 weak duality：<b>任何一個流的值 ≤ 任何一個割的容量</b>。方向一定是流 ≤ 割，不會反過來。所以只要找到一個流和一個割數值相等，兩個就同時是最佳的。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <span class="term">Max-Flow Min-Cut Theorem<small>（最大流最小割定理）</small></span>：以下三件事等價：<br>(1) f 是最大流；(2) 殘餘網路 G<sub>f</sub> 上沒有增廣路徑；(3) 存在一個割 (S, T) 使 |f| = c(S, T)。<br>所以<b>最大流的值 = 所有割中最小的容量</b>。</div>
+          <h3>證明的關鍵：(2) ⇒ (3)</h3>
+          <p>(1) ⇒ (2)：有增廣路徑就能再加，所以最大流沒有增廣路徑。(3) ⇒ (1)：由 weak duality，任何流都 ≤ c(S, T) = |f|。最重要的是 (2) ⇒ (3)，它同時告訴我們<b>怎麼找最小割</b>：</p>
+          <ul>
+            <li>令 S = 在 G<sub>f</sub> 上從 s 走得到的點，T = 其餘。沒有增廣路徑，所以 t ∈ T，這是合法的割。</li>
+            <li>每條原圖的 S→T 邊 u→v 一定<b>滿載</b>（f = c），否則 u→v 還有殘餘容量，v 就走得到了。</li>
+            <li>每條原圖的 T→S 邊 v→u 流量一定是 <b>0</b>，否則 G<sub>f</sub> 有反向邊 u→v，v 也走得到。</li>
+            <li>所以 f(S, T) = c(S, T) − 0，也就是 |f| = c(S, T)。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-cut"></div>
+            <figcaption><b>圖 4</b>：最大流 16 時，殘餘網路上 s 走得到 S = {s, b, c}（綠色）。三條 S→T 的邊（紅色）都滿載，容量和 3 + 5 + 8 = 16 = |f|；a→b 從 T 指回 S，流量是 0，不算進割的容量。</figcaption>
+          </figure>
+          <h3>找最小割的步驟</h3>
+          <ol>
+            <li>先求最大流（例如 Edmonds–Karp）。</li>
+            <li>在最後的殘餘網路上從 s 做 BFS 或 DFS，走得到的點就是 S。</li>
+            <li>列出原圖中 S→T 的邊，容量加起來，檢查等於最大流。</li>
+          </ol>
+          <p>整個過程是多項式時間，所以 <b>Min-Cut 在 P 裡</b>。但「找容量<b>最大</b>的割」（Max-Cut）是 NP-hard，兩者差一個字、難度天差地遠，見 <a href="../np-completeness/np-reductions.html#p-or-hard">用歸約判斷在 P 還是 NP-hard</a>。</p>
+          <h3>最小割不一定唯一</h3>
+          <p>最小割可能有好幾個，但它們的<b>容量都相同</b>（都等於最大流）。從 s 可達的點集合是「S 最小」的那個最小割；從 t 反著走（殘餘網路上能走到 t 的點當 T）會得到「S 最大」的那個。例如成大 112 的考古題，S = {s, 1, 2}（割 1→3、2→4，16 + 14）和 S = {s, 1, 2, 3, 4}（割 3→t、4→t，22 + 8）都是容量 30 的最小割。同樣地，最大流的<b>值</b>唯一，但每條邊的流量可以有很多種分配。</p>
+          <h3>改容量，最大流會不會變</h3>
+          <ul>
+            <li>把某條邊的容量<b>減 1</b>：如果它在某個最小割上，最大流就減 1（那個割變小 1，其他割最多也只小 1）。</li>
+            <li>把某條邊的容量<b>加 1</b>：只有它在<b>每一個</b>最小割上時，最大流才會加 1；只要有一個最小割不含它，最大流就不變。</li>
+            <li>換一種最大流的流法（重新分配流量）不會改變最大流的值，最大流只由容量決定。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：minCut()</summary>
+            <div class="code-block">
+              <div class="code-head">minCut()：殘餘網路上 s 可達的點 = S</div>
+              <pre class="code">int minCut(int s, int inS[]) {
+  int queue[MAXV], head = 0, tail = 0, c = 0;
+  for (int v = 0; v &lt; n; v++) inS[v] = 0;
+  inS[s] = 1;
+  queue[tail++] = s;
+  while (head &lt; tail) {
+    int u = queue[head++];
+    for (int v = 0; v &lt; n; v++)
+      if (!inS[v] &amp;&amp; residual(u, v) &gt; 0) {
+        inS[v] = 1;
+        queue[tail++] = v;
+      }
+  }
+  for (int u = 0; u &lt; n; u++)                         /* 只算 S→T 方向的邊 */
+    for (int v = 0; v &lt; n; v++)
+      if (inS[u] &amp;&amp; !inS[v]) c += cap[u][v];
+  return c;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="transform">
+        <h2>模型轉換：多源多匯、點容量、無向邊</h2>
+        <div class="panel prose">
+          <p>實際問題常常不是標準的「一個 s、一個 t、只有邊有容量」。下面幾種轉換都只是改圖，改完照樣跑最大流。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-transform"></div>
+            <figcaption><b>圖 5</b>：(a) 多個源點、匯點：加超級源點 S 連到每個源點、每個匯點連到超級匯點 T，容量 ∞；(b) 點 v 最多只能通過 c(v)：拆成 v<sub>in</sub>→v<sub>out</sub>，中間一條容量 c(v) 的邊；(c) u→v、v→u 同時存在時，在其中一條中間插入新點 x。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>轉換</th><th>注意</th></tr></thead>
+              <tbody>
+                <tr><td>多個源點 s<sub>1</sub>…s<sub>k</sub>、多個匯點 t<sub>1</sub>…t<sub>m</sub></td><td>加超級源點 S → 每個 s<sub>i</sub>，每個 t<sub>j</sub> → 超級匯點 T</td><td>容量設 ∞；若源點有供給上限 p<sub>i</sub>，S→s<sub>i</sub> 的容量就設 p<sub>i</sub></td></tr>
+                <tr><td>點容量 c(v)</td><td>v 拆成 v<sub>in</sub>、v<sub>out</sub>，加 v<sub>in</sub>→v<sub>out</sub>（容量 c(v)）；原邊 u→v 改成 u<sub>out</sub>→v<sub>in</sub></td><td>點數變 2V、邊數 E + V</td></tr>
+                <tr><td>無向邊 {u, v}，容量 c</td><td>改成兩條有向邊 u→v、v→u，容量都是 c</td><td>兩條是反平行邊，必要時再用下一列處理</td></tr>
+                <tr><td>反平行邊 u→v、v→u</td><td>選一條插入新點 x：v→x→u，兩段容量不變</td><td>用 skew symmetry 的寫法（如本頁程式）可以直接處理，不用插點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>多源多匯不能「每對 s<sub>i</sub>、t<sub>j</sub> 各算一次再相加」，因為它們共用中間的邊，分開算會重複使用容量。超級源點讓所有源點一起競爭同一組容量，答案才對。</p>
+          <details class="code-fold">
+            <summary>看程式碼：多源多匯與拆點</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="多源多匯"><div class="code-head">multiSourceSink()：超級源點與超級匯點</div><pre class="code">int multiSourceSink(const int src[], int ns, const int snk[], int nt) {
+  int S = n, T = n + 1;
+  n += 2;
+  strcpy(name[S], "S"); strcpy(name[T], "T");
+  for (int i = 0; i &lt; ns; i++) addEdge(S, src[i], INF);
+  for (int i = 0; i &lt; nt; i++) addEdge(snk[i], T, INF);
+  return edmondsKarp(S, T);
+}</pre></div>
+              <div class="code-block" data-tab="拆點"><div class="code-head">splitVertex()：點容量改成邊容量</div><pre class="code">int splitVertex(int vn, int ue[][3], int m, const int vcap[], int s, int t) {
+  initGraph(2 * vn);
+  for (int v = 0; v &lt; vn; v++) { sprintf(name[v], "%di", v); sprintf(name[v + vn], "%do", v); }
+  for (int v = 0; v &lt; vn; v++)
+    addEdge(v, v + vn, vcap[v]);                      /* v_in → v_out：最多讓 vcap[v] 流過 */
+  for (int i = 0; i &lt; m; i++)
+    addEdge(ue[i][0] + vn, ue[i][1], ue[i][2]);       /* 原邊 u→v 改成 u_out → v_in */
+  return edmondsKarp(s + vn, t);                      /* 從 s_out 出發、到 t_in 為止 */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與歸約</h2>
+        <div class="panel prose">
+          <p>把問題歸約成最大流的套路都一樣：<b>流量代表要數的東西，容量代表限制</b>，再用整數性定理說「存在整數最大流」，把流量拆回原問題的解。</p>
+          <h3>邊不相交路徑（Menger 定理）</h3>
+          <p>問 s 到 t 最多有幾條<b>邊不相交</b>（每條邊最多用一次）的路徑：每條邊容量設 1，最大流的值就是答案。整數性保證每條邊流量是 0 或 1，從 s 沿著流量 1 的邊一路走到 t 就拆出一條路徑，拆 |f| 次得到 |f| 條；反過來 k 條邊不相交路徑也能組成值為 k 的流。這等價於 Menger 定理：最大邊不相交路徑數 = 最少要拿掉幾條邊才能讓 s 到不了 t（單位容量的最小割）。</p>
+          <h3>點不相交路徑</h3>
+          <p>要求中間點不共用：用上一節的<b>拆點</b>，每個 v ≠ s, t 的 v<sub>in</sub>→v<sub>out</sub> 容量 1。點不相交一定也邊不相交，所以答案 ≤ 邊不相交的答案，而且常常更小（例如所有路徑都要經過同一個點時，點不相交只有 1 條）。</p>
+          <h3>二分圖最大匹配</h3>
+          <p>二分圖 G = (L ∪ R, E)，要找最多條兩兩不共用端點的邊。建流網路：加 s 連到每個 L 的點、每個 R 的點連到 t，原本的邊改成 L→R 方向，<b>所有容量都是 1</b>。最大流的值 = 最大匹配的大小，流量 1 的 L→R 邊就是匹配邊（每個點最多進或出 1 單位，所以不會共用端點）。網路有 |L| + |R| + 2 個點、|E| + |L| + |R| 條邊。用 Ford–Fulkerson 時 |f*| ≤ min(|L|, |R|) ≤ V，所以是 O(VE)。更多匹配的性質與演算法在 Bipartite Matching 二分圖匹配（籌備中）、Stable Matching 穩定匹配（籌備中）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="maxflow-bipartite"></div>
+            <figcaption><b>圖 6</b>：二分匹配歸約成最大流。s→L、R→t 和中間的邊容量都是 1；綠色是流量 1 的邊，對應匹配 {1-b, 2-a, 3-c}，最大流 = 3 = 最大匹配。</figcaption>
+          </figure>
+          <h3>球隊淘汰（baseball elimination）</h3>
+          <p>問某隊 x 是否已經不可能拿第一：假設 x 贏下剩下所有比賽，總勝場 W = w<sub>x</sub> + r<sub>x</sub>。對其他隊之間的每組剩餘對戰 (i, j) 建一個比賽點，s→(i, j) 容量 = 兩隊剩下要打幾場；(i, j)→i、(i, j)→j 容量 ∞；隊伍 i→t 容量 W − w<sub>i</sub>（i 最多還能贏幾場而不超過 x）。如果最大流 &lt; 所有比賽場數，代表怎麼分配勝負都會有隊伍超過 W，x 已被淘汰。</p>
+          <h3>無向圖、平面格子的最小割</h3>
+          <p>無向圖的最小 s-t 割：每條邊拆成兩條反向的有向邊（容量都等於權重）再跑最大流。像 n × n 格子這種平面圖，最小割的割邊不一定很少、也不一定排成單調的形狀，想用「只列舉很少條邊」或「在原圖上找最短路徑」的捷徑都不對，最穩的做法就是最大流。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>演算法比較與複雜度</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>找路徑的方式</th><th>時間</th><th>是否多項式</th></tr></thead>
+              <tbody>
+                <tr><td>Ford–Fulkerson（整數容量）</td><td>任意（常用 DFS）</td><td>O(E·|f*|)</td><td>否，偽多項式；無理數容量可能不終止</td></tr>
+                <tr><td>Edmonds–Karp</td><td>BFS，邊數最少的路徑</td><td>O(VE²)</td><td>是</td></tr>
+                <tr><td>Dinic（Dinitz）</td><td>BFS 分層後，一次送完一整批最短路徑（blocking flow）</td><td>O(V²E)</td><td>是</td></tr>
+                <tr><td>Push-relabel</td><td>不找路徑，局部推送多餘的流</td><td>一般版 O(V²E)，relabel-to-front O(V³)</td><td>是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>數字的意思：在 V 個點、E 條邊的圖上，Edmonds–Karp 增廣 O(VE) 次、每次 O(E)；Dinic 最多 O(V) 個階段、每階段 O(VE)，在邊很多的圖上比 Edmonds–Karp 快一個 E/V 的倍數。考研最常考的是前兩列：<b>Ford–Fulkerson 是 O(E|f*|)、Edmonds–Karp 用 BFS 是 O(VE²)</b>。另外，<a href="../graph-algorithms/bellman-ford.html">Bellman-Ford</a>是最短路徑演算法，和最大流無關，選項裡出現「用 Bellman-Ford 求最大流」是錯的。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>給圖求最大流值</td><td>很常考</td><td>用 BFS 找最短增廣路徑一條一條送（記得反向邊）；找不到時取 s 可達的點當 S，算割容量確認相等</td><td><a class="q-link" href="#q-al-0022">例題</a> <a class="q-link" href="#q-al-0043">例題</a> <a class="q-link" href="#q-al-0236">例題</a></td></tr>
+                <tr><td>給一個流：判斷合法、解未知數、算 |f|</td><td>常考</td><td>每條邊 f ≤ c；每個中間點列「流入 = 流出」解方程；|f| 用 s 的淨流出</td><td><a class="q-link" href="#q-al-0073">例題</a> <a class="q-link" href="#q-al-0187">例題</a> <a class="q-link" href="#q-al-0235">例題</a></td></tr>
+                <tr><td>殘餘網路的容量、增廣路徑</td><td>很常考</td><td>正向 c − f、反向 f；路徑可走反向邊，瓶頸取最小殘餘容量</td><td><a class="q-link" href="#q-al-0186">例題</a> <a class="q-link" href="#q-al-0144">例題</a> <a class="q-link" href="#q-al-0168">例題</a> <a class="q-link" href="#q-al-0233">例題</a></td></tr>
+                <tr><td>最小割：算容量、找出割、唯一性</td><td>很常考</td><td>只加 S→T 的邊；S = 最大流的殘餘網路上 s 可達的點；多個最小割容量相同</td><td><a class="q-link" href="#q-al-0144">例題</a> <a class="q-link" href="#q-al-0071">例題</a> <a class="q-link" href="#q-al-0234">例題</a></td></tr>
+                <tr><td>演算法與複雜度</td><td>很常考</td><td>FF O(E|f*|) 偽多項式；EK 用 BFS、O(VE²)；最壞例子 2C 次</td><td><a class="q-link" href="#q-al-0053">例題</a> <a class="q-link" href="#q-al-0167">例題</a> <a class="q-link" href="#q-al-0239">例題</a></td></tr>
+                <tr><td>定義與定理的敘述判斷</td><td>常考</td><td>weak duality（流 ≤ 割）；max-flow = <b>min</b>-cut；流相加可能超過容量；skew symmetry</td><td><a class="q-link" href="#q-al-0111">例題</a> <a class="q-link" href="#q-al-0167">例題</a> <a class="q-link" href="#q-al-0243">例題</a></td></tr>
+                <tr><td>改容量、加邊後最大流的變化</td><td>偶爾</td><td>加容量：要在每個最小割上才會變大；減容量：在某個最小割上就會變小</td><td><a class="q-link" href="#q-al-0168">例題</a> <a class="q-link" href="#q-al-0241">例題</a> <a class="q-link" href="#q-al-0240">例題</a></td></tr>
+                <tr><td>模型轉換</td><td>常考</td><td>超級源點／匯點；拆點；無向邊拆兩條；反平行邊插點</td><td><a class="q-link" href="#q-al-0111">例題</a> <a class="q-link" href="#q-al-0237">例題</a> <a class="q-link" href="#q-al-0238">例題</a> <a class="q-link" href="#q-al-0133">例題</a></td></tr>
+                <tr><td>應用與歸約建圖</td><td>偶爾</td><td>流量 = 要數的東西、容量 = 限制；單位容量 + 整數性拆回解</td><td><a class="q-link" href="#q-al-0178">例題</a> <a class="q-link" href="#q-al-0130">例題</a> <a class="q-link" href="#q-al-0133">例題</a> <a class="q-link" href="#q-al-0242">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 割的容量 = 所有跨過割的邊的容量和</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只算 S→T 方向；T→S 的邊不算</span> <a class="q-link" href="#q-al-0168">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最大流 = 所有割中容量最大的那個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是<b>最小</b>的割；每個割都是瓶頸，流被最窄的限制住。Max-Cut 反而是 NP-hard</span> <a class="q-link" href="#q-al-0111">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 流的值 = 流進 t 的那條邊的流量</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 s 的淨流出（或 t 的淨流入），t 往外流的要扣掉</span> <a class="q-link" href="#q-al-0187">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 殘餘網路的反向邊容量 = c − f</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 正向剩 c − f，反向能退 f</span> <a class="q-link" href="#q-al-0186">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Edmonds–Karp 用 DFS，或每次挑瓶頸最大的路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用 BFS 找<b>邊數最少</b>的路，所以是 O(VE²)</span> <a class="q-link" href="#q-al-0053">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Ford–Fulkerson 是多項式時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> O(E·|f*|) 是偽多項式，最壞例子要 2C 次；改成 BFS（Edmonds–Karp）才是多項式</span> <a class="q-link" href="#q-al-0239">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 不同的最小割容量可能不同</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最小割可以有很多個，但容量都等於最大流</span> <a class="q-link" href="#q-al-0071">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩個可行流相加還是可行流；任何流都 ≥ 任何割</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相加可能超過容量；方向是流 ≤ 割</span> <a class="q-link" href="#q-al-0167">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 某條邊在最小割上，加大它的容量最大流就會變大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要在<b>每一個</b>最小割上才會；還有別的最小割時最大流不變</span> <a class="q-link" href="#q-al-0241">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有增廣路徑時，不用反向邊也能判斷是不是最大流</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定要在殘餘網路（含反向邊）上找；只看原圖剩餘容量會停在比最大流小的地方</span> <a class="q-link" href="#q-al-0144">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 邊不相交路徑數 = 點不相交路徑數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 點不相交要拆點，答案可能更小</span> <a class="q-link" href="#q-al-0178">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多源多匯：每對源點、匯點各算最大流再相加</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 會重複使用中間邊的容量；要加超級源點與超級匯點一起算</span> <a class="q-link" href="#q-al-0237">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="maximum-flow"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz-core.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz/algorithms/maximum-flow.js?v=a9d6678e"></script>
+</body>
+</html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asymptotic Notation 漸近符號 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="O、Ω、Θ、o、ω 的定義與證明、極限判斷、成長速度排序與迴圈複雜度分析">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a9d6678e">
+  <script src="../../../assets/js/theme.js?v=a9d6678e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="foundations" data-chno="1" data-topic="algorithms/foundations/asymptotic-notation" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch1 Foundations 演算法基礎 › Asymptotic Notation 漸近符號</nav>
+      <div class="topic-head">
+        <h1>Asymptotic Notation 漸近符號<small>忽略常數、只看 n 夠大之後的成長速度</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Foundations</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">Big-O</span>
+          <span class="chip">Θ</span>
+          <span class="chip">little-o</span>
+          <span class="chip">growth rate</span>
+          <span class="chip">Stirling</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要漸近符號</h2>
+        <div class="panel prose">
+          <p>分析演算法時，我們想回答「輸入變大時，執行時間怎麼變」。如果硬要數出精確的步數，例如數出某段程式執行了 2n² + 3n + 1 次指派，會遇到兩個麻煩：常數係數跟機器、編譯器、怎麼算「一步」都有關，換一台電腦就變；而且 n 大的時候，低次項和係數根本不影響結論。</p>
+          <p>看一個具體的比較：演算法 A 花 100n 步、演算法 B 花 n² 步。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>A：100n</th><th>B：n²</th><th>誰快</th></tr></thead>
+              <tbody>
+                <tr><td>10</td><td>1,000</td><td>100</td><td>B 快 10 倍</td></tr>
+                <tr><td>100</td><td>10,000</td><td>10,000</td><td>一樣（交叉點）</td></tr>
+                <tr><td>10,000</td><td>10<sup>6</sup></td><td>10<sup>8</sup></td><td>A 快 100 倍</td></tr>
+                <tr><td>10<sup>6</sup></td><td>10<sup>8</sup></td><td>10<sup>12</sup></td><td>A 快 10,000 倍</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>n = 100 之後 A 永遠比較快，而且差距越拉越大：n 每乘 10，A 對 B 的優勢也乘 10。係數 100 只決定了交叉點在哪裡，決定不了「最後誰贏」。<span class="term">Asymptotic Notation<small>（漸近符號）</small></span>就是把這件事寫成精確的數學：<b>忽略常數倍、只看 n 夠大之後的成長速度</b>。A 是 Θ(n)、B 是 Θ(n²)，一眼就知道 A 在大輸入時較好。</p>
+          <p>這一頁的內容是後面所有分析的語言：<a href="../divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>和<a href="../divide-and-conquer/recurrence-methods.html">代入法與遞迴樹</a>的答案都用 Θ 寫，證明演算法正確的 Loop Invariant（迴圈不變量，籌備中）則負責另一半「答案對不對」。</p>
+        </div>
+      </section>
+
+      <section id="definitions">
+        <h2>O、Ω、Θ：用 c 與 n₀ 定義</h2>
+        <div class="panel prose">
+          <p>以下 f、g 都是 <span class="term">Asymptotically Positive<small>（漸近為正）</small></span>的函數：n 夠大之後都是正的。漸近符號代表的是一個<b>函數的集合</b>：</p>
+          <pre class="formula">O(g(n)) = { f(n) : 存在正常數 c、n₀，使所有 n ≥ n₀ 都有 0 ≤ f(n) ≤ c·g(n) }        上界
+Ω(g(n)) = { f(n) : 存在正常數 c、n₀，使所有 n ≥ n₀ 都有 0 ≤ c·g(n) ≤ f(n) }        下界
+Θ(g(n)) = { f(n) : 存在正常數 c₁、c₂、n₀，使所有 n ≥ n₀ 都有 c₁·g(n) ≤ f(n) ≤ c₂·g(n) }  緊的界</pre>
+          <p>三個定義都長一樣：<b>「存在」一組常數 c 和 n₀，n₀ 之後不等式「一直」成立</b>。n₀ 讓我們不用管小 n 時的怪異行為，c 讓我們不用管常數倍。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="asymptotic-notation-bounds"></div>
+            <figcaption><b>圖 1</b>：O 是 n₀ 之後 f 一直在 c·g 下面；Ω 是一直在 c·g 上面；Θ 是被夾在 c₁·g 和 c₂·g 中間。n₀ 左邊 f 可以亂跳，不影響結論。</figcaption>
+          </figure>
+          <p>由定義馬上得到 <b>f = Θ(g) ⇔ f = O(g) 且 f = Ω(g)</b>（考古題直接考過這句）。習慣上寫「f(n) = O(g(n))」，但這個「=」其實是「∈」：n = O(n²) 對，反過來寫 O(n²) = n 沒有意義。</p>
+
+          <h3>證明寫法：找出 c 與 n₀</h3>
+          <p>考試要求「用定義證明」時，答案就是<b>寫出具體的 c、n₀，再驗證不等式</b>。以 f(n) = 3n² + 10n = Θ(n²) 為例：</p>
+          <ol>
+            <li><b>上界</b>：要 3n² + 10n ≤ c₂n²。n ≥ 10 時 10n ≤ n²，所以 3n² + 10n ≤ 4n²，取 c₂ = 4、n₀ = 10。程式驗算：n = 9 時 3n² + 10n = 333 &gt; 4n² = 324，n = 10 時兩邊都是 400，之後一直成立。</li>
+            <li><b>下界</b>：n ≥ 1 時 10n ≥ 0，所以 3n² + 10n ≥ 3n²，取 c₁ = 3。</li>
+            <li><b>合起來</b>：取 c₁ = 3、c₂ = 4、n₀ = 10，n ≥ n₀ 時 3n² ≤ f(n) ≤ 4n²，得證。</li>
+          </ol>
+          <p>c 和 n₀ <b>不唯一</b>：也可以取 c₂ = 13、n₀ = 1（因為 10n ≤ 10n²）。常數取大一點，n₀ 就能小一點；只要找到一組就夠。多項式的通用做法：把每個低次項放大成最高次（10n ≤ 10n²），負的項先丟掉，就得到上界；下界則要讓 n 大到最高次項吸收掉負項，例如 2n² − 8n + 5 ≥ n² 需要 n² ≥ 8n − 5，n ≥ 8 才成立（程式驗算 n = 7 時 47 &lt; 49）。</p>
+
+          <h3>證明「不是」：反證法</h3>
+          <p>要證 n² ≠ O(n)：假設存在 c、n₀ 使 n ≥ n₀ 時 n² ≤ cn，兩邊除以 n 得 n ≤ c。但 c 是常數，取 n = max(n₀, ⌈c⌉ + 1) 就違反了，矛盾。<b>關鍵是「不等式化簡後變成 n ≤ 常數」</b>，n 可以無限大，所以不可能。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：O 是 ≤、Ω 是 ≥、Θ 是 =，但都是「n 夠大以後、差一個常數倍」意義下的比較。</p></div>
+        </div>
+      </section>
+
+      <section id="little-o">
+        <h2>o 與 ω：嚴格的大小</h2>
+        <div class="panel prose">
+          <p>O 允許「剛好同級」：2n² = O(n²)。如果想說「f 長得<b>嚴格比較慢</b>」，用小寫的 <span class="term">little-o<small>（小 o）</small></span>：</p>
+          <pre class="formula">o(g(n)) = { f(n) : 對「每一個」正常數 c，都存在 n₀，使 n ≥ n₀ 時 0 ≤ f(n) &lt; c·g(n) }
+ω(g(n)) = { f(n) : 對「每一個」正常數 c，都存在 n₀，使 n ≥ n₀ 時 0 ≤ c·g(n) &lt; f(n) }</pre>
+          <p>差別只在一個字：O 是「<b>存在</b>某個 c」，o 是「<b>每一個</b> c」。c 可以取 1/1000、1/10<sup>9</sup>，不管多小，f 最後都會掉到 c·g 下面，意思就是 f/g → 0。所以 2n = o(n²)，但 2n² ≠ o(n²)（取 c = 1，2n² &lt; n² 永遠不成立）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>符號</th><th>類比數字</th><th>極限 lim f/g（存在時）</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>f = o(g)</td><td>a &lt; b</td><td>0</td><td>n lg n = o(n²)</td></tr>
+                <tr><td>f = O(g)</td><td>a ≤ b</td><td>有限（可以是 0）</td><td>n² = O(n²)、n = O(n²)</td></tr>
+                <tr><td>f = Θ(g)</td><td>a = b</td><td>正的常數</td><td>3n² + 10n = Θ(n²)</td></tr>
+                <tr><td>f = Ω(g)</td><td>a ≥ b</td><td>&gt; 0（可以是 ∞）</td><td>n³ = Ω(n²)</td></tr>
+                <tr><td>f = ω(g)</td><td>a &gt; b</td><td>∞</td><td>2<sup>n</sup> = ω(n<sup>100</sup>)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 o 不等於「O 但不是 Θ」。看 f(n) = n（n 偶數）、1（n 奇數），g(n) = n：f = O(n)、f ≠ Ω(n)（奇數項太小），可是偶數項的 f/g = 1，比值不會趨近 0，所以 f ≠ o(n)。這正是考古題用來挖坑的反例。</p>
+        </div>
+      </section>
+
+      <section id="limits">
+        <h2>用極限判斷：L'Hôpital 與比值</h2>
+        <div class="panel prose">
+          <p>直接找 c、n₀ 很麻煩時，先算極限 L = lim<sub>n→∞</sub> f(n)/g(n)：</p>
+          <ul>
+            <li>L = 0 ⇒ f = o(g)（所以也是 O(g)）</li>
+            <li>0 &lt; L &lt; ∞ ⇒ f = Θ(g)</li>
+            <li>L = ∞ ⇒ f = ω(g)（所以也是 Ω(g)）</li>
+          </ul>
+          <p>為什麼：例如 L 有限，依極限定義取 ε = 1，n 夠大時 f/g &lt; L + 1，就是 f ≤ (L + 1)·g，c = L + 1。極限只是「自動幫你找 c 和 n₀」。<b>反方向不成立</b>：極限不存在時，f 和 g 仍可能有 O 關係（例如 n·(2 + sin n) = Θ(n)，比值在 1 和 3 之間擺盪，沒有極限）。</p>
+
+          <h3>L'Hôpital：對數 vs 多項式、多項式 vs 指數</h3>
+          <p>兩個都 → ∞ 時，可以分子分母各自微分：</p>
+          <pre class="formula">lim ln n / n<sup>ε</sup> = lim (1/n) / (ε·n<sup>ε−1</sup>) = lim 1 / (ε·n<sup>ε</sup>) = 0        ⇒ lg n = o(n<sup>ε</sup>)，ε 再小都一樣
+lim n<sup>k</sup> / a<sup>n</sup>   = （微分 k 次）= lim k! / ((ln a)<sup>k</sup>·a<sup>n</sup>) = 0   ⇒ n<sup>k</sup> = o(a<sup>n</sup>)，a &gt; 1</pre>
+          <p>對 lg<sup>k</sup> n 和 n<sup>ε</sup> 的比較，令 m = lg n 代換就變成 m<sup>k</sup> vs 2<sup>εm</sup>，是第二條的特例。結論一句話：<b>任何 polylog 都輸給任何多項式，任何多項式都輸給任何指數</b>。</p>
+
+          <h3>圖會騙人：n₀ 可能大得驚人</h3>
+          <p>lg n = o(n<sup>0.1</sup>)，可是程式算 lg(f/g) = lg lg n − 0.1 lg n：n = 2<sup>32</sup> 時還是 +1.8（lg n 比較大），要到 <b>n = 2<sup>59</sup> ≈ 5.8 × 10<sup>17</sup></b> 之後 n<sup>0.1</sup> 才永遠比較大。換成 (lg n)³ 和 n<sup>0.01</sup>，交叉點更在 n ≈ 2<sup>3537</sup>。漸近結論只保證「最後」，實際 n 不夠大時可能相反，所以畫圖觀察時要把範圍拉到夠大，看<b>比值的趨勢</b>而不是某一點的大小。</p>
+          <p>下面的程式把比值取 lg 存成 lr[x]（n = 2<sup>x</sup>，相除變相減，不會溢位），再從最右邊往左找 n₀：o 的情況取 c = 1，找「f ≤ g 從哪裡開始一直成立」；Θ 的情況找比值穩定落在 L/2 到 2L 之間的起點，再取這段的最小、最大比值當 c₁、c₂。</p>
+          <details class="code-fold">
+            <summary>看程式碼：從比值表找 c 與 n₀</summary>
+            <div class="code-block">
+              <div class="code-head">findStart()、boundOf()：lr[x] = lg(f/g)，n = 2^x</div>
+              <pre class="code">int findStart(const double lr[], int X, double lo, double hi) {
+  int x0 = X + 1;
+  for (int x = X; x &gt;= 2; x--) {                 /* 從右往左找，遇到第一個不合的點就停 */
+    if (lr[x] &lt; lo || lr[x] &gt; hi) break;
+    x0 = x;
+  }
+  return x0;                                     /* x ≥ x0 的取樣點都滿足 lo ≤ lr[x] ≤ hi */
+}
+
+void boundOf(const double lr[], int X, int kind) {
+  if (kind &lt; 0) {                                /* f/g → 0：取 c = 1，找 f ≤ g 開始一直成立的 n0 */
+    int x0 = findStart(lr, X, -INFINITY, 0);
+    printf("  f = O(g)：c = 1，n0 = 2^%d\n", x0);
+  } else if (kind &gt; 0) {                         /* f/g → ∞：取 c = 1，找 f ≥ g 開始一直成立的 n0 */
+    int x0 = findStart(lr, X, 0, INFINITY);
+    printf("  f = Ω(g)：c = 1，n0 = 2^%d\n", x0);
+  } else {                                       /* f/g → L：從 n0 起夾在 L/2 與 2L 之間 */
+    double L = lr[X];
+    int x0 = findStart(lr, X, L - 1, L + 1);
+    double lo = L, hi = L;
+    for (int x = x0; x &lt;= X; x++) {
+      if (lr[x] &lt; lo) lo = lr[x];
+      if (lr[x] &gt; hi) hi = lr[x];
+    }
+    printf("  f = Θ(g)：c1 = %.4g，c2 = %.4g，n0 = 2^%d\n", pow(2, lo), pow(2, hi), x0);
+  }
+}</pre>
+            </div>
+          </details>
+          <p>執行結果：3n² + 10n vs n² 得 c₁ = 3、c₂ = 5.5、n₀ = 2²（比值從 n = 4 起就在 1.5 到 6 之間）；lg n vs n<sup>0.1</sup> 得 n₀ = 2<sup>59</sup>；n! vs n<sup>n</sup> 從 n = 4 起比值就小於 1，n = 2<sup>32</sup> 時 lg(f/g) ≈ −6.2 × 10<sup>9</sup>，比值小到難以想像。</p>
+        </div>
+      </section>
+
+      <section id="viz-compare">
+        <h2>動手操作：比較兩個函數</h2>
+        <div class="panel prose">
+          <p>從清單選 f(n) 和 g(n)（不能輸入任意式子，避免解析錯誤），再選取樣範圍。上圖用對數座標畫 lg f、lg g，下圖畫 lg(f/g)；動畫先用「lg 的主項」判斷極限，再從比值表找出 n₀ 與 c，最後列出 O、Ω、Θ、o、ω 哪些成立。試試「lg n vs n^0.1」把範圍改成 2^16，會看到 n₀ 落在範圍外；「n vs n^(1+sin n)」是比值上下亂跳、兩者不可比較的例子。</p>
+        </div>
+        <div class="viz" data-viz="asym-compare"></div>
+      </section>
+
+      <section id="growth">
+        <h2>函數成長速度排序</h2>
+        <div class="panel prose">
+          <p>排序題是漸近符號最常考的題型：給五到十個函數，排出成長速度，或判斷某一對誰快。下圖是要背熟的階梯，每一層都嚴格比上一層慢（≺ 表示 o）：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="asymptotic-notation-ladder"></div>
+            <figcaption><b>圖 2</b>：成長速度階梯。往下越快；同一列內由左到右遞增。常數、polylog、多項式、指數、階乘是五個大台階，陷阱題多半落在台階之間。</figcaption>
+          </figure>
+
+          <h3>萬用技巧：全部寫成 2 的次方，比指數</h3>
+          <p>f = 2<sup>lg f</sup>，所以比 f、g 就是比 lg f、lg g：<b>lg f − lg g → +∞ ⇒ f = ω(g)；→ −∞ ⇒ f = o(g)；有界 ⇒ Θ</b>。注意最後一條：指數只差常數，函數差的是常數倍；指數差無界，函數就差無限倍。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>函數</th><th>lg f(n)</th><th>結論</th></tr></thead>
+              <tbody>
+                <tr><td>n<sup>1/lg n</sup></td><td>(1/lg n)·lg n = 1</td><td>就是常數 2，Θ(1)</td></tr>
+                <tr><td>2<sup>lg n</sup>、4<sup>lg n</sup></td><td>lg n、2 lg n</td><td>n 和 n²：a<sup>log<sub>b</sub> n</sup> = n<sup>log<sub>b</sub> a</sup></td></tr>
+                <tr><td>3<sup>log<sub>4</sub> n</sup></td><td>log<sub>4</sub> n · lg 3</td><td>n<sup>log<sub>4</sub>3</sup> ≈ n<sup>0.79</sup>，比 n 慢</td></tr>
+                <tr><td>2<sup>√(2 lg n)</sup></td><td>√2·√(lg n)</td><td>比任何 polylog 快、比任何 n<sup>ε</sup> 慢</td></tr>
+                <tr><td>(lg n)<sup>lg n</sup></td><td>lg n · lg lg n</td><td>= n<sup>lg lg n</sup>，超多項式</td></tr>
+                <tr><td>(lg n)!</td><td>≈ lg n · lg lg n − 1.44 lg n</td><td>超多項式，但 = o(n<sup>lg lg n</sup>)</td></tr>
+                <tr><td>n<sup>lg n</sup></td><td>lg² n</td><td>超多項式、次指數</td></tr>
+                <tr><td>2<sup>n</sup> vs 3<sup>n</sup></td><td>n vs 1.585n</td><td>差 0.585n → ∞，2<sup>n</sup> = o(3<sup>n</sup>)</td></tr>
+                <tr><td>n! vs n<sup>n</sup></td><td>n lg n − 1.44n + … vs n lg n</td><td>差 −1.44n → −∞，n! = o(n<sup>n</sup>)</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Stirling 近似：lg(n!) = Θ(n lg n)</h3>
+          <p>n! ≈ √(2πn)·(n/e)<sup>n</sup>，取 lg 得 lg(n!) = n lg n − n lg e + O(lg n)。考試常要求不用 Stirling 證明 Θ：上界 n! ≤ n<sup>n</sup> 所以 lg(n!) ≤ n lg n；下界只留後半的 n/2 項，每項都 ≥ n/2，所以 n! ≥ (n/2)<sup>n/2</sup>，lg(n!) ≥ (n/2) lg(n/2) = Ω(n lg n)。程式驗算 lg(n!)/(n lg n)：n = 1000 時 0.856、n = 10<sup>6</sup> 時 0.928，慢慢往 1 靠近。這個結果也是「比較排序的下界是 Ω(n lg n)」的來源，在<a href="../divide-and-conquer/recurrence-methods.html#iteration">迭代法</a>裡 T(n − 1) + lg n 的答案也是它。</p>
+          <p>小心兩件事：lg(n!) = Θ(n lg n)，但 n! ≠ Θ(n<sup>n</sup>)——取 lg 後同級，不代表原函數同級（差 1.44n 在指數上）。同樣 C(n, 5) = Θ(n<sup>5</sup>)，C(n, n − 4) = C(n, 4) = Θ(n<sup>4</sup>)。</p>
+
+          <h3>lg* n：比 lg lg n 還慢</h3>
+          <p><span class="term">Iterated Logarithm<small>（迭代對數）</small></span> lg* n 是「要連續取幾次 lg 才會 ≤ 1」：16 → 4 → 2 → 1 取了 3 次，所以 lg* 16 = 3；lg* 65536 = 4；lg*(2<sup>65536</sup>) = 5。宇宙中的原子大約 10<sup>80</sup> 個，lg* 也才 5。它和 lg lg n 完全不同：n = 2<sup>65536</sup> 時 lg lg n = 16，lg* n 只有 5。比較 lg*(lg n) 和 lg(lg* n) 這種題目時，前者 = lg* n − 1，後者是對一個極慢的函數再取 lg，所以 lg(lg* n) = o(lg*(lg n))。</p>
+
+          <h3>和遞迴式的關係</h3>
+          <p>解遞迴式得到的答案也要放進這張階梯比較，例如 T(n − 1) + T(n − 2) 是 Θ(φ<sup>n</sup>)、介於 n<sup>k</sup> 和 2<sup>n</sup> 之間。常見遞迴式的答案整理在<a href="../divide-and-conquer/recurrence-methods.html#compare">遞迴式速查與比較題</a>；主定理裡「f 要比 n<sup>log<sub>b</sub> a</sup> 大一個多項式倍 n<sup>ε</sup>」的說法，就是本頁的 n lg n = o(n<sup>1+ε</sup>)、但 n lg n ≠ Ω(n<sup>1+ε</sup>)，見<a href="../divide-and-conquer/master-theorem.html#three-cases">主定理的三種情況</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：用 lg 的主項比較、依成長速度排序</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="主項比較"><div class="code-head">classify()：lg f − lg g 的主項決定 o／Θ／ω</div><pre class="code">int classify(const double tf[NB], const double tg[NB]) {
+  for (int k = 0; k &lt; NB; k++) {
+    double d = tf[k] - tg[k];                    /* lg f − lg g 在這個基底的係數 */
+    if (fabs(d) &gt; EPS) return d &gt; 0 ? 1 : -1;    /* 主項係數 &gt; 0：差 → +∞，f = ω(g)；&lt; 0：f = o(g) */
+  }
+  return 0;                                      /* 只差常數：f/g 夾在兩個正常數之間，Θ */
+}</pre></div>
+              <div class="code-block" data-tab="插入排序"><div class="code-head">sortByGrowth()：用 classify 當比較函式</div><pre class="code">void sortByGrowth(Growth a[], int m) {
+  for (int i = 1; i &lt; m; i++) {
+    Growth key = a[i];
+    int j = i - 1;
+    while (j &gt;= 0 &amp;&amp; classify(a[j].t, key.t) &gt; 0) {  /* a[j] 長得比 key 快：往右挪 */
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;                              /* 停在第一個不比 key 快的函數後面 */
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>程式把 lg f 寫成「n lg n、n、√n、lg² n、lg n·lg lg n、lg n、√(lg n)、lg lg n、lg lg lg n、lg(lg* n)」這些由快到慢的基底的組合，比較時從最快的基底往下找第一個係數不同的。12 個函數排出的結果：n<sup>1/lg n</sup> ≺ lg* n ≺ lg n ≺ 2<sup>√(2 lg n)</sup> ≺ √n ≺ n lg n ≺ (lg n)<sup>lg n</sup> ≺ n<sup>lg n</sup> ≺ 2<sup>n</sup> ≺ 4<sup>n</sup> ≺ n! ≺ n<sup>n</sup>。</p>
+        </div>
+      </section>
+
+      <section id="viz-sort">
+        <h2>動手操作：依成長速度排序</h2>
+        <div class="panel prose">
+          <p>用下拉選單加入 2～8 個函數後按「排序」，或直接點題組。動畫用插入排序：每次比較都列出兩個函數取 lg 之後的式子，說明主項是什麼、為什麼誰比較快；最後在相鄰兩個之間標出 ≺（嚴格比較慢）或 ≍（同級 Θ）。「同級的多項式」題組可以看到 3n² + 10n、50n² + 200n lg n + 10⁶ 和 n² 都是同一級，lg(n!) 和 n lg n 也是。</p>
+        </div>
+        <div class="viz" data-viz="asym-sort"></div>
+      </section>
+
+      <section id="properties">
+        <h2>性質：遞移、反身、對稱與不能比的函數</h2>
+        <div class="panel prose">
+          <p>把 O、Ω、Θ、o、ω 想成 ≤、≥、=、&lt;、&gt;，大部分性質都能直接類比：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>內容</th><th>適用</th></tr></thead>
+              <tbody>
+                <tr><td>Transitivity（遞移）</td><td>f = O(g)、g = O(h) ⇒ f = O(h)：c 相乘、n₀ 取大的</td><td>五個都可以</td></tr>
+                <tr><td>Reflexivity（反身）</td><td>f = O(f)，取 c = 1</td><td>O、Ω、Θ（o、ω 不行：f &lt; f 不成立）</td></tr>
+                <tr><td>Symmetry（對稱）</td><td>f = Θ(g) ⇔ g = Θ(f)</td><td>只有 Θ</td></tr>
+                <tr><td>Transpose Symmetry（轉置對稱）</td><td>f = O(g) ⇔ g = Ω(f)；f = o(g) ⇔ g = ω(f)</td><td>O 與 Ω、o 與 ω</td></tr>
+                <tr><td>加法</td><td>f + g = Θ(max(f, g))；O(n lg n) + Θ(n lg n) = Θ(n lg n)</td><td>非負函數</td></tr>
+                <tr><td>乘法</td><td>O(f)·O(g) = O(f·g)；f = O(g) ⇒ f<sup>k</sup> = O(g<sup>k</sup>)，k &gt; 0 常數</td><td>非負函數</td></tr>
+                <tr><td>吸收</td><td>f + o(f) = Θ(f)：n 夠大時小的項 ≤ f/2</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>哪些推論會壞掉</h3>
+          <p>複選題愛問「f = O(g) 能不能推出 h(f) = O(h(g))」。判斷原則：h 會不會把「常數倍」放大成「非常數倍」。</p>
+          <ul>
+            <li><b>取 lg：可以，但要條件</b>。f ≤ cg ⇒ lg f ≤ lg c + lg g；要把常數 lg c 吸收進 lg g 的倍數，需要 lg g 有正的下界（題目常給「g(n) ≥ 2」或「lg g ≥ 1」），否則 g → 1 時 lg g → 0，吸收不了。反方向不行：lg(n²) = O(lg n)，但 n² ≠ O(n)。</li>
+            <li><b>取 2 的次方：不行</b>。f = 2n = O(n)，但 2<sup>2n</sup> = 4<sup>n</sup>，4<sup>n</sup>/2<sup>n</sup> = 2<sup>n</sup> → ∞。常數倍放進指數，就變成指數倍。</li>
+            <li><b>次方 f<sup>k</sup>：可以</b>，f<sup>k</sup> ≤ c<sup>k</sup>g<sup>k</sup>，k 是正常數（包括 0 &lt; k &lt; 1）。</li>
+            <li><b>f(n) = Θ(f(n/2))：只對多項式等級成立</b>。n<sup>k</sup> 和 (n/2)<sup>k</sup> 只差 2<sup>k</sup> 倍；2<sup>n</sup> 和 2<sup>n/2</sup> 差 2<sup>n/2</sup> 倍，不是同一級。</li>
+          </ul>
+
+          <h3>O 不是全序：不可比較的函數</h3>
+          <p>實數任兩個都能比大小，函數卻不一定。f(n) = n、g(n) = n<sup>1+sin n</sup>：g/f = n<sup>sin n</sup>。sin n 會無限多次大於 1/2，那時 g/f ≥ √n，再大的 c 都蓋不住，所以 g ≠ O(f)；sin n 也會無限多次小於 −1/2，那時 g/f ≤ 1/√n，所以 g ≠ Ω(f)。兩個方向都不成立，<b>f 和 g 不可比較</b>。因此「三一律」對漸近符號不成立：可能既不是 O 也不是 Ω。</p>
+        </div>
+      </section>
+
+      <section id="mistakes">
+        <h2>常見錯誤：等號、常數與底數</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>錯誤寫法</th><th>為什麼錯</th><th>正確</th></tr></thead>
+              <tbody>
+                <tr><td>n = O(n²)，所以 O(n²) = n</td><td>「=」是屬於，單向</td><td>n ∈ O(n²)；O(n) ⊆ O(n²)</td></tr>
+                <tr><td>3n⁴ + 8n − 1666 = O(n⁵) 是錯的</td><td>O 只是上界，鬆的也對</td><td>O(n⁵)、O(2<sup>n</sup>)、Ω(n³) 都對；最精確是 Θ(n⁴)</td></tr>
+                <tr><td>題目要最精確，寫 O(n lg n)</td><td>O 不排除更小的答案</td><td>上下界都有時寫 Θ</td></tr>
+                <tr><td>n² + (2 × 10<sup>7</sup>)²·n = Θ(n)</td><td>係數再大也是常數</td><td>n &gt; 4 × 10<sup>14</sup> 之後 n² 主導，Θ(n²)</td></tr>
+                <tr><td>2<sup>2n</sup> = O(2<sup>n</sup>)</td><td>2<sup>2n</sup> = 4<sup>n</sup>，比值 2<sup>n</sup> → ∞</td><td>2<sup>n+1</sup> = 2·2<sup>n</sup> 才是 Θ(2<sup>n</sup>)</td></tr>
+                <tr><td>log<sub>2</sub> n 和 log<sub>10</sub> n 不同級</td><td>換底只差常數 1/lg 10</td><td>O(log n) 不用寫底數</td></tr>
+                <tr><td>2<sup>n</sup> 和 3<sup>n</sup> 同級</td><td>指數的底數不能忽略</td><td>2<sup>n</sup> = o(3<sup>n</sup>)；4<sup>lg n</sup> = n²、2<sup>lg n</sup> = n 也不同級</td></tr>
+                <tr><td>Σ<sub>i=1</sub><sup>n</sup> O(1) = O(1)</td><td>項數 n 不是常數，n 個常數加起來會跟著 n 長</td><td>Σ<sub>i=1</sub><sup>n</sup> O(1) = O(n)；有變數的和要先寫成具體函數再估</td></tr>
+                <tr><td>最差情況是 O(n²)，所以每個輸入都要 n² 時間</td><td>O 只是上界</td><td>插入排序最好 Θ(n)、最差 Θ(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>級數也要會估：Σ i<sup>k</sup> = Θ(n<sup>k+1</sup>)（上界 n·n<sup>k</sup>，下界只取後半 (n/2)·(n/2)<sup>k</sup>），Σ 1/i = H<sub>n</sub> = ln n + O(1) = Θ(lg n)，Σ 2<sup>i</sup>（i 到 lg n）= Θ(n)，等比級數由最大項主導。</p>
+        </div>
+      </section>
+
+      <section id="loops">
+        <h2>程式片段的複雜度</h2>
+        <div class="panel prose">
+          <p>分析迴圈的步驟：(1) 寫出最內層執行次數的<b>和式</b>；(2) 用級數公式或上下界估出 Θ；(3) 用程式數一數、除以猜的答案，看比值是否穩定。下表的次數都是程式實際數出來的：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>片段</th><th>和式</th><th>答案</th><th>n = 10<sup>5</sup> 的次數</th><th>次數 / 答案</th></tr></thead>
+              <tbody>
+                <tr><td>i = 1..n，j = 1..i</td><td>1 + 2 + … + n</td><td>Θ(n²)</td><td>5,000,050,000</td><td>0.5000（就是 n²/2）</td></tr>
+                <tr><td>i = 1; i ≤ n; i *= 2</td><td>i 走 1, 2, 4, …</td><td>Θ(lg n)</td><td>17</td><td>1.02（⌊lg n⌋ + 1）</td></tr>
+                <tr><td>i = 1..n，j = i; j ≤ n; j += i</td><td>Σ ⌊n/i⌋ ≈ n·H<sub>n</sub></td><td>Θ(n lg n)</td><td>1,166,750</td><td>0.70（ln 2 ≈ 0.693）</td></tr>
+                <tr><td>i = 1; i ≤ n; i *= 2，j = 0..i−1</td><td>1 + 2 + 4 + … ≤ 2n</td><td>Θ(n)</td><td>131,071</td><td>1.31（在 1 和 2 之間跳）</td></tr>
+                <tr><td>i = 1; i·i ≤ n; i++</td><td>i 到 √n</td><td>Θ(√n)</td><td>316</td><td>0.9993</td></tr>
+                <tr><td>i = 1..n，j = 1; j &lt; i; j *= 2</td><td>Σ ⌈lg i⌉ ≈ lg(n!)</td><td>Θ(n lg n)</td><td>1,568,929</td><td>0.94（慢慢往 1 靠）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最容易錯的是第四列：外圈跑 lg n 次、內圈「最多」跑 n 次，直覺會寫 O(n lg n)。這個上界沒錯但不緊：內圈次數是 1、2、4、…，等比級數由最後一項主導，總和不到 2n，所以是 Θ(n)。<b>內圈次數跟著外圈變的時候，一定要寫和式，不能直接把兩個迴圈的最大次數相乘。</b>第三列的調和級數剛好相反：每個 i 的內圈是 n/i 次，加起來是 n(1 + 1/2 + … + 1/n) = Θ(n lg n)，常數 ln 2 ≈ 0.693 是因為 H<sub>n</sub> ≈ ln n = 0.693 lg n。</p>
+          <details class="code-fold">
+            <summary>看程式碼：數迴圈的執行次數</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="依賴的巢狀"><div class="code-head">nestedDependent()：內圈跑 i 次</div><pre class="code">long long nestedDependent(int n) {   /* 內圈跑 i 次 */
+  long long cnt = 0;
+  for (int i = 1; i &lt;= n; i++)
+    for (int j = 1; j &lt;= i; j++)
+      cnt++;
+  return cnt;                        /* 1 + 2 + … + n = n(n+1)/2 = Θ(n²) */
+}</pre></div>
+              <div class="code-block" data-tab="i *= 2"><div class="code-head">doubling()：i 每次乘 2</div><pre class="code">long long doubling(int n) {          /* i 每次乘 2 */
+  long long cnt = 0;
+  for (int i = 1; i &lt;= n; i *= 2)
+    cnt++;
+  return cnt;                        /* ⌊lg n⌋ + 1 = Θ(lg n) */
+}</pre></div>
+              <div class="code-block" data-tab="調和級數"><div class="code-head">harmonic()：內圈每次跳 i 格</div><pre class="code">long long harmonic(int n) {          /* 內圈每次跳 i 格 */
+  long long cnt = 0;
+  for (int i = 1; i &lt;= n; i++)
+    for (int j = i; j &lt;= n; j += i)
+      cnt++;
+  return cnt;                        /* Σ ⌊n/i⌋ ≈ n·H_n = Θ(n lg n) */
+}</pre></div>
+              <div class="code-block" data-tab="等比內圈"><div class="code-head">geometricInner()：外圈乘 2，內圈跑 i 次</div><pre class="code">long long geometricInner(int n) {    /* 外圈乘 2，內圈跑 i 次 */
+  long long cnt = 0;
+  for (int i = 1; i &lt;= n; i *= 2)
+    for (int j = 0; j &lt; i; j++)
+      cnt++;
+  return cnt;                        /* 1 + 2 + 4 + … ≤ 2n = Θ(n)，不是 n lg n */
+}</pre></div>
+              <div class="code-block" data-tab="√n"><div class="code-head">sqrtLoop()：條件是 i*i ≤ n</div><pre class="code">long long sqrtLoop(int n) {          /* 條件是 i*i ≤ n */
+  long long cnt = 0;
+  for (long long i = 1; i * i &lt;= n; i++)
+    cnt++;
+  return cnt;                        /* ⌊√n⌋ = Θ(√n) */
+}</pre></div>
+              <div class="code-block" data-tab="內圈乘 2"><div class="code-head">logInner()：外圈 n 次，內圈乘 2</div><pre class="code">long long logInner(int n) {          /* 外圈 n 次，內圈乘 2 */
+  long long cnt = 0;
+  for (int i = 1; i &lt;= n; i++)
+    for (int j = 1; j &lt; i; j *= 2)
+      cnt++;
+  return cnt;                        /* Σ ⌈lg i⌉ = Θ(lg n!) = Θ(n lg n) */
+}</pre></div>
+            </div>
+          </details>
+          <p>遞迴程式的時間要先寫成遞迴式，再用<a href="../divide-and-conquer/master-theorem.html">主定理</a>或<a href="../divide-and-conquer/recurrence-methods.html">代入法與遞迴樹</a>解，這裡不重複。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>性質推論複選（f = O(g) ⇒ ？）</td><td>很常考</td><td>對每個選項想反例：2<sup>f</sup> 用 f = 2n、g = n；lg f 檢查 lg g 是否有正下界；f(n/2) 用 2<sup>n</sup></td><td><a class="q-link" href="#q-al-0032">例題</a> <a class="q-link" href="#q-al-0076">例題</a> <a class="q-link" href="#q-al-0147">例題</a> <a class="q-link" href="#q-al-0252">例題</a></td></tr>
+                <tr><td>成長速度排序／比較</td><td>很常考</td><td>全部寫成 2<sup>lg f</sup>，比 lg f；先分大台階（polylog、多項式、指數、階乘），再在台階內比；用 Stirling、a<sup>log<sub>b</sub> n</sup> = n<sup>log<sub>b</sub> a</sup> 化簡</td><td><a class="q-link" href="#q-al-0131">例題</a> <a class="q-link" href="#q-al-0069">例題</a> <a class="q-link" href="#q-al-0081">例題</a> <a class="q-link" href="#q-al-0249">例題</a></td></tr>
+                <tr><td>定義、上界與「最精確」</td><td>常考</td><td>O 鬆的上界也對、Θ 才是緊的；大常數不影響階；O + Θ 取 Θ</td><td><a class="q-link" href="#q-al-0114">例題</a> <a class="q-link" href="#q-al-0141">例題</a> <a class="q-link" href="#q-al-0121">例題</a> <a class="q-link" href="#q-al-0244">例題</a></td></tr>
+                <tr><td>用定義證明（找 c、n₀）</td><td>常考</td><td>上界：低次項放大成最高次；下界：讓 n 大到吸收負項；寫出具體數字並驗證邊界</td><td><a class="q-link" href="#q-al-0158">例題</a> <a class="q-link" href="#q-al-0247">例題</a> <a class="q-link" href="#q-al-0250">例題</a></td></tr>
+                <tr><td>極限、L'Hôpital、o 的定義</td><td>常考</td><td>算 lim f/g；polylog vs 多項式用 m = lg n 代換；o 要「每個 c」</td><td><a class="q-link" href="#q-al-0171">例題</a> <a class="q-link" href="#q-al-0254">例題</a></td></tr>
+                <tr><td>程式片段複雜度</td><td>很常考</td><td>寫和式 → 等差、等比、調和級數 → 程式數次數驗算</td><td><a class="q-link" href="#q-al-0253">例題</a> <a class="q-link" href="#q-al-0248">例題</a> <a class="q-link" href="#q-al-0255">例題</a></td></tr>
+                <tr><td>lg(n!)、lg*、級數</td><td>偶爾</td><td>lg(n!) = Θ(n lg n)（後半 n/2 項當下界）；lg* 數取 lg 的次數；Σ i<sup>k</sup> = Θ(n<sup>k+1</sup>)</td><td><a class="q-link" href="#q-al-0251">例題</a> <a class="q-link" href="#q-al-0078">例題</a> <a class="q-link" href="#q-al-0245">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> f = O(n⁵) 是錯的，因為 f 其實是 n⁴</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> O 是上界，鬆的也成立；要緊的界才寫 Θ</span> <a class="q-link" href="#q-al-0114">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> O(n lg n) + Θ(n lg n) 只能寫 O(n lg n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時間非負，Θ 那部分提供下界，總和是 Θ(n lg n)</span> <a class="q-link" href="#q-al-0141">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> f = O(g) ⇒ 2<sup>f</sup> = O(2<sup>g</sup>)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 常數倍進了指數變成指數倍：2<sup>2n</sup> = 4<sup>n</sup> ≠ O(2<sup>n</sup>)</span> <a class="q-link" href="#q-al-0147">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 底數都能忽略，2<sup>n</sup> = Θ(3<sup>n</sup>)、4<sup>lg n</sup> = Θ(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> log 的底數只差常數倍；指數的底數會改變階：4<sup>lg n</sup> = n²</span> <a class="q-link" href="#q-al-0246">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> f(n) = Θ(f(n/2)) 永遠成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只對多項式等級成立；2<sup>n</sup> 和 2<sup>n/2</sup> 差 2<sup>n/2</sup> 倍</span> <a class="q-link" href="#q-al-0032">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> f = o(g) 等於「f = O(g) 而且 f ≠ Ω(g)」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> o 要求 f/g → 0；比值在 0 和 1 之間跳的函數是反例</span> <a class="q-link" href="#q-al-0171">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> lg* n 就是 lg lg n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> lg* n 是取 lg 的次數，比 lg lg n 慢得多：lg* 16 = 3</span> <a class="q-link" href="#q-al-0078">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 係數 4 × 10<sup>14</sup> 大到能讓 n² + 4 × 10<sup>14</sup>·n = Θ(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 常數再大都不改變階，n 夠大時 n² 主導</span> <a class="q-link" href="#q-al-0121">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 畫到 n = 10<sup>9</sup> 時 lg³ n 比 n<sup>0.01</sup> 大，所以 lg³ n 長得快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漸近看極限，交叉點可能在 2<sup>3537</sup>；polylog 永遠是 o(n<sup>ε</sup>)</span> <a class="q-link" href="#q-al-0254">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 任兩個函數一定 f = O(g) 或 g = O(f)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n 和 n<sup>1+sin n</sup> 兩個方向都不成立</span> <a class="q-link" href="#q-al-0252">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 外圈 lg n 次、內圈最多 n 次，所以是 Θ(n lg n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 內圈 1、2、4、… 是等比級數，總和 &lt; 2n，Θ(n)</span> <a class="q-link" href="#q-al-0255">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="asymptotic-notation"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-09 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz-core.js?v=a9d6678e"></script>
+  <script src="../../../assets/js/viz/algorithms/asymptotic-notation.js?v=a9d6678e"></script>
+</body>
+</html>
