@@ -8,7 +8,7 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：10 章、54 個主題（高頻 27 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：10 章、41 個主題（高頻 26 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、41 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 9 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 8 個 | Silberschatz《Operating System Concepts》 |
