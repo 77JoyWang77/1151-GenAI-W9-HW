@@ -127,18 +127,18 @@ int main(void) {
       printf("\n");
     }
 
-  printf("== co-0164：25%% 分支、正確率 20%% ==\n");
+  printf("== nycu-114-hardware-19：25%% 分支、正確率 20%% ==\n");
   printf("  MEM 更正：額外 CPI = %.2f\n", branchCPI(1, 0.25, 0.8, branchPenalty(MEM)) - 1);
   printf("  ID  更正：額外 CPI = %.2f\n", branchCPI(1, 0.25, 0.8, branchPenalty(ID)) - 1);
 
-  printf("== co-0132：內圈 6 次 × 外圈 3 次，初始 taken ==\n");
+  printf("== nycu-111-hardware-20：內圈 6 次 × 外圈 3 次，初始 taken ==\n");
   int n = loopOutcomes(6, 3, o);
   for (int k = ONE_BIT; k <= TWO_BIT_JUMP; k++) {
     int s = (k == ONE_BIT) ? 1 : 3;
     printf("  %s：%d/%d\n", KN[k], runPredictor((Kind)k, &s, o, n, 0), n);
   }
 
-  printf("== co-0165：N T N N T 重複，從強 taken 開始 ==\n");
+  printf("== nycu-114-hardware-20：N T N N T 重複，從強 taken 開始 ==\n");
   for (int rep = 1; rep <= 3; rep++) {
     int m = 0, s = 3;
     for (int r = 0; r < rep; r++) m += parseTN("NTNNT", o + m);

@@ -147,15 +147,15 @@ int main(void) {
   const char gap[][32] = {"lw $t0,0($s0)", "addi $s1,$s1,4", "add $t1,$t0,$t2"};
   simulate("load-use 中間隔一條", gap, 3);
 
-  /* 練習題：co-0010 */
+  /* 練習題：co-pipelining-04 */
   const char q10[][32] = {"lw $t1,4($s0)", "add $t2,$t1,$s1", "sw $t2,8($s0)", "or $t3,$s2,$s3", "sub $t4,$t3,$t1"};
-  simulate("練習題 co-0010", q10, 5);
+  simulate("練習題 co-pipelining-04", q10, 5);
 
-  /* 練習題：co-0011 重排前後 */
+  /* 練習題：co-pipelining-05 重排前後 */
   const char q11a[][32] = {"lw $t0,0($a0)", "add $t1,$t0,$s1", "lw $t2,4($a0)", "sub $t3,$t2,$s2", "sw $t1,8($a0)", "sw $t3,12($a0)"};
-  simulate("練習題 co-0011 重排前", q11a, 6);
+  simulate("練習題 co-pipelining-05 重排前", q11a, 6);
   const char q11b[][32] = {"lw $t0,0($a0)", "lw $t2,4($a0)", "add $t1,$t0,$s1", "sub $t3,$t2,$s2", "sw $t1,8($a0)", "sw $t3,12($a0)"};
-  simulate("練習題 co-0011 重排後", q11b, 6);
+  simulate("練習題 co-pipelining-05 重排後", q11b, 6);
 
   /* 最壞情況：6 條全部相依、沒有 forwarding */
   const char worst[][32] = {"lw $t0,0($s0)", "add $t1,$t0,$t0", "sub $t2,$t1,$t1", "and $t3,$t2,$t2", "or $t4,$t3,$t3", "sw $t4,4($s0)"};
@@ -168,13 +168,13 @@ int main(void) {
   int bal[] = {200, 200, 200, 200, 200};      /* 同樣總和但完全平衡 */
   pipeTime(bal, 5, 0, 100);
   pipeTime(bal, 5, 0, 1000000);
-  int q8[] = {180, 120, 200, 250, 90};        /* 練習題 co-0008 */
+  int q8[] = {180, 120, 200, 250, 90};        /* 練習題 co-pipelining-02 */
   pipeTime(q8, 5, 0, 1);
-  int q9[] = {220, 160, 240, 280, 140};       /* 練習題 co-0009 */
+  int q9[] = {220, 160, 240, 280, 140};       /* 練習題 co-pipelining-03 */
   pipeTime(q9, 5, 20, 1000);
 
-  double cpi = effectiveCPI(0.25, 0.4, 0.15, 2);  /* 練習題 co-0012 */
-  printf("co-0012：CPI = %.2f，加速比 = 1000 / (%.2f × 220) = %.3f\n", cpi, cpi, 1000 / (cpi * 220));
+  double cpi = effectiveCPI(0.25, 0.4, 0.15, 2);  /* 練習題 co-pipelining-06 */
+  printf("co-pipelining-06：CPI = %.2f，加速比 = 1000 / (%.2f × 220) = %.3f\n", cpi, cpi, 1000 / (cpi * 220));
   printf("頁面例子：CPI = %.2f\n", effectiveCPI(0.3, 0.5, 0.1, 1));
 
   int wash[] = {30, 40, 20};

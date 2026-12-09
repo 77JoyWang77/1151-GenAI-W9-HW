@@ -264,10 +264,20 @@
   async function loadQuestions(subjectId) {
     try { return await getJSON(`data/questions/${subjectId}.json`); } catch (e) { return { levels: {}, questions: [] }; }
   }
+  // 舊題號（ds-0137 這種四位數流水號）→ 新題號；只在遇到舊格式時才載入對照表
+  const OLD_QID = /^[a-z]{2}-\d{4}$/;
+  let aliasP = null;
+  const qidAliases = () => (aliasP = aliasP || getJSON("data/qid-aliases.json").then((d) => d.aliases).catch(() => ({})));
+
   function focusHash() {
     const id = decodeURIComponent(location.hash.slice(1));
     const el = id && document.getElementById(id);
-    if (!el) return;
+    if (!el) {
+      // 舊網址 #q-ds-0137：換成新題號再定位一次
+      const m = /^q-(.+)$/.exec(id || "");
+      if (m && OLD_QID.test(m[1])) qidAliases().then((a) => { if (a[m[1]]) { history.replaceState(null, "", "#q-" + a[m[1]]); focusHash(); } });
+      return;
+    }
     el.classList.add("is-target");
     el.scrollIntoView({ block: "center" });
   }
@@ -486,6 +496,12 @@
     let grade = {};
     try { grade = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { grade = {}; }
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(grade)); } catch (e) { /* 無痕模式等情況存不了，只影響紀錄 */ } };
+    if (Object.keys(grade).some((k) => OLD_QID.test(k))) {
+      // 題號改制前存的自評：把舊題號換成新題號後存回去
+      const a = await qidAliases();
+      grade = Object.fromEntries(Object.entries(grade).map(([k, v]) => [a[k] || k, v]));
+      save();
+    }
     const score = h("span", { class: "grade-score" });
     const updateScore = () => {
       const v = Object.values(grade), ok = v.filter((x) => x === 1).length;

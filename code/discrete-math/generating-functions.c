@@ -171,7 +171,7 @@ int main(void) {
   setRange(allow[1], 3, 6, 1, 2, R);
   setRange(allow[2], 4, 7, 1, 1, R);
   printf("x1+2x2+x3=17: %lld (brute %lld)\n", countSolutions(3, allow, R), bruteSolutions(3, allow, R, 0));
-  expect(countSolutions(3, allow, R) == 8, "dm-0037");
+  expect(countSolutions(3, allow, R) == 8, "ncku-114-math-2");
 
   /* x1 ≥ 2、1 ≤ x2 ≤ 5、0 ≤ x3 ≤ 3：a_0..a_12 */
   printf("a_k:");
@@ -180,7 +180,7 @@ int main(void) {
     setRange(allow[1], 1, 5, 1, 1, R);
     setRange(allow[2], 0, 3, 1, 1, R);
     printf(" %lld", countSolutions(3, allow, R));
-    expect(countSolutions(3, allow, R) == bruteSolutions(3, allow, R, 0), "dm-0071");
+    expect(countSolutions(3, allow, R) == bruteSolutions(3, allow, R, 0), "nycu-110-math-5");
   }
   printf("\n");
 
@@ -202,7 +202,7 @@ int main(void) {
   printf("sqrt(1+x):");
   for (int k = 0; k <= 5; k++) { Frac f = extBinom(1, 2, k); printf(" %lld/%lld", f.p, f.q); }
   printf("\n");
-  expect(extBinom(1, 2, 4).p == -5 && extBinom(1, 2, 4).q == 128, "dm-0033");
+  expect(extBinom(1, 2, 4).p == -5 && extBinom(1, 2, 4).q == 128, "ncku-113-math-2");
   /* (1 + x)^(−3)：C(−3, k) = (−1)^k C(k + 2, 2) */
   for (int k = 0; k <= 8; k++) {
     Frac f = extBinom(-3, 1, k);

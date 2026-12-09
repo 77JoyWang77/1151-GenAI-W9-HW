@@ -231,16 +231,16 @@ int main(void) {
 
   /* 練習題驗算 */
   const char q23[][32] = {"add $t2,$t1,$t3", "lw $t1,0($t2)", "sub $t3,$t1,$t2", "and $t2,$t3,$t1"};
-  run("co-0223", q23, 4);
+  run("co-data-hazards-01", q23, 4);
   const char q26[][32] = {"sub $t2,$t1,$t3", "and $t2,$t2,$t5", "or $t4,$t2,$t2", "add $t6,$t4,$t2", "sw $t6,8($t2)"};
-  run("co-0226", q26, 5);
+  run("co-data-hazards-04", q26, 5);
   const char q27[][32] = {"add $zero,$s1,$s2", "sub $t0,$s3,$zero"};
-  run("co-0227", q27, 2);
+  run("co-data-hazards-05", q27, 2);
   const char q29[][32] = {"lw $t1,0($s0)", "add $t2,$t1,$s1", "lw $t3,4($t2)", "sw $t3,8($t1)",
                           "sub $t4,$t3,$t2", "or $t5,$t4,$t1"};
-  run("co-0229", q29, 6);
+  run("co-data-hazards-07", q29, 6);
   const char q30[][32] = {"lw $t0,0($s0)", "add $t1,$t0,$t0", "lw $t2,4($s0)", "sub $t3,$t2,$s1",
                           "addi $s0,$s0,8", "sw $t1,0($s1)", "sw $t3,4($s1)"};
-  runReorder("co-0230", q30, 7);
+  runReorder("co-data-hazards-08", q30, 7);
   return 0;
 }

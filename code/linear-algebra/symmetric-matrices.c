@@ -304,11 +304,11 @@ void analyze(const char *name, int size, long long M[MAXN][MAXN], long long den)
 
 int main(void) {
   long long rep[MAXN][MAXN] = { { 1, 2, 2 }, { 2, 1, 2 }, { 2, 2, 1 } };          /* 頁面主例：5、−1（二重） */
-  long long q123[MAXN][MAXN] = { { 1, -1, 2 }, { -1, 1, 2 }, { 2, 2, 2 } };       /* la-0123：相異特徵值 */
+  long long q123[MAXN][MAXN] = { { 1, -1, 2 }, { -1, 1, 2 }, { 2, 2, 2 } };       /* ncu-112-math-20：相異特徵值 */
   long long ex2[MAXN][MAXN] = { { 2, 1 }, { 1, 2 } };                             /* 譜分解例子：3、1 */
   long long ell[MAXN][MAXN] = { { 5, 2 }, { 2, 2 } };                             /* 橢圓例子：6、1 */
-  long long q97[MAXN][MAXN] = { { 6, 12 }, { 12, -1 } };                          /* la-0097 二次式 */
-  long long q113[MAXN][MAXN] = { { 3, 4 }, { 4, 9 } };                            /* la-0113 */
+  long long q97[MAXN][MAXN] = { { 6, 12 }, { 12, -1 } };                          /* nycu-114-math-8 二次式 */
+  long long q113[MAXN][MAXN] = { { 3, 4 }, { 4, 9 } };                            /* ncu-111-math-20 */
   long long orth[MAXN][MAXN] = { { 1, 1, 0 }, { 1, 1, 0 }, { 0, 0, 2 } };         /* 重根但 RREF 基底已正交 */
   long long q210[MAXN][MAXN] = { { 5, -2, -4 }, { -2, 8, -2 }, { -4, -2, 5 } };   /* 原創題 */
   long long q211[MAXN][MAXN] = { { 5, 4 }, { 4, 5 } };
@@ -317,15 +317,15 @@ int main(void) {
   long long fib[MAXN][MAXN] = { { 1, 1 }, { 1, 0 } };
   long long scal[MAXN][MAXN] = { { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 } };
   analyze("repeated root [1 2 2; 2 1 2; 2 2 1]", 3, rep, 1);
-  analyze("la-0123", 3, q123, 1);
+  analyze("ncu-112-math-20", 3, q123, 1);
   analyze("[2 1; 1 2]", 2, ex2, 1);
   analyze("[5 2; 2 2]", 2, ell, 1);
-  analyze("la-0097 [6 12; 12 -1]", 2, q97, 1);
-  analyze("la-0113 [3 4; 4 9]", 2, q113, 1);
+  analyze("nycu-114-math-8 [6 12; 12 -1]", 2, q97, 1);
+  analyze("ncu-111-math-20 [3 4; 4 9]", 2, q113, 1);
   analyze("already orthogonal basis", 3, orth, 1);
-  analyze("la-0210", 3, q210, 1);
-  analyze("la-0211", 2, q211, 1);
-  analyze("la-0215", 3, q215, 1);
+  analyze("la-symmetric-matrices-04", 3, q210, 1);
+  analyze("la-symmetric-matrices-05", 2, q211, 1);
+  analyze("la-symmetric-matrices-09", 3, q215, 1);
   analyze("2I", 3, scal, 1);
   analyze("half [1 2 2; 2 1 2; 2 2 1]/2", 3, rep, 2);
   analyze("non-symmetric", 2, nonsym, 1);

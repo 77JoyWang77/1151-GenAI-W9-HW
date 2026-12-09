@@ -248,7 +248,7 @@ int main(void) {
   int tri4[] = {1, 1, 0, 0,  1, 1, 1, 0,  0, 1, 1, 1,  0, 0, 1, 1};
   printf("4x4 三對角：%lld 個非零項\n", countNonzeroTerms(tri4, 4));
   int pat96[] = {1,0,1,1,0,1, 0,0,1,1,0,1, 0,1,1,1,1,0, 0,1,1,0,1,0, 0,1,1,1,1,0, 1,0,1,1,0,1};
-  printf("考古題 la-0096 的非零項：%lld（應為 40）\n", countNonzeroTerms(pat96, 6));
+  printf("考古題 nycu-114-math-7 的非零項：%lld（應為 40）\n", countNonzeroTerms(pat96, 6));
 
   /* 運算量 */
   for (int s = 2; s <= MAXN; s++)
@@ -260,30 +260,30 @@ int main(void) {
   int q80[] = {1,-1,0,2, 0,0,3,3, 2,1,0,0, 1,1,2,2};
   int q101[] = {1,0,2,0,0,4, 30,1,5,0,0,9, 3,5,3,8,0,4, 2,0,8,0,0,7, 7,0,4,0,6,0, 0,0,1,0,2,0};
   int q149[] = {1,2,5,3,7, 3,7,1,4,2, 2,5,1,2,6, -1,-6,2,-5,3, -3,-7,4,-3,9};
-  report("la-0075 (iii)", 5, q75);
-  report("la-0080 a", 4, q80);
-  report("la-0101", 6, q101);
-  report("la-0149", 5, q149);
+  report("nycu-110-math-10-a (iii)", 5, q75);
+  report("nycu-111-math-7 a", 4, q80);
+  report("nycu-115-math-3", 6, q101);
+  report("ncu-115-math-8", 5, q149);
 
   /* 原創題驗算 */
-  /* la-0177：det A = 2 的 3×3（取 diag(1,1,2)），做 R1<->R3、R2<-R2-4R1、R3<-5R3 */
+  /* la-determinant-properties-02：det A = 2 的 3×3（取 diag(1,1,2)），做 R1<->R3、R2<-R2-4R1、R3<-5R3 */
   int q177[] = {1, 0, 0,  0, 1, 0,  0, 0, 2};
   load(3, q177, A); factor = frac(1, 1);
   opSwap(A, 3, 0, 2, &factor);
   opAdd(A, 3, 1, 0, frac(-4, 1), &factor);
   opScale(A, 3, 2, frac(5, 1), &factor);
-  printf("la-0177：det B = "); printFrac(detCofactor(A, 3)); printf("\n");
-  /* la-0179 */
+  printf("la-determinant-properties-02：det B = "); printFrac(detCofactor(A, 3)); printf("\n");
+  /* la-determinant-properties-04 */
   int q179[] = {0, 1, 2, 1,  1, 2, 1, 0,  2, 5, 3, 1,  1, 3, 4, 3};
-  report("la-0179", 4, q179);
-  /* la-0180：det [[x,1,1],[1,x,1],[1,1,x]] */
+  report("la-determinant-properties-04", 4, q179);
+  /* la-determinant-properties-05：det [[x,1,1],[1,x,1],[1,1,x]] */
   for (int x = -3; x <= 3; x++) {
     int m[] = {x, 1, 1,  1, x, 1,  1, 1, x};
     Frac d = detOf(3, m);
-    printf("la-0180 x = %2d：det = ", x); printFrac(d);
+    printf("la-determinant-properties-05 x = %2d：det = ", x); printFrac(d);
     printf("，(x+2)(x-1)^2 = %d\n", (x + 2) * (x - 1) * (x - 1));
   }
-  /* la-0181：a, b, c 取 det[a;b;c] = 5 的例子 */
+  /* la-determinant-properties-06：a, b, c 取 det[a;b;c] = 5 的例子 */
   int abc[] = {1, 2, 0,  0, 1, 3,  1, 0, 2};
   int new181[9];
   for (int j = 0; j < 3; j++) {
@@ -291,16 +291,16 @@ int main(void) {
     new181[3 + j] = abc[3 + j];
     new181[6 + j] = 3 * abc[6 + j] - abc[j];
   }
-  printf("la-0181：det[a;b;c] = "); printFrac(detOf(3, abc));
+  printf("la-determinant-properties-06：det[a;b;c] = "); printFrac(detOf(3, abc));
   printf("，det[a+2b; b; 3c-a] = "); printFrac(detOf(3, new181)); printf("\n");
-  /* la-0182：三對角 3 / 1 / 1 */
+  /* la-determinant-properties-07：三對角 3 / 1 / 1 */
   for (int s = 1; s <= MAXN; s++) {
     int m[MAXN * MAXN];
     for (int i = 0; i < s; i++)
       for (int j = 0; j < s; j++) m[i * s + j] = (i == j) ? 3 : (i - j == 1 || j - i == 1) ? 1 : 0;
-    printf("la-0182 D%d = ", s); printFrac(detOf(s, m)); printf("\n");
+    printf("la-determinant-properties-07 D%d = ", s); printFrac(detOf(s, m)); printf("\n");
   }
-  /* la-0183：[[0, A], [B, 0]]，A、B 為 2×2（det A = 2、det B = 5）與 3×3（det A = 2、det B = 5） */
+  /* la-determinant-properties-08：[[0, A], [B, 0]]，A、B 為 2×2（det A = 2、det B = 5）與 3×3（det A = 2、det B = 5） */
   int A2[] = {1, 1,  0, 2}, B2[] = {5, 0,  3, 1};
   int A3[] = {1, 1, 0,  0, 2, 0,  0, 0, 1}, B3[] = {5, 0, 0,  3, 1, 0,  2, 4, 1};
   for (int h = 2; h <= 3; h++) {
@@ -313,12 +313,12 @@ int main(void) {
         if (i >= h && j < h) v = Bh[(i - h) * h + j];
         big[i * s2 + j] = v;
       }
-    printf("la-0183 n = %d：det A = ", h); printFrac(detOf(h, Ah));
+    printf("la-determinant-properties-08 n = %d：det A = ", h); printFrac(detOf(h, Ah));
     printf("，det B = "); printFrac(detOf(h, Bh));
     printf("，det[[0,A],[B,0]] = "); printFrac(detOf(s2, big));
     printf("\n");
   }
-  /* la-0184：f(x) = det[[2x, x, 1, 2], [1, x, 1, -1], [3, 2, x, 1], [1, 1, 1, x]]，用 x = 0..4 插值出係數 */
+  /* la-determinant-properties-09：f(x) = det[[2x, x, 1, 2], [1, x, 1, -1], [3, 2, x, 1], [1, 1, 1, x]]，用 x = 0..4 插值出係數 */
   long long val[5];
   for (int x = 0; x <= 4; x++) {
     int m[] = {2 * x, x, 1, 2,  1, x, 1, -1,  3, 2, x, 1,  1, 1, 1, x};
@@ -326,7 +326,7 @@ int main(void) {
     val[x] = d.n;
   }
   /* 差分法求四次多項式係數：先印出值，係數另在驗算腳本確認 */
-  printf("la-0184 f(0..4) = %lld %lld %lld %lld %lld\n", val[0], val[1], val[2], val[3], val[4]);
+  printf("la-determinant-properties-09 f(0..4) = %lld %lld %lld %lld %lld\n", val[0], val[1], val[2], val[3], val[4]);
   int p184[] = {1, 0, 2, 3};
   printf("排列 (2,1,3,4) 的逆序數 = %d\n", inversions(p184, 4));
   return 0;

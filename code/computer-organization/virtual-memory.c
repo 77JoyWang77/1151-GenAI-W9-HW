@@ -152,30 +152,30 @@ int main(void) {
   vmFields(b, 0x12345678L, 0x2ABCCL);
 
   /* 考古題驗算 */
-  printf("[co-0079] 4 KiB 頁、16 KiB 快取、32 B 區塊：");
+  printf("[ntu-111-hardware-14] 4 KiB 頁、16 KiB 快取、32 B 區塊：");
   for (int w = 1; w <= 16; w *= 2) {
     Config c = {32, 32, 4096, 64, 64, 16384, 32, w};
     int indexBits = log2i(c.cacheBytes / c.blockBytes / w);
     printf("%d-way %s  ", w, indexBits + 5 <= 12 ? "可以" : "不行");
   }
-  printf("\n[co-0174] 8-way 最大 %ld KB；2^18 快取最少 %ld 路；2^15 直接映射頁至少 2^15\n",
+  printf("\n[nycu-115-hardware-18] 8-way 最大 %ld KB；2^18 快取最少 %ld 路；2^15 直接映射頁至少 2^15\n",
          8L * 8192 / 1024, (1L << 18) / (1L << 13));
-  printf("[co-0196] 256 set、8 B 區塊、1 KiB 頁：%d 位 index 來自 VPN\n", 8 + 3 - 10);
-  printf("[co-0055] 32 位 VA、8 KB 頁：2^%d 個 PTE\n", 32 - log2i(8192));
+  printf("[ntu-114-hardware-15] 256 set、8 B 區塊、1 KiB 頁：%d 位 index 來自 VPN\n", 8 + 3 - 10);
+  printf("[ncu-114-hardware-4] 32 位 VA、8 KB 頁：2^%d 個 PTE\n", 32 - log2i(8192));
 
   /* 原創題驗算 */
   Config q1 = {40, 36, 8192, 64, 4, 32768, 64, 4};
-  printf("[co-0268] TLB set %d、index %d、tag %d 位；reach %ld KiB\n", 64 / 4, log2i(16),
+  printf("[co-virtual-memory-04] TLB set %d、index %d、tag %d 位；reach %ld KiB\n", 64 / 4, log2i(16),
          40 - 13 - log2i(16), 64L * 8192 / 1024);
   vmFields(q1, 0x12345L, 0x1L);
   Config q2 = {32, 32, 4096, 16, 16, 32768, 64, 4};
-  printf("[co-0269]\n");
+  printf("[co-virtual-memory-05]\n");
   vmFields(q2, 0x00403A7CL, 0x1F2L);
-  printf("[co-0270] 4 KiB 頁 8-way 最大 %ld KiB；64 KiB 最少 %ld 路\n", 4L * 8, 65536L / 4096);
+  printf("[co-virtual-memory-06] 4 KiB 頁 8-way 最大 %ld KiB；64 KiB 最少 %ld 路\n", 4L * 8, 65536L / 4096);
   Config q3 = {32, 32, 4096, 64, 64, 65536, 64, 1};
-  printf("[co-0273] 同一實體區塊可能在 %d 個 set\n", 1 << vmFields(q3, 0x1000L, 0x5L));
+  printf("[co-virtual-memory-09] 同一實體區塊可能在 %d 個 set\n", 1 << vmFields(q3, 0x1000L, 0x5L));
 
-  /* 模擬：預設追蹤（動畫與 co-0271 使用同一串） */
+  /* 模擬：預設追蹤（動畫與 co-virtual-memory-07 使用同一串） */
   int t1[] = {0x4A0, 0x4A8, 0x010, 0x8F0, 0x4B0, 0x3C0, 0x3C8, 0xE40};
   printf("[預設追蹤]\n");
   runTrace(t1, 8);

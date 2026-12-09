@@ -75,6 +75,7 @@
 ├── data/
 │   ├── subjects.json             ← 科目登錄表
 │   ├── questions/<subject-id>.json  ← 題庫：原創練習題與考古題（第 7 節）
+│   ├── qid-aliases.json          ← 舊題號 → 新題號對照（只給 site.js 相容用，第 7 節）
 │   ├── exam-log.json             ← 考卷登錄表：每份考卷的 id、卷名、原卷網址、不收的題目與原因（第 7.1、7.2 節）
 │   └── <subject-id>.json         ← 該科的參考書、章節、主題登錄表
 ├── exams/
@@ -105,6 +106,8 @@
     ├── header.py                 ← 產生全站統一頁首（6.6）
     ├── new_topic.py              ← 產生主題頁（11）
     ├── stamp.py                  ← 替 CSS / JS 加版本號（4）
+    ├── qid.py                    ← 產生題號（7）
+    ├── merge_topic.py            ← 合併子代理做好的主題（11）
     └── exam/                     ← 考古題匯入工具：OCR、檢查、合併、裁圖、預覽（第 11 節）
 ```
 
@@ -230,7 +233,7 @@
   "levels": { "basic": "基礎", "advanced": "進階", "exam": "考研級" },
   "questions": [
     {
-      "id": "ds-0014",
+      "id": "ds-binary-search-tree-03",
       "topics": ["binary-search-tree"],
       "level": "advanced",
       "type": "選擇",
@@ -244,8 +247,17 @@
 }
 ```
 
-- `id`：科目縮寫 + 四位數流水號（資料結構用 `ds-0001`），**全科唯一、不可重複使用**。
-- **新增題目前先 `git pull`**，從最新的最大題號往下排。考古題可能在別的對話中整批匯入，用舊的最大題號會和它們撞號（`check.py` 會檢查重複）。push 時被拒，就先 pull，題號撞到時把自己新增的題目重新編號，並一起改頁面上的 `q-link`。
+- `id`：**由題目的身分決定，不用流水號**，所以多個子代理、多個 session 同時加題也不會撞號。規則寫在 `scripts/qid.py`，`check.py` 會檢查格式與**全站**不重複：
+
+  | 題目 | id | 例子 |
+  |---|---|---|
+  | 考古題 | `<考卷 id>-<卷上題號>`（`import_exq.py` 自動產生） | `ncu-113-software-3`、`ntu-112-math-1-a` |
+  | 原創題 | `<科目縮寫>-<主題 id>-<兩位數>` | `ds-binary-search-tree-07` |
+
+  - 卷上題號轉成英數字：括號拿掉、轉小寫，`①` → `1`，`~` → `-to-`，逗號與小數點 → `-`，`問答` → `qa`（`1-(a)` → `1-a`、`1-(1)~(4)` → `1-1-to-4`）。
+  - 原創題的題號用 `python scripts/qid.py <subject-id> <topic-id> [數量]` 產生，它會讀整個題庫、跳過已用的號碼；主題用題目的**主要主題**（`topics` 的第一個）。
+  - 題號一旦產生就**固定**：之後題目改標別的主題、主題改名，都不改題號。網頁上顯示的「Q1、Q2…」是依頁面排序產生的，和題號無關。
+  - 2026-12 以前的舊題號（`ds-0137` 這種流水號）已全部換成新題號，對照表在 `data/qid-aliases.json`，只給 `site.js` 轉換讀者瀏覽器裡的舊自評紀錄和舊網址用，**不要再新增**。
 - `topics`：一題可以對應多個主題，主題頁會自動列出所有標了它的題目。
 - `type`：選擇／填空／計算／追蹤／證明／實作／簡答。選擇題要有 `choices`。
 - `source.kind`：`"original"`（原創）或 `"exam"`（考古題）。
@@ -538,8 +550,8 @@ figure("bst-valid-invalid", () => ({
 
 1. 每個主題在**自己的 repo 複本**裡做（例如 `cp -r` 到 `/tmp/wt/<topic-id>`），各自用不同的本機預覽 port。
 2. 子代理只新增自己的三個檔案（`code/`、`assets/js/viz/`、主題頁），並只改共用 JSON 裡**自己的**主題條目與題目；不 commit、不 push，也不改共用的 CSS、`viz-core.js`、`site.js`、`scripts/`、`templates/`、`CLAUDE.md`。真的需要改共用檔案時，在回報裡提出，由主流程決定。
-3. 題號事先分配好：一科只有一個子代理在加題目時，就接著該科目前最大的題號；**同一科有多個子代理同時做**時，先替每個子代理切開不重疊的題號範圍（例如 `dm-0200～0229`、`dm-0230～0259`），各自只在範圍內編號。合併時把新題目依序接在主 repo 最大題號後面、重新編成連號，並一起改頁面上的 `q-link`，題庫裡不留空號。同科平行時，彼此的主題在各自的複本裡仍是 `planned`，頁面上互相提到時先寫「（籌備中）」，合併後再改成連結。
-4. 全部完成後由主流程合併：複製三個新檔案、把每個主題的 JSON 條目與新題目合併進主 repo，再執行 `python scripts/header.py`、`python scripts/stamp.py`、`python scripts/check.py`，抽查截圖，最後一次 commit、push（push 前照第 7 節先 pull、確認題號沒撞）。
+3. 題號不用事先分配：每個子代理用 `python scripts/qid.py <subject-id> <topic-id>` 產生自己主題的原創題題號（第 7 節），不同主題的題號不會撞，同一科可以同時開多個子代理。同科平行時，彼此的主題在各自的複本裡仍是 `planned`，頁面上互相提到時先寫「（籌備中）」，合併後再改成連結。
+4. 全部完成後由主流程合併：每個主題執行 `python scripts/merge_topic.py <複本路徑> <subject-id> <topic-id>`（複製三個新檔案、替換這個主題的 JSON 條目、追加新題目），再執行 `python scripts/header.py`、`python scripts/stamp.py`、`python scripts/check.py`，抽查截圖，最後一次 commit、push（push 前先 pull）。
 5. 子代理被中斷（例如用量上限）時，已完成的檔案都留在複本裡，之後讓同一個子代理接著做，不要重開一個從頭做。
 
 ### 匯入考古題
@@ -557,8 +569,8 @@ figure("bst-valid-invalid", () => ({
    ```
    有圖時用 `scripts/exam/qfig.py` 的 `crop()`、`img_html()`、`fig_html()`。
 4. **檢查**：`python scripts/exam/validate.py <subject-id> <模組>`；有圖時再跑 `python scripts/exam/qpreview.py <模組> <輸出資料夾>`，看淺色、深色截圖。
-5. **合併**：`python scripts/exam/import_exq.py <subject-id> <模組…>`。依（學校, 年, 題號）去重，題號自動接在題庫最大號後面，`SKIP` 會寫進 `data/exam-log.json`。已收的題目要修改時用 `sync_exq.py` 覆蓋，不要手改。
-6. **push 前先 `git fetch`**：遠端題庫有變動（例如另一個 session 新增了題目）時，先以遠端版本為準，再重跑 `import_exq.py`，讓題號往後接，不要讓題號撞號。
+5. **合併**：`python scripts/exam/import_exq.py <subject-id> <模組…>`。依（學校, 年, 題號）去重，題號自動產生為「考卷 id-卷上題號」（第 7 節），`SKIP` 會寫進 `data/exam-log.json`。已收的題目要修改時用 `sync_exq.py` 覆蓋，不要手改。
+6. **push 前先 `git fetch`**：遠端題庫有變動（例如另一個 session 新增了題目）時，先以遠端版本為準，再重跑 `import_exq.py`；題號由考卷和卷上題號決定，重跑不會產生新題號，也不會撞號。
 7. **大量匯入**（很多份考卷）可以分給多個子代理平行處理：每個子代理只寫題目模組，不碰 repo；每做完一份考卷就存檔並跑 `validate.py`，避免中途被中斷時白做；由主代理統一合併、檢查、push。
 8. 回報：匯入幾題、對應到哪些主題、不收的題目與原因、哪些題目標了「（待確認）」，並附上考古卷頁的連結（`exams/paper.html?id=…`）確認整份卷顯示正常。
 

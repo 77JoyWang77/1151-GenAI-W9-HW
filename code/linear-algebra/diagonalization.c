@@ -330,26 +330,26 @@ int main(void) {
   long long distinct[MAXN][MAXN] = { { -1, 1, 2 }, { -2, 2, 2 }, { -5, 1, 6 } };  /* 特徵值 1、2、4 */
   long long twodim[MAXN][MAXN] = { { 2, 1, -1 }, { -1, 4, -1 }, { -2, 2, 1 } };   /* 重根但可對角化 */
   long long defect[MAXN][MAXN] = { { 1, 2, -1 }, { -2, 5, -1 }, { -2, 2, 1 } };   /* 缺陷 */
-  long long q121[MAXN][MAXN] = { { 0, 0, -2 }, { 1, 2, 1 }, { 1, 0, 3 } };        /* la-0121 */
+  long long q121[MAXN][MAXN] = { { 0, 0, -2 }, { 1, 2, 1 }, { 1, 0, 3 } };        /* ncu-112-math-18 */
   long long markov[MAXN][MAXN] = { { 2, 1 }, { 2, 3 } };                        /* 除以 4：[1/2 1/4; 1/2 3/4] */
   long long rec[MAXN][MAXN] = { { 1, 2 }, { 1, 0 } };                           /* a_{k+2} = a_{k+1} + 2a_k */
   long long fib[MAXN][MAXN] = { { 1, 1 }, { 1, 0 } };                           /* Fibonacci：無理特徵值 */
   long long jordan[MAXN][MAXN] = { { 2, 1 }, { 0, 2 } };
-  long long q81c[MAXN][MAXN] = { { 8, -9 }, { 4, -4 } };                        /* 除以 2：la-0081 的 C */
-  long long q147[MAXN][MAXN] = { { 3, 2 }, { -1, 0 } };                         /* la-0147 */
-  long long q164[MAXN][MAXN] = { { 4, 3 }, { 1, 2 } };                          /* la-0164 */
+  long long q81c[MAXN][MAXN] = { { 8, -9 }, { 4, -4 } };                        /* 除以 2：nycu-111-math-8 的 C */
+  long long q147[MAXN][MAXN] = { { 3, 2 }, { -1, 0 } };                         /* ncu-115-math-6 */
+  long long q164[MAXN][MAXN] = { { 4, 3 }, { 1, 2 } };                          /* ntu-115-math-7 */
   analyze("main 2x2 [4 1; 2 3]", 2, ex2, 1, 5);
   analyze("distinct 3x3", 3, distinct, 1, 4);
   analyze("repeated root, 2-dim eigenspace", 3, twodim, 1, 3);
   analyze("defective 3x3", 3, defect, 1, 3);
-  analyze("la-0121", 3, q121, 1, 12);
+  analyze("ncu-112-math-18", 3, q121, 1, 12);
   analyze("markov [1/2 1/4; 1/2 3/4]", 2, markov, 4, 6);
   analyze("recurrence [1 2; 1 0]", 2, rec, 1, 10);
   analyze("fibonacci [1 1; 1 0]", 2, fib, 1, 10);
   analyze("jordan [2 1; 0 2]", 2, jordan, 1, 3);
-  analyze("la-0081 C", 2, q81c, 2, 3);
-  analyze("la-0147", 2, q147, 1, 20);
-  analyze("la-0164", 2, q164, 1, 6);
+  analyze("nycu-111-math-8 C", 2, q81c, 2, 3);
+  analyze("ncu-115-math-6", 2, q147, 1, 20);
+  analyze("ntu-115-math-7", 2, q164, 1, 6);
   /* 遞迴：Fibonacci 與 a_{k+2} = a_{k+1} + 2a_k 的封閉解 */
   long long fprev = 0, fcur = 1;
   for (int k = 1; k <= 40; k++) {

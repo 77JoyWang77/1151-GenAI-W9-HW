@@ -169,20 +169,20 @@ int main(void) {
   { int t[] = {-1, 0, 1, 2}, y[] = {-1, 1, 3, 5}; fitPoints("collinear", 4, 2, t, y); }
   /* t 全相同：AᵀA 不可逆 */
   { int t[] = {2, 2, 2}, y[] = {1, 3, 5}; fitPoints("same t", 3, 2, t, y); }
-  /* la-0132：t = (0,1,3,4), v = (0,2,2,5) 拋物線 */
-  { int t[] = {0, 1, 3, 4}, y[] = {0, 2, 2, 5}; fitPoints("la-0132 parabola", 4, 3, t, y); }
-  /* la-0090：(0,20) (1,0) (2,0) (3,0) 拋物線，‖e‖² = 20 */
-  { int t[] = {0, 1, 2, 3}, y[] = {20, 0, 0, 0}; fitPoints("la-0090 parabola", 4, 3, t, y); }
-  /* la-0073：X = [2 0; -1 1; 0 2], Y = (-1, 0, 1) */
-  { int a[] = {2, 0, -1, 1, 0, 2}, bb[] = {-1, 0, 1}; loadAb(3, 2, a, bb); report("la-0073", 3, 2); }
-  /* la-0107 第二部分 */
-  { int a[] = {1, 1, 1, 2, 1, 2, 1, 0, -2, 0, 1, 2}, bb[] = {4, 7, 3, 4}; loadAb(4, 3, a, bb); report("la-0107", 4, 3); }
-  /* la-0122 */
-  { int a[] = {1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0}, bb[] = {4, -1, 0, 1}; loadAb(4, 3, a, bb); report("la-0122", 4, 3); }
-  /* la-0085：投影到全 1 向量 = 平均值 */
-  { int a[] = {1, 1, 1, 1}, bb[] = {1, 8, 9, 6}; loadAb(4, 1, a, bb); report("la-0085 mean", 4, 1); }
-  /* la-0165：rank 1，AᵀA 不可逆 */
-  { int a[] = {1, 1, 1, 1, 0, 0}, bb[] = {1, 0, 1}; loadAb(3, 2, a, bb); report("la-0165 rank-deficient", 3, 2); }
+  /* ncu-113-math-10：t = (0,1,3,4), v = (0,2,2,5) 拋物線 */
+  { int t[] = {0, 1, 3, 4}, y[] = {0, 2, 2, 5}; fitPoints("ncu-113-math-10 parabola", 4, 3, t, y); }
+  /* nycu-113-math-8：(0,20) (1,0) (2,0) (3,0) 拋物線，‖e‖² = 20 */
+  { int t[] = {0, 1, 2, 3}, y[] = {20, 0, 0, 0}; fitPoints("nycu-113-math-8 parabola", 4, 3, t, y); }
+  /* nycu-110-math-9-c：X = [2 0; -1 1; 0 2], Y = (-1, 0, 1) */
+  { int a[] = {2, 0, -1, 1, 0, 2}, bb[] = {-1, 0, 1}; loadAb(3, 2, a, bb); report("nycu-110-math-9-c", 3, 2); }
+  /* ncu-111-math-14 第二部分 */
+  { int a[] = {1, 1, 1, 2, 1, 2, 1, 0, -2, 0, 1, 2}, bb[] = {4, 7, 3, 4}; loadAb(4, 3, a, bb); report("ncu-111-math-14", 4, 3); }
+  /* ncu-112-math-19 */
+  { int a[] = {1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0}, bb[] = {4, -1, 0, 1}; loadAb(4, 3, a, bb); report("ncu-112-math-19", 4, 3); }
+  /* nycu-112-math-1-3：投影到全 1 向量 = 平均值 */
+  { int a[] = {1, 1, 1, 1}, bb[] = {1, 8, 9, 6}; loadAb(4, 1, a, bb); report("nycu-112-math-1-3 mean", 4, 1); }
+  /* ntu-115-math-8：rank 1，AᵀA 不可逆 */
+  { int a[] = {1, 1, 1, 1, 0, 0}, bb[] = {1, 0, 1}; loadAb(3, 2, a, bb); report("ntu-115-math-8 rank-deficient", 3, 2); }
 
   /* 投影矩陣：主例的 A（4×2），驗證 P² = P、Pᵀ = P、trace P = 2 */
   {

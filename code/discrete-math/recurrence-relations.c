@@ -296,11 +296,11 @@ int main(void) {
               .f = {{ .s = 2, .d = 0, .P = {1} }, { .s = 3, .d = 0, .P = {1} }} };
   Rec e158 = { .k = 1, .c = {0, 3}, .init = {2}, .nf = 1, .f = {{ .s = 3, .d = 0, .P = {5} }} };
   Rec e176 = { .k = 3, .c = {0, 6, -11, 6}, .init = {1, 2, 2} };
-  report("考古 dm-0030", &e30);
-  report("考古 dm-0032", &e32);
-  report("考古 dm-0042", &e42);
-  report("考古 dm-0158", &e158);
-  report("考古 dm-0176", &e176);
+  report("考古 ncku-112-math-4", &e30);
+  report("考古 ncku-113-math-1", &e32);
+  report("考古 ncku-115-math-4", &e42);
+  report("考古 ncku-114-math-4", &e158);
+  report("考古 ntu-115-math-3", &e176);
 
   printf("== Binet 公式：double 從 n = %d 開始錯，long double 從 n = %d 開始錯\n", binetFailDouble(), binetFailLong());
   printf("== 不含 00 的字串：");

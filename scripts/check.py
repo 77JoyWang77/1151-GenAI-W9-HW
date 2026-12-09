@@ -9,6 +9,8 @@ import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from qid import exam_qid, ORIG_RE, PREFIX  # 題號規則（CLAUDE.md 第 7 節）
 
 ROOT = Path(__file__).resolve().parent.parent
 MIN_TEXT = 2500   # 主題頁正文最少字數（不含程式碼），確保講解完整
@@ -115,6 +117,7 @@ class Page(HTMLParser):
 
 
 QUESTIONS = {}
+ALL_QIDS = set()  # 全站題號（跨科目也不可重複）
 QTYPES = {"選擇", "填空", "計算", "追蹤", "證明", "實作", "簡答"}
 
 
@@ -125,12 +128,18 @@ def check_questions(subject_id, topic_ids, errors):
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     levels = data.get("levels", {})
-    seen = set()
     for q in data["questions"]:
         e = lambda m: errors.append(f"[questions/{q.get('id')}] {m}")
-        if q.get("id") in seen:
-            e("id 重複")
-        seen.add(q.get("id"))
+        qid = q.get("id", "")
+        if qid in ALL_QIDS:
+            e("id 重複（全站題號不可重複）")
+        ALL_QIDS.add(qid)
+        src = q.get("source") or {}
+        if src.get("kind") == "exam":
+            if src.get("paper") and src.get("no") is not None and qid != exam_qid(src["paper"], src["no"]):
+                e(f"考古題的 id 要是「考卷 id-卷上題號」：{exam_qid(src['paper'], src['no'])}（scripts/qid.py）")
+        elif not (ORIG_RE.fullmatch(qid) and qid.startswith(PREFIX.get(subject_id, "?") + "-")):
+            e(f"原創題的 id 要是「{PREFIX.get(subject_id)}-<主題 id>-<兩位數>」，用 python scripts/qid.py {subject_id} <topic-id> 產生")
         for k in ("topics", "level", "type", "source", "question", "answer", "explanation"):
             if not q.get(k):
                 e(f"缺少欄位 {k}")

@@ -157,7 +157,7 @@ int main(void) {
   }
 
   /* EAT */
-  printf("os-0113(3)：EAT = %.5f ns\n", eatFault(100, 15, 0.0000004));
+  printf("ncku-112-hardware-4(3)：EAT = %.5f ns\n", eatFault(100, 15, 0.0000004));
   printf("講解例：m=200 F=8ms p=0.001 → %.1f ns，慢 %.1f 倍\n", eatFault(200, 8, 0.001), eatFault(200, 8, 0.001) / 200);
   double pm = maxFaultRate(200, 8, 0.1);
   printf("慢 < 10%%：p < %.6e（每 %.0f 次存取 1 次）\n", pm, 1 / pm);
@@ -165,18 +165,18 @@ int main(void) {
   for (int i = 0; i < 5; i++) printf("  p=%g：EAT %.1f ns\n", pts[i], eatFault(200, 8, pts[i]));
 
   /* 題目驗算 */
-  printf("os-0285：EAT = %.1f ns（%.2f 倍）\n", eatFault(200, 8, 0.001), eatFault(200, 8, 0.001) / 200);
+  printf("os-demand-paging-03：EAT = %.1f ns（%.2f 倍）\n", eatFault(200, 8, 0.001), eatFault(200, 8, 0.001) / 200);
   double p286 = maxFaultRate(200, 8, 0.1);
-  printf("os-0286：p < %.6e，每 %.0f 次一次\n", p286, 1 / p286);
+  printf("os-demand-paging-04：p < %.6e，每 %.0f 次一次\n", p286, 1 / p286);
   double s287 = faultService(8, 20, 0.7);
   double p287 = maxFaultRate(100, s287, 1.0);
-  printf("os-0287：service = %.1f ms，EAT<=200 → p <= %.6e（每 %.0f 次）\n", s287, p287, 1 / p287);
-  printf("os-0287 比較：沒有 dirty bit 每次都寫回 = %.1f ms → p <= %.6e\n", 20.0, maxFaultRate(100, 20, 1.0));
-  printf("os-0288：列優先 %ld、行優先 %ld\n", arrayFaults(256, 256, 1, 1), arrayFaults(256, 256, 1, 0));
-  printf("os-0288（10 frames）：列優先 %ld、行優先 %ld\n", arrayFaults(256, 256, 10, 1), arrayFaults(256, 256, 10, 0));
+  printf("os-demand-paging-05：service = %.1f ms，EAT<=200 → p <= %.6e（每 %.0f 次）\n", s287, p287, 1 / p287);
+  printf("os-demand-paging-05 比較：沒有 dirty bit 每次都寫回 = %.1f ms → p <= %.6e\n", 20.0, maxFaultRate(100, 20, 1.0));
+  printf("os-demand-paging-06：列優先 %ld、行優先 %ld\n", arrayFaults(256, 256, 1, 1), arrayFaults(256, 256, 1, 0));
+  printf("os-demand-paging-06（10 frames）：列優先 %ld、行優先 %ld\n", arrayFaults(256, 256, 10, 1), arrayFaults(256, 256, 10, 0));
   double e289 = eatTlbFault(0.9, 20, 100, 1e-6, 10);
-  printf("os-0289：noFault = %.1f，EAT = %.5f ns\n", 0.9 * 120 + 0.1 * 220, e289);
-  printf("os-0289：EAT <= 135 → p <= %.6e\n", (135.0 - 130.0) / (10e6 - 130.0));
+  printf("os-demand-paging-07：noFault = %.1f，EAT = %.5f ns\n", 0.9 * 120 + 0.1 * 220, e289);
+  printf("os-demand-paging-07：EAT <= 135 → p <= %.6e\n", (135.0 - 130.0) / (10e6 - 130.0));
   printf("講解 TLB+fault：h=0.98 t=10 m=100 p=1e-6 F=8ms → %.3f ns\n", eatTlbFault(0.98, 10, 100, 1e-6, 8));
 
   /* COW：parent 8 頁 */
@@ -190,7 +190,7 @@ int main(void) {
   cowWrite(chi, 3);
   cowWrite(chi, 5);
   cowWrite(par, 3);
-  printf("os-0290：COW faults %d、複製 %d 頁；parent 頁 3 在 frame %d、child 頁 3 在 frame %d\n",
+  printf("os-demand-paging-08：COW faults %d、複製 %d 頁；parent 頁 3 在 frame %d、child 頁 3 在 frame %d\n",
          cowFaults, cowCopies, par[3].frame, chi[3].frame);
   return 0;
 }

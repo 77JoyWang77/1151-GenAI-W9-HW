@@ -307,11 +307,11 @@ int main(void) {
   long long sing[MAXN][MAXN] = { { 1, 2, 3 }, { 2, 4, 6 }, { 1, 1, 1 } };          /* 不可逆：0 是特徵值 */
   long long mixed[MAXN][MAXN] = { { 2, 0, 0 }, { 0, 1, 2 }, { 0, 3, 1 } };          /* 一個有理根＋兩個無理根 */
   long long ex92[MAXN][MAXN] = { { 1, 1, 1 }, { 0, 2, 1 }, { 0, 0, 3 } };
-  long long q169[MAXN][MAXN] = { { 1, 4 }, { 2, 3 } };                         /* 練習題 la-0169 */
-  long long q171[MAXN][MAXN] = { { 2, 1, 0 }, { 0, 2, 0 }, { 3, 1, -1 } };      /* 練習題 la-0171 */
-  long long q172[MAXN][MAXN] = { { 3, 1 }, { 6, 4 } };                         /* 練習題 la-0172 */
-  long long q173[MAXN][MAXN] = { { 1, 2 }, { 1, 0 } };                         /* 練習題 la-0173 */
-  long long q176[MAXN][MAXN] = { { 2, 1, 1 }, { 2, 3, 2 }, { 3, 3, 4 } };       /* 練習題 la-0176：I + u vᵀ */
+  long long q169[MAXN][MAXN] = { { 1, 4 }, { 2, 3 } };                         /* 練習題 la-eigenvalues-eigenvectors-02 */
+  long long q171[MAXN][MAXN] = { { 2, 1, 0 }, { 0, 2, 0 }, { 3, 1, -1 } };      /* 練習題 la-eigenvalues-eigenvectors-04 */
+  long long q172[MAXN][MAXN] = { { 3, 1 }, { 6, 4 } };                         /* 練習題 la-eigenvalues-eigenvectors-05 */
+  long long q173[MAXN][MAXN] = { { 1, 2 }, { 1, 0 } };                         /* 練習題 la-eigenvalues-eigenvectors-06 */
+  long long q176[MAXN][MAXN] = { { 2, 1, 1 }, { 2, 3, 2 }, { 3, 3, 4 } };       /* 練習題 la-determinant-properties-01：I + u vᵀ */
   long long block[MAXN][MAXN] = { { 1, 2, 0 }, { 3, 2, 0 }, { 5, -1, 3 } };     /* 區塊下三角 */
   analyze("geometry 2x2 [4 1; 2 3]", 2, geo2);
   analyze("rotation [0 -1; 1 0]", 2, rot);
@@ -325,11 +325,11 @@ int main(void) {
   analyze("singular 3x3", 3, sing);
   analyze("mixed rational + irrational", 3, mixed);
   analyze("upper triangular [1 1 1; 0 2 1; 0 0 3]", 3, ex92);
-  analyze("la-0169", 2, q169);
-  analyze("la-0171", 3, q171);
-  analyze("la-0172", 2, q172);
-  analyze("la-0173", 2, q173);
-  analyze("la-0176", 3, q176);
+  analyze("la-eigenvalues-eigenvectors-02", 2, q169);
+  analyze("la-eigenvalues-eigenvectors-04", 3, q171);
+  analyze("la-eigenvalues-eigenvectors-05", 2, q172);
+  analyze("la-eigenvalues-eigenvectors-06", 2, q173);
+  analyze("la-determinant-properties-01", 3, q176);
   analyze("block lower triangular", 3, block);
   printf("%s (%d failures)\n", failures ? "FAILED" : "ALL OK", failures);
   return failures != 0;

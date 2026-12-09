@@ -153,7 +153,7 @@ int main(void) {
   name = "ABCD";
   Edge q169[] = { {0, 1, 2}, {1, 3, 1}, {0, 2, -4}, {2, 1, 3} };
   setGraph(4, 4, q169);
-  printf("[al-0169]\n");
+  printf("[nycu-113-software-ii-2]\n");
   trace(0);
 
   /* 5. 考古題：字典序 AB, AD, BC, BF, CA, CD, CE, CF, DG, EG, FG, SA, SB */
@@ -162,17 +162,17 @@ int main(void) {
                   {C, F, 1}, {D, G, 2}, {E, G, 1}, {F, G, 9}, {S, A, 3}, {S, B, 6} };
   setGraph(8, 13, q180);
   bellmanFord(S);
-  printf("[al-0180] 跑了 %d 輪（最後一輪沒有更新）:", passes);
+  printf("[nycu-115-software-1] 跑了 %d 輪（最後一輪沒有更新）:", passes);
   printDist();
 
-  /* 6. 差分約束（考古題 al-0017、al-0103、al-0085） */
+  /* 6. 差分約束（考古題 ncku-111-software-16、ncku-113-software-15、nycu-111-software-32） */
   int x[MAXV];
   int a1[] = {1, 2, 4, 3, 5, 4, 1, 5}, b1[] = {3, 3, 5, 4, 1, 2, 2, 3}, c1[] = {1, -4, 2, 7, 5, 10, 2, -1};
   ok = solveDifference(5, 8, a1, b1, c1, x);
-  printf("[al-0017] 有解=%d x = (%d, %d, %d, %d, %d)\n", ok, x[1], x[2], x[3], x[4], x[5]);
+  printf("[ncku-111-software-16] 有解=%d x = (%d, %d, %d, %d, %d)\n", ok, x[1], x[2], x[3], x[4], x[5]);
   int c2[] = {1, 4, -2, 4, 3, -7, -2, 1};
   ok = solveDifference(5, 8, a1, b1, c2, x);
-  printf("[al-0103] 有解=%d x = (%d, %d, %d, %d, %d)\n", ok, x[1], x[2], x[3], x[4], x[5]);
+  printf("[ncku-113-software-15] 有解=%d x = (%d, %d, %d, %d, %d)\n", ok, x[1], x[2], x[3], x[4], x[5]);
 
   /* 7. 頁面的差分約束例子：x1-x2<=3, x2-x3<=-2, x3-x1<=-2（環總和 -1 → 無解），把 -2 改成 -1 就有解 */
   int a3[] = {1, 2, 3}, b3[] = {2, 3, 1}, c3[] = {3, -2, -2};
