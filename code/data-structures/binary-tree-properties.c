@@ -80,6 +80,61 @@ void freeTree(treePointer t) {
   free(t);
 }
 
+/* ---------- 一般樹與樹林轉成二元樹 ---------- */
+#define GDEG 4                                 /* 一般樹每個節點最多幾個孩子（示範用） */
+typedef struct {
+  char data;
+  int deg;                                     /* 孩子個數 */
+  int child[GDEG];                             /* 孩子在陣列中的索引，由左到右 */
+} gNode;
+
+treePointer toBinary(gNode g[], int v) {       /* left = 第一個孩子，right = 下一個兄弟 */
+  treePointer t = newNode(g[v].data);
+  treePointer prev = NULL;
+  for (int k = 0; k < g[v].deg; k++) {
+    treePointer c = toBinary(g, g[v].child[k]);
+    if (prev == NULL) t->left = c;             /* 第一個孩子接在 left */
+    else prev->right = c;                      /* 其他孩子接在前一個兄弟的 right */
+    prev = c;
+  }
+  return t;
+}
+
+treePointer forestToBinary(gNode g[], const int roots[], int nr) {
+  treePointer first = NULL, prev = NULL;
+  for (int k = 0; k < nr; k++) {               /* 各棵樹的根互相當兄弟，串在 right 上 */
+    treePointer t = toBinary(g, roots[k]);
+    if (prev == NULL) first = t;
+    else prev->right = t;
+    prev = t;
+  }
+  return first;
+}
+
+void forestPre(gNode g[], int v) {             /* 樹林前序：先根，再由左到右走每棵子樹 */
+  putchar(g[v].data);
+  for (int k = 0; k < g[v].deg; k++) forestPre(g, g[v].child[k]);
+}
+
+void forestPost(gNode g[], int v) {            /* 樹林後序：先由左到右走每棵子樹，最後根 */
+  for (int k = 0; k < g[v].deg; k++) forestPost(g, g[v].child[k]);
+  putchar(g[v].data);
+}
+
+void preorder(treePointer t) {
+  if (t == NULL) return;
+  putchar(t->data);
+  preorder(t->left);
+  preorder(t->right);
+}
+
+void inorder(treePointer t) {
+  if (t == NULL) return;
+  inorder(t->left);
+  putchar(t->data);
+  inorder(t->right);
+}
+
 /* ---------- 測試 ---------- */
 void report(const char *name, const char *s) {
   char a[64];
@@ -103,5 +158,19 @@ int main(void) {
   report("demo", "ABCDE-F--GH");
   for (int k = 0; k <= 6; k++) printf("b(%d)=%lld ", k, countShapes(k));
   printf("\n");
+  /* 樹林：A(B(E, F), C, D(G))、H(I, J) */
+  gNode g[] = {
+    {'A', 3, {1, 2, 3}}, {'B', 2, {4, 5}}, {'C', 0, {0}}, {'D', 1, {6}},
+    {'E', 0, {0}}, {'F', 0, {0}}, {'G', 0, {0}},
+    {'H', 2, {8, 9}}, {'I', 0, {0}}, {'J', 0, {0}},
+  };
+  int roots[] = {0, 7};
+  treePointer bt = forestToBinary(g, roots, 2);
+  printf("forest pre : "); forestPre(g, 0); forestPre(g, 7);
+  printf("\nbinary pre : "); preorder(bt);
+  printf("\nforest post: "); forestPost(g, 0); forestPost(g, 7);
+  printf("\nbinary in  : "); inorder(bt);
+  printf("\nbinary n=%d h=%d\n", countNodes(bt), height(bt));
+  freeTree(bt);
   return 0;
 }

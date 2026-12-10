@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stack 堆疊 · 資料結構 | 資工考研互動學習站</title>
   <meta name="description" content="後進先出的資料結構，考研最常考 push/pop 模擬、中序轉後序與合法輸出序列。">
-  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
-  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=24de9d0d">
+  <script src="../../../assets/js/theme.js?v=24de9d0d"></script>
 </head>
 <body data-subject="data-structures" data-chapter="stack-queue" data-chno="3" data-topic="data-structures/stack-queue/stack" data-root="../../../">
   <header class="site-header">
@@ -180,8 +180,205 @@ int lpop(void) {
             <li><b>運算式轉換與求值</b>：中序轉後序、後序求值（下面兩節詳細說明）。</li>
             <li><b>Depth-First Search（深度優先搜尋）</b>：走到底再回頭，回頭的順序就是 LIFO。</li>
             <li><b>Undo（復原）、瀏覽器的上一頁</b>：最近的動作最先被撤銷。</li>
-            <li><b>迷宮問題、回溯法（backtracking）</b>：走錯路時退回上一個岔路口。</li>
+            <li><b><a href="#maze">迷宮問題、回溯法（backtracking）</a></b>：走錯路時退回上一個岔路口。</li>
           </ul>
+        </div>
+      </section>
+
+      <section id="multiple-stacks">
+        <h2>多重堆疊：一個陣列放多個 Stack</h2>
+        <div class="panel prose">
+          <p>程式常常同時需要好幾個堆疊，例如編譯器一邊放運算子、一邊放運算元。最直接的做法是每個堆疊各開一個固定大小的陣列，但這樣很浪費：假設總共有 m 格記憶體、平均分給 n 個堆疊，每個只有 m/n 格，只要<b>其中一個</b>超過 m/n 就溢位，即使其他堆疊幾乎是空的。<span class="term">Multiple Stacks<small>（多重堆疊）</small></span>的想法是讓所有堆疊<b>共用同一個陣列</b>，誰需要空間就給誰，只有全部加起來超過 m 才算真的滿。</p>
+          <h3>兩個堆疊：從兩端往中間長</h3>
+          <p>只有兩個堆疊時有一個很漂亮的做法：S0 的底放在陣列最左邊 <code>[0]</code>、往右長；S1 的底放在最右邊 <code>[m−1]</code>、往左長。兩個 top 一開始都在陣列外面（<code>t0 = −1</code>、<code>t1 = m</code>），S0 push 是 <code>two[++t0]</code>，S1 push 是 <code>two[--t1]</code>。兩個堆疊朝彼此長過去，中間的空格誰先用到就給誰，所以<b>只有當 <code>t0 + 1 == t1</code>（兩個 top 相鄰、中間沒有空格）時才是滿的</b>，也就是兩個堆疊的元素總數剛好等於 m。push、pop 仍然都是 <code>O(1)</code>，完全不用搬資料。</p>
+          <details class="code-fold">
+            <summary>看程式碼：兩個堆疊共用一個陣列</summary>
+            <div class="code-block">
+              <div class="code-head">push2() / pop2()：S0 往右長、S1 往左長</div>
+              <pre class="code">#define TWO_MAX 8
+int two[TWO_MAX];
+int t0 = -1, t1 = TWO_MAX;            /* 兩個 top 各自從兩端外面開始 */
+
+void push2(int s, int x) {
+  if (t0 + 1 == t1) { printf(&quot;Stack Overflow\n&quot;); exit(1); } /* 兩個 top 相鄰：整個陣列用完了 */
+  if (s == 0) two[++t0] = x;          /* S0 往右長 */
+  else two[--t1] = x;                 /* S1 往左長 */
+}
+
+int pop2(int s) {
+  if (s == 0) {
+    if (t0 == -1) { printf(&quot;Stack Underflow\n&quot;); exit(1); }
+    return two[t0--];
+  }
+  if (t1 == TWO_MAX) { printf(&quot;Stack Underflow\n&quot;); exit(1); }
+  return two[t1++];
+}</pre>
+            </div>
+          </details>
+          <h3>n 個堆疊：等分空間，用 boundary 與 top 記錄</h3>
+          <p>三個以上的堆疊沒辦法都從端點長，只好先把 m 格<b>平均切成 n 段</b>，每段的開頭當作一個堆疊的底，再用兩個陣列記錄每個堆疊的狀態：</p>
+          <ul>
+            <li><code>boundary[i]</code>：堆疊 i 的底部<b>前一格</b>，也就是堆疊 i 可以用的範圍是 <code>boundary[i] + 1</code> 到 <code>boundary[i+1]</code>。多放一個 <code>boundary[n] = m − 1</code>，讓最後一個堆疊也有上界。</li>
+            <li><code>top[i]</code>：堆疊 i 目前的頂端。</li>
+            <li><b>初始</b>：<code>boundary[i] = top[i] = (m / n) · i − 1</code>，例如 m = 12、n = 3 時 boundary = {−1, 3, 7, 11}，每個堆疊 4 格。</li>
+            <li><b>空</b>：<code>top[i] == boundary[i]</code>；<b>滿</b>：<code>top[i] == boundary[i+1]</code>，頂端已經碰到下一個堆疊的地盤。</li>
+          </ul>
+          <p>push、pop 和一般的陣列堆疊一樣，只是把 <code>top</code> 換成 <code>top[i]</code>、把「−1」和「MAX − 1」換成 <code>boundary[i]</code> 和 <code>boundary[i+1]</code>。</p>
+          <h3>某個堆疊滿了：向鄰居借一格</h3>
+          <p>堆疊 i 滿了，不代表整個陣列都滿了，可能別的堆疊還有空位。這時把中間的堆疊整段搬開，挪出一格給堆疊 i：</p>
+          <ol>
+            <li><b>先往右找</b>：找最近的 j &gt; i 且 <code>top[j] &lt; boundary[j+1]</code>（堆疊 j 還有空位）。把堆疊 i+1 到 j 的資料整段<b>往右移一格</b>（要從右邊開始搬，才不會蓋掉還沒搬的資料），再把它們的 <code>boundary</code> 和 <code>top</code> 都加 1。堆疊 i 的上界因此多了一格。</li>
+            <li><b>右邊都滿了就往左找</b>：找最近的 j &lt; i 且堆疊 j 有空位，把堆疊 j+1 到 i 整段<b>往左移一格</b>（從左邊開始搬），<code>boundary</code> 和 <code>top</code> 都減 1。</li>
+            <li><b>兩邊都找不到</b>：所有堆疊加起來剛好 m 個元素，才真的回報記憶體已滿。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="stack-multi"></div>
+            <figcaption><b>圖 5</b>：(a) 兩個堆疊從兩端往中間長，t0 + 1 == t1 才是滿的；(b) 12 格等分給 3 個堆疊，S0 已經滿了；(c) S1 還有空位，把 S1 的 10 往右搬一格、boundary[1] 和 top[1] 加 1，S0 就能把 5 放進 [4]。</figcaption>
+          </figure>
+          <p>以圖 5 為例：S0 放了 1～4、S1 放了 10，top = {3, 4, 7}。這時再 push 5 到 S0，發現 <code>top[0] == boundary[1] == 3</code>，滿了；往右找，S1 的 <code>top[1] = 4 &lt; boundary[2] = 7</code> 有空位，於是把 S1 唯一的元素 10 從 [4] 搬到 [5]，boundary[1] 變 4、top[1] 變 5，S0 的上界跟著變成 4，5 放進 [4]。如果之後 S2 也滿了，因為它右邊沒有別的堆疊，就會往左找 S1 借位。</p>
+          <p>代價是搬移：最差情況要把幾乎整個陣列移一格，一次 push 變成 <code>O(m)</code>。所以這個方法適合「偶爾才會有某個堆疊特別大」的情況；如果經常滿，常見的改良是滿的時候一次把所有剩餘空間重新分配給各堆疊，減少之後搬移的次數。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>什麼時候溢位</th><th>push 最差時間</th></tr></thead>
+              <tbody>
+                <tr><td>n 個各自獨立的陣列，各 m/n 格</td><td>任何一個堆疊超過 m/n</td><td><code>O(1)</code></td></tr>
+                <tr><td>兩個堆疊從兩端往中間長（n = 2）</td><td>兩個加起來超過 m</td><td><code>O(1)</code></td></tr>
+                <tr><td>n 個堆疊等分＋滿了向鄰居借位</td><td>全部加起來超過 m</td><td><code>O(m)</code>（需要搬移時）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：多重堆疊 initStacks / shiftFor / mpush / mpop</summary>
+            <div class="code-block">
+              <div class="code-head">多重堆疊：等分、借位搬移、push / pop</div>
+              <pre class="code">#define MEM 12                         /* 共用陣列大小（示範用） */
+#define NSTK 3                         /* 堆疊個數 */
+int memory[MEM];
+int boundary[NSTK + 1];               /* boundary[i]：堆疊 i 底部的前一格；boundary[NSTK] = MEM - 1 */
+int mtop[NSTK];                       /* mtop[i]：堆疊 i 的頂端；mtop[i] == boundary[i] 表示空 */
+
+void initStacks(void) {
+  for (int i = 0; i &lt; NSTK; i++)
+    mtop[i] = boundary[i] = MEM / NSTK * i - 1;  /* 等分：堆疊 i 從 (MEM/NSTK)*i 開始 */
+  boundary[NSTK] = MEM - 1;
+}
+
+int shiftFor(int i) {                 /* 堆疊 i 滿了：向有空位的鄰居借一格，成功回傳 1 */
+  for (int j = i + 1; j &lt; NSTK; j++)  /* 先往右找第一個有空位的堆疊 j */
+    if (mtop[j] &lt; boundary[j + 1]) {
+      for (int k = mtop[j]; k &gt; boundary[i + 1]; k--) memory[k + 1] = memory[k]; /* i+1..j 整段右移一格 */
+      for (int k = i + 1; k &lt;= j; k++) { boundary[k]++; mtop[k]++; }
+      return 1;
+    }
+  for (int j = i - 1; j &gt;= 0; j--)    /* 右邊都滿了，再往左找 */
+    if (mtop[j] &lt; boundary[j + 1]) {
+      for (int k = boundary[j + 1] + 1; k &lt;= mtop[i]; k++) memory[k - 1] = memory[k]; /* j+1..i 整段左移一格 */
+      for (int k = j + 1; k &lt;= i; k++) { boundary[k]--; mtop[k]--; }
+      return 1;
+    }
+  return 0;                           /* 所有堆疊都滿了 */
+}
+
+void mpush(int i, int x) {
+  if (mtop[i] == boundary[i + 1] &amp;&amp; !shiftFor(i)) { printf(&quot;Memory Full\n&quot;); exit(1); }
+  memory[++mtop[i]] = x;
+}
+
+int mpop(int i) {
+  if (mtop[i] == boundary[i]) { printf(&quot;Stack %d Underflow\n&quot;, i); exit(1); }
+  return memory[mtop[i]--];
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="maze">
+        <h2>迷宮問題：用 Stack 回溯</h2>
+        <div class="panel prose">
+          <p>迷宮問題是 Stack 最經典的應用之一：用一個二維陣列 <code>maze</code> 表示迷宮，0 是可以走的格子、1 是牆，從入口走到出口，找出一條路。人在走迷宮時的策略是「先隨便選一條路走，走到死路就退回上一個岔路口，換另一條還沒走過的路」。這種<b>走錯就退回上一步</b>的做法叫做 <span class="term">Backtracking<small>（回溯）</small></span>，而「退回上一步」正是 LIFO：最後走進來的格子要最先退出去，所以用 Stack 記錄走過的路。</p>
+          <h3>做法</h3>
+          <ol>
+            <li><b>外圍加一圈牆</b>：r 列 c 行的迷宮開成 (r+2) × (c+2) 的陣列，最外圈全部填 1。這樣站在任何一格往四周看都不會超出陣列，程式不用檢查邊界。</li>
+            <li><b>堆疊的每個元素存 (列, 行, dir)</b>：dir 是「這一格下一個要試的方向」。方向依固定順序試，這裡用東 → 南 → 西 → 北（題目沒規定時要自己寫清楚；有些題目允許斜走，就換成 8 個方向，做法完全相同）。</li>
+            <li><b>每一輪看堆疊頂端那一格</b>：
+              <ul>
+                <li>它就是出口：找到了，<b>堆疊由底到頂就是從入口到出口的路徑</b>。</li>
+                <li>還有方向沒試：往 dir 方向看一格，同時把 dir 加 1（之後退回這格時，從下一個方向接著試）。那一格不是牆、也還沒被標記，就把它<b>標記（mark）再 push</b>，等於往前走一步。</li>
+                <li>四個方向都試過了：這是死路，<b>pop</b>，退回上一格。</li>
+              </ul>
+            </li>
+            <li><b>堆疊空了</b>：連入口都被 pop 掉，代表所有可能都試過了，迷宮沒有出路。</li>
+          </ol>
+          <p><b>為什麼一定要 mark</b>：如果不記錄走過哪些格子，遇到繞成一圈的通道時會一直繞下去，永遠停不下來；死路退回來之後也可能又走進同一條死路。mark 之後每一格<b>最多被 push 一次</b>，所以堆疊最多放「空格數」個元素；每一格最多試 4 個方向，總時間是 <code>O(r · c)</code>，和迷宮大小成正比。</p>
+          <h3>走一遍</h3>
+          <p>圖 6 是一個 5 列 6 行的迷宮（外圍的牆沒有畫出來），從 (1,1) 走到 (5,6)。下表列出重要的幾步：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>目前在</th><th>試了哪些方向</th><th>動作</th><th>堆疊頂端附近（左是較底）</th></tr></thead>
+              <tbody>
+                <tr><td>(1,1)</td><td>東 (1,2) 可走</td><td>mark、push (1,2)</td><td>(1,1) (1,2)</td></tr>
+                <tr><td>(1,2)</td><td>東 (1,3) 是牆；南 (2,2) 可走</td><td>push (2,2)</td><td>… (1,2) (2,2)</td></tr>
+                <tr><td>(2,2) → (3,2) → (3,3)</td><td>每格都是第一個可走的方向</td><td>依序 push</td><td>… (3,2) (3,3) (3,4)</td></tr>
+                <tr><td>(3,4)</td><td>東 (3,5) 是牆；南 (4,4) 可走</td><td>push (4,4)</td><td>… (3,4) (4,4)</td></tr>
+                <tr><td>(4,4)</td><td>東、南、西都是牆；北 (3,4) 已 mark</td><td><b>死路，pop</b></td><td>… (3,3) (3,4)</td></tr>
+                <tr><td>(3,4)</td><td>接著試西 (3,3) 已 mark；北 (2,4) 可走</td><td>push (2,4)</td><td>… (3,4) (2,4)</td></tr>
+                <tr><td>(2,4) → (1,4) → (1,5) → …</td><td>沿著上面繞到右邊再往下</td><td>依序 push</td><td>… (4,6) (5,6)</td></tr>
+                <tr><td>(5,6)</td><td>是出口</td><td>結束</td><td>堆疊共 14 格，就是路徑</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="stack-maze"></div>
+            <figcaption><b>圖 6</b>：綠色數字是最後留在堆疊裡的路徑（第 1 格在堆疊底）；紅色的 (4,4) 是走進去才發現的死路，被 pop 掉，所以不在路徑上。</figcaption>
+          </figure>
+          <h3>和 DFS 的關係</h3>
+          <p>把每個空格看成一個頂點、相鄰的空格之間連一條邊，迷宮就是一張圖，上面的做法其實就是 <a href="../graph/bfs-dfs.html">BFS &amp; DFS</a> 頁裡的<b>非遞迴 DFS</b>：mark 就是 visited 陣列，堆疊裡永遠是「從起點到目前位置」的那條路徑，死路 pop 就是 DFS 的退回。所以迷宮也可以寫成遞迴版，讓系統的 call stack 代替我們的堆疊。</p>
+          <p>要注意 DFS 找到的是「<b>一條</b>路」，<b>不保證最短</b>：它只是照方向順序一路往深處鑽，換一個方向順序，找到的路可能不同、長短也可能不同。題目要求<b>最短路徑</b>時，要改用 BFS（佇列）一層一層往外擴散，第一次走到出口時就是最少步數。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 迷宮三件事：<b>外圍加牆</b>省掉邊界檢查、<b>先 mark 再 push</b> 避免繞圈、<b>死路就 pop</b> 退回上一格從下一個方向接著試。要最短路徑就換成 BFS。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：迷宮回溯 solveMaze()</summary>
+            <div class="code-block">
+              <div class="code-head">solveMaze()：用堆疊回溯走迷宮</div>
+              <pre class="code">#define MR 5                           /* 迷宮列數 */
+#define MC 6                           /* 迷宮行數 */
+int maze[MR + 2][MC + 2] = {          /* 1 是牆、0 可走；外圍多一圈牆，不用檢查邊界 */
+  {1, 1, 1, 1, 1, 1, 1, 1},
+  {1, 0, 0, 1, 0, 0, 0, 1},
+  {1, 1, 0, 1, 0, 1, 0, 1},
+  {1, 0, 0, 0, 0, 1, 0, 1},
+  {1, 0, 1, 1, 0, 1, 0, 1},
+  {1, 0, 1, 1, 1, 1, 0, 1},
+  {1, 1, 1, 1, 1, 1, 1, 1},
+};
+int mark[MR + 2][MC + 2];             /* 走過的格子標 1，避免繞圈 */
+typedef struct { int r, c, dir; } Step;  /* dir：下一個要試的方向 */
+Step path[MR * MC];                    /* 每格最多進堆疊一次 */
+int ptop = -1;
+const int dr[4] = {0, 1, 0, -1}, dc[4] = {1, 0, -1, 0};  /* 東、南、西、北 */
+
+int solveMaze(int er, int ec) {        /* 從 (1,1) 走到 (er,ec)；找到回傳 1，path[0..ptop] 就是路徑 */
+  ptop = 0;
+  path[0] = (Step){1, 1, 0};
+  mark[1][1] = 1;
+  while (ptop &gt;= 0) {
+    Step *cur = &amp;path[ptop];
+    if (cur-&gt;r == er &amp;&amp; cur-&gt;c == ec) return 1;   /* 到終點：堆疊由底到頂就是路徑 */
+    if (cur-&gt;dir &lt; 4) {
+      int nr = cur-&gt;r + dr[cur-&gt;dir], nc = cur-&gt;c + dc[cur-&gt;dir];
+      cur-&gt;dir++;                                  /* 之後退回這格時，接著試下一個方向 */
+      if (!maze[nr][nc] &amp;&amp; !mark[nr][nc]) {
+        mark[nr][nc] = 1;                          /* 先標記再 push */
+        path[++ptop] = (Step){nr, nc, 0};
+      }
+    } else {
+      ptop--;                                      /* 四個方向都試過：死路，pop 退回上一格 */
+    }
+  }
+  return 0;                                        /* 堆疊空了：沒有路 */
+}</pre>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -384,6 +581,8 @@ void infixToPostfix(const char *in, char *out) {
               <tr><td>合法輸出序列</td><td>很常考</td><td>判斷：找有沒有 …k…i…j…（i &lt; j &lt; k）；計數：Catalan number</td><td><a class="q-link" href="#q-ds-stack-01">例題</a> <a class="q-link" href="#q-ds-stack-06">例題</a> <a class="q-link" href="#q-ds-stack-07">例題</a></td></tr>
               <tr><td>push / pop 追蹤</td><td>常考</td><td>每一步寫出堆疊內容（由底到頂）和 top 值</td><td><a class="q-link" href="#q-ds-stack-02">例題</a> <a class="q-link" href="#q-ds-stack-08">例題</a></td></tr>
               <tr><td>用 Stack 實作其他結構</td><td>偶爾</td><td>兩個 Stack 做 Queue（攤銷分析）、一個陣列放兩個 Stack</td><td><a class="q-link" href="#q-ds-stack-09">例題</a> <a class="q-link" href="#q-ds-stack-10">例題</a></td></tr>
+              <tr><td>多重堆疊：boundary／top 追蹤</td><td>偶爾</td><td>先算初始 boundary[i] = (m/n)·i − 1；滿的條件 top[i] == boundary[i+1]；借位時先往右找、再往左找，只搬中間堆疊現有的元素</td><td><a class="q-link" href="#q-ds-stack-11">例題</a></td></tr>
+              <tr><td>迷宮回溯</td><td>偶爾</td><td>照題目的方向順序，每格記「下一個要試的方向」；可走且未標記就 mark、push，四向都試過就 pop；堆疊由底到頂就是路徑</td><td><a class="q-link" href="#q-ds-stack-12">例題</a> <a class="q-link" href="#q-ds-stack-13">例題</a></td></tr>
             </tbody>
           </table>
           </div>
@@ -399,6 +598,7 @@ void infixToPostfix(const char *in, char *out) {
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>^</code> 和 <code>+ -</code> 一樣，同優先權就 pop</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> <code>^</code> 是右結合，同級時不 pop（isp 14 &lt; icp 15），<code>2^3^2</code> 轉成 <code>2 3 2 ^ ^</code></span> <a class="q-link" href="#q-ds-stack-03">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 前序式 = 把後序式整個反過來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不對。<code>a-b</code> 後序是 <code>a b -</code>，反過來是 <code>- b a</code>，但前序應為 <code>- a b</code></span> <a class="q-link" href="#q-ds-stack-04">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>top</code> 一定從 −1 開始</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 也有教科書讓 top 指向「下一個空位」、從 0 開始，這時 push 寫成 <code>stack[top++] = x</code>。作答前先看題目的定義</span> <a class="q-link" href="#q-ds-stack-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用堆疊走迷宮找到的就是最短路徑</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 堆疊回溯就是 DFS，只保證找到「一條」路，長短取決於方向順序；最短路徑要用 BFS（佇列）</span> <a class="q-link" href="#q-ds-stack-13">例題</a></li>
           </ul>
         </div>
       </section>
@@ -417,10 +617,10 @@ void infixToPostfix(const char *in, char *out) {
   </div>
 
   <footer class="site-footer">
-    <div class="wrap">最後更新：2026-11-16 · 依 CLAUDE.md 規則產生</div>
+    <div class="wrap">最後更新：2026-12-10 · 依 CLAUDE.md 規則產生</div>
   </footer>
-  <script src="../../../assets/js/site.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz/data-structures/stack.js?v=b735ea50"></script>
+  <script src="../../../assets/js/site.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz-core.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz/data-structures/stack.js?v=24de9d0d"></script>
 </body>
 </html>

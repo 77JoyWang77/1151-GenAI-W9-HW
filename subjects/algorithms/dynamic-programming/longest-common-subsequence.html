@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Longest Common Subsequence 最長共同子序列 · 演算法 | 資工考研互動學習站</title>
   <meta name="description" content="LCS 的最佳子結構、遞迴式、由下而上填表與回溯；動態規劃考研必考的經典題。">
-  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
-  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=24de9d0d">
+  <script src="../../../assets/js/theme.js?v=24de9d0d"></script>
 </head>
 <body data-subject="algorithms" data-chapter="dynamic-programming" data-chno="5" data-topic="algorithms/dynamic-programming/longest-common-subsequence" data-root="../../../">
   <header class="site-header">
@@ -294,10 +294,123 @@ L[i][j] = 0                   若 x(i) ≠ y(j)
           <h3>其他用到 LCS 的地方</h3>
           <ul>
             <li><b>最長遞增子序列（LIS）</b>：把序列 A 排序並去掉重複得到 B，A 和 B 的 LCS 就是 A 的最長嚴格遞增子序列，時間 O(n²)。</li>
-            <li><b>Edit distance（編輯距離）</b>：同樣是兩個字串的二維表，每格看左、上、左上三格，只是成本換成插入、刪除、替換的次數。</li>
+            <li><b><a href="#edit-distance">Edit distance（編輯距離）</a></b>：同樣是兩個字串的二維表，每格看左、上、左上三格，只是成本換成插入、刪除、替換的次數。</li>
             <li><b>diff</b>：兩份檔案以「行」為字元求 LCS，LCS 之外的行就是被新增或刪除的行。</li>
           </ul>
           <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 設計 DP 的四個步驟：(1) 找出最佳解的結構（最佳子結構）；(2) 寫出遞迴式定義最佳值；(3) 由下而上（或記憶化）算出最佳值；(4) 用記錄下來的選擇回推出最佳解本身。LCS 對應的就是：比最後一個字元 → c[i][j] 的遞迴式 → 填表 → 照箭頭回溯。</p></div>
+        </div>
+      </section>
+
+      <section id="edit-distance">
+        <h2>編輯距離：插入、刪除、替換</h2>
+        <div class="panel prose">
+          <p>LCS 問的是兩個字串「有多像」，<span class="term">Edit Distance<small>（編輯距離，也叫 Levenshtein distance）</small></span>則從反方向問「差多遠」：把字串 X 變成 Y，最少要做幾次編輯？允許的編輯有三種，每種成本都是 1：</p>
+          <ul>
+            <li><b>插入</b>（insert）一個字元，例如 SNOWY → SUNOWY。</li>
+            <li><b>刪除</b>（delete）一個字元，例如 SUNNWY → SUNNY。</li>
+            <li><b>替換</b>（replace）一個字元成另一個字元，例如 SUNOWY → SUNNWY。</li>
+          </ul>
+          <p>上面三步就把 SNOWY 變成 SUNNY，而且做不到更少，所以編輯距離是 3。拼字檢查建議「你是不是要找…」、DNA 序列比對、模糊搜尋，用的都是這個數字。</p>
+          <h3>遞迴式：一樣只看最後一個字元</h3>
+          <p>定義 <code>D[i][j]</code> 為「把 X 的前 i 個字元變成 Y 的前 j 個字元」的最少編輯次數。和 LCS 一樣只看最後一個字元 x(i) 和 y(j)，在最佳的編輯過程中，它們的命運只有四種：</p>
+          <ol>
+            <li><b>x(i) = y(j)</b>：最後一個字元已經對了，不用動它，問題縮小成前 i − 1 個變成前 j − 1 個：<code>D[i−1][j−1]</code>。</li>
+            <li><b>刪除 x(i)</b>：花 1 次刪掉它，剩下把前 i − 1 個變成前 j 個：<code>D[i−1][j] + 1</code>。</li>
+            <li><b>插入 y(j)</b>：花 1 次在最後補上 y(j)，剩下把前 i 個變成前 j − 1 個：<code>D[i][j−1] + 1</code>。</li>
+            <li><b>把 x(i) 替換成 y(j)</b>：花 1 次，剩下前 i − 1 個變成前 j − 1 個：<code>D[i−1][j−1] + 1</code>。</li>
+          </ol>
+          <pre class="formula">D[i][0] = i,  D[0][j] = j                                   （刪光 i 個／插入 j 個）
+D[i][j] = D[i−1][j−1]                                       若 x(i) = y(j)
+D[i][j] = 1 + min( D[i−1][j],  D[i][j−1],  D[i−1][j−1] )   若 x(i) ≠ y(j)
+                   刪除 x(i)   插入 y(j)   替換</pre>
+          <p>邊界的意思很直接：把 i 個字元變成空字串只能全部刪掉，要 i 次；從空字串變出 j 個字元只能全部插入，要 j 次。和 LCS 的差別是：LCS 的邊界全是 0、求最大值；編輯距離的邊界是 i 和 j、求<b>最小值</b>，而且字元不同時<b>左上角也要看</b>（代表替換），不像 LCS 字元不同時只比上和左。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lcs-edit"></div>
+            <figcaption><b>圖 4</b>：(a) D[i][j] 由三個鄰居決定：從上面來是刪除、從左邊來是插入、從左上來是替換（字元相同就不用加 1）；(b) SNOWY → SUNNY 的一組最少編輯，兩個字串上下對齊，虛線空格代表那一邊沒有字元。</figcaption>
+          </figure>
+          <h3>填表例子：SNOWY → SUNNY</h3>
+          <p>填表順序和 LCS 完全一樣：先填第 0 列（0, 1, 2, …）和第 0 行，再一列一列、每列由左到右。粗體是回溯走過的格子：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>j = 0</th><th>S</th><th>U</th><th>N</th><th>N</th><th>Y</th></tr></thead>
+              <tbody>
+                <tr><th>i = 0</th><td><b>0</b></td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+                <tr><th>S</th><td>1</td><td><b>0</b></td><td><b>1</b></td><td>2</td><td>3</td><td>4</td></tr>
+                <tr><th>N</th><td>2</td><td>1</td><td>1</td><td><b>1</b></td><td>2</td><td>3</td></tr>
+                <tr><th>O</th><td>3</td><td>2</td><td>2</td><td>2</td><td><b>2</b></td><td>3</td></tr>
+                <tr><th>W</th><td>4</td><td>3</td><td>3</td><td>3</td><td><b>3</b></td><td>3</td></tr>
+                <tr><th>Y</th><td>5</td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>3</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>D[1][1]：S = S，等於左上 D[0][0] = 0。</li>
+            <li>D[2][2]：N ≠ U，三個鄰居是上 1、左 1、左上 0，取左上再加 1，得 1（把 N 換成 U，SN → SU）。</li>
+            <li>D[2][3]：N = N，等於左上 D[1][2] = 1，表示 SN → SUN 只要插入一個 U。</li>
+            <li>D[5][5]：Y = Y，等於左上 D[4][4] = 3，就是答案。</li>
+          </ul>
+          <p>要找出實際的編輯步驟，從右下角往回走：這一格的值是從哪個鄰居來的，就往那裡退一格，並記下對應的操作（↖ 且字元相同是保留、↖ 加 1 是替換、↑ 是刪除、← 是插入）。把粗體路徑由左上往右下讀，就是圖 4(b)：保留 S、插入 U、保留 N、O 換成 N、刪除 W、保留 Y。和 LCS 一樣，平手時往哪走會得到不同、但次數一樣少的編輯步驟（例如也可以把 N、O、W 依序換成 U、N、N）。時間和空間都是 <code>Θ(mn)</code>；只要距離、不要步驟時，一樣可以只留兩列，空間降到 <code>O(n)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：editDistance() 填表</summary>
+            <div class="code-block"><div class="code-head">editDistance()：插入、刪除、替換各算 1 次</div><pre class="code">int d[MAX + 1][MAX + 1];      /* d[i][j]：X 前 i 個字元變成 Y 前 j 個字元的最少次數 */
+
+int min3(int a, int b, int c) {
+  int t = a &lt; b ? a : b;
+  return t &lt; c ? t : c;
+}
+
+int editDistance(const char *X, const char *Y) {
+  int m = strlen(X), n = strlen(Y);
+  for (int i = 0; i &lt;= m; i++) d[i][0] = i;   /* 變成空字串：刪掉 i 個 */
+  for (int j = 0; j &lt;= n; j++) d[0][j] = j;   /* 從空字串開始：插入 j 個 */
+  for (int i = 1; i &lt;= m; i++)
+    for (int j = 1; j &lt;= n; j++) {
+      if (X[i - 1] == Y[j - 1])                /* 最後一個字元相同：不用動它 */
+        d[i][j] = d[i - 1][j - 1];
+      else                                     /* 刪除 X[i]、插入 Y[j]、把 X[i] 換成 Y[j] */
+        d[i][j] = 1 + min3(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1]);
+    }
+  return d[m][n];
+}</pre></div>
+          </details>
+          <h3>和 LCS 的關係</h3>
+          <p>如果<b>只允許插入和刪除</b>（不能替換），編輯距離和 LCS 有一個漂亮的關係：</p>
+          <pre class="formula">只插入、刪除時：D(X, Y) = m + n − 2 · LCS(X, Y)</pre>
+          <p>理由：編輯過程中<b>完全沒被動到</b>的字元，在 X 和 Y 裡的順序一樣，所以它們是一個共同子序列，設長度為 k。X 裡其他 m − k 個字元一定要被刪掉，Y 裡其他 n − k 個字元一定要被插入，總共 m + n − 2k 次。要讓次數最少，就要讓 k 最大，也就是取 k = LCS 的長度。以 SNOWY、SUNNY 為例，LCS 是 SNY（長度 3），只插入刪除要 5 + 5 − 2 · 3 = 4 次：刪 O、W，插 U、N。</p>
+          <p>允許替換之後，「刪一個、插一個」可以合併成一次替換，所以 D 只會更小或相等：D ≤ m + n − 2 · LCS。SNOWY → SUNNY 從 4 次降到 3 次，就是把「刪 O、插 N」合併成「O 換成 N」。本頁的例子 STONE → LONGEST 也一樣：LCS 長度 3，只插入刪除要 5 + 7 − 6 = 6 次，允許替換則是 5 次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：只插入刪除版、印出編輯步驟</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="只插入刪除"><div class="code-head">editDistanceNoReplace()：結果等於 m + n − 2 · LCS</div><pre class="code">int editDistanceNoReplace(const char *X, const char *Y) {
+  int m = strlen(X), n = strlen(Y);
+  for (int i = 0; i &lt;= m; i++) d[i][0] = i;
+  for (int j = 0; j &lt;= n; j++) d[0][j] = j;
+  for (int i = 1; i &lt;= m; i++)
+    for (int j = 1; j &lt;= n; j++) {
+      if (X[i - 1] == Y[j - 1]) d[i][j] = d[i - 1][j - 1];
+      else d[i][j] = 1 + (d[i - 1][j] &lt; d[i][j - 1] ? d[i - 1][j] : d[i][j - 1]);
+    }
+  return d[m][n];
+}</pre></div>
+              <div class="code-block" data-tab="印出步驟"><div class="code-head">printEdits()：從右下角倒推編輯步驟</div><pre class="code">void printEdits(const char *X, const char *Y, int i, int j) {
+  if (i == 0 &amp;&amp; j == 0) return;
+  if (i &gt; 0 &amp;&amp; j &gt; 0 &amp;&amp; X[i - 1] == Y[j - 1] &amp;&amp; d[i][j] == d[i - 1][j - 1]) {
+    printEdits(X, Y, i - 1, j - 1);
+    printf("  保留 %c\n", X[i - 1]);
+  } else if (i &gt; 0 &amp;&amp; d[i][j] == d[i - 1][j] + 1) {
+    printEdits(X, Y, i - 1, j);
+    printf("  刪除 %c\n", X[i - 1]);
+  } else if (j &gt; 0 &amp;&amp; d[i][j] == d[i][j - 1] + 1) {
+    printEdits(X, Y, i, j - 1);
+    printf("  插入 %c\n", Y[j - 1]);
+  } else {
+    printEdits(X, Y, i - 1, j - 1);
+    printf("  替換 %c -&gt; %c\n", X[i - 1], Y[j - 1]);
+  }
+}</pre></div>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 生物資訊的 <span class="term">Global Alignment<small>（全域序列比對）</small></span>是同一張表的加權版：相同字元加分、不同扣分、空格（也就是插入或刪除）扣分，求<b>最大</b>分數。遞迴式一樣看左上、上、左三格，答案在右下角。</p></div>
         </div>
       </section>
 
@@ -314,6 +427,7 @@ L[i][j] = 0                   若 x(i) ≠ y(j)
                 <tr><td>直接遞迴的呼叫次數</td><td>偶爾</td><td>寫出 T(m, n) = 1 + T(m−1, n) + T(m, n−1)，用格子路徑計數求解</td><td><a class="q-link" href="#q-al-longest-common-subsequence-05">例題</a></td></tr>
                 <tr><td>證明最佳子結構</td><td>常考</td><td>剪貼論證：假設子問題不是最佳，換掉後得到更好的整體解，矛盾</td><td><a class="q-link" href="#q-al-longest-common-subsequence-06">例題</a></td></tr>
                 <tr><td>變形：子字串、LIS</td><td>常考</td><td>子字串不同時歸 0、答案取全表最大；LIS 用排序後的序列做 LCS</td><td><a class="q-link" href="#q-al-longest-common-subsequence-07">例題</a> <a class="q-link" href="#q-al-longest-common-subsequence-08">例題</a></td></tr>
+                <tr><td>編輯距離、序列比對</td><td>常考</td><td>邊界 D[i][0] = i、D[0][j] = j；相同取左上，不同取 1 + min(上, 左, 左上)；只插入刪除時 D = m + n − 2·LCS；比對題換成加權求最大分數</td><td><a class="q-link" href="#q-al-longest-common-subsequence-09">例題</a> <a class="q-link" href="#q-al-longest-common-subsequence-10">例題</a> <a class="q-link" href="#q-ntu-114-software-4">例題</a></td></tr>
               </tbody>
             </table>
           </div>
@@ -330,6 +444,7 @@ L[i][j] = 0                   若 x(i) ≠ y(j)
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 回溯時遇到 ↑、← 也要記字元</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 ↖ 的格子對應 LCS 的字元，而且找到的順序是反的</span> <a class="q-link" href="#q-al-longest-common-subsequence-04">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只留兩列也能找出 LCS</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩列版只能算長度，沒有完整的 b 表就無法回溯</span> <a class="q-link" href="#q-al-longest-common-subsequence-02">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最長共同子字串和 LCS 用同一個遞迴式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 子字串在字元不同時要歸 0，答案取整張表的最大值而不是右下角</span> <a class="q-link" href="#q-al-longest-common-subsequence-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 編輯距離的邊界和 LCS 一樣全填 0，字元不同時也只比上和左</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊界是 D[i][0] = i、D[0][j] = j；字元不同時左上代表替換，三格都要比、取最小再加 1</span> <a class="q-link" href="#q-al-longest-common-subsequence-09">例題</a></li>
           </ul>
         </div>
       </section>
@@ -348,10 +463,10 @@ L[i][j] = 0                   若 x(i) ≠ y(j)
   </div>
 
   <footer class="site-footer">
-    <div class="wrap">最後更新：2026-11-16 · 依 CLAUDE.md 規則產生</div>
+    <div class="wrap">最後更新：2026-12-10 · 依 CLAUDE.md 規則產生</div>
   </footer>
-  <script src="../../../assets/js/site.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz/algorithms/longest-common-subsequence.js?v=b735ea50"></script>
+  <script src="../../../assets/js/site.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz-core.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz/algorithms/longest-common-subsequence.js?v=24de9d0d"></script>
 </body>
 </html>

@@ -244,4 +244,33 @@
     );
     return { width: 640, height: 215, nodes, edges: T.edges, labels };
   });
+
+  // 圖 5：樹林轉成二元樹（left-child right-sibling）
+  figure("btp-forest-binary", () => {
+    const nodes = [
+      // (a) 樹林
+      nd("a", "A", 110, 60), nd("b", "B", 50, 130), nd("c", "C", 110, 130), nd("d", "D", 170, 130),
+      nd("e", "E", 25, 200), nd("f", "F", 75, 200), nd("g", "G", 170, 200),
+      nd("h", "H", 270, 60), nd("i", "I", 240, 130), nd("j", "J", 300, 130),
+      // (b) 二元樹
+      nd("A", "A", 450, 50), nd("B", "B", 400, 100), nd("H", "H", 590, 100),
+      nd("E", "E", 360, 150), nd("C", "C", 450, 150), nd("I", "I", 550, 150),
+      nd("F", "F", 400, 200), nd("D", "D", 490, 200), nd("J", "J", 590, 200),
+      nd("G", "G", 450, 250),
+    ];
+    const keep = [["a", "b"], ["b", "e"], ["d", "g"], ["h", "i"]].map(([f, t]) => ({ from: f, to: t, state: "compare" }));
+    const drop = [["a", "c"], ["a", "d"], ["b", "f"], ["h", "j"]].map(([f, t]) => ({ from: f, to: t, state: "muted" }));
+    const sib = [["b", "c"], ["c", "d"], ["e", "f"], ["i", "j"], ["a", "h"]].map(([f, t]) => ({ from: f, to: t, state: "active", dashed: true }));
+    const left = [["A", "B"], ["B", "E"], ["D", "G"], ["H", "I"]].map(([f, t]) => ({ from: f, to: t, state: "compare" }));
+    const right = [["B", "C"], ["C", "D"], ["E", "F"], ["I", "J"], ["A", "H"]].map(([f, t]) => ({ from: f, to: t, state: "active" }));
+    const labels = [
+      { id: "ta", x: 160, y: 16, text: "(a) 樹林：兩棵樹", cls: "strong" },
+      { id: "tb", x: 475, y: 16, text: "(b) 轉成的二元樹", cls: "strong" },
+      { id: "la1", x: 160, y: 250, text: "虛線：新加的兄弟線（根 A、H 也算兄弟）" },
+      { id: "la2", x: 160, y: 274, text: "藍線留下（第一個孩子），淡色的邊拿掉" },
+      { id: "lb1", x: 640, y: 250, text: "藍線 = left：第一個孩子", anchor: "end" },
+      { id: "lb2", x: 640, y: 274, text: "橘線 = right：下一個兄弟", anchor: "end" },
+    ];
+    return { width: 680, height: 290, nodes, edges: keep.concat(drop, sib, left, right), labels };
+  });
 })();

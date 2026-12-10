@@ -11,9 +11,9 @@
 | Data Structures（資料結構） | 進行中：10 章、41 個主題（高頻 26 個），已完成 13 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、25 個主題（高頻 14 個），已完成 9 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：13 章、27 個主題（高頻 12 個），已完成 8 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 7 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 7 個 | Leon《Linear Algebra with Applications》 |
+| Operating Systems（作業系統） | 進行中：13 章、27 個主題（高頻 12 個），已完成 9 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 8 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 8 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -59,9 +59,10 @@
 | Propositional Logic（命題邏輯） | 輸入命題公式，逐列逐欄填真值表，判斷恆真／矛盾／可滿足；輸入第二式比較是否等價並標出反例 |
 | Functions（函數：一對一、映成） | 兩個動畫：兩排點輸入對應，逐關檢查是否為函數、一對一、映成並標出違反的點；三排點逐步算出 g∘f，比較 f、g、g∘f 的一對一／映成並標出反例 |
 | Basic Counting Principles（計數基本原理） | 輸入字元集、長度、開頭／結尾／至少一個等限制，逐步用加法、減法、乘法原理拆解並相乘，小規模時畫出樹狀圖，最後用暴力列舉驗算 |
+| Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
-| Partial Orders（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
+| Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 
 ### 線性代數已完成的主題
@@ -71,10 +72,11 @@
 | Gaussian Elimination（高斯消去法與列梯形） | 自己輸入增廣矩陣（可用分數），逐步列運算化成 RREF，判斷唯一解／無限多解／無解並寫出通解 |
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
+| Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
+| Least Squares Problems（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
 | Diagonalization（對角化） | 輸入 2×2／3×3 矩陣（可用分數），逐步求特徵值與各特徵空間維度、判斷能否對角化、組出 P 與 D 並驗算 AP = PD，再算 Aᵏ = PDᵏP⁻¹ 並看 k → ∞ 的行為 |
 | Symmetric and Hermitian Matrices（對稱矩陣與譜定理） | 兩個動畫：輸入 2×2／3×3 對稱矩陣，逐步求特徵值與特徵空間、重根時正交化、單位化，組出 Q、Λ 並驗算 QᵀAQ = Λ 與譜分解；2×2 時看單位圓經 Qᵀ、Λ、Q 變成橢圓 |
-| Least Squares（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
 
 ### 計算機組織已完成的主題
 
@@ -82,10 +84,10 @@
 |---|---|
 | CPU Time and CPI（CPU 時間與 CPI） | 輸入各類指令的 CPI、比例、指令數與時脈，逐步算出平均 CPI、CPU 時間與 MIPS；比較兩部機器（含 MIPS 陷阱），以及只改良一類指令的加速與上限 |
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
-| Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Pipelining（管線化） | 輸入 2～6 行 MIPS 指令，逐個時脈畫管線時序圖，切換有／無 forwarding，算出總週期、stall 數與 CPI |
 | Data Hazards and Forwarding（資料危障與轉送） | 輸入 2～7 行 MIPS 指令，逐週期看各階段的指令、forwarding unit 比對 rd 算出 ForwardA/B、hazard detection unit 何時插 bubble；另一個動畫逐步重排指令避開 load-use stall |
 | Control Hazards and Branch Prediction（控制危障與分支預測） | 兩個動畫：切換分支決定階段與 stall／predict-not-taken／predict-taken／delayed branch，逐週期看哪些指令被 flush；輸入 T/N 序列或迴圈次數，逐步看 1-bit、2-bit 預測器的狀態轉移與正確率 |
+| Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
 | Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |
 | Multiprocessors and GPUs（多處理器與 GPU） | 兩個動畫：多核心對共享變數的交錯執行（可窮舉所有交錯結果、加鎖比較）；MSI／MESI snooping 快取一致性逐步模擬，顯示各快取狀態、bus 交易、作廢與 false sharing |
@@ -95,13 +97,14 @@
 | 主題 | 互動動畫 |
 |---|---|
 | Process Concept（行程與行程狀態） | 兩個動畫：輸入事件序列看五狀態／七狀態轉移（非法轉移會標出並說明）；5 種 fork 程式逐輪畫出行程樹並統計輸出次數 |
-| Threads（執行緒與多執行緒模型） | 選擇 many-to-one／one-to-one／many-to-many／two-level，設定 user thread、LWP、CPU 數，看某個 thread 做 blocking system call 時哪些 thread 會跟著卡住、同時有幾個在跑 |
+| Threads and Multithreading Models（執行緒與多執行緒模型） | 選擇 many-to-one／one-to-one／many-to-many／two-level，設定 user thread、LWP、CPU 數，看某個 thread 做 blocking system call 時哪些 thread 會跟著卡住、同時有幾個在跑 |
 | CPU Scheduling Algorithms（CPU 排程演算法） | 自己輸入行程（到達、burst、優先權），切換 FCFS／SJF／SRTF／Priority／RR，逐步看 ready queue 與甘特圖，算出平均等待、周轉、回應時間 |
 | Deadlock Avoidance and Banker's Algorithm（死結避免與銀行家演算法） | 編輯 Available／Max／Allocation，逐步跑安全演算法找安全序列；輸入請求先檢查再試算安全性 |
 | Paging and TLB（分頁與 TLB） | 設定頁大小、頁表、TLB 大小，逐個位址切 p/d、查 TLB、查頁表（單層／兩層），算出 TLB 命中率與 EAT |
 | Demand Paging（需求分頁與有效存取時間） | 兩個動畫：輸入參考串列，逐步走 page fault 的處理流程（trap、找 frame、dirty 頁寫回、讀磁碟、更新頁表、重新執行）；輸入存取時間與 fault 率算出 EAT、反推容許的 fault 率並畫出 EAT 曲線 |
-| I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
+| Page Replacement（分頁替換演算法） | 輸入參考串列與 frame 數，切換 FIFO／OPT／LRU／Second-chance（clock 畫出指標與 reference bit），逐步顯示每個時間點的 frame 內容、hit／fault 與換出的原因，最後統計 fault 數；「Belady 對照」同時跑兩種 frame 數比較 |
 | File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
+| I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
 
 ## 這個專案的重點：CLAUDE.md
 

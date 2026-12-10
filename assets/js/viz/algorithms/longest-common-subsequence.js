@@ -264,4 +264,33 @@
     labels.push({ id: "n1", x: 340, y: 292, text: "(2,2) 被算了 2 次，它底下的整棵子樹也跟著重算", cls: "warn" });
     return { width: 680, height: 310, nodes, edges, labels };
   });
+
+  // 圖 4：編輯距離的三種操作與一組最少的編輯
+  figure("lcs-edit", () => {
+    const nodes = [], edges = [], labels = [];
+    const cell = (id, label, x, y, st) => nodes.push(box(id, label, x, y, 108, st, 40));
+    // (a) 每格看三個鄰居
+    cell("e1", "d[i−1][j−1]", 90, 76, "active"); cell("e2", "d[i−1][j]", 244, 76, "removed");
+    cell("e3", "d[i][j−1]", 90, 146, "new"); cell("e4", "d[i][j]", 244, 146, "compare");
+    edges.push({ from: "e1", to: "e4", directed: true, state: "active" }, { from: "e2", to: "e4", directed: true, state: "removed" },
+      { from: "e3", to: "e4", directed: true, state: "new" });
+    labels.push({ id: "et", x: 167, y: 36, text: "(a) 每格看三個鄰居", cls: "strong" },
+      { id: "e5", x: 40, y: 196, text: "左上：替換 +1（字元相同 +0）", anchor: "start" },
+      { id: "e6", x: 40, y: 220, text: "上：刪除 X[i]，+1", anchor: "start" },
+      { id: "e7", x: 40, y: 244, text: "左：插入 Y[j]，+1", anchor: "start" });
+    // (b) SNOWY → SUNNY 的一組最少編輯
+    const X = ["S", "", "N", "O", "W", "Y"], Y = ["S", "U", "N", "N", "", "Y"];
+    const op = ["相同", "插入", "相同", "替換", "刪除", "相同"];
+    const st = { "相同": "found", "插入": "new", "替換": "active", "刪除": "removed" };
+    X.forEach((ch, k) => {
+      const x = 380 + k * 50;
+      nodes.push(box("x" + k, ch, x, 80, 40, ch ? st[op[k]] : "ghost"));
+      nodes.push(box("y" + k, Y[k], x, 140, 40, Y[k] ? st[op[k]] : "ghost"));
+      labels.push({ id: "o" + k, x, y: 184, text: op[k], cls: op[k] === "相同" ? "" : "strong" });
+    });
+    labels.push({ id: "bt", x: 505, y: 36, text: "(b) SNOWY → SUNNY", cls: "strong" },
+      { id: "bx", x: 336, y: 80, text: "X" , cls: "strong" }, { id: "by", x: 336, y: 140, text: "Y", cls: "strong" },
+      { id: "bs", x: 505, y: 220, text: "插入 U、O 換成 N、刪除 W：共 3 次", anchor: "middle", cls: "ok" });
+    return { width: 680, height: 262, nodes, edges, labels };
+  });
 })();

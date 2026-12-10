@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Binary Tree Properties & Representation 二元樹性質與表示法 · 資料結構 | 資工考研互動學習站</title>
   <meta name="description" content="二元樹的節點數公式、n0 = n2 + 1、完滿與完全二元樹，以及陣列與鏈結兩種表示法。">
-  <link rel="stylesheet" href="../../../assets/css/style.css?v=b735ea50">
-  <script src="../../../assets/js/theme.js?v=b735ea50"></script>
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=24de9d0d">
+  <script src="../../../assets/js/theme.js?v=24de9d0d"></script>
 </head>
 <body data-subject="data-structures" data-chapter="tree" data-chno="5" data-topic="data-structures/tree/binary-tree-properties" data-root="../../../">
   <header class="site-header">
@@ -229,6 +229,115 @@ int isStrict(treePointer t) {
         </div>
       </section>
 
+      <section id="forest-to-binary">
+        <h2>一般樹與樹林轉成二元樹</h2>
+        <div class="panel prose">
+          <p>一般的樹每個節點的孩子數不固定，直接用鏈結表示時，只好讓每個節點預留「最多可能的孩子數」k 個指標。這非常浪費：n 個節點共有 nk 個指標欄位，但真的指向節點的只有 n − 1 個（每個非根節點被父節點指一次），<b>NULL 有 nk − (n − 1) = n(k − 1) + 1 個</b>。例如 k = 3、n = 10，30 個指標裡有 21 個是空的，七成都浪費掉；k 越大越嚴重。二元樹每個節點固定兩個指標、NULL 只有 n + 1 個，所以實務上常把一般樹<b>轉成二元樹</b>來存。</p>
+          <h3>Left-Child Right-Sibling：左孩子、右兄弟</h3>
+          <p>轉換的關鍵觀察是：任何節點只需要知道兩件事，就能找到樹裡的所有節點：它的<b>第一個（最左邊的）孩子</b>，以及它的<b>下一個兄弟</b>（同一個父節點、排在它右邊的那個）。要找第 3 個孩子，就先找第一個孩子，再沿著「下一個兄弟」走兩次。所以每個節點只要兩個指標：</p>
+          <ul>
+            <li><code>left</code> 指向它的第一個孩子（沒有孩子就是 NULL）。</li>
+            <li><code>right</code> 指向它的下一個兄弟（自己就是最右邊的孩子就是 NULL）。</li>
+          </ul>
+          <p>這種表示法叫做 <span class="term">Left-Child Right-Sibling<small>（左孩子右兄弟表示法）</small></span>。把 left 畫成左子、right 畫成右子，它就是一棵普通的二元樹，前面所有二元樹的性質和程式都能直接用。注意一棵樹的<b>根沒有兄弟</b>，所以一棵樹轉出來的二元樹，<b>根一定沒有右子樹</b>。</p>
+          <h3>樹林轉成二元樹</h3>
+          <p><span class="term">Forest<small>（樹林）</small></span>是好幾棵互不相交的樹組成的集合，例如把一棵樹的根拿掉，剩下的子樹就是一個樹林。轉換方法只多一步：<b>把各棵樹的根看成彼此的兄弟</b>，依序串在 right 上。也就是先把每棵樹各自轉成二元樹 B1、B2、…、Bk，再讓 B2 當 B1 根的右子樹、B3 當 B2 根的右子樹，以此類推。所以樹林轉出來的二元樹，根的右鏈上依序是各棵樹的根。</p>
+          <p>手算時常用「加線、去線、旋轉」三步：</p>
+          <ol>
+            <li><b>加線</b>：把同一個父節點的兄弟之間由左到右連起來；樹林的話，各棵樹的根之間也連起來。</li>
+            <li><b>去線</b>：每個節點只保留和<b>最左邊孩子</b>的那條邊，和其他孩子的邊全部拿掉。</li>
+            <li><b>旋轉</b>：以第一棵樹的根為軸，把整張圖順時針轉 45 度：往下的邊變成左子，橫向的兄弟線變成右子。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="btp-forest-binary"></div>
+            <figcaption><b>圖 5</b>：(a) 樹林 A(B(E, F), C, D(G)) 和 H(I, J)：橘色虛線是加上的兄弟線，藍色是保留的「和第一個孩子的邊」，淡色的邊會被拿掉；(b) 轉成的二元樹：往左（藍色）是「第一個孩子」、往右（橘色）是「下一個兄弟」，第二棵樹的根 H 接在 A 的右邊。</figcaption>
+          </figure>
+          <p>以圖 5 為例：A 的孩子依序是 B、C、D，所以 A 的 left 是 B，B 的 right 是 C、C 的 right 是 D；B 的孩子是 E、F，所以 B 的 left 是 E、E 的 right 是 F；D 只有一個孩子 G，D 的 left 是 G；第二棵樹的根 H 是 A 的兄弟，接在 A 的 right，H 的 left 是 I、I 的 right 是 J。原本 10 個節點，轉完還是 10 個節點，高度從 3 變成 5（A → B → C → D → G 這條路徑）：兄弟越多，轉出來的二元樹越往右下傾斜。</p>
+          <details class="code-fold">
+            <summary>看程式碼：一般樹、樹林轉成二元樹</summary>
+            <div class="code-block">
+              <div class="code-head">toBinary()、forestToBinary()：left = 第一個孩子、right = 下一個兄弟</div>
+              <pre class="code">#define GDEG 4                                 /* 一般樹每個節點最多幾個孩子（示範用） */
+typedef struct {
+  char data;
+  int deg;                                     /* 孩子個數 */
+  int child[GDEG];                             /* 孩子在陣列中的索引，由左到右 */
+} gNode;
+
+treePointer toBinary(gNode g[], int v) {       /* left = 第一個孩子，right = 下一個兄弟 */
+  treePointer t = newNode(g[v].data);
+  treePointer prev = NULL;
+  for (int k = 0; k &lt; g[v].deg; k++) {
+    treePointer c = toBinary(g, g[v].child[k]);
+    if (prev == NULL) t-&gt;left = c;             /* 第一個孩子接在 left */
+    else prev-&gt;right = c;                      /* 其他孩子接在前一個兄弟的 right */
+    prev = c;
+  }
+  return t;
+}
+
+treePointer forestToBinary(gNode g[], const int roots[], int nr) {
+  treePointer first = NULL, prev = NULL;
+  for (int k = 0; k &lt; nr; k++) {               /* 各棵樹的根互相當兄弟，串在 right 上 */
+    treePointer t = toBinary(g, roots[k]);
+    if (prev == NULL) first = t;
+    else prev-&gt;right = t;
+    prev = t;
+  }
+  return first;
+}</pre>
+            </div>
+          </details>
+          <h3>轉換後的走訪對應</h3>
+          <p>樹林也有前序和後序走訪，定義和二元樹類似，只是「子樹」由左到右可能有好幾棵：</p>
+          <ul>
+            <li><b>樹林前序</b>：拜訪第一棵樹的根 → 前序走訪第一棵樹根的子樹林 → 前序走訪其餘的樹。</li>
+            <li><b>樹林後序</b>：後序走訪第一棵樹根的子樹林 → 拜訪第一棵樹的根 → 後序走訪其餘的樹。</li>
+          </ul>
+          <p>把這兩個定義和二元樹對照：「第一棵樹根的子樹林」轉換後正好是根的<b>左子樹</b>，「其餘的樹」正好是根的<b>右子樹</b>。所以樹林前序就是「根 → 左 → 右」，等於二元樹的<b>前序</b>；樹林後序是「左 → 根 → 右」，等於二元樹的<b>中序</b>（不是後序！）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>樹林（圖 5(a)）</th><th>結果</th><th>對應的二元樹走訪（圖 5(b)）</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>前序</td><td>A B E F C D G H I J</td><td>前序</td><td>A B E F C D G H I J</td></tr>
+                <tr><td>後序</td><td>E F B C G D A I J H</td><td><b>中序</b></td><td>E F B C G D A I J H</td></tr>
+                <tr><td>（沒有對應）</td><td></td><td>後序</td><td>F E G D C B J I H A，和樹林的任何走訪都不一樣</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>left 是長子、right 是弟弟</b>；樹林的前序＝二元樹的前序，樹林的後序＝二元樹的<b>中序</b>。二元樹本身的走訪方法見 <a href="binary-tree-traversal.html">Binary Tree Traversal 二元樹走訪</a>。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：樹林前序、後序與二元樹前序、中序</summary>
+            <div class="code-block">
+              <div class="code-head">forestPre()、forestPost()、preorder()、inorder()</div>
+              <pre class="code">void forestPre(gNode g[], int v) {             /* 樹林前序：先根，再由左到右走每棵子樹 */
+  putchar(g[v].data);
+  for (int k = 0; k &lt; g[v].deg; k++) forestPre(g, g[v].child[k]);
+}
+
+void forestPost(gNode g[], int v) {            /* 樹林後序：先由左到右走每棵子樹，最後根 */
+  for (int k = 0; k &lt; g[v].deg; k++) forestPost(g, g[v].child[k]);
+  putchar(g[v].data);
+}
+
+void preorder(treePointer t) {
+  if (t == NULL) return;
+  putchar(t-&gt;data);
+  preorder(t-&gt;left);
+  preorder(t-&gt;right);
+}
+
+void inorder(treePointer t) {
+  if (t == NULL) return;
+  inorder(t-&gt;left);
+  putchar(t-&gt;data);
+  inorder(t-&gt;right);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
       <section id="formulas">
         <h2>公式整理</h2>
         <div class="panel prose">
@@ -264,6 +373,7 @@ int isStrict(treePointer t) {
                 <tr><td>由陣列畫樹、判斷完全</td><td>常考</td><td>依編號放回樹上；檢查 1～n 有沒有空位</td><td><a class="q-link" href="#q-ds-binary-tree-properties-06">例題</a></td></tr>
                 <tr><td>不同形狀的二元樹個數</td><td>常考</td><td>Catalan 數；限定高度時另外數</td><td><a class="q-link" href="#q-ds-binary-tree-properties-07">例題</a></td></tr>
                 <tr><td>證明與推廣到 m 元樹</td><td>偶爾</td><td>從「節點數」與「邊數」兩個角度數同一件事</td><td><a class="q-link" href="#q-ds-binary-tree-properties-08">例題</a></td></tr>
+                <tr><td>一般樹／樹林轉二元樹</td><td>常考</td><td>left = 第一個孩子、right = 下一個兄弟；樹林各棵的根串在右鏈上。走訪：樹林前序＝二元樹前序、樹林後序＝二元樹<b>中序</b></td><td><a class="q-link" href="#q-ds-binary-tree-properties-10">例題</a> <a class="q-link" href="#q-ds-binary-tree-properties-11">例題</a></td></tr>
               </tbody>
             </table>
           </div>
@@ -279,6 +389,7 @@ int isStrict(treePointer t) {
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最後一層有空位就不是完全二元樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最後一層可以不滿，只要節點全部靠左、編號 1～n 沒有空洞</span> <a class="q-link" href="#q-ds-binary-tree-properties-06">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有左子和只有右子是同一棵二元樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 二元樹分左右，這是兩棵不同的樹；3 個節點有 5 種而不是 2 種</span> <a class="q-link" href="#q-ds-binary-tree-properties-07">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> n 個節點的鏈結二元樹有 n 個 NULL 指標</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2n 個指標中有 n − 1 個指向節點，NULL 是 n + 1 個</span> <a class="q-link" href="#q-ds-binary-tree-properties-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 樹林轉成二元樹後，樹林的後序＝二元樹的後序</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 樹林的後序對應二元樹的<b>中序</b>（第一棵的子樹林 → 根 → 其餘的樹 ＝ 左 → 根 → 右）；只有前序是前序對前序</span> <a class="q-link" href="#q-ds-binary-tree-properties-10">例題</a></li>
           </ul>
         </div>
       </section>
@@ -297,10 +408,10 @@ int isStrict(treePointer t) {
   </div>
 
   <footer class="site-footer">
-    <div class="wrap">最後更新：2026-11-21 · 依 CLAUDE.md 規則產生</div>
+    <div class="wrap">最後更新：2026-12-10 · 依 CLAUDE.md 規則產生</div>
   </footer>
-  <script src="../../../assets/js/site.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz-core.js?v=b735ea50"></script>
-  <script src="../../../assets/js/viz/data-structures/binary-tree-properties.js?v=b735ea50"></script>
+  <script src="../../../assets/js/site.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz-core.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz/data-structures/binary-tree-properties.js?v=24de9d0d"></script>
 </body>
 </html>

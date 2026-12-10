@@ -380,4 +380,68 @@
       { id: "ttl", x: 190, y: 30, text: "CALL STACK", cls: "title" },
     ],
   }));
+
+  // 圖：一個陣列放多個堆疊（兩端往中間長；n 個等分＋借位搬移）
+  figure("stack-multi", () => {
+    const nodes = [], labels = [], pointers = [];
+    const CW = 46, X0 = 120, cx = (k) => X0 + k * CW;
+    const row = (pre, y, vals, states) => vals.forEach((v, k) => {
+      nodes.push({ id: pre + k, label: v === null ? "" : String(v), shape: "box", x: cx(k), y, w: 40, h: 32, state: v === null ? "ghost" : (states[k] || "default") });
+      labels.push({ id: pre + "i" + k, x: cx(k), y: y + 28, text: `[${k}]` });
+    });
+    const region = (pre, y, ranges) => ranges.forEach(([a, b], i) => labels.push({ id: pre + "r" + i, x: (cx(a) + cx(b)) / 2, y, text: `S${i}：[${a}..${b}]`, cls: "strong" }));
+    // (a) 兩個堆疊從兩端往中間長
+    labels.push({ id: "ta", x: 20, y: 16, text: "(a) TWO_MAX = 8，S0 依序 push 1～5、S1 依序 push 6～8", anchor: "start", cls: "strong" });
+    row("a", 90, [1, 2, 3, 4, 5, 8, 7, 6], { 4: "active", 5: "active" });
+    pointers.push({ id: "pt0", label: "t0", target: "a4", dir: "up" }, { id: "pt1", label: "t1", target: "a5", dir: "up" });
+    labels.push({ id: "fa", x: 480, y: 90, text: "t0 = 4、t1 = 5", anchor: "start" }, { id: "fa2", x: 480, y: 114, text: "t0 + 1 == t1：滿了", anchor: "start", cls: "warn" });
+    labels.push({ id: "ga", x: 480, y: 62, text: "S0 →", anchor: "start" }, { id: "gb", x: 620, y: 62, text: "← S1", anchor: "end" });
+    // (b) 3 個堆疊等分 12 格
+    labels.push({ id: "tb", x: 20, y: 150, text: "(b) MEM = 12、3 個堆疊等分：boundary = {−1, 3, 7, 11}，top = {3, 4, 7}", anchor: "start", cls: "strong" });
+    row("b", 186, [1, 2, 3, 4, 10, null, null, null, null, null, null, null], { 3: "removed" });
+    region("b", 236, [[0, 3], [4, 7], [8, 11]]);
+    labels.push({ id: "fb", x: 20, y: 262, text: "S0 已滿：top[0] == boundary[1] == 3，這時要再 push 5 到 S0", anchor: "start", cls: "warn" });
+    // (c) S1 右移一格
+    labels.push({ id: "tc", x: 20, y: 302, text: "(c) S1 整段右移一格：boundary = {−1, 4, 7, 11}，top = {4, 5, 7}", anchor: "start", cls: "strong" });
+    row("c", 338, [1, 2, 3, 4, 5, 10, null, null, null, null, null, null], { 4: "new", 5: "active" });
+    region("c", 388, [[0, 4], [5, 7], [8, 11]]);
+    labels.push({ id: "fc", x: 20, y: 414, text: "紫色 5 是新 push 的；橘色 10 從 [4] 搬到 [5]", anchor: "start" });
+    return { width: 680, height: 432, nodes, labels, pointers };
+  });
+
+  // 圖：迷宮回溯
+  figure("stack-maze", () => {
+    const M = [
+      [0, 0, 1, 0, 0, 0],
+      [1, 0, 1, 0, 1, 0],
+      [0, 0, 0, 0, 1, 0],
+      [0, 1, 1, 0, 1, 0],
+      [0, 1, 1, 1, 1, 0],
+    ];
+    const path = [[1, 1], [1, 2], [2, 2], [3, 2], [3, 3], [3, 4], [2, 4], [1, 4], [1, 5], [1, 6], [2, 6], [3, 6], [4, 6], [5, 6]];
+    const order = {};
+    path.forEach(([r, c], k) => { order[r + "," + c] = k + 1; });
+    const nodes = [], labels = [];
+    const X = (c) => 92 + (c - 1) * 48, Y = (r) => 66 + (r - 1) * 48;
+    M.forEach((rowv, r0) => rowv.forEach((v, c0) => {
+      const r = r0 + 1, c = c0 + 1, k = order[r + "," + c];
+      let state = "default", label = "";
+      if (v) { nodes.push({ id: `m${r}-${c}`, label: "", shape: "box", x: X(c), y: Y(r), w: 44, h: 44, tone: "black" }); return; }
+      if (k) { state = "found"; label = String(k); }
+      else if (r === 4 && c === 4) { state = "removed"; label = "pop"; }
+      nodes.push({ id: `m${r}-${c}`, label, shape: "box", x: X(c), y: Y(r), w: 44, h: 44, state });
+    }));
+    for (let c = 1; c <= 6; c++) labels.push({ id: "cc" + c, x: X(c), y: 26, text: String(c) });
+    for (let r = 1; r <= 5; r++) labels.push({ id: "rr" + r, x: 50, y: Y(r), text: String(r) });
+    labels.push(
+      { id: "s", x: 400, y: 50, text: "起點 (1,1)，終點 (5,6)", anchor: "start", cls: "strong" },
+      { id: "o", x: 400, y: 84, text: "試的順序：東 → 南 → 西 → 北", anchor: "start" },
+      { id: "g", x: 400, y: 118, text: "綠色數字：路徑上第幾格", anchor: "start", cls: "ok" },
+      { id: "g2", x: 400, y: 142, text: "（= 堆疊由底到頂的內容）", anchor: "start" },
+      { id: "d", x: 400, y: 176, text: "(4,4)：四面都走不通，pop", anchor: "start", cls: "warn" },
+      { id: "d2", x: 400, y: 200, text: "退回 (3,4) 改試北邊", anchor: "start" },
+      { id: "w", x: 400, y: 234, text: "黑色是牆；沒上色的空格沒走到", anchor: "start" },
+    );
+    return { width: 680, height: 290, nodes, labels };
+  });
 })();

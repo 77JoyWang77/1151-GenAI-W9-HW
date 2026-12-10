@@ -7203,6 +7203,177 @@
       "question": "假設 0、1、2 已經開著，下列程式各個回傳值是多少？buf 讀到什麼？<pre class=\"code\">int fd = open(\"log\", O_RDWR | O_CREAT | O_TRUNC, 0644);\nwrite(fd, \"abcdef\", 6);\nlseek(fd, 2, SEEK_SET);\nint fd2 = dup(fd);\nunlink(\"log\");\nssize_t n1 = read(fd2, a, 3);\nint ex = access(\"log\", F_OK);\nssize_t n2 = read(fd, b, 10);\nclose(fd);\nssize_t n3 = read(fd2, c, 10);</pre>另外，log 的資料 block 什麼時候才真正被釋放？",
       "answer": "fd = 3、fd2 = 4、n1 = 3（a = \"cde\"）、ex = −1、n2 = 1（b = \"f\"）、n3 = 0；最後一個 fd（fd2）close 之後才釋放",
       "explanation": "<ol><li>open 拿最小可用的 fd = <b>3</b>；寫 6 bytes 後 offset = 6，lseek 把 offset 設成 2。</li><li>dup 拿下一個最小空位 fd2 = <b>4</b>，和 fd 指向<b>同一個</b> open-file 項目，共用 offset。</li><li>unlink 刪掉目錄項，link count 變 0，但檔案還開著（open count ≠ 0），資料不會釋放。</li><li>read(fd2, a, 3) 從 offset 2 讀 \"cde\"，n1 = <b>3</b>，共用 offset → 5。</li><li>名字已經不存在，access 回傳 <b>−1</b>。</li><li>read(fd, b, 10) 從 5 開始只剩 1 byte \"f\"，n2 = <b>1</b>（讀到的比要求的少不是錯誤），offset → 6。</li><li>close(fd) 後 fd2 還開著，項目留著；read(fd2, …) 從 6 開始已是檔尾，n3 = <b>0</b>。</li></ol><p>link count = 0 而且 open count = 0（fd2 也 close）時，inode 和資料 block 才真正釋放。這就是「刪掉正在寫的 log 檔，磁碟空間卻沒變多」的原因。實際執行的輸出是 fd=3 fd2=4 n1=3 a=cde access=-1 n2=1 b=f n3=0。</p>"
+    },
+    {
+      "id": "os-page-replacement-01",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 Belady's anomaly，下列敘述何者正確？",
+      "choices": [
+        "(A) frame 數增加時 page fault 次數可能反而增加，FIFO 會發生這種情形",
+        "(B) frame 數增加時 page fault 次數一定減少",
+        "(C) LRU 在某些參考串列下也會發生",
+        "(D) OPT 因為需要預知未來，所以可能發生"
+      ],
+      "answer": "(A)",
+      "explanation": "<p><b>(A) 對</b>：Belady's anomaly 是「frame 變多，page fault 反而變多」，FIFO 會發生，例如 1,2,3,4,1,2,5,1,2,3,4,5 用 FIFO 時 3 個 frame 9 次 fault、4 個 frame 10 次。</p><p><b>(B) 錯</b>：「一定減少」正好是 anomaly 要推翻的直覺；連「一定不增加」都只對 stack algorithm 成立。<br><b>(C) 錯</b>：LRU 是 stack algorithm：任何時刻 n 個 frame 裡的頁集合都包含在 n+1 個 frame 的集合裡，所以 frame 變多 fault 不會變多。<br><b>(D) 錯</b>：OPT 也是 stack algorithm，不會有 anomaly；「要預知未來」是它做不出來的原因，和 anomaly 無關。</p>"
+    },
+    {
+      "id": "os-page-replacement-02",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Second-chance（clock）演算法要換頁時，如果 hand 掃過的每一頁 reference bit 都是 1，會發生什麼事？",
+      "choices": [
+        "(A) 換掉 reference bit 最小的頁",
+        "(B) hand 繞一整圈把所有 R 清成 0，回到起點換掉原本指著的頁，效果等同 FIFO",
+        "(C) 換掉最近一次被使用的頁",
+        "(D) 找不到 victim，回報錯誤"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>hand 每遇到 R = 1 的頁就把 R 清成 0、跳過（給第二次機會）。全部都是 1 時，hand 會繞一整圈把所有 R 清成 0，回到起點時那一頁 R 已經是 0，就換掉它。hand 起點正好是最早載入（或最早被跳過）的頁，所以這時 second-chance <b>退化成 FIFO</b>，(B) 對。</p><p>(A) 錯：R 只有 0、1，沒有「最小」可比；(C) 錯，它不追蹤誰最近用過；(D) 錯，一定找得到 victim，最多繞一圈。另外，R 是<b>硬體</b>在存取時設成 1 的，OS 只負責清 0。</p>"
+    },
+    {
+      "id": "os-page-replacement-03",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "LRU 有「計數器（counter）」與「stack」兩種實作，下列何者正確？",
+      "choices": [
+        "(A) 計數器版每次存取只要寫入時間，但換頁時要搜尋所有頁找出時間最小的",
+        "(B) stack 版換頁時要搜尋整個 stack 才知道換誰",
+        "(C) 兩種都可以完全由 OS 軟體在每次存取時更新，幾乎不影響效能",
+        "(D) stack 版在 hit 時不必改動 stack"
+      ],
+      "answer": "(A)",
+      "explanation": "<p><b>(A) 對</b>：計數器版每次存取只寫一個時間值（便宜），但換頁時要搜尋所有頁找最小時間（貴）。<br><b>(B) 錯</b>：stack 版的最久沒用頁永遠在底部，換頁時直接拿，不用搜尋；代價轉移到每次存取都要把該頁移到頂端（雙向鏈結串列要改約 6 個指標）。<br><b>(C) 錯</b>：每一次記憶體存取都要更新時間或 stack，若靠軟體（每次存取都中斷進 OS）會慢到不能用，必須有硬體支援；這也是實務上改用 reference bit 做 LRU 近似的原因。<br><b>(D) 錯</b>：hit 時也要把該頁移到頂端，否則順序就不是「最近使用」了。</p>"
+    },
+    {
+      "id": "os-page-replacement-04",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "參考串列 2, 6, 3, 1, 3, 0, 6, 2, 6, 3, 5, 0, 2, 6，4 個 frame、一開始全空，分別用 FIFO、LRU、OPT，各會發生幾次 page fault？",
+      "answer": "FIFO 12 次、LRU 10 次、OPT 6 次",
+      "explanation": "<p>14 次參考共有 0、1、2、3、5、6 六種頁，前 4 次一定是填滿 frame 的 fault。下表粗體是這一步載入的頁，F 是 fault、H 是 hit。</p><p><b>FIFO（12 次）</b>：換掉最早載入的頁，hit 不會改變順序。</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>2</th><th>6</th><th>3</th><th>1</th><th>3</th><th>0</th><th>6</th><th>2</th><th>6</th><th>3</th><th>5</th><th>0</th><th>2</th><th>6</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td></tr><tr><td>f1</td><td></td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td><b>0</b></td><td>0</td><td>0</td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td><b>2</b></td><td>2</td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td><b>6</b></td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td>2</td><td></td><td>6</td><td>3</td><td>1</td><td>0</td><td>2</td><td>6</td><td>3</td></tr></tbody></table></div><p><b>LRU（10 次）</b>：換掉上次使用時間最早的頁。第 8 次參考（頁 2）時，frame 裡 2 早就被換掉、1 最久沒用，換出 1。</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>2</th><th>6</th><th>3</th><th>1</th><th>3</th><th>0</th><th>6</th><th>2</th><th>6</th><th>3</th><th>5</th><th>0</th><th>2</th><th>6</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td></tr><tr><td>f1</td><td></td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td><b>2</b></td><td>2</td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>6</b></td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td><b>0</b></td><td>0</td><td>0</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td>2</td><td></td><td>1</td><td></td><td></td><td>0</td><td>2</td><td>6</td><td>3</td></tr></tbody></table></div><p><b>OPT（6 次）</b>：第 6 次參考（頁 0）時往後看：2 在第 8 次、6 在第 7 次、3 在第 10 次會再用，1 之後不再用 → 換出 1；第 11 次（頁 5）時 3 不再用 → 換出 3。之後全部 hit。</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>2</th><th>6</th><th>3</th><th>1</th><th>3</th><th>0</th><th>6</th><th>2</th><th>6</th><th>3</th><th>5</th><th>0</th><th>2</th><th>6</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>f1</td><td></td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>1</b></td><td>1</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>H</td><td>H</td><td>F</td><td>H</td><td>H</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td>1</td><td></td><td></td><td></td><td></td><td>3</td><td></td><td></td><td></td></tr></tbody></table></div><p>常見錯誤：FIFO 在 hit 時把頁移到佇列尾端，那就變成 LRU 了。（已用程式模擬三種演算法確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-05",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "3 個 frame（f0、f1、f2）用 second-chance（clock）演算法，參考串列 2, 3, 4, 2, 5, 3, 1, 3, 1, 4。約定：一開始 frame 全空、hand 指著 f0；頁載入或被存取時 reference bit 設 1；換頁時 hand 遇到 R = 1 就清 0 往下走，遇到 R = 0 就換掉它，換完 hand 移到下一個 frame。請問共幾次 page fault？結束時三個 frame 各放哪一頁、R 各是多少、hand 指著哪個 frame？",
+      "answer": "6 次 fault；結束時 f0 = 4（R = 1）、f1 = 3（R = 0）、f2 = 1（R = 0），hand 指著 f1",
+      "explanation": "<p>下表每格的下標是該頁的 R bit：</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>2</th><th>3</th><th>4</th><th>2</th><th>5</th><th>3</th><th>1</th><th>3</th><th>1</th><th>4</th></tr></thead><tbody><tr><td>f0</td><td><b>2<sub>1</sub></b></td><td>2<sub>1</sub></td><td>2<sub>1</sub></td><td>2<sub>1</sub></td><td><b>5<sub>1</sub></b></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td><td><b>4<sub>1</sub></b></td></tr><tr><td>f1</td><td></td><td><b>3<sub>1</sub></b></td><td>3<sub>1</sub></td><td>3<sub>1</sub></td><td>3<sub>0</sub></td><td>3<sub>1</sub></td><td>3<sub>0</sub></td><td>3<sub>1</sub></td><td>3<sub>1</sub></td><td>3<sub>0</sub></td></tr><tr><td>f2</td><td></td><td></td><td><b>4<sub>1</sub></b></td><td>4<sub>1</sub></td><td>4<sub>0</sub></td><td>4<sub>0</sub></td><td><b>1<sub>1</sub></b></td><td>1<sub>1</sub></td><td>1<sub>1</sub></td><td>1<sub>0</sub></td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td>2</td><td></td><td>4</td><td></td><td></td><td>5</td></tr></tbody></table></div><ul><li>前 3 次填滿 f0～f2，R 都是 1，hand 繞回 f0。第 4 次的 2 是 hit（R 本來就是 1）。</li><li>第 5 次（頁 5）：f0、f1、f2 的 R 全是 1，hand 繞一圈全部清 0，回到 f0 換掉 2 → 這一步和 FIFO 一樣。hand 移到 f1。</li><li>第 6 次（頁 3）hit：f1 的 R 設回 1，hand 不動。</li><li>第 7 次（頁 1）：hand 在 f1，頁 3 的 R = 1 → 清 0、跳過；f2 的頁 4 R = 0 → 換掉。<b>這裡和 FIFO 不同</b>：FIFO 會換掉最早載入的 3，但 3 剛被用過，拿到了第二次機會。hand 移到 f0。</li><li>第 8、9 次 hit。第 10 次（頁 4）：hand 在 f0，5、3、1 的 R 都是 1（5 載入時設 1，3、1 剛被 hit），繞一圈全部清 0，回到 f0 換掉 5，hand 移到 f1。</li></ul><p>共 <b>6</b> 次 fault；同一串用 FIFO、LRU 都是 7 次，clock 在這裡因為保住了頁 3 而少一次。注意若題目約定「載入時 R = 0」，結果會不同（這串會變成 7 次），作答要照題目的約定。（已用程式模擬確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-06",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Enhanced second-chance 演算法有 4 個 frame，hand 指著 f0，各頁的 (reference, modify) 為：f0 頁 A (1,1)、f1 頁 B (1,0)、f2 頁 C (0,1)、f3 頁 D (1,0)。做法是：第 1 輪從 hand 開始找 (0,0)，不改任何 bit；找不到就第 2 輪找 (0,1)，沿路把經過的頁 R 清 0；再找不到就重複。現在發生 page fault，哪一頁會被換出？",
+      "choices": [
+        "(A) 換出 B，不必寫回",
+        "(B) 換出 C，要先寫回磁碟",
+        "(C) 換出 A，要先寫回磁碟",
+        "(D) 換出 D，不必寫回"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>第 1 輪從 f0 找 (0,0)：四頁都不是，什麼都不改。</p><p>第 2 輪從 f0 找 (0,1)：f0 是 (1,1) → R 清 0 變 (0,1)，跳過；f1 是 (1,0) → R 清 0 變 (0,0)，跳過；f2 是 (0,1) → <b>找到，換掉 C</b>。C 的 M = 1，換出前要先<b>寫回磁碟</b>。換完後 hand 指向 f3，f3 的 D 還是 (1,0)。</p><p>陷阱：B 在第 2 輪途中被清成 (0,0)，看起來比 C 更「便宜」，但這一輪已經走過它，演算法不會回頭；B 會在下一次 fault 的第 1 輪被選中。(A) 錯：B 本來是 (1,0)，最近才用過。(C) 錯：A 是 (1,1)，最後才考慮。(D) 錯：D 也是 (1,0)，而且 hand 根本還沒走到它。</p><p>延伸：如果四頁的 R 都是 1，第 1 輪找不到 (0,0)；第 2 輪經過每一頁時 R 都還是 1，只能沿路清 0，也找不到 (0,1)；重複第 1 輪時，原本 (1,0) 的頁已經變成 (0,0)，就換掉它。（已用程式模擬確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-07",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "參考串列 1, 2, 1, 3, 1, 2, 4, 2, 5, 1, 4, 2，3 個 frame。計數規則：頁載入時次數設為 1、之後每次 hit 加 1，被換出就歸零；次數平手時換最早載入的。分別用 LFU、MFU，各有幾次 page fault？",
+      "answer": "LFU 6 次、MFU 7 次",
+      "explanation": "<p><b>LFU（6 次）</b>：換掉次數最少的。</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>1</th><th>2</th><th>1</th><th>3</th><th>1</th><th>2</th><th>4</th><th>2</th><th>5</th><th>1</th><th>4</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>f1</td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>f2</td><td></td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td><b>4</b></td><td>4</td><td><b>5</b></td><td>5</td><td><b>4</b></td><td>4</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td></td><td>3</td><td></td><td>4</td><td></td><td>5</td><td></td></tr></tbody></table></div><p>第 7 次（頁 4）時次數為 1:3、2:2、3:1 → 換 3；第 9 次（頁 5）時 1:3、2:3、4:1 → 換 4；第 11 次（頁 4）時 1:4、2:3、5:1 → 換 5。常用的 1、2 一直留著。</p><p><b>MFU（7 次）</b>：換掉次數最多的，理由是「用很多次的可能已經用完了」。</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>1</th><th>2</th><th>1</th><th>3</th><th>1</th><th>2</th><th>4</th><th>2</th><th>5</th><th>1</th><th>4</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>2</b></td></tr><tr><td>f1</td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td></tr><tr><td>f2</td><td></td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>1</b></td><td>1</td><td>1</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>F</td><td>H</td><td>F</td><td>F</td><td>H</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td></td><td>1</td><td></td><td>2</td><td>3</td><td></td><td>4</td></tr></tbody></table></div><p>第 7 次就把用了 3 次的頁 1 換掉，之後 1 又回來，多付一次 fault。第 10 次三頁次數都是 1，平手換最早載入的 3。這串 LRU 8 次、FIFO 7 次，LFU 反而最少，因為這串的 1、2 是長期熱門頁。但 LFU、MFU 都很少用：計數要成本，而且早期用很多次的頁會一直賴著不走（LFU），所以實務上還是以 LRU 近似為主。（已用程式模擬確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-08",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) 證明 LRU 是 stack algorithm：對任何參考串列，任何時刻用 n 個 frame 時記憶體裡的頁集合 M(n, t) 都是 n+1 個 frame 時 M(n+1, t) 的子集合。(2) 說明為什麼 stack algorithm 不會有 Belady's anomaly。(3) 用 FIFO 和參考串列 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5 舉一個時刻說明 FIFO 不滿足這個性質。",
+      "answer": "(1) M(n, t) 就是到時刻 t 為止最近用過的 n 個不同頁，必然包含在最近用過的 n+1 個不同頁之中。(2) 每次 n+1 frames fault 時 n frames 也一定 fault。(3) 第 7 次參考後 FIFO 3 frames 是 {1, 2, 5}、4 frames 是 {2, 3, 4, 5}，1 不在後者。",
+      "explanation": "<p><b>(1)</b> 把到時刻 t 為止出現過的不同頁，依「最後一次使用的時間」由新到舊排成一列（就是 LRU stack）。LRU 的規則是只保留最近用過的頁、換掉最久沒用的，所以用 k 個 frame 時，記憶體裡正好是這一列的<b>前 k 個</b>（出現的頁不到 k 個時就是全部）。前 n 個顯然包含在前 n+1 個裡，所以 M(n, t) ⊆ M(n+1, t)。關鍵是這一列的順序只由參考串列決定，<b>和 frame 數無關</b>。</p><p><b>(2)</b> 時刻 t 參考頁 p，若 n+1 個 frame 時 fault，代表 p ∉ M(n+1, t−1)；由包含關係 p 也不在 M(n, t−1)，所以 n 個 frame 時也 fault。也就是 n+1 frames 的每一次 fault，n frames 都有，fault 次數不可能比較多。</p><p><b>(3)</b> FIFO 的保留順序是「載入時間」，而載入時間取決於之前哪些參考 fault，這又和 frame 數有關，所以兩種 frame 數下的順序不同。實際模擬：第 7 次參考（頁 5）後，3 個 frame 是 {1, 2, 5}，4 個 frame 是 {2, 3, 4, 5}，頁 1 在 3 frames 裡卻不在 4 frames 裡，包含關係破了。下一次參考正好是 1：3 frames hit、4 frames fault。最後 3 frames 共 9 次、4 frames 共 10 次。同一串 LRU 是 10 次與 8 次，符合單調。OPT 也可以用類似的論證證明是 stack algorithm。（已用程式模擬確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-09",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "參考串列 0, 3, 2, 4, 2, 0, 3, 1, 0, 3, 2, 4, 1，frame 一開始全空。分別算出 FIFO 在 3 個與 4 個 frame 時、LRU 在 3 個與 4 個 frame 時的 page fault 次數，並說明結果代表什麼。",
+      "answer": "FIFO：3 frames 9 次、4 frames 10 次（Belady's anomaly）；LRU：3 frames 10 次、4 frames 7 次",
+      "explanation": "<p><b>FIFO，3 個 frame（9 次）</b></p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>0</th><th>3</th><th>2</th><th>4</th><th>2</th><th>0</th><th>3</th><th>1</th><th>0</th><th>3</th><th>2</th><th>4</th><th>1</th></tr></thead><tbody><tr><td>f0</td><td><b>0</b></td><td>0</td><td>0</td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>f1</td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>2</b></td><td>2</td><td>2</td></tr><tr><td>f2</td><td></td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>4</b></td><td>4</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>F</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td>0</td><td></td><td>3</td><td>2</td><td>4</td><td></td><td></td><td>0</td><td>3</td><td></td></tr></tbody></table></div><p><b>FIFO，4 個 frame（10 次）</b></p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>0</th><th>3</th><th>2</th><th>4</th><th>2</th><th>0</th><th>3</th><th>1</th><th>0</th><th>3</th><th>2</th><th>4</th><th>1</th></tr></thead><tbody><tr><td>f0</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td><b>4</b></td><td>4</td></tr><tr><td>f1</td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td><b>1</b></td></tr><tr><td>f2</td><td></td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>3</b></td><td>3</td><td>3</td><td>3</td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>2</b></td><td>2</td><td>2</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>0</td><td>3</td><td>2</td><td>4</td><td>1</td><td>0</td></tr></tbody></table></div><p>4 個 frame 時，前段 0、3、2、4 全部留住，第 5～7 次都 hit；但第 8 次（頁 1）換掉了最早載入的 0，接著 0、3、2、4 又依載入順序一個個被換掉，後面 6 次全部 fault。3 個 frame 時頁 4 進來就先換掉 0，載入順序錯開，第 9、10、13 次反而 hit。結果 frame 多了，fault 從 9 次變成 10 次，這就是 <b>Belady's anomaly</b>。</p><p>LRU 從 10 次降到 7 次，符合 stack algorithm「frame 多不會變差」。也注意 3 個 frame 時 LRU（10 次）比 FIFO（9 次）還多：LRU 只保證不會有 anomaly，不保證每個串列都比 FIFO 好。（已用程式模擬確認）</p>"
+    },
+    {
+      "id": "os-page-replacement-10",
+      "topics": [
+        "page-replacement"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）參考串列 1, 2, 3, 4, 1, 5, 2, 6, 1, 3, 2, 7, 4，4 個 frame、一開始全空。下列哪些正確？",
+      "choices": [
+        "(A) LRU 共 10 次 page fault，fault rate 約 76.9%",
+        "(B) 用 LRU，結束時 frame 中的頁從最久沒用到最近用過依序是 3, 2, 7, 4",
+        "(C) OPT 只需要 7 次 page fault",
+        "(D) FIFO 的 page fault 次數比 LRU 少",
+        "(E) 用 LRU，第 12 次參考（頁 7）時換出的是頁 6"
+      ],
+      "answer": "(A)(B)(E)",
+      "explanation": "<p>LRU 的逐步表：</p><div class=\"table-scroll\"><table><thead><tr><th>參考</th><th>1</th><th>2</th><th>3</th><th>4</th><th>1</th><th>5</th><th>2</th><th>6</th><th>1</th><th>3</th><th>2</th><th>7</th><th>4</th></tr></thead><tbody><tr><td>f0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td><b>4</b></td></tr><tr><td>f1</td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td><b>3</b></td><td>3</td><td>3</td><td>3</td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td><b>7</b></td><td>7</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td>2</td><td>3</td><td>4</td><td></td><td>5</td><td></td><td>6</td><td>1</td></tr></tbody></table></div><p><b>(A) 對</b>：共 10 次 fault，fault rate = 10 / 13 ≈ 76.9%，也就是將近每 4 次參考有 3 次要讀磁碟。<br><b>(B) 對</b>：結束時 frame 裡是 4、3、2、7，依最後使用時間：3（第 10 次）、2（第 11 次）、7（第 12 次）、4（第 13 次），從最久沒用到最近用過是 3, 2, 7, 4。注意要照「使用時間」排，不是照 frame 編號排（f0～f3 是 4, 3, 2, 7）。<br><b>(C) 錯</b>：OPT 是 8 次。<br><b>(D) 錯</b>：FIFO 是 11 次，比 LRU 多一次。<br><b>(E) 對</b>：第 12 次參考頁 7 時，frame 裡 1、3、2、6 的上次使用分別在第 9、10、11、8 次，最久沒用的是 6。（已用程式模擬確認）</p>"
     }
   ]
 }

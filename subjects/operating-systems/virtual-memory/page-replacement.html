@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Replacement 分頁替換演算法 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="FIFO、OPT、LRU、clock 逐步算 page fault，Belady 異常與 stack algorithm。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=24de9d0d">
+  <script src="../../../assets/js/theme.js?v=24de9d0d"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="virtual-memory" data-chno="7" data-topic="operating-systems/virtual-memory/page-replacement" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch7 Virtual Memory 虛擬記憶體 › Page Replacement 分頁替換演算法</nav>
+      <div class="topic-head">
+        <h1>Page Replacement 分頁替換演算法<small>frame 滿了要換掉哪一頁：FIFO、OPT、LRU、clock 怎麼選，以及 frame 變多 fault 反而變多的 Belady's anomaly</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Virtual Memory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">FIFO</span>
+          <span class="chip">OPT</span>
+          <span class="chip">LRU</span>
+          <span class="chip">second-chance</span>
+          <span class="chip">Belady</span>
+        </div>
+      </div>
+
+      <section id="why-replacement">
+        <h2>為什麼需要替換演算法</h2>
+        <div class="panel prose">
+          <p>在 <a href="demand-paging.html#page-fault">Demand Paging 需求分頁</a> 裡，page fault 的處理流程是：trap 進 OS → 找一個空的 frame → 從磁碟讀入 → 更新頁表 → 重新執行指令。系統跑一陣子以後，空的 frame 會用完，這時就得從記憶體裡挑一頁趕出去，騰出 frame 給新頁。被挑中的頁叫做 <span class="term">Victim<small>（犧牲頁）</small></span>；它如果被改過（dirty bit = 1）還要先寫回磁碟，這部分的流程和成本在 <a href="demand-paging.html#dirty-bit">換出與 Dirty Bit</a> 已經講過。</p>
+          <p>這一頁只回答一個問題：<b>要挑哪一頁當 victim？</b>負責這件事的就是 <span class="term">Page Replacement Algorithm<small>（分頁替換演算法）</small></span>。挑錯了，剛趕出去的頁馬上又被用到，就得再付一次 page fault。一次 page fault 要幾 ms，記憶體存取只要幾十 ns，差了大約十萬倍（見 <a href="demand-paging.html#eat">有效存取時間</a>），所以演算法的目標很單純：<b>讓 page fault 次數盡量少</b>。</p>
+          <h3>怎麼比較演算法：參考串列</h3>
+          <p>評估替換演算法時，不看完整的位址，只看「依序用到哪些頁」，這串頁號叫做 <span class="term">Reference String<small>（參考串列）</small></span>。從位址得到參考串列有兩步：</p>
+          <ol>
+            <li><b>位址換成頁號</b>：頁號 = 位址 ÷ 頁大小（取整數），也就是去掉 offset 的那幾個 bit。例如頁大小 100 bytes，位址 0123、0415、0130、0607、0144 對應頁 1、4、1、6、1。考題給十六進位位址時，要先算出 offset 有幾 bit，再把 offset 那幾位去掉，只差在 offset 裡的兩個位址屬於同一頁。</li>
+            <li><b>連續重複的頁只算一次</b>：同一頁連續存取，第二次一定 hit，不影響結果。例如 1, 1, 4, 4, 4, 1 簡化成 1, 4, 1。</li>
+          </ol>
+          <p>算 page fault 時的慣例：frame 一開始是空的，所以每一頁第一次出現一定 fault（這種叫 <span class="term">Compulsory Miss<small>（強制失誤）</small></span>，任何演算法都躲不掉），也要算進總數。<span class="term">Page-Fault Rate<small>（分頁錯誤率）</small></span> = fault 次數 ÷ 參考次數。</p>
+          <p>一般來說，frame 越多 fault 越少；只有 1 個 frame 時，除了連續重複的頁，每次參考都 fault。不過「frame 越多越好」不是對每個演算法都成立，這就是後面的 <a href="#belady">Belady's anomaly</a>。</p>
+          <h3>本頁的例子</h3>
+          <p>下面每個演算法都用同一串參考、同樣 3 個 frame，一次只改「挑 victim 的規則」，方便比較：</p>
+          <pre class="formula">參考串列：2, 4, 1, 2, 3, 2, 4, 5, 2, 5, 3, 2（12 次參考，用到 2、4、1、3、5 共 5 種頁）
+frame 數：3，一開始全空</pre>
+          <p>表格的讀法：每一欄是一個時間點 t，f0～f2 是三個 frame 的內容，<b>粗體</b>是這一步剛載入的頁；「結果」一列 F 表示 page fault、H 表示 hit；「換出」是被趕出去的頁。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 同樣的問題在 CPU 快取也有：set 滿了要換掉哪個 block，LRU 等做法見 <a href="../../computer-organization/memory-hierarchy/cache-mapping.html#replacement">Cache Mapping 快取映射</a>。差別在快取由硬體在幾個 ns 內決定，只能用很簡單的規則、在一個 set 的幾個 block 裡挑；分頁替換由 OS 用軟體做，可以在所有 frame 裡挑，也值得花多一點計算換取少一次 page fault。</p></div>
+        </div>
+      </section>
+
+      <section id="fifo">
+        <h2>FIFO：換掉最早進來的</h2>
+        <div class="panel prose">
+          <p><span class="term">FIFO<small>（先進先出）</small></span>的規則：換掉<b>在記憶體裡待最久</b>（最早載入）的頁。實作只要一個佇列：載入的頁排到尾端，換頁時拿掉頭端那一頁。hit 的時候什麼都不改，<b>FIFO 只看載入時間，不看最近有沒有用到</b>。</p>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>2</th><th>4</th><th>1</th><th>2</th><th>3</th><th>2</th><th>4</th><th>5</th><th>2</th><th>5</th><th>3</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td><b>3</b></td><td>3</td><td>3</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td>5</td></tr><tr><td>f1</td><td></td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>3</b></td><td>3</td></tr><tr><td>f2</td><td></td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>2</b></td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td>2</td><td>4</td><td>1</td><td>3</td><td></td><td></td><td>2</td><td>4</td></tr></tbody></table></div>
+          <p>共 <b>9</b> 次 fault，fault rate = 9 / 12 = 75%。前 3 次是填滿 frame 的 compulsory miss，後面 6 次是演算法挑的 victim 造成的。看 t=5：要放頁 3 時，最早載入的是頁 2（t=1），於是換掉它；但 2 在 t=4 才剛用過，t=6 馬上又要用，結果又 fault 一次。這就是 FIFO 的根本問題：<b>最早進來不代表不再需要</b>，常用的頁（例如迴圈裡反覆用到的變數）照樣會被週期性地趕走。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fifo()（用一個繞圈的指標當佇列）</summary>
+            <div class="code-block"><div class="code-head">fifo()：next 指向最早載入的 frame</div><pre class="code">/* FIFO：換掉最早載入的頁；next 繞圈指向「最早載入」的 frame */
+int fifo(const int ref[], int len, int n) {
+  int frame[MAXF], next = 0, faults = 0;
+  for (int i = 0; i &lt; n; i++) frame[i] = EMPTY;
+  for (int t = 0; t &lt; len; t++) {
+    if (findPage(frame, n, ref[t]) &gt;= 0) continue;   /* hit：什麼都不用改 */
+    faults++;
+    frame[next] = ref[t];                  /* 空的 frame 也照順序填 */
+    next = (next + 1) % n;                 /* 下一個最早載入的 */
+  }
+  return faults;
+}</pre></div>
+          </details>
+          <p>因為頁一定是照 f0、f1、f2… 的順序填入、也照同樣的順序被換掉，佇列不用真的搬資料，用一個繞圈的指標 <code>next</code> 就夠了。FIFO 的優點是簡單、成本低；缺點除了上面說的，還有一個很有名的怪現象：給它<b>更多</b> frame，fault 可能反而<b>更多</b>，後面 <a href="#belady">Belady's anomaly</a> 一節會用實例說明。</p>
+        </div>
+      </section>
+
+      <section id="opt">
+        <h2>OPT：換掉最晚才會用到的</h2>
+        <div class="panel prose">
+          <p><span class="term">Optimal Page Replacement<small>（最佳替換，OPT 或 MIN）</small></span>的規則：<b>往後看</b>，換掉「下一次被用到的時間最晚」的頁；之後再也不會用到的頁最優先換掉。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="page-replacement-opt-lookahead"></div>
+            <figcaption><b>圖 1</b>：t=5 要放頁 3，frame 裡有 2、4、1。往後看：2 在 t=6、4 在 t=7 會再用，1 之後再也不用，所以換掉 1。</figcaption>
+          </figure>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>2</th><th>4</th><th>1</th><th>2</th><th>3</th><th>2</th><th>4</th><th>5</th><th>2</th><th>5</th><th>3</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>f1</td><td></td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td>5</td></tr><tr><td>f2</td><td></td><td></td><td><b>1</b></td><td>1</td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>H</td><td>F</td><td>H</td><td>H</td><td>H</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td>1</td><td></td><td></td><td>4</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+          <p>只有 <b>5</b> 次 fault，其中 3 次是 compulsory miss，演算法造成的只有 2 次。t=8 放頁 5 時往後看：2 在 t=9、3 在 t=11 會用到，4 不再用，所以換 4。之後的 2、5、3、2 全部 hit。</p>
+          <h3>為什麼它是最佳的</h3>
+          <p>直覺的說法：假設某個演算法在 fault 時換掉頁 X，而 OPT 換掉的是更晚才用到的頁 Y。把那個演算法的選擇改成換 Y，在 X 被用到之前兩者的 fault 一樣；到了用到 X 的時候，原本的做法要 fault，改過的不用；而 Y 要再晚一點才用到，最多扯平。一路這樣交換下去，任何做法都不會比「每次換最晚用到的」更少 fault。所以 <b>OPT 的 fault 次數是所有演算法的下限</b>。</p>
+          <p>問題是作業系統<b>不知道未來</b>的參考順序，OPT 實際上做不出來。它的用處是當<b>比較基準</b>：例如這串 FIFO 9 次、OPT 5 次，扣掉 3 次躲不掉的 compulsory miss，FIFO 多付的 6 − 2 = 4 次 fault 就是「挑錯 victim」的代價。考題常問「OPT 最好，所以現代 OS 都用它」，這是錯的。</p>
+          <p>多頁都不再用到時（平手），換哪一頁都不影響 fault 次數，但會影響之後 frame 裡的內容；本頁的程式和動畫一律換最早載入的那一頁。</p>
+          <details class="code-fold">
+            <summary>看程式碼：optimal() / nextUse()</summary>
+            <div class="code-block"><div class="code-head">optimal()：每次 fault 都往後找每一頁下一次的位置</div><pre class="code">/* 從 t+1 往後找 page 下一次被用到的位置；不會再用到回傳 len */
+int nextUse(const int ref[], int len, int t, int page) {
+  for (int k = t + 1; k &lt; len; k++)
+    if (ref[k] == page) return k;
+  return len;
+}
+
+/* OPT：換掉「最晚才會再用到」的頁；平手（都不再用）時換最早載入的 */
+int optimal(const int ref[], int len, int n) {
+  int frame[MAXF], loaded[MAXF], used = 0, faults = 0;
+  for (int t = 0; t &lt; len; t++) {
+    if (findPage(frame, used, ref[t]) &gt;= 0) continue;
+    faults++;
+    int v = used;
+    if (used &lt; n) used++;                  /* 還有空的 frame */
+    else {
+      int far = -1;
+      for (int i = 0; i &lt; n; i++) {
+        int nu = nextUse(ref, len, t, frame[i]);   /* 往後看 */
+        if (nu &gt; far || (nu == far &amp;&amp; loaded[i] &lt; loaded[v])) { far = nu; v = i; }
+      }
+    }
+    frame[v] = ref[t];
+    loaded[v] = t;
+  }
+  return faults;
+}</pre></div>
+          </details>
+          <p>每次 fault 都要往後掃整個參考串列，只有事先知道整串時才能這樣模擬。</p>
+        </div>
+      </section>
+
+      <section id="lru">
+        <h2>LRU：換掉最久沒用的</h2>
+        <div class="panel prose">
+          <p>OPT 往後看做不到，那就<b>往前看</b>：程式有 <span class="term">Locality<small>（區域性）</small></span>，最近用過的頁很可能馬上再用，很久沒用的頁大概也不會馬上用到。<span class="term">LRU<small>（Least Recently Used，最近最少使用）</small></span>就是換掉「上一次使用時間最早」的頁，可以看成把 OPT 的時間軸反過來。</p>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>2</th><th>4</th><th>1</th><th>2</th><th>3</th><th>2</th><th>4</th><th>5</th><th>2</th><th>5</th><th>3</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>f1</td><td></td><td><b>4</b></td><td>4</td><td>4</td><td><b>3</b></td><td>3</td><td>3</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td>5</td></tr><tr><td>f2</td><td></td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td><b>3</b></td><td>3</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>H</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td>4</td><td></td><td>1</td><td>3</td><td></td><td></td><td>4</td><td></td></tr></tbody></table></div>
+          <p>共 <b>7</b> 次 fault，介在 FIFO（9 次）和 OPT（5 次）之間。關鍵是 t=5：FIFO 換掉了最早載入的 2，LRU 看的是使用時間，2 在 t=4 剛用過，最久沒用的是 4（t=2），所以換 4，保住了 t=6 要用的 2。注意 LRU 在 <b>hit 時也要更新</b>使用時間，這是它和 FIFO 最大的差別。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話分清楚三個：FIFO 看<b>載入時間</b>、LRU 看<b>上次使用時間</b>、OPT 看<b>下次使用時間</b>。</p></div>
+          <p>LRU 通常比 FIFO 好，但<b>不保證</b>。例如參考串列 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5 用 3 個 frame，FIFO 9 次、LRU 反而 10 次；這串前面一直在「剛好換掉馬上要用的頁」，最近用過的頁並沒有比較快被再用。考題很愛用這種例子讓「LRU 一定比 FIFO 好」的直覺出錯。</p>
+          <h3>兩種實作：計數器與 stack</h3>
+          <p>LRU 的難處在於<b>每一次</b>記憶體存取都要更新「誰最近用過」的資訊，不是只有 fault 時才做。常見兩種做法：</p>
+          <ul>
+            <li><b>計數器（counter）</b>：CPU 有一個邏輯時鐘，每次存取就把時鐘值寫進該頁的頁表項目。換頁時搜尋所有頁，找時間最小的。</li>
+            <li><b>Stack</b>：用雙向鏈結串列維護一個 stack，每次存取把該頁抽出來放到頂端；最久沒用的頁永遠在底部，換頁時直接拿底部的頁。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="page-replacement-lru-stack"></div>
+            <figcaption><b>圖 2</b>：本頁例子的 LRU stack。(a) t=7 參考頁 4 不在 stack 裡（fault），丟掉底部最久沒用的 1，4 放頂端；(b) t=9 參考頁 2 已在 stack 裡（hit），從底部抽出來移到頂端。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>每次存取</th><th>換頁時</th><th>代價落在</th></tr></thead>
+              <tbody>
+                <tr><td>計數器</td><td>寫一個時間值，O(1)</td><td>搜尋全部 n 頁找最小，O(n)</td><td>換頁</td></tr>
+                <tr><td>Stack（雙向鏈結）</td><td>把頁移到頂端，改約 6 個指標</td><td>直接拿底部，O(1)</td><td>每次存取</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種做法都要在<b>每次存取</b>時更新資料，如果靠軟體（每次存取都中斷進 OS）會讓記憶體存取慢十倍以上，所以都需要專門的硬體支援；這種硬體很少見，實際系統改用下一節的 LRU 近似。stack 的順序還有一個用途：題目問「LRU 結束時 frame 的狀態，由最久沒用排到最近用過」，就是把 stack 由底到頂唸出來，而不是照 frame 編號。</p>
+          <details class="code-fold">
+            <summary>看程式碼：LRU（計數器版／stack 版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="計數器版"><div class="code-head">lruCounter()：記錄上次使用時間，換最小的</div><pre class="code">/* LRU（計數器版）：每次存取把時間記在 last[]，換掉時間最小的 */
+int lruCounter(const int ref[], int len, int n) {
+  int frame[MAXF], last[MAXF], used = 0, faults = 0;
+  for (int t = 0; t &lt; len; t++) {
+    int i = findPage(frame, used, ref[t]);
+    if (i &lt; 0) {
+      faults++;
+      if (used &lt; n) i = used++;
+      else {
+        i = 0;
+        for (int k = 1; k &lt; n; k++)
+          if (last[k] &lt; last[i]) i = k;    /* 最久沒用的 */
+      }
+      frame[i] = ref[t];
+    }
+    last[i] = t;                           /* hit 或載入都更新時間 */
+  }
+  return faults;
+}</pre></div>
+              <div class="code-block" data-tab="stack 版"><div class="code-head">lruStack()：最近用的放頂端，換底部</div><pre class="code">/* LRU（stack 版）：stack[0] 最近用過，stack[size-1] 最久沒用 */
+int lruStack(const int ref[], int len, int n) {
+  int stack[MAXF], size = 0, faults = 0;
+  for (int t = 0; t &lt; len; t++) {
+    int i = findPage(stack, size, ref[t]);
+    if (i &lt; 0) {
+      faults++;
+      if (size &lt; n) size++;
+      i = size - 1;                        /* 滿了就蓋掉底部（最久沒用） */
+    }
+    for (; i &gt; 0; i--) stack[i] = stack[i - 1];   /* 它上面的都往下一格 */
+    stack[0] = ref[t];                     /* 放到頂端 */
+  }
+  return faults;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="lru-approx">
+        <h2>LRU 近似：Reference Bit 與 Second-Chance</h2>
+        <div class="panel prose">
+          <p>多數硬體只提供一個很便宜的支援：每一頁一個 <span class="term">Reference Bit<small>（參考位元，R）</small></span>。規則是：</p>
+          <ul>
+            <li>頁被讀或寫時，<b>硬體</b>自動把 R 設成 1（不需要 OS 介入，所以每次存取幾乎不花時間）。</li>
+            <li><b>OS</b> 負責在適當的時候把 R 清成 0。</li>
+          </ul>
+          <p>R 只能告訴我們「上次清 0 之後有沒有被用過」，不知道先後順序，所以只能<b>近似</b> LRU。延伸做法 <span class="term">Additional-Reference-Bits<small>（額外參考位元）</small></span>：每隔一段時間（例如 100 ms）把每頁的 R 移進一個 8-bit 暫存器的最高位、其他位右移，再把 R 清 0。這 8 bit 當成無號整數，<b>數值越小代表越久沒用</b>：例如 11000100 的頁比 01110111 的頁最近用過（最高位是最近一段時間），換頁時換數值最小的。</p>
+          <h3>Second-Chance（Clock）演算法</h3>
+          <p><span class="term">Second-Chance Algorithm<small>（第二次機會演算法）</small></span>以 FIFO 為基礎，再看一眼 R：把 frame 排成一個環，用一個指標 <span class="term">Hand<small>（指針）</small></span>指著下一個候選（最早載入的頁），所以也叫 <span class="term">Clock Algorithm<small>（時鐘演算法）</small></span>。要換頁時：</p>
+          <ol>
+            <li>看 hand 指的頁：R = 0 → 換掉它，新頁放進來，hand 前進一格。</li>
+            <li>R = 1 → 這頁最近用過，給它<b>第二次機會</b>：把 R 清成 0、不換它，hand 前進一格，回到步驟 1。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="page-replacement-clock"></div>
+            <figcaption><b>圖 3</b>：(a) 頁 8 要進來，hand 指著頁 7。7、3 的 R 是 1，各被清成 0、跳過（藍色）；9 的 R 是 0，被換掉（紅色）。(b) 8 放進 9 的位置、R 設 1，hand 停在下一格的 4；7、3 拿到了第二次機會（青色）。</figcaption>
+          </figure>
+          <p>如果所有頁的 R 都是 1，hand 會繞一整圈把 R 全部清 0，回到起點時換掉原本指著的那頁，這時就<b>退化成 FIFO</b>。hit 的時候只有硬體設 R = 1，<b>hand 不動</b>。</p>
+          <p>本頁例子用 clock 跑一次（每格的下標是 R；約定新載入的頁 R = 1，因為載入它的那次存取也會讓硬體設 R；有些題目約定載入時 R = 0，結果可能不同，要照題目寫的做）：</p>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>2</th><th>4</th><th>1</th><th>2</th><th>3</th><th>2</th><th>4</th><th>5</th><th>2</th><th>5</th><th>3</th><th>2</th></tr></thead><tbody><tr><td>f0</td><td><b>2<sub>1</sub></b></td><td>2<sub>1</sub></td><td>2<sub>1</sub></td><td>2<sub>1</sub></td><td><b>3<sub>1</sub></b></td><td>3<sub>1</sub></td><td>3<sub>1</sub></td><td><b>5<sub>1</sub></b></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td><td>5<sub>1</sub></td></tr><tr><td>f1</td><td></td><td><b>4<sub>1</sub></b></td><td>4<sub>1</sub></td><td>4<sub>1</sub></td><td>4<sub>0</sub></td><td><b>2<sub>1</sub></b></td><td>2<sub>1</sub></td><td>2<sub>0</sub></td><td>2<sub>1</sub></td><td>2<sub>1</sub></td><td>2<sub>0</sub></td><td>2<sub>1</sub></td></tr><tr><td>f2</td><td></td><td></td><td><b>1<sub>1</sub></b></td><td>1<sub>1</sub></td><td>1<sub>0</sub></td><td>1<sub>0</sub></td><td><b>4<sub>1</sub></b></td><td>4<sub>0</sub></td><td>4<sub>0</sub></td><td>4<sub>0</sub></td><td><b>3<sub>1</sub></b></td><td>3<sub>1</sub></td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td>2</td><td>4</td><td>1</td><td>3</td><td></td><td></td><td>4</td><td></td></tr></tbody></table></div>
+          <p>共 <b>8</b> 次 fault，介在 FIFO（9 次）和 LRU（7 次）之間。t=5 時三頁的 R 全是 1（都是剛載入或剛用過），hand 繞一圈全清 0，換掉 f0 的 2，和 FIFO 一樣挑錯；但 t=11 放頁 3 時，hand 指著 f1 的 2，它在 t=9 剛被用過（R = 1），拿到第二次機會，改換 f2 的 4，因此 t=12 的 2 hit，比 FIFO 少一次 fault。</p>
+          <details class="code-fold">
+            <summary>看程式碼：secondChance()</summary>
+            <div class="code-block"><div class="code-head">secondChance()：hand 繞圈，R = 1 就清 0 跳過</div><pre class="code">/* Second-chance（clock）：hand 繞圈，R = 1 的清成 0、再給一次機會 */
+int secondChance(const int ref[], int len, int n) {
+  int frame[MAXF], refBit[MAXF], hand = 0, faults = 0;
+  for (int i = 0; i &lt; n; i++) { frame[i] = EMPTY; refBit[i] = 0; }
+  for (int t = 0; t &lt; len; t++) {
+    int i = findPage(frame, n, ref[t]);
+    if (i &gt;= 0) { refBit[i] = 1; continue; }   /* hit：硬體把 R 設 1，hand 不動 */
+    faults++;
+    while (frame[hand] != EMPTY &amp;&amp; refBit[hand] == 1) {
+      refBit[hand] = 0;                    /* 第二次機會：清 R、跳過 */
+      hand = (hand + 1) % n;
+    }
+    frame[hand] = ref[t];                  /* R = 0 的頁被換掉（或填空 frame） */
+    refBit[hand] = 1;                      /* 這次存取也會設 R */
+    hand = (hand + 1) % n;
+  }
+  return faults;
+}</pre></div>
+          </details>
+          <h3>Enhanced Second-Chance：同時看 (R, M)</h3>
+          <p>換掉被改過的頁要多一次寫回（見 <a href="demand-paging.html#dirty-bit">Dirty Bit</a>），所以 <span class="term">Enhanced Second-Chance<small>（加強版第二次機會）</small></span>把 R 和 <span class="term">Modify Bit<small>（修改位元，M，也就是 dirty bit）</small></span>一起看，分成四類，依序優先換：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>順序</th><th>(R, M)</th><th>意義</th><th>換掉它的代價</th></tr></thead>
+              <tbody>
+                <tr><td>1（最先換）</td><td>(0, 0)</td><td>最近沒用、沒改過</td><td>最划算：不太會再用，也不用寫回</td></tr>
+                <tr><td>2</td><td>(0, 1)</td><td>最近沒用、改過</td><td>要寫回，但不太會馬上再用</td></tr>
+                <tr><td>3</td><td>(1, 0)</td><td>最近用過、沒改過</td><td>不用寫回，但很可能馬上再用</td></tr>
+                <tr><td>4（最後換）</td><td>(1, 1)</td><td>最近用過、改過</td><td>又會再用又要寫回</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>(0, 1) 排在 (1, 0) 前面，代表演算法比較在意「會不會馬上再用到」：寫回只是一次 I/O，換掉馬上要用的頁則是一次 page fault 加上之後可能的連鎖反應。常見的做法是用 hand 繞圈：</p>
+          <ol>
+            <li>第 1 輪：從 hand 開始找 (0, 0)，<b>不改任何 bit</b>；找到就換。</li>
+            <li>第 2 輪：找 (0, 1)，沿路把經過的頁的 R 清 0；找到就換（換之前要寫回）。</li>
+            <li>都沒找到：這時所有 R 都已經是 0，回到第 1 輪，一定找得到。</li>
+          </ol>
+          <p>易錯點：繞圈時<b>只清 R，不能清 M</b>。M = 1 代表記憶體裡的內容比磁碟新，清掉它就會忘記寫回、資料遺失；M 只有在頁真的寫回磁碟之後才能清 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：enhancedSecondChance()</summary>
+            <div class="code-block"><div class="code-head">enhancedSecondChance()：先找 (0,0)，再找 (0,1) 並沿路清 R</div><pre class="code">/* Enhanced second-chance：依 (R, M) 分四類，(0,0) 最先換；
+   write[t] = 1 表示第 t 次是寫入；*diskWrites 累計寫回次數 */
+int enhancedSecondChance(const int ref[], const int write[], int len, int n, int *diskWrites) {
+  int frame[MAXF], r[MAXF], m[MAXF], hand = 0, used = 0, faults = 0;
+  for (int t = 0; t &lt; len; t++) {
+    int i = findPage(frame, used, ref[t]);
+    if (i &lt; 0) {
+      faults++;
+      if (used &lt; n) i = used++;
+      else {
+        i = -1;
+        while (i &lt; 0) {
+          for (int k = 0; k &lt; n &amp;&amp; i &lt; 0; k++) {   /* 第 1 輪：找 (0,0)，不改 bit */
+            int q = (hand + k) % n;
+            if (!r[q] &amp;&amp; !m[q]) i = q;
+          }
+          for (int k = 0; k &lt; n &amp;&amp; i &lt; 0; k++) {   /* 第 2 輪：找 (0,1)，沿路清 R */
+            int q = (hand + k) % n;
+            if (!r[q] &amp;&amp; m[q]) i = q;
+            else r[q] = 0;
+          }
+        }
+        if (m[i]) (*diskWrites)++;         /* dirty：換出前要寫回 */
+      }
+      frame[i] = ref[t];
+      m[i] = 0;
+      hand = (i + 1) % n;
+    }
+    r[i] = 1;                              /* 硬體：存取設 R */
+    if (write[t]) m[i] = 1;                /* 硬體：寫入設 M */
+  }
+  return faults;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="counting">
+        <h2>計數型演算法與 Page Buffering</h2>
+        <div class="panel prose">
+          <h3>LFU 與 MFU</h3>
+          <p>另一個思路是記錄每一頁被用了幾次：</p>
+          <ul>
+            <li><span class="term">LFU<small>（Least Frequently Used，最不常用）</small></span>：換掉次數最少的。理由：常用的頁應該留下。缺點：一開始被密集使用、之後不再用的頁，次數很高會一直賴著不走；常見的補救是定期把次數右移一位（打折）。</li>
+            <li><span class="term">MFU<small>（Most Frequently Used，最常用）</small></span>：換掉次數最多的。理由：次數少的頁可能才剛載入、還沒用完。</li>
+          </ul>
+          <p>本頁例子（次數從載入時算起、被換出就歸零，平手換最早載入的）：LFU 7 次、MFU 9 次。兩者都要在每次存取時更新次數，成本和 LRU 差不多，又不比 LRU 更接近 OPT，所以實務上很少用；考題出現時，重點是規則寫清楚（次數從哪裡開始算、平手怎麼辦），照規則一步步算。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countBased()（LFU／MFU）</summary>
+            <div class="code-block"><div class="code-head">countBased()：most = 0 是 LFU、1 是 MFU</div><pre class="code">/* LFU / MFU：cnt 記錄頁載入後被用了幾次；most = 0 換最少的（LFU），
+   most = 1 換最多的（MFU）；次數平手換最早載入的 */
+int countBased(const int ref[], int len, int n, int most) {
+  int frame[MAXF], cnt[MAXF], loaded[MAXF], used = 0, faults = 0;
+  for (int t = 0; t &lt; len; t++) {
+    int i = findPage(frame, used, ref[t]);
+    if (i &gt;= 0) { cnt[i]++; continue; }
+    faults++;
+    if (used &lt; n) i = used++;
+    else {
+      i = 0;
+      for (int k = 1; k &lt; n; k++) {
+        int better = most ? cnt[k] &gt; cnt[i] : cnt[k] &lt; cnt[i];
+        if (better || (cnt[k] == cnt[i] &amp;&amp; loaded[k] &lt; loaded[i])) i = k;
+      }
+    }
+    frame[i] = ref[t];
+    cnt[i] = 1;
+    loaded[i] = t;
+  }
+  return faults;
+}</pre></div>
+          </details>
+          <h3>Page Buffering</h3>
+          <p>前面的演算法決定「換誰」，<span class="term">Page Buffering<small>（分頁緩衝）</small></span>則是讓換頁本身變快的輔助做法，可以和任何替換演算法一起用：</p>
+          <ul>
+            <li><b>保留一池空的 frame</b>：fault 時先把新頁讀進池裡的空 frame，行程馬上可以繼續；選出來的 victim 等之後有空再寫回、放回池裡。行程不用等「先寫回再讀入」兩次 I/O。</li>
+            <li><b>記得池裡每個 frame 原本放哪一頁</b>：被換出的頁如果很快又被用到，而它的 frame 還沒被別人拿走，直接拿回來用，不必讀磁碟。這可以彌補替換演算法挑錯 victim 的損失。</li>
+            <li><b>磁碟有空時預先寫回被改過的頁</b>，把 M 清成 0，之後被選為 victim 時就不用再寫回。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="belady">
+        <h2>Belady's Anomaly 與 Stack Algorithm</h2>
+        <div class="panel prose">
+          <p>直覺上 frame 越多，能留在記憶體裡的頁越多，fault 應該越少。但用 FIFO 跑參考串列 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5：</p>
+          <p><b>3 個 frame：9 次 fault</b></p>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>1</th><th>2</th><th>3</th><th>4</th><th>1</th><th>2</th><th>5</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody><tr><td>f0</td><td><b>1</b></td><td>1</td><td>1</td><td><b>4</b></td><td>4</td><td>4</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td>5</td><td>5</td></tr><tr><td>f1</td><td></td><td><b>2</b></td><td>2</td><td>2</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td><b>3</b></td><td>3</td><td>3</td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>4</b></td><td>4</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>F</td><td>H</td></tr><tr><td>換出</td><td></td><td></td><td></td><td>1</td><td>2</td><td>3</td><td>4</td><td></td><td></td><td>1</td><td>2</td><td></td></tr></tbody></table></div>
+          <p><b>4 個 frame：10 次 fault</b></p>
+          <div class="table-scroll"><table><thead><tr><th>參考</th><th>1</th><th>2</th><th>3</th><th>4</th><th>1</th><th>2</th><th>5</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody><tr><td>f0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td><b>5</b></td><td>5</td><td>5</td><td>5</td><td><b>4</b></td><td>4</td></tr><tr><td>f1</td><td></td><td><b>2</b></td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td><b>5</b></td></tr><tr><td>f2</td><td></td><td></td><td><b>3</b></td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td><b>2</b></td><td>2</td><td>2</td><td>2</td></tr><tr><td>f3</td><td></td><td></td><td></td><td><b>4</b></td><td>4</td><td>4</td><td>4</td><td>4</td><td>4</td><td><b>3</b></td><td>3</td><td>3</td></tr><tr><td>結果</td><td>F</td><td>F</td><td>F</td><td>F</td><td>H</td><td>H</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td><td>F</td></tr><tr><td>換出</td><td></td><td></td><td></td><td></td><td></td><td></td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>1</td></tr></tbody></table></div>
+          <p>frame 從 3 個變成 4 個，fault 反而從 9 次增加到 10 次。這種「frame 增加，page fault 反而增加」的現象叫 <span class="term">Belady's Anomaly<small>（Belady 異常）</small></span>。注意定義是 fault <b>增加</b>：「frame 增加 fault 減少」是正常現象，不是 anomaly。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="page-replacement-belady"></div>
+            <figcaption><b>圖 4</b>：同一串參考在 1～6 個 frame 的 fault 次數。FIFO 在 3 → 4 個 frame 時從 9 次升到 10 次（紅色）；LRU 隨 frame 增加只會持平或下降。</figcaption>
+          </figure>
+          <h3>為什麼 FIFO 會這樣：Stack Algorithm</h3>
+          <p>把「時刻 t、用 n 個 frame 時，記憶體裡的頁集合」記作 M(n, t)。如果對任何參考串列、任何時刻都有</p>
+          <pre class="formula">M(n, t) ⊆ M(n + 1, t)</pre>
+          <p>也就是「n 個 frame 會留著的頁，n+1 個 frame 一定也留著」，這種演算法叫 <span class="term">Stack Algorithm<small>（堆疊演算法）</small></span>。stack algorithm 不可能有 Belady's anomaly：只要 n+1 個 frame 時某次參考 fault，代表那頁不在 M(n+1, t−1)，由包含關係它也不在 M(n, t−1)，n 個 frame 也一定 fault；所以 n+1 個 frame 的 fault 次數不會比 n 個多。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="page-replacement-inclusion"></div>
+            <figcaption><b>圖 5</b>：同一串參考在 t=7（參考頁 5）之後的 frame 內容。FIFO 的 3 個 frame 有頁 1，4 個 frame 卻沒有，包含關係被破壞，下一次參考正好是 1；LRU 的包含關係成立。</figcaption>
+          </figure>
+          <ul>
+            <li><b>LRU 是 stack algorithm</b>：n 個 frame 的 LRU 留著的，正好是「最近用過的 n 個不同頁」。這份排名只由參考串列決定，和 frame 數無關；最近的 n 個當然包含在最近的 n+1 個裡。</li>
+            <li><b>OPT 也是</b>：留著的是「最快會再用到的 n 個頁」，同樣只由參考串列決定。</li>
+            <li><b>FIFO 不是</b>：它留著的是「最近載入的 n 個頁」，而哪些參考會造成載入（fault），本身就和 frame 數有關。圖 5 裡，4 個 frame 在 t=5、6 hit 了 1、2，沒有重新載入它們，載入順序因此和 3 個 frame 時不同，t=7 就換掉了 1。</li>
+            <li><b>Second-chance 也不是</b>：所有 R 都是 1 時它退化成 FIFO，同一串用動畫的 Second-chance 跑，3 → 4 個 frame 一樣是 9 → 10 次。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> stack algorithm（LRU、OPT）一定沒有 Belady's anomaly；FIFO、second-chance 可能有。「frame 越少 fault 率越高」只對 stack algorithm 保證成立。不是 stack algorithm 也不代表每一串都會出現 anomaly，要特定的參考串列才會。</p></div>
+        </div>
+      </section>
+
+      <section id="viz-compare">
+        <h2>動手操作：四種演算法一起比</h2>
+        <div class="panel prose">
+          <p>輸入參考串列（最多 20 個頁號，用空白或逗號分隔）和 frame 數（1～6），按 <b>FIFO</b>、<b>OPT</b>、<b>LRU</b>、<b>Second-chance</b> 其中一個執行。每一步會先把被換出的頁標成紅色，並把「判斷依據」在參考列上標成青色：FIFO 標出各頁的載入時間、LRU 標出上次使用時間、OPT 標出下次使用時間；second-chance 在右側面板畫出每個 frame 的 R 和 hand 的位置。右側「目前 frame」面板列出每個 frame 現在的依據值，最後一步統計 fault 次數和 fault rate。</p>
+          <p>「Belady 對照」會用目前選的演算法，同時跑 n 個和 n+1 個 frame，每一步檢查包含關係有沒有被破壞。可以試試：</p>
+          <ul>
+            <li>預設例子依序按四個演算法：FIFO 9 次、Second-chance 8 次、LRU 7 次、OPT 5 次。</li>
+            <li>「例：Belady 串列」：FIFO 3 vs 4 個 frame，第 7 步之後包含關係破掉，最後 9 次 vs 10 次；換成 LRU 再按「Belady 對照」，10 次 vs 8 次，包含關係始終成立。</li>
+            <li>把 frame 數改成 1：除了連續重複的頁，每次參考都 fault，四種演算法沒有差別。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="page-replacement-sim"></div>
+      </section>
+
+      <section id="global-local">
+        <h2>Global 與 Local 替換、整理比較</h2>
+        <div class="panel prose">
+          <h3>從誰的 frame 裡挑 victim</h3>
+          <p>多個行程同時執行時，還有一個問題：victim 可以從哪些 frame 挑？</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Global Replacement<small>（全域替換）</small></span></th><th><span class="term">Local Replacement<small>（區域替換）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>可以挑誰</td><td>所有行程的 frame，包括別的行程的</td><td>只能挑自己的 frame</td></tr>
+                <tr><td>每個行程的 frame 數</td><td>會變：可以搶別人的</td><td>固定（由配置決定）</td></tr>
+                <tr><td>優點</td><td>閒置的 frame 能被需要的行程用掉，整體 throughput 通常較高</td><td>行程的 fault 率只和自己的行為有關，效能可預測</td></tr>
+                <tr><td>缺點</td><td>自己的 fault 率會被別的行程影響；一個行程 frame 不夠時會一直搶別人的，讓問題擴散</td><td>分到太多的 frame 用不完，別人也拿不到，整體效率較低</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最常考的觀念：一個行程分到的 frame 少於它目前常用的頁數時，會不停 page fault、CPU 幾乎都在等磁碟，叫做 thrashing。用 <b>local</b> 替換可以把 thrashing <b>限制在那個行程裡</b>，它不能去搶別人的 frame 把別人也拖下水；global 替換反而會讓 thrashing 擴散。每個行程該分幾個 frame、working set 怎麼估、thrashing 怎麼偵測，屬於頁框配置與 Thrashing（籌備中）。</p>
+          <h3>整理：演算法比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>換掉誰</th><th>本頁例子 fault</th><th>需要的硬體</th><th>Belady's anomaly</th><th>實務</th></tr></thead>
+              <tbody>
+                <tr><td>FIFO</td><td>最早載入的</td><td>9</td><td>無</td><td>可能有</td><td>太簡單，很少單獨用</td></tr>
+                <tr><td>OPT</td><td>最晚才會再用到的</td><td>5</td><td>要知道未來，做不到</td><td>沒有（stack）</td><td>只當比較基準</td></tr>
+                <tr><td>LRU</td><td>最久沒用的</td><td>7</td><td>每次存取記時間或維護 stack</td><td>沒有（stack）</td><td>完整硬體支援很少見</td></tr>
+                <tr><td>Second-chance</td><td>FIFO 順序中 R = 0 的</td><td>8</td><td>reference bit</td><td>可能有</td><td>常見的 LRU 近似</td></tr>
+                <tr><td>Enhanced second-chance</td><td>(R, M) 最低類別的</td><td>—</td><td>reference bit ＋ modify bit</td><td>可能有</td><td>常見，兼顧寫回成本</td></tr>
+                <tr><td>LFU／MFU</td><td>次數最少／最多的</td><td>7／9</td><td>每次存取計數</td><td>可能有</td><td>很少用</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後提醒一個常見的混淆：TLB 是頁表的快取，大小只影響位址轉換要不要多查一次頁表；page fault 和替換次數取決於 frame 數和參考串列，<b>和 TLB 大小無關</b>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>算 FIFO／LRU／OPT 的 fault 數</td><td>很常考</td><td>畫表：每欄一個時間點；compulsory miss 也要算；FIFO 看載入時間、LRU 看上次使用、OPT 往後看下次使用；算完檢查 OPT ≤ 其他</td><td><a class="q-link" href="#q-ncu-113-hardware-13">例題</a> <a class="q-link" href="#q-ncu-111-hardware-6">例題</a> <a class="q-link" href="#q-ncku-115-hardware-9">例題</a> <a class="q-link" href="#q-nycu-110-hardware-2">例題</a> <a class="q-link" href="#q-os-page-replacement-04">例題</a></td></tr>
+                <tr><td>Belady's anomaly、stack algorithm</td><td>很常考</td><td>anomaly = frame 增加 fault 增加；FIFO、second-chance 可能有；LRU、OPT 是 stack algorithm（M(n) ⊆ M(n+1)），不會有</td><td><a class="q-link" href="#q-ncku-113-hardware-1-10">例題</a> <a class="q-link" href="#q-nycu-112-hardware-1">例題</a> <a class="q-link" href="#q-nycu-115-hardware-5">例題</a> <a class="q-link" href="#q-ntu-115-hardware-3">例題</a> <a class="q-link" href="#q-ntu-113-hardware-9">例題</a> <a class="q-link" href="#q-os-page-replacement-01">例題</a> <a class="q-link" href="#q-os-page-replacement-08">例題</a> <a class="q-link" href="#q-os-page-replacement-09">例題</a></td></tr>
+                <tr><td>OPT 的地位</td><td>常考</td><td>fault 最少（下限），但要知道未來，只能當比較基準；LRU 不是最少</td><td><a class="q-link" href="#q-ncu-111-hardware-6">例題</a> <a class="q-link" href="#q-ntu-115-hardware-3">例題</a> <a class="q-link" href="#q-nycu-112-hardware-1">例題</a></td></tr>
+                <tr><td>LRU 最後狀態、某時刻換出誰</td><td>常考</td><td>維護 LRU stack（最近用的放一端）；題目規定順序時照使用時間排，不是照 frame 編號</td><td><a class="q-link" href="#q-ncu-110-hardware-19">例題</a> <a class="q-link" href="#q-os-page-replacement-10">例題</a></td></tr>
+                <tr><td>Reference bit、clock 追蹤</td><td>常考</td><td>R 由硬體設、OS 清；hand 遇 R = 1 清 0 跳過、R = 0 換掉；hit 時 hand 不動；全為 1 時退化成 FIFO；先確認載入時 R 的約定</td><td><a class="q-link" href="#q-ncu-112-hardware-14">例題</a> <a class="q-link" href="#q-os-page-replacement-02">例題</a> <a class="q-link" href="#q-os-page-replacement-05">例題</a></td></tr>
+                <tr><td>Enhanced second-chance (R, M)</td><td>常考</td><td>優先順序 (0,0) → (0,1) → (1,0) → (1,1)；第 1 輪不改 bit，第 2 輪沿路清 R；M 不能清，dirty 頁換出前要寫回</td><td><a class="q-link" href="#q-nycu-111-hardware-6">例題</a> <a class="q-link" href="#q-os-page-replacement-06">例題</a></td></tr>
+                <tr><td>Global vs local 替換</td><td>偶爾</td><td>local 把 thrashing 限制在單一行程、效能可預測；global 整體 throughput 較高但會讓 thrashing 擴散</td><td><a class="q-link" href="#q-nycu-110-hardware-2">例題</a> <a class="q-link" href="#q-ntu-115-hardware-3">例題</a></td></tr>
+                <tr><td>LRU 的實作方式</td><td>偶爾</td><td>計數器：存取 O(1)、換頁要搜尋；stack：存取要搬移、換頁取底部；都要硬體支援</td><td><a class="q-link" href="#q-os-page-replacement-03">例題</a></td></tr>
+                <tr><td>LFU／MFU</td><td>偶爾</td><td>先確認計數規則與平手規則，再照表算</td><td><a class="q-link" href="#q-os-page-replacement-07">例題</a></td></tr>
+                <tr><td>陣列走訪的 fault 數</td><td>偶爾</td><td>先算一列佔幾頁；照記憶體順序走每頁 fault 一次；反方向走且 frame 不夠時每次都 fault（見 <a href="demand-paging.html#locality">區域性與程式寫法</a>）</td><td><a class="q-link" href="#q-nycu-113-hardware-23-24">例題</a></td></tr>
+                <tr><td>自訂規則的變形題</td><td>偶爾</td><td>只知道機率的最佳替換、依 working set 內次數替換、記憶體分層搬移等：照題目定義的規則逐步模擬；位址先換成頁號；機率題用期望值逐次參考計算</td><td><a class="q-link" href="#q-ntu-112-hardware-15">例題</a> <a class="q-link" href="#q-ntu-114-hardware-5">例題</a> <a class="q-link" href="#q-ncku-115-hardware-8">例題</a></td></tr>
+                <tr><td>系統設計題中的快取替換</td><td>偶爾</td><td>常用資料放記憶體、用 LRU 類演算法替換；循序存取可搭配預讀</td><td><a class="q-link" href="#q-ncku-110-hardware-2">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LRU 一定比 FIFO 好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 通常較好但不保證；有些串列 LRU 反而多，例如 1,2,3,4,1,2,5,1,2,3,4,5 用 3 個 frame，LRU 10 次、FIFO 9 次</span> <a class="q-link" href="#q-ncku-115-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Belady's anomaly 是 frame 增加時 fault 減少</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 frame 增加時 fault <b>增加</b>，而且只發生在某些演算法</span> <a class="q-link" href="#q-ncku-113-hardware-1-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LRU 加 frame 也可能讓 fault 變多</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> LRU、OPT 是 stack algorithm，M(n) ⊆ M(n+1)，不會有 Belady's anomaly</span> <a class="q-link" href="#q-nycu-112-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> OPT 最好，所以現代 OS 都用它</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> OPT 要知道未來，做不出來，只當比較基準；實務用 LRU 近似</span> <a class="q-link" href="#q-ncu-111-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 寫 LRU 最後的 frame 狀態時照 frame 編號排</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 題目要求依使用順序時，要照最後使用時間排（LRU stack 由底到頂）</span> <a class="q-link" href="#q-ncu-110-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> FIFO 在 hit 時把那一頁移到佇列尾端</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> FIFO 只看載入時間，hit 不改順序；hit 時移到尾端的是 LRU</span> <a class="q-link" href="#q-os-page-replacement-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 算 fault 次數時，一開始填滿 frame 的那幾次不算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> frame 一開始是空的，每頁第一次出現都是 fault，要算進總數</span> <a class="q-link" href="#q-os-page-replacement-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> reference bit 由 OS 在每次存取時設定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 硬體在存取時自動設 1，OS 只負責定期清 0</span> <a class="q-link" href="#q-ncu-112-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換出時要不要寫回由 valid-invalid bit 決定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由 dirty（modify）bit 決定；valid bit 只表示頁在不在記憶體</span> <a class="q-link" href="#q-ncu-112-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Second-chance hit 時 hand 也要前進</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> hit 只由硬體設 R = 1，hand 只在換頁時移動</span> <a class="q-link" href="#q-os-page-replacement-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Enhanced second-chance 繞圈時把 R、M 都清 0 給第二次機會</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只清 R；M 清掉會忘記寫回，只有真的寫回後才清</span> <a class="q-link" href="#q-nycu-111-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> (1,0) 沒改過、不用寫回，應該比 (0,1) 先換</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> (0,1) 先換：最近沒用比較重要，(1,0) 很可能馬上再用</span> <a class="q-link" href="#q-os-page-replacement-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 global replacement 可以限制 thrashing</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要用 local replacement，thrashing 的行程不能搶別人的 frame</span> <a class="q-link" href="#q-nycu-110-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 加大 TLB 可以減少 page replacement</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> TLB 只影響位址轉換速度，替換次數取決於 frame 數與參考串列</span> <a class="q-link" href="#q-nycu-112-hardware-1">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="page-replacement"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-10 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz-core.js?v=24de9d0d"></script>
+  <script src="../../../assets/js/viz/operating-systems/page-replacement.js?v=24de9d0d"></script>
+</body>
+</html>

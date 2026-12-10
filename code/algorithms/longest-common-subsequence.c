@@ -131,11 +131,81 @@ void run(const char *X, const char *Y) {
   printf("\n");
 }
 
+/* 編輯距離：把 X 變成 Y 最少要幾次插入、刪除、替換（每次成本 1） */
+int d[MAX + 1][MAX + 1];      /* d[i][j]：X 前 i 個字元變成 Y 前 j 個字元的最少次數 */
+
+int min3(int a, int b, int c) {
+  int t = a < b ? a : b;
+  return t < c ? t : c;
+}
+
+int editDistance(const char *X, const char *Y) {
+  int m = strlen(X), n = strlen(Y);
+  for (int i = 0; i <= m; i++) d[i][0] = i;   /* 變成空字串：刪掉 i 個 */
+  for (int j = 0; j <= n; j++) d[0][j] = j;   /* 從空字串開始：插入 j 個 */
+  for (int i = 1; i <= m; i++)
+    for (int j = 1; j <= n; j++) {
+      if (X[i - 1] == Y[j - 1])                /* 最後一個字元相同：不用動它 */
+        d[i][j] = d[i - 1][j - 1];
+      else                                     /* 刪除 X[i]、插入 Y[j]、把 X[i] 換成 Y[j] */
+        d[i][j] = 1 + min3(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1]);
+    }
+  return d[m][n];
+}
+
+/* 只允許插入、刪除：答案會等於 m + n - 2 * LCS */
+int editDistanceNoReplace(const char *X, const char *Y) {
+  int m = strlen(X), n = strlen(Y);
+  for (int i = 0; i <= m; i++) d[i][0] = i;
+  for (int j = 0; j <= n; j++) d[0][j] = j;
+  for (int i = 1; i <= m; i++)
+    for (int j = 1; j <= n; j++) {
+      if (X[i - 1] == Y[j - 1]) d[i][j] = d[i - 1][j - 1];
+      else d[i][j] = 1 + (d[i - 1][j] < d[i][j - 1] ? d[i - 1][j] : d[i][j - 1]);
+    }
+  return d[m][n];
+}
+
+/* 從 d[i][j] 倒推出一組最少的編輯步驟（依序印出） */
+void printEdits(const char *X, const char *Y, int i, int j) {
+  if (i == 0 && j == 0) return;
+  if (i > 0 && j > 0 && X[i - 1] == Y[j - 1] && d[i][j] == d[i - 1][j - 1]) {
+    printEdits(X, Y, i - 1, j - 1);
+    printf("  保留 %c\n", X[i - 1]);
+  } else if (i > 0 && d[i][j] == d[i - 1][j] + 1) {
+    printEdits(X, Y, i - 1, j);
+    printf("  刪除 %c\n", X[i - 1]);
+  } else if (j > 0 && d[i][j] == d[i][j - 1] + 1) {
+    printEdits(X, Y, i, j - 1);
+    printf("  插入 %c\n", Y[j - 1]);
+  } else {
+    printEdits(X, Y, i - 1, j - 1);
+    printf("  替換 %c -> %c\n", X[i - 1], Y[j - 1]);
+  }
+}
+
+void runEdit(const char *X, const char *Y) {
+  int m = strlen(X), n = strlen(Y);
+  int L = lcsLength(X, Y);
+  int noRep = editDistanceNoReplace(X, Y);
+  int dist = editDistance(X, Y);
+  printf("編輯距離(%s -> %s) = %d；只插入刪除 = %d，m + n - 2*LCS = %d\n", X, Y, dist, noRep, m + n - 2 * L);
+  for (int i = 0; i <= m; i++) {
+    printf("%c ", i ? X[i - 1] : ' ');
+    for (int j = 0; j <= n; j++) printf("%d ", d[i][j]);
+    printf("\n");
+  }
+  printEdits(X, Y, m, n);
+}
+
 int main(void) {
   run("STONE", "LONGEST");
   run("ABAB", "BABA");
   run("AABBC", "ABCBA");
   run("ACGTAC", "CATGCA");
   run("ABCDEFGHIJ", "BADCFEHGJI");
+  runEdit("SNOWY", "SUNNY");
+  runEdit("SATURN", "SUNDAY");
+  runEdit("AB", "BA");
   return 0;
 }
