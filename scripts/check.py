@@ -173,8 +173,9 @@ def check_exam_pdfs(errors):
         return
     ids = {p.get("id") for p in json.loads((ROOT / "data" / "exam-log.json").read_text(encoding="utf-8")).get("papers", [])}
     for pdf in sorted(Path(folder).rglob("*.pdf")):
-        m = re.fullmatch(r"([a-z]+)_(\d+)_([a-z]+)", pdf.stem)
-        if m and f"{m[1]}-{m[2]}-{m[3]}" not in ids:
+        m = re.fullmatch(r"([a-z]+)_(\d+)_([a-z-]+)", pdf.stem)
+        # 檔名用卷頭科目命名的考卷，換成對應的卷別（中正：軟體設計、計算機系統）
+        if m and f"{m[1]}-{m[2]}-{ {'software-design': 'software', 'computer-systems': 'hardware'}.get(m[3], m[3]) }" not in ids:
             errors.append(f"[exam-log] 考卷 {pdf.name} 沒有登錄在 data/exam-log.json（還沒匯入？）")
 
 

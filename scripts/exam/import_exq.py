@@ -1,5 +1,5 @@
 """把題目模組合併進題庫：python scripts/exam/import_exq.py <subject-id> mod1.py mod2.py ...
-- 依（學校, 年, 題號）去重，已收的跳過；新題目的 id = <考卷 id>-<卷上題號>（scripts/qid.py 的 exam_qid）
+- 依（原卷網址, 題號）去重（同校同年可能有兩份卷都考同一科，例如中山的作業系統），已收的跳過；新題目的 id = <考卷 id>-<卷上題號>（scripts/qid.py 的 exam_qid）
 - 模組的 SKIP（不收的題目與原因）寫進 data/exam-log.json
 - 每題的 source.paper 指向 exam-log.json 裡那份考卷的 id（考古卷頁用它把整份卷組回來）
 - 要更新已收題目的內容，用 sync_exq.py"""
@@ -11,7 +11,7 @@ from _common import REPO, load_module, year_of, url_of, load_json, save_json, to
 S = sys.argv[1]
 P = REPO / "data" / "questions" / f"{S}.json"
 valid = topic_ids(S); d = load_json(P)
-have = {(q["source"].get("school"), q["source"].get("year"), str(q["source"].get("no")))
+have = {(q["source"].get("url"), str(q["source"].get("no")))
         for q in d["questions"] if q["source"]["kind"] == "exam"}
 LOG = REPO / "data" / "exam-log.json"; log = load_json(LOG); ensure_paper_ids(log)
 by_url = {p["url"]: p for p in log["papers"]}
@@ -19,7 +19,7 @@ added = 0; bad = []
 for f in sys.argv[2:]:
     m = load_module(f)
     for q in m.Q:
-        y = year_of(m, q); key = (m.SCHOOL, y, str(q["no"]))
+        y = year_of(m, q); key = (url_of(m, y), str(q["no"]))
         if key in have: continue
         miss = [t for t in q["topics"] if t not in valid]
         if miss: bad.append((f, q["no"], miss)); continue
@@ -42,7 +42,7 @@ for f in sys.argv[2:]:
 # 已經收進題庫的題號，從不收清單移除（例如依新規則重新收錄）
 for paper in log["papers"]:
     paper["skipped"] = [x for x in paper["skipped"]
-                        if x.get("subject") != S or (paper["school"], paper["year"], str(x["no"])) not in have]
+                        if x.get("subject") != S or (paper["url"], str(x["no"])) not in have]
 save_json(P, d); save_json(LOG, log)
 print(S, "added", added)
 for b in bad: print("沒有匯入：", b)

@@ -377,7 +377,7 @@
 
 
   // ---------- 考古題：總覽（學校 × 學年度 × 卷別）與單份考卷 ----------
-  const SCHOOL_SHORT = { "國立臺灣大學": "臺大", "國立陽明交通大學": "陽明交大", "國立中央大學": "中央", "國立成功大學": "成大" };
+  const SCHOOL_SHORT = { "國立臺灣大學": "臺大", "國立陽明交通大學": "陽明交大", "國立中央大學": "中央", "國立成功大學": "成大", "國立中山大學": "中山", "國立中正大學": "中正" };
   const SCHOOL_ORDER = Object.keys(SCHOOL_SHORT);
   const PAPER_KIND = { software: ["軟體卷", "資料結構與演算法"], hardware: ["硬體卷", "計算機組織與作業系統"], math: ["數學卷", "離散數學與線性代數"] };
   const KIND_ORDER = Object.keys(PAPER_KIND);

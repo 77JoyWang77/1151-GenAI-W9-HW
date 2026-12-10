@@ -6462,6 +6462,1872 @@
       ],
       "answer": "(A)(C)(D)",
       "explanation": "<ul><li>(A) 對：保護位元存在 PTE 並被快取在 TLB，每次存取都檢查，違規就是 protection fault（例外）。</li><li>(B) 錯：使用者能改頁表基底就能對應到任何實體記憶體，保護就失效了。修改頁表、頁表暫存器、TLB 都必須是 kernel mode 才能執行的特權指令。</li><li>(C) 對：MIPS 的 TLB miss handler 只需讀出 PTE、寫進 TLB，很短；若 PTE 顯示頁不在記憶體，才進入較長的 page fault 處理。</li><li>(D) 對：虛擬記憶體一律 write-back，dirty bit 決定換出時要不要寫回。</li><li>(E) 錯：讀磁碟要數百萬個 cycle，OS 會讓這個行程進入 waiting，切換到其他行程（cache miss 才是原地等）。</li></ul>"
+    },
+    {
+      "id": "ccu-110-hardware-6",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "6",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "<p>(15 pts) The sequential machine shown in the following figure consists of two inverters, one NAND gate, and a D-Flip/Flop.</p><p>a. (6 pts) Describe the Boolean equation for this sequential machine, including the next_state function and output function.</p><p>b. (4 pts) If the input at each cycle is “0”, “0”, “1”, “1”, “0”, and “1”, and initially, the present_state is at “0”, please find the output of the sequential machine.</p><p>c. (5 pts) Assume that the setup time, clock-to-q delay, and hold time of the D-Flip/Flop are 100ps, 100ps, and 50ps, respectively. The inverter has a 50ps delay, and the NAND gate has a 100ps delay. What is the maximum operating frequency of this circuit?</p><figure class=\"fig\"><img class=\"q-img\" data-src=\"assets/exam-img/computer-organization/ccu-110-q6.png\" alt=\"原卷附圖\"><figcaption><b>圖</b>：原卷的 sequential machine 電路</figcaption></figure>",
+      "answer": "a. next_state = input′，output = present_state · input；b. 0, 0, 1, 0, 0, 1；c. 4 GHz（最小週期 250 ps）（待確認）",
+      "explanation": "<p><b>a.</b> D 輸入只經過一個 inverter，所以 <b>next_state = input′</b>。輸出是 NAND 再反相，兩次反相抵銷：<b>output = ((present_state · input)′)′ = present_state · input</b>。意思是「上一個 input 是 0、這一個是 1」時輸出 1，也就是偵測 01。</p><p><b>b.</b> 每個 cycle 的 present_state 等於前一個 input 的反相：</p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr><tr><td>input</td><td>0</td><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>present_state</td><td>0</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td></tr><tr><td>next_state</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td></tr><tr><td><b>output</b></td><td><b>0</b></td><td><b>0</b></td><td><b>1</b></td><td><b>0</b></td><td><b>0</b></td><td><b>1</b></td></tr></table></div><p><b>c.</b> 這個電路的 Q 沒有繞回 D（D 只由 input 決定），所以沒有「暫存器到暫存器」的路徑，要看外部路徑：</p><ul><li>Q 到 output：clock-to-q 100 + NAND 100 + inverter 50 = <b>250 ps</b></li><li>input 到 D：inverter 50 + setup 100 = 150 ps；若 input 也由同規格的 flip-flop 送出，再加 clock-to-q 100 = <b>250 ps</b></li></ul><p>兩條都是 250 ps，所以最小週期 250 ps，最高頻率 1 / 250 ps = <b>4 GHz</b>。（待確認：題目沒說 input、output 的時序；若 output 還要被下一級 flip-flop 接住，再加 setup 100 ps，週期變 350 ps，約 2.86 GHz。）</p><p>hold time 只影響最短路徑會不會太快（這裡 input 經過 inverter 至少 50 ps），不會影響最高頻率。</p>"
+    },
+    {
+      "id": "ccu-110-hardware-7",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "7",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "(8 pts) SRAM and DRAM are used to implement the memory system. Please compare the difference between SRAM and DRAM in terms of density, power, cost, and speed.",
+      "answer": "SRAM：密度低、成本高、速度快，不需 refresh 但漏電使每 bit 功耗較高；DRAM：密度高、成本低、速度慢，需要週期性 refresh",
+      "explanation": "<p>差別都來自記憶單元的結構：SRAM 一個 bit 用 6 個電晶體（互鎖的 inverter），DRAM 只用 1 個電晶體加 1 個電容。</p><div class=\"table-scroll\"><table><tr><th></th><th>SRAM</th><th>DRAM</th></tr><tr><td>Density（密度）</td><td>低（6T，面積大）</td><td>高（1T1C，面積小）</td></tr><tr><td>Power（功耗）</td><td>不需 refresh，待機可用低電壓保持；但電晶體多，漏電大，<b>每 bit 的靜態功耗較高</b></td><td>每 bit 靜態功耗低，但電容會漏電，要<b>定期 refresh</b>，讀取後還要寫回，會額外耗電</td></tr><tr><td>Cost（每 bit 成本）</td><td>高</td><td>低</td></tr><tr><td>Speed（速度）</td><td>快（約 0.5–2.5 ns）</td><td>慢（約 50–70 ns，差 20 倍以上）</td></tr><tr><td>用途</td><td>cache</td><td>主記憶體</td></tr></table></div><p>功耗這項要寫出比較的角度：同容量下 SRAM 的漏電大；若只比「有沒有 refresh 的功耗」，則是 DRAM 較吃虧。</p>"
+    },
+    {
+      "id": "ccu-110-hardware-8",
+      "topics": [
+        "cpu-performance",
+        "pipelining"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "8",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "(8 pts) Suppose that there are two machines, A and B. Machine A uses a dual-port memory, and machine B uses a single port memory. The ideal CPI is 1 for both machines, and machine B has a 1.05 times faster clock rate than machine A. If loads are 40% of executed instructions, which machine is faster? And why?",
+      "answer": "Machine A 較快，約快 1.33 倍",
+      "explanation": "<p>重點是 <b>structural hazard（結構危障）</b>：single-port memory 同一個 cycle 只能做一次存取，load 的 MEM 階段會和後面指令的 IF 搶記憶體，所以每個 load 讓後面多 stall 1 個 cycle。dual-port 可以同時取指令和取資料，沒有這個問題。</p><ul><li>CPI<sub>A</sub> = 1</li><li>CPI<sub>B</sub> = 1 + 0.4 × 1 = 1.4</li></ul><p>設 A 的週期為 T，B 的時脈快 1.05 倍，週期是 T / 1.05。每個指令的平均時間：</p><ul><li>A：1 × T = T</li><li>B：1.4 × T / 1.05 = 1.333 T</li></ul><p>所以 <b>A 比 B 快 1.33 倍</b>：B 時脈快 5% 的好處，遠遠補不回多 40% 的 stall。</p>"
+    },
+    {
+      "id": "ccu-110-hardware-9",
+      "topics": [
+        "mips-instruction-formats"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "9",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "<p>(7 pts) Translate the following C code into MIPS assembly language, and briefly explain the assembly code execution.</p><p>C code: f=(i==j)?g+h:g-h;</p>",
+      "answer": "bne 判斷 i、j 是否相等：相等執行 add 後跳到 Exit，不相等跳到 Else 執行 sub",
+      "explanation": "<p>設 f、g、h、i、j 分別放在 $s0、$s1、$s2、$s3、$s4：</p><pre class=\"code\">        bne  $s3, $s4, Else    # i != j 就跳到 Else\n        add  $s0, $s1, $s2     # i == j：f = g + h\n        j    Exit              # 跳過 Else 的部分\nElse:   sub  $s0, $s1, $s2     # i != j：f = g - h\nExit:</pre><p>執行過程：</p><ul><li>條件運算子等於 if-else。用 <code>bne</code>（條件反過來）判斷，成立的那一段就能直接接在下面。</li><li>i == j：<code>bne</code> 不跳，做 <code>add</code>，再用 <code>j Exit</code> 跳過 <code>sub</code>。少了 <code>j</code> 會繼續往下執行，f 就被 g − h 蓋掉。</li><li>i != j：<code>bne</code> 跳到 <code>Else</code>，只做 <code>sub</code>。</li></ul>"
+    },
+    {
+      "id": "ccu-110-hardware-10",
+      "topics": [
+        "ieee-754"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "10",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "(6 pts) Based on IEEE 754-2008 standard, half-precision floating-point format (sometimes called FP16 or binary16) occupies 16 bits with one sign bit, 5 exponent bits, and 10 mantissa bits. Please show the representation of -5.0 and +2.5.",
+      "answer": "−5.0 = 1 10001 0100000000（0xC500）；+2.5 = 0 10000 0100000000（0x4100）",
+      "explanation": "<p>指數 5 bits，bias = 2<sup>4</sup> − 1 = 15。</p><ul><li><b>−5.0</b>：5 = 101<sub>2</sub> = 1.01<sub>2</sub> × 2<sup>2</sup>。sign = 1；指數 = 2 + 15 = 17 = 10001<sub>2</sub>；mantissa（省略開頭的 1）= 0100000000。結果 <b>1 10001 0100000000</b> = 0xC500。</li><li><b>+2.5</b>：2.5 = 10.1<sub>2</sub> = 1.01<sub>2</sub> × 2<sup>1</sup>。sign = 0；指數 = 1 + 15 = 16 = 10000<sub>2</sub>；mantissa 同樣是 0100000000。結果 <b>0 10000 0100000000</b> = 0x4100。</li></ul><p>2.5 是 5 的一半，所以 mantissa 一樣、指數差 1，加上正負號不同。</p>"
+    },
+    {
+      "id": "ccu-110-hardware-11",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 110,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "11",
+        "paper": "ccu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_110_computer-systems.pdf"
+      },
+      "question": "(6 pts) Hit time, miss rate, and miss penalty are three metrics for cache optimizations. Please provide two cache optimization schemes to increase cache bandwidth.",
+      "answer": "例如 pipelined cache、nonblocking cache、multibanked cache（任兩個）",
+      "explanation": "<p><b>cache bandwidth</b> 指單位時間能服務多少次存取，常見的做法（寫兩個即可）：</p><ul><li><b>Pipelined cache（管線化快取）</b>：把 cache 存取切成好幾個階段，每個 cycle 都能開始一次新的存取。單次 hit 的延遲會變成多個 cycle，但吞吐量提高。代價是 branch 預測錯誤與 load-use 的 penalty 變大。</li><li><b>Multibanked cache（多庫快取）</b>：把 cache 分成幾個獨立的 bank，用位址交錯（interleaving）分配，不同 bank 的存取可以同時進行。</li><li><b>Nonblocking（lockup-free）cache</b>：發生 miss 時不停下來，繼續服務後面的 hit（hit under miss），甚至重疊多個 miss，也能降低有效的 miss penalty。</li></ul>"
+    },
+    {
+      "id": "ccu-111-hardware-1-15",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "1-(15)",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "(2 pt) What is the basic principle that allows caching at all levels to increase system performance?",
+      "choices": [
+        "(A) The OS can buffer ahead when reading the disk",
+        "(B) Memory is faster than disks",
+        "(C) Programs don’t access memory randomly – they have “locality of reference”",
+        "(D) It eliminates rotational latency",
+        "(E) None of the above allows caching to work so well."
+      ],
+      "answer": "(C)",
+      "explanation": "<p><b>Locality of reference（參考的區域性）</b>：程式會重複用到剛用過的資料（temporal locality），也會用到鄰近的資料（spatial locality）。所以只要把一小部分資料放在快的那一層，大部分存取就能命中——這個原理從 CPU cache、TLB 到磁碟快取每一層都適用。</p><ul><li>(A)(D) 只跟磁碟有關。</li><li>(B) 速度差是需要快取的<b>動機</b>，但如果存取完全隨機，快取再快也不會命中。</li></ul>"
+    },
+    {
+      "id": "ccu-111-hardware-3",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "3",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "<p>(5 pt each)</p><p>(1) Write down the “CPU performance equation”. (Hint: CPU execution time = ? * ? * ?)</p><p>(2) A design team adds a “multiply-accumulate” instruction (i.e., Rd += Rs * Rt) to combine separate “multiply” (Rd = Rs*Rt) and “add” (Rd = Rs + Rt) instructions for AI performance. Briefly describe how the parameters in the CPU performance equation can be affected.</p>",
+      "answer": "(1) CPU time = Instruction count × CPI × Clock cycle time；(2) IC 減少；CPI 可能上升；clock cycle time 可能變長（或不變）",
+      "explanation": "<p><b>(1)</b> CPU execution time = <b>Instruction count（指令數） × CPI（每指令週期數） × Clock cycle time（週期時間）</b>，最後一項也可寫成 ÷ clock rate。</p><p><b>(2)</b> MAC 指令把兩道指令合成一道：</p><ul><li><b>Instruction count：減少</b>。每一組 multiply + add 由 2 道變 1 道；矩陣運算裡這種組合佔多數，所以效果明顯。</li><li><b>CPI：可能增加</b>。一道 MAC 的工作比較多，若分成多個 cycle 做（先乘再加），平均 CPI 就上升；若做成管線化的 MAC 單元，則可能差不多。</li><li><b>Clock cycle time：可能變長</b>。若硬把「乘完接著加」塞進同一個 EX 階段，critical path 變長；而且 MAC 要讀三個暫存器（Rd、Rs、Rt），register file 要多一個讀取埠，也可能變慢。</li></ul><p>是否划算要看三項相乘：IC 下降的比例要大於 CPI × 週期時間上升的比例。</p>"
+    },
+    {
+      "id": "ccu-111-hardware-4",
+      "topics": [
+        "pipelining",
+        "data-hazards",
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "4",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "<p>(5 pt each)</p><p>(1) What is a pipeline hazard?</p><p>(2) A custom 5-stage processor datapath (i.e., IF/ID/EX/MEM/WB; same in the textbook) has its critical path in the instruction decoder, and the design team plans to pipeline ID into 2 stages (i.e., IF/ID1/ID2/EX/MEM/WB) for better performance. List what additional hazards may occur (show instruction sequences).</p>",
+      "answer": "(1) 下一道指令無法在下一個 cycle 如期執行的情況（structural、data、control）；(2) 主要是 control hazard 的 penalty 多 1 個 cycle；若在 ID1 就讀暫存器，相隔 3 道的指令也會多出 data hazard（load-use 仍是 1 個 stall）",
+      "explanation": "<p><b>(1) Pipeline hazard（管線危障）</b>：管線中下一道指令無法在預定的 cycle 執行的情況，分三種：structural（硬體資源不夠）、data（需要的資料還沒算好）、control（還不知道下一道指令是誰）。</p><p><b>(2)</b> ID 拆成兩階段後，IF 到 EX 的距離多了 1 個 cycle：</p><p><b>Control hazard 變嚴重（一定發生）</b></p><pre class=\"code\">beq  $1, $2, L\nadd  $3, $4, $5     # 已抓進來，taken 就要清掉\nsub  $6, $7, $8     # 多拆一個階段之後，這道也會被抓進來</pre><p>原本分支在 ID 決定，taken 只要 flush 1 道；現在最快在 ID2 才決定，要 <b>flush 2 道</b>。<code>j L</code> 也一樣多一個 cycle（若分支在 EX 決定，則由 2 道變 3 道）。</p><p><b>Data hazard 多出一種（如果在 ID1 讀暫存器）</b></p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr><tr><td>add $1,$2,$3</td><td>IF</td><td>ID1</td><td>ID2</td><td>EX</td><td>MEM</td><td><b>WB</b></td><td></td></tr><tr><td>（無關指令兩道）</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>sub $4,$1,$5</td><td></td><td></td><td></td><td>IF</td><td><b>ID1</b></td><td>ID2</td><td>EX</td></tr></table></div><p>原本相隔 3 道的指令，靠「WB 前半寫、ID 後半讀」就沒事；現在 sub 在 cycle 5 的 ID1 讀 $1，add 到 cycle 6 才寫回，讀到舊值。等 sub 在 cycle 7 進 EX，add 已經離開管線，原本的 forwarding 也轉送不到，必須另外把 WB 的值轉送到 ID2。若改在 ID2 才讀暫存器就沒有這個問題。</p><p><b>沒有變的</b>：EX、MEM 的相對位置不變，所以 ALU 結果照樣可以 forwarding，<code>lw</code> 接著用的 load-use hazard 仍然是 stall 1 個 cycle。</p>"
+    },
+    {
+      "id": "ccu-111-hardware-5",
+      "topics": [
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "5",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "<p>(5 pt each)</p><p>(1) What is BHT?</p><p>(2) Use a simple case to illustrate why a 2-bit BHT can have better performance than a 1-bit BHT.</p>",
+      "answer": "(1) Branch History Table：用 branch 位址低位元索引、記錄該 branch 最近是否 taken 的小表，用來動態預測；(2) 例如內層迴圈 taken 9 次、not taken 1 次：1-bit 每輪錯 2 次（準確率 80%），2-bit 每輪錯 1 次（90%）",
+      "explanation": "<p><b>(1) BHT（Branch History Table，分支歷史表）</b>：一小塊記憶體，用 branch 指令位址的低位元當索引，每格記錄這個 branch 最近跳或沒跳，用來<b>動態預測</b>這次會不會 taken。猜錯就 flush 抓錯的指令並更新該格。不同 branch 的低位元可能相同而共用一格，但猜錯只影響效能，不影響正確性。</p><p><b>(2)</b> 例子：內層迴圈的 branch 每輪的結果是 T T T T T T T T T N（9 次 taken、1 次 not taken），而且整個內層迴圈會反覆執行。</p><ul><li><b>1-bit</b>（猜跟上次一樣）：每輪錯 2 次——最後一次 N 猜錯並把 bit 改成 N，下一輪第一次 T 又猜錯。準確率 8/10 = <b>80%</b>，比「永遠猜 taken」的 90% 還差。</li><li><b>2-bit</b>（連續錯兩次才改變預測）：停在 strongly taken，遇到 N 只退到 weakly taken，下一輪第一次仍猜 T。每輪只錯最後那 1 次，準確率 <b>90%</b>。</li></ul><p>也就是 2-bit 能容忍「偶爾一次例外」，不會因為一次離開迴圈就改變判斷。</p>"
+    },
+    {
+      "id": "ccu-111-hardware-6",
+      "topics": [
+        "cache-mapping",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "6",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "<p>(5 pt each) Given the following memory references (word addresses in decimal): 8, 11, 21, 22, 17, 30, 134, 38, 43, 48.</p><p>(1) What is the number of misses for a direct-mapped cache with 10 blocks, each of which contains only 1 word? Show the type of each cache miss (i.e., one of 3C).</p><p>(2) Repeat (1) if each cache block contains 10 words.</p>",
+      "answer": "(1) 10 次 miss，全部是 compulsory；(2) 7 次 miss：6 次 compulsory（8、11、21、30、134、43）＋1 次 conflict（38）",
+      "explanation": "<p>3C 的判斷：第一次用到這個 block 是 <b>compulsory</b>；若同容量的 fully associative（LRU）也會 miss 是 <b>capacity</b>；其餘是 <b>conflict</b>。</p><p><b>(1) 每個 block 1 word</b>：block 編號就是 word 位址，10 個位址都不同，沒有任何資料被用第二次，所以 <b>10 次全部 miss，都是 compulsory</b>。（雖然 11 和 21 搶同一格 1，8、38、48 搶同一格 8，但都不是「本來在、被擠掉又要用」，不算 conflict。）</p><p><b>(2) 每個 block 10 words</b>：block 編號 = ⌊位址 / 10⌋，index = block 編號 mod 10。</p><div class=\"table-scroll\"><table><tr><th>位址</th><th>8</th><th>11</th><th>21</th><th>22</th><th>17</th><th>30</th><th>134</th><th>38</th><th>43</th><th>48</th></tr><tr><td>block</td><td>0</td><td>1</td><td>2</td><td>2</td><td>1</td><td>3</td><td>13</td><td>3</td><td>4</td><td>4</td></tr><tr><td>index</td><td>0</td><td>1</td><td>2</td><td>2</td><td>1</td><td>3</td><td>3</td><td>3</td><td>4</td><td>4</td></tr><tr><td>結果</td><td>miss</td><td>miss</td><td>miss</td><td>hit</td><td>hit</td><td>miss</td><td>miss</td><td>miss</td><td>miss</td><td>hit</td></tr><tr><td>類型</td><td>compulsory</td><td>compulsory</td><td>compulsory</td><td></td><td></td><td>compulsory</td><td>compulsory</td><td><b>conflict</b></td><td>compulsory</td><td></td></tr></table></div><p>38 屬於 block 3，前面 30 已經載入過，但被 134（block 13，同樣對到 index 3）擠掉；cache 其實還有空格，改成 fully associative 就不會 miss，所以是 conflict。總共 <b>7 次 miss</b>，比 (1) 少 3 次，就是 spatial locality 的效果。</p>"
+    },
+    {
+      "id": "ccu-111-hardware-7",
+      "topics": [
+        "multiprocessors",
+        "power-wall"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 111,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "7",
+        "paper": "ccu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_111_computer-systems.pdf"
+      },
+      "question": "(10 pt) List 3 possible technical reasons why Apple wants to develop its own processor SoC (e.g., M1) to replace Intel’s CPU for Mac.",
+      "answer": "例如：(1) 能源效率（performance per watt）更高；(2) SoC 整合與 unified memory、可加入 Neural Engine 等專用加速器；(3) 軟硬體協同設計，與 iPhone／iPad 同一套 ARM 架構、產品時程自己掌握（任三個合理的技術理由）",
+      "explanation": "<p>開放題，寫出三個合理的技術理由即可：</p><ul><li><b>能源效率</b>：M1 採用 ARM 指令集（固定長度、解碼簡單，容易做很寬的 out-of-order 核心），加上 big.LITTLE 的大小核（4 個效能核＋4 個節能核）和較先進的 5 nm 製程，每瓦效能遠高於當時的 Intel，筆電可以更薄、更省電甚至不用風扇。</li><li><b>SoC 整合與專用硬體</b>：CPU、GPU、Neural Engine、影像編解碼器、安全晶片整合在同一顆，用 <b>unified memory</b>（CPU 與 GPU 共用同一塊記憶體），不用在兩邊複製資料，頻寬高、延遲低。這是 domain-specific architecture 的做法：單核效能成長趨緩時，用專用硬體換效能。</li><li><b>軟硬體協同設計</b>：晶片、macOS、編譯器都自己做，可以針對自家軟體最佳化（例如加硬體支援，讓 Rosetta 2 轉譯 x86 程式時更快）；Mac、iPhone、iPad 用同一套指令集，App 與開發工具可以共用。</li><li><b>掌握時程</b>：不再受 Intel 製程延遲影響，可以按自己的產品節奏推出新晶片。</li></ul>"
+    },
+    {
+      "id": "ccu-112-hardware-i-3",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-3",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) Which of the following is true? Here “MIPS” means million instructions per second.",
+      "choices": [
+        "(a) For two programs, their MIPSs are the same while they are executed on the same computer.",
+        "(b) MIPS is a good metric to measure performance.",
+        "(c) Two programs running the same machine have the same MIPS.",
+        "(d) Relative MIPS cannot reflect the execution time of a program.",
+        "(e) MIPS can represent the execution time of a program on a given machine."
+      ],
+      "answer": "(e)",
+      "explanation": "<p>MIPS = Instruction count ÷ (Execution time × 10<sup>6</sup>) = Clock rate ÷ (CPI × 10<sup>6</sup>)。</p><ul><li>(a)(c) 錯：不同程式的指令組合不同，CPI 就不同，同一台機器上 MIPS 也會不一樣。</li><li>(b) 錯：MIPS 沒考慮「每道指令做多少事」，不同指令集之間不能比，甚至會和執行時間的結論相反。</li><li>(d) 錯：<b>relative MIPS</b> = (參考機的執行時間 ÷ 待測機的執行時間) × 參考機的 MIPS，直接由執行時間算出，所以能反映執行時間。</li><li>(e) 對：同一個程式、同一台機器，指令數固定，執行時間 = 指令數 ÷ (MIPS × 10<sup>6</sup>)，MIPS 就對應到執行時間。</li></ul>"
+    },
+    {
+      "id": "ccu-112-hardware-i-4",
+      "topics": [
+        "twos-complement-overflow",
+        "booth-multiplication",
+        "ieee-754"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-4",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) Which of the following is true?",
+      "choices": [
+        "(a) Floating-point addition is associative.",
+        "(b) Right shift instruction is the same as integer division by a power of 2.",
+        "(c) The hardware of multiplication and division can be the same.",
+        "(d) Booth’s algorithm is used to addition.",
+        "(e) Overflow occurs while adding two positive numbers and the sum is negative."
+      ],
+      "answer": "(e)（(c) 也成立，待確認）",
+      "explanation": "<ul><li>(a) 錯：浮點數會捨入，例如 (−1.5×10<sup>38</sup> + 1.5×10<sup>38</sup>) + 1 = 1，但 −1.5×10<sup>38</sup> + (1.5×10<sup>38</sup> + 1) = 0。</li><li>(b) 錯：負數不成立。−5 算術右移 2 位得 −2，但 −5 ÷ 4 取整數（C 語言）是 −1；邏輯右移更會變成很大的正數。</li><li>(c) 對：乘法器和除法器都可以用「ALU 加上一個能左右移的 64-bit 暫存器」，同一套硬體只要換控制就好。</li><li>(d) 錯：Booth's algorithm 是做有號數<b>乘法</b>的。</li><li>(e) 對：兩個正數相加得到負數，就是 overflow 的判斷條件。</li></ul><p>單選題卻有 (c)、(e) 都成立，所以標待確認。(e) 是最沒有爭議的定義敘述；若考官的答案是 (c)，理由就是上面的共用硬體。</p>"
+    },
+    {
+      "id": "ccu-112-hardware-i-5",
+      "topics": [
+        "mips-instruction-formats"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-5",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) Which of the following is false, where RISC and CISC stand for “reduced instruction set computer” and “complex instruction set computer”?",
+      "choices": [
+        "(a) RISC has fewer instructions than CISC.",
+        "(b) RISC has fewer addressing modes than CISC.",
+        "(c) CISC always has better performance than RISC.",
+        "(d) RISC is suitable for mobile devices.",
+        "(e) CISC always consumes much power than RISC."
+      ],
+      "answer": "(c)（待確認）",
+      "explanation": "<ul><li>(a) 對：RISC 的指令種類少而簡單（這裡指指令集的大小；同一個程式編出來的指令數 RISC 反而較多）。</li><li>(b) 對：RISC 定址模式少，只有 load／store 能存取記憶體。</li><li>(c) <b>錯</b>：CISC 指令數少，但 CPI 高、週期可能較長，執行時間不一定贏，「always」不成立。</li><li>(d) 對：解碼簡單、功耗低，手機幾乎都用 ARM。</li><li>(e) 大致上 CISC 的解碼較複雜、較耗電，但「always」同樣太絕對，所以標待確認。若只能選一個，(c) 的方向本身就是錯的，最明確。</li></ul>"
+    },
+    {
+      "id": "ccu-112-hardware-ii-4",
+      "topics": [
+        "data-hazards",
+        "pipelining"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "II-4",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "<p>（複選）(5 分) A pipelining consists of five stages: IF (Instruction Fectching), ID (Instruction Decoding), Exe (Execution), Mem (Memory), and WB (Write Back). For the following code shown in Figure 1, what types of dependencies or hazards are there in this code?</p><pre class=\"code\">lw   $1, 10($0)\nlw   $2, 20($0)\nadd  $3, $2, $4,\nlw   $1, 30($0)\nlw   $1, 40($0)\n        Figure 1</pre>",
+      "choices": [
+        "(a) Structural hazard",
+        "(b) Data hazard",
+        "(c) Data dependency",
+        "(d) Output dependency",
+        "(e) Control hazard"
+      ],
+      "answer": "(b)(c)(d)（待確認）",
+      "explanation": "<ul><li>(a) 判為沒有（待確認）：標準五階段管線的指令記憶體與資料記憶體分開，不會衝突。若只有一個單埠記憶體，第 1 道 <code>lw</code> 的 Mem 會和第 4 道的 IF 撞在一起，就有 structural hazard，但題目沒說。</li><li>(b) 有：第 2 道 <code>lw $2</code> 後面緊接 <code>add $3, $2, $4</code>，是 <b>load-use hazard</b>，有 forwarding 也要 stall 1 個 cycle。</li><li>(c) 有：上面這組就是 <b>data dependency（true dependence，RAW）</b>。</li><li>(d) 有：第 1、4、5 道 <code>lw</code> 都寫 $1，是 <b>output dependency（WAW）</b>。</li><li>(e) 沒有：程式裡沒有 branch 或 jump。</li></ul>"
+    },
+    {
+      "id": "ccu-112-hardware-ii-5",
+      "topics": [
+        "data-hazards",
+        "instruction-level-parallelism"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "II-5",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "<p>（複選）(5 分)（承上題：五階段管線 IF、ID、Exe、Mem、WB，執行 Figure 1 的程式碼。）What techniques can be applied to solve the hazards in Figure 1?</p><pre class=\"code\">lw   $1, 10($0)\nlw   $2, 20($0)\nadd  $3, $2, $4,\nlw   $1, 30($0)\nlw   $1, 40($0)\n        Figure 1</pre>",
+      "choices": [
+        "(a) Forwarding",
+        "(b) Code interchanging",
+        "(c) Delayed branch",
+        "(d) Register renaming",
+        "(e) Loop unrolling"
+      ],
+      "answer": "(a)(b)(d)（待確認）",
+      "explanation": "<p>要解決的是 <code>lw $2</code> → <code>add</code> 的 load-use（RAW），以及三道 <code>lw $1</code> 之間的 output dependency（WAW）。</p><ul><li>(a) 可以：把 <code>lw</code> 在 Mem 讀到的值直接轉送給 <code>add</code> 的 Exe，stall 從 2 個減為 1 個。</li><li>(b) 可以：把不相關的指令搬到 <code>lw $2</code> 與 <code>add</code> 中間，例如第 1 道 <code>lw $1, 10($0)</code> 移到中間，stall 就消失。</li><li>(c) 不行：delayed branch 是處理 control hazard 的，這裡沒有分支。</li><li>(d) 可以：把其中的 $1 換成別的暫存器，output dependency 就不見了，指令可以更自由地重排。（標待確認：循序的五階段管線中 WAW 不會真的造成 hazard，若只看 RAW，答案會是 (a)(b)。）</li><li>(e) 不行：沒有迴圈可以展開。</li></ul>"
+    },
+    {
+      "id": "ccu-112-hardware-iii-5",
+      "topics": [
+        "ieee-754"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-5",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) The decimal value for the IEEE 754 single-precision representation of the number 1, 01111110, 11000000000000000 is <u>&nbsp;(f)&nbsp;</u>.（註：原卷的 fraction 只印了 17 位，單精度應為 23 位，後面都是 0，不影響結果）",
+      "answer": "−0.875",
+      "explanation": "<ul><li>sign = 1：負數。</li><li>exponent = 01111110<sub>2</sub> = 126，減掉 bias 127 得 −1。</li><li>fraction = 1100…0，significand = 1.11<sub>2</sub> = 1 + 0.5 + 0.25 = 1.75。</li></ul><p>值 = −1.75 × 2<sup>−1</sup> = <b>−0.875</b>。</p>"
+    },
+    {
+      "id": "ccu-112-hardware-iii-6",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-6",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) Assume an instruction cache miss rate for a program is 3% and a data cache miss rate is 5%. Assume a processor has a CPI of 2 without any stalls, the miss penalty is 100 cycles for all misses, and the percent of accessing data cache is 35%. The sppedup is <u>&nbsp;(g)&nbsp;</u> while a processor with a perfect cache that never missed run compared with the previous one.",
+      "answer": "3.375",
+      "explanation": "<ul><li>指令 cache 的 stall：每道指令都要抓一次，1 × 3% × 100 = 3 cycles</li><li>資料 cache 的 stall：35% 的指令存取資料，0.35 × 5% × 100 = 1.75 cycles</li></ul><p>實際 CPI = 2 + 3 + 1.75 = 6.75。完美 cache 的 CPI = 2，指令數與時脈相同，所以 speedup = 6.75 ÷ 2 = <b>3.375</b>。也就是現在的機器有 70% 的時間都花在等記憶體。</p>"
+    },
+    {
+      "id": "ccu-112-hardware-iii-7",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-7",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(每個空格 5 分) Given a 5GHz machine with a CPI of 1.0, we assume the miss rate of the cache is 2%, the access time of DRAM is 100ns. The average memory time is <u>&nbsp;(h)&nbsp;</u>. If we add a L2 cache with 5ns access time and decrease of overall main memory miss rate to 0.5%, the average memory time is <u>&nbsp;(i)&nbsp;</u>.",
+      "answer": "(h) 2.2 ns（11 個 cycle）；(i) 0.8 ns（4 個 cycle）",
+      "explanation": "<p>5 GHz 的週期是 0.2 ns，L1 hit 花 1 個 cycle = 0.2 ns。</p><p><b>(h) 只有 L1</b>：0.2 + 2% × 100 = 0.2 + 2 = <b>2.2 ns</b>（11 cycles）。</p><p><b>(i) 加上 L2</b>：2% 的存取要去 L2（5 ns），全部存取中仍有 0.5% 要再去主記憶體（100 ns）：</p><p>0.2 + 2% × 5 + 0.5% × 100 = 0.2 + 0.1 + 0.5 = <b>0.8 ns</b>（4 cycles）。</p><p>加了 L2 之後快了 2.2 ÷ 0.8 = 2.75 倍。注意 0.5% 是 global miss rate（對全部存取），所以不用再乘 2%。</p>"
+    },
+    {
+      "id": "ccu-112-hardware-iii-8",
+      "topics": [
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 112,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-8",
+        "paper": "ccu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_112_computer-systems.pdf"
+      },
+      "question": "(5 分) Suppose you want to perform two sums: one is a sum of two scalar variables and one is a matrix sum of a pair of two-dimensional arrays, size 1000 by 1000. The speedup is <u>&nbsp;(j)&nbsp;</u> if you use 1000 processors to do them.",
+      "answer": "約 999（1000001 ÷ 1001 ≈ 999.0）",
+      "explanation": "<p>設一次加法要 t。純量加法（1 次）只能循序做，矩陣加法（1000 × 1000 = 10<sup>6</sup> 次）可以完全平行。</p><ul><li>1 個處理器：(1 + 10<sup>6</sup>) t = 1,000,001 t</li><li>1000 個處理器：1 t + 10<sup>6</sup> t ÷ 1000 = 1001 t</li></ul><p>speedup = 1,000,001 ÷ 1001 ≈ <b>999</b>，達到理想值 1000 的 99.9%。問題規模夠大時，循序部分的影響就變得很小。</p>"
+    },
+    {
+      "id": "ccu-113-hardware-4",
+      "topics": [
+        "cache-mapping",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 113,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "4",
+        "paper": "ccu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_113_computer-systems.pdf"
+      },
+      "question": "<p>(20%) The following are 10 sequential “word addresses” in decimal:</p><p><b>18, 121, 26, 123, 168, 169, 126, 68, 85, 89.</b></p><p>(a) Determine each access has a <u>cache “<i>hit</i>”</u>, a <u>“<i>compulsory</i>” miss</u>, a <u>“<i>conflict</i>” miss</u>, or a <u>“<i>capacity</i>” miss</u>, if there exists a direct-mapped cache with 10 blocks and each block contains only 1 word. (i.e., Choose one of the 4 access types for each of the 10 word addresses given above.)</p><p>(b) Repeat (a) if each cache block contains 10 words.</p>",
+      "answer": "(a) 10 個全部是 compulsory miss；(b) 18、121、26、168、68、85 為 compulsory miss，123 為 conflict miss，169、126、89 為 hit",
+      "explanation": "<p>判斷方法：這個 block 第一次被用到是 <b>compulsory</b>；以前用過、但同容量的 fully associative（LRU）也會 miss 是 <b>capacity</b>；fully associative 會 hit 的是 <b>conflict</b>。</p><p><b>(a) 每個 block 1 word</b>：10 個位址都不同，每個 block 都是第一次用到，所以<b>全部是 compulsory miss</b>。（18、168、68 雖然都對到 index 8 互相擠掉，但沒有人再回頭用被擠掉的資料。）</p><p><b>(b) 每個 block 10 words</b>：block 編號 = ⌊位址 / 10⌋，index = block 編號 mod 10。</p><div class=\"table-scroll\"><table><tr><th>位址</th><th>block</th><th>index</th><th>結果</th></tr><tr><td>18</td><td>1</td><td>1</td><td>compulsory miss</td></tr><tr><td>121</td><td>12</td><td>2</td><td>compulsory miss</td></tr><tr><td>26</td><td>2</td><td>2</td><td>compulsory miss（擠掉 block 12）</td></tr><tr><td>123</td><td>12</td><td>2</td><td><b>conflict miss</b>（block 12 剛被 26 擠掉，擠掉 block 2）</td></tr><tr><td>168</td><td>16</td><td>6</td><td>compulsory miss</td></tr><tr><td>169</td><td>16</td><td>6</td><td><b>hit</b></td></tr><tr><td>126</td><td>12</td><td>2</td><td><b>hit</b></td></tr><tr><td>68</td><td>6</td><td>6</td><td>compulsory miss</td></tr><tr><td>85</td><td>8</td><td>8</td><td>compulsory miss</td></tr><tr><td>89</td><td>8</td><td>8</td><td><b>hit</b></td></tr></table></div><p>block 放大到 10 words 後有 3 次 hit，就是 spatial locality 的效果。整段最多用到 6 個不同的 block（不到 10 個），所以不會有 capacity miss。</p>"
+    },
+    {
+      "id": "ccu-113-hardware-5",
+      "topics": [
+        "pipelining",
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 113,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "5",
+        "paper": "ccu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_113_computer-systems.pdf"
+      },
+      "question": "<p>(15%) The CPU performance equation is defined as</p><p>CPU execution time = <b>IC × CPI × clock cycle time</b>.</p><p>An <b><i>N</i></b>-stage pipelined CPU has an ideal speedup of <b><i>N</i></b> over a non-pipelined CPU. However, it is obvious that we cannot have an infinite speedup with <b><i>N</i></b> = ∞.</p><p>(a) Describe how pipelining affects the CPU performance by “<b>CPI</b>” and “<b>clock cycle time</b>” respectively. (Note that pipelining does not change “<b>IC</b>”).</p><p>(b) List two “<b>CPI</b>”-related issues that prevent the infinite speedup with <b><i>N</i></b> = ∞.</p><p>(c) List two “<b>clock cycle time</b>”-related issues that prevent the infinite speedup with <b><i>N</i></b> = ∞.</p>",
+      "answer": "(a) clock cycle time 理想上縮短為 1/N；CPI 理想上維持 1（實際因 stall 略大於 1）；(b) data hazard 的 stall、control hazard 的 flush（階段越多 penalty 越大），或 structural hazard；(c) pipeline register 的額外延遲（含 clock skew）、各階段切不平均",
+      "explanation": "<p><b>(a)</b> 和 single-cycle（CPI = 1、週期很長）比較：</p><ul><li><b>clock cycle time</b>：一道指令的工作切成 N 段，理想上週期縮短成 1/N，這是加速的主要來源。</li><li><b>CPI</b>：理想上每個 cycle 完成一道，CPI 仍是 1；實際上因為 hazard 要 stall，CPI = 1 + 平均每道指令的 stall 數，會<b>變差</b>。</li></ul><p>（若拿 multicycle 處理器比較，則是週期不變、CPI 由約 N 降成 1。）</p><p><b>(b) CPI 的問題</b>（寫兩個）</p><ul><li><b>Data hazard</b>：N 越大，前一道指令要越多個 cycle 才算出結果，後面依賴它的指令 stall 越久，forwarding 也救不回來。</li><li><b>Control hazard</b>：N 越大，分支結果要越多 cycle 才知道，猜錯時 flush 掉的指令越多，penalty 隨 N 增加。</li><li>（另外：structural hazard、cache miss 的 stall cycle 數也隨時脈變快而增加。）</li></ul><p><b>(c) clock cycle time 的問題</b>（寫兩個）</p><ul><li><b>Pipeline register 的額外負擔</b>：每段都要加暫存器的 clock-to-q + setup time，再加上 clock skew。就算每段的邏輯時間趨近 0，週期也不會小於這個固定值。</li><li><b>各階段無法平均切割</b>：週期由最慢的階段決定；有些動作（例如讀 cache、ALU 加法）不容易再切，最小也要一個邏輯閘的延遲。</li></ul>"
+    },
+    {
+      "id": "ccu-113-hardware-6",
+      "topics": [
+        "pipelining",
+        "data-hazards",
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 113,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "6",
+        "paper": "ccu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_113_computer-systems.pdf"
+      },
+      "question": "<p>(15%) The following is a MIPS assembly code to move data.</p><pre class=\"code\">LOOP:  lw   $t0,-4($s0)      # assume $s0 has an initial value of 400\n       sw   $t0,996($s0)\n       addi $s0,$s0,-4\n       bne  $s0,$zero,LOOP\n       trap</pre><p>(a) Identify all pipeline hazards for executing the above code on a classical 5-stage pipelined MIPS (i.e., <b>IF/ID/EXE/MEM/WB</b>).</p><p>(b) If there is no hardware for hazards (i.e., no interlock, no branch predictor, no forwarding …), rewrite the code with minimally-inserted <code>NOP</code>(s) to prevent hazards. DO NOT change the instruction order, and assume branches (i.e., <code>bne</code>) are resolved at <b>EXE</b>.</p><p>(c) How many cycles are needed for executing the code in (b)? (i.e., till <code>trap</code> completes <b>WB</b>)</p>",
+      "answer": "(a) data hazard：lw→sw 的 $t0、addi→bne 的 $s0（不處理分支時還有 addi→下一輪 lw 的 $s0）；control hazard：bne；(b) lw 後 2 個、addi 後 2 個、bne 後 2 個 NOP；(c) 1005 cycles",
+      "explanation": "<p>假設 register file 前半 cycle 寫、後半 cycle 讀，指令與資料記憶體分開（沒有 structural hazard）。</p><p><b>(a)</b></p><ul><li><b>Data hazard</b>：<code>lw</code> 寫 $t0，下一道 <code>sw</code> 就要讀；<code>addi</code> 寫 $s0，下一道 <code>bne</code> 就要讀。另外 <code>addi</code> 的 $s0 到下一輪的 <code>lw</code> 只隔一道 <code>bne</code>，也是潛在的 data hazard（只要 bne 後面有等待就自然消失）。</li><li><b>Control hazard</b>：<code>bne</code> 還沒決定之前，後面的 <code>trap</code> 已經被抓進來。</li></ul><p><b>(b)</b> 沒有 forwarding 時，讀暫存器的 ID 要和前一道的 WB 同一個 cycle，緊鄰的指令中間要 2 個 NOP。bne 在 EXE 才決定，下一個 cycle 才能抓到正確的指令，後面也要 2 個 NOP：</p><pre class=\"code\">LOOP:  lw   $t0,-4($s0)\n       nop\n       nop                   # 等 $t0 寫回\n       sw   $t0,996($s0)\n       addi $s0,$s0,-4\n       nop\n       nop                   # 等 $s0 寫回\n       bne  $s0,$zero,LOOP\n       nop\n       nop                   # 等 bne 決定\n       trap</pre><p><b>(c)</b> $s0 從 400 每次減 4，減到 0 停，共 400 ÷ 4 = <b>100 輪</b>。每輪 10 道指令（含 6 個 NOP），加上最後的 <code>trap</code>，共抓 100 × 10 + 1 = 1001 道，每個 cycle 抓一道；最後一道還要 4 個 cycle 才走到 WB：1001 + 4 = <b>1005 cycles</b>。</p>"
+    },
+    {
+      "id": "ccu-114-hardware-i-1",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-1",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "(5 分) Which of the following is wrong?",
+      "choices": [
+        "(A) Performance is best determined by running a real application.",
+        "(B) The best measurement of performance is execution time.",
+        "(C) A CPU with higher clock rate has a better performance.",
+        "(D) The best measurement of performance for a program is the product of clock cycles and cycle time."
+      ],
+      "answer": "(C)",
+      "explanation": "<ul><li>(A) 對：用真正要跑的程式測最準。</li><li>(B) 對：執行時間是唯一可靠的效能指標。</li><li>(C) <b>錯</b>：執行時間 = 指令數 × CPI ÷ clock rate，時脈高但 CPI 也高的話不一定快。</li><li>(D) 對：clock cycles × cycle time 就等於 CPU 執行時間，和 (B) 同一件事。</li></ul>"
+    },
+    {
+      "id": "ccu-114-hardware-i-2",
+      "topics": [
+        "virtual-memory",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-2",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "(5 分) Which of the following is wrong?",
+      "choices": [
+        "(A) Cache is usually implemented by SRAM.",
+        "(B) Registers are usually allocated by programmers.",
+        "(C) Virtual memory is manipulated by OS (Operating System).",
+        "(D) Main memory is usually implemented by DRAM."
+      ],
+      "answer": "(B)",
+      "explanation": "<ul><li>(A)(D) 對：cache 要快，用 SRAM；主記憶體要大又便宜，用 DRAM。</li><li>(B) <b>錯</b>：暫存器由<b>編譯器</b>配置（register allocation），程式設計師寫高階語言時不用管。</li><li>(C) 對：page table、page fault、替換都由 OS 管理（硬體負責 TLB 查詢）。</li></ul><p>記憶體階層中誰負責搬資料：暫存器 ↔ 記憶體由編譯器，cache ↔ 記憶體由硬體，記憶體 ↔ 磁碟由 OS。</p>"
+    },
+    {
+      "id": "ccu-114-hardware-i-3",
+      "topics": [
+        "addressing-modes",
+        "mips-instruction-formats"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "I-3",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "(5 分) Which the following architecture support is not helpful to code generation for compilers?",
+      "choices": [
+        "(A) More registers.",
+        "(B) Complete instruction set.",
+        "(C) Variable instructions.",
+        "(D) More addressing modes."
+      ],
+      "answer": "(C)（待確認）",
+      "explanation": "<ul><li>(A) 有幫助：暫存器多，變數比較不會被 spill 到記憶體。</li><li>(B) 有幫助：指令集完整規則，各種運算都能直接對應到指令。</li><li>(C) <b>沒有幫助</b>：變動長度的指令讓格式不規則，編譯器要多考慮指令大小、分支距離，管線排程也更難預估。</li><li>(D) 有幫助：定址模式多，陣列、指標、結構的存取可以用一道指令做完。（待確認：定址模式太多會讓指令選擇變複雜，RISC 的觀點認為不必要；但和 (C) 相比仍是 (C) 最沒有幫助。）</li></ul>"
+    },
+    {
+      "id": "ccu-114-hardware-ii-1",
+      "topics": [
+        "control-hazards",
+        "instruction-level-parallelism"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "II-1",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "（複選）(5 分) Which of the following statements about branch prediction are true?",
+      "choices": [
+        "(A) It is helpful to solve control hazard.",
+        "(B) 2-bit branch predictor always has better performance than 1-bit branch predictor.",
+        "(C) Static branch prediction always has better performance than dynamic branch prediction.",
+        "(D) Loop unrolling is helpful to branch prediction."
+      ],
+      "answer": "(A)(D)（待確認）",
+      "explanation": "<ul><li>(A) 對：先猜分支會不會跳，猜對就不用 stall，正是處理 <b>control hazard</b> 的方法。</li><li>(B) 錯：「always」不成立。例如結果一直重複 T T N N、從 strongly not taken 開始時，2-bit 每 4 次錯 3 次，1-bit 只錯 2 次。</li><li>(C) 錯：多半相反，動態預測會依執行情況調整，通常比較準。</li><li>(D) 對：<b>loop unrolling（迴圈展開）</b>減少迴圈分支的執行次數，要預測的分支變少，猜錯的影響也變小。（待確認：它沒有改變預測器本身的準確率，若嚴格解釋「幫助預測」，也有人不選。）</li></ul>"
+    },
+    {
+      "id": "ccu-114-hardware-ii-2",
+      "topics": [
+        "twos-complement-overflow"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "II-2",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "（複選）(5 分) Which of the following statements are wrong?",
+      "choices": [
+        "(A) About negative numbers, one’s complement representation is better than two’s complement.",
+        "(B) One’s complement has only one zero.",
+        "(C) Zero-extension can be used to convert a n-bit integer into an m-bit integer, where n &lt; m.",
+        "(D) We can use 4-bit ALU (Arithmetic Logic Unit) to build 32-bit ALU."
+      ],
+      "answer": "(A)(B)(C)（待確認）",
+      "explanation": "<ul><li>(A) <b>錯</b>：二補數比較好，只有一個 0，加減法可以用同一個加法器，不必處理 end-around carry。</li><li>(B) <b>錯</b>：一補數有 +0（00…0）和 −0（11…1）兩個零，只有二補數是一個。</li><li>(C) <b>錯</b>（待確認）：整數有正負時要用 <b>sign extension</b>（複製符號位元），zero-extension 會把負數變成正數，例如 4-bit 的 1111（−1）補 0 變 00001111（15）。若只考慮無號數，這句就成立，答案會是 (A)(B)。</li><li>(D) 對：8 個 4-bit ALU 把 carry 串起來就是 32-bit ALU。</li></ul>"
+    },
+    {
+      "id": "ccu-114-hardware-iii-1",
+      "topics": [
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-1",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "(5 分) In memory hierarchy, the mapping unit between cache and memory is ______.",
+      "answer": "block（區塊，又稱 cache line）",
+      "explanation": "<p>cache 和主記憶體之間一次搬一個 <b>block（區塊，也叫 line）</b>，映射也以 block 為單位：例如 direct-mapped 是「block 編號 mod cache 的 block 數」。一次搬一整塊是為了利用 spatial locality。</p><p>對照：主記憶體和磁碟之間（virtual memory）的單位是 <b>page</b>。</p>"
+    },
+    {
+      "id": "ccu-114-hardware-iii-2",
+      "topics": [
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-2",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "(5 分) For a 32-bit address computer, the total bits is ______ for a direct-mapped cache with 128 K bytes of data and 4-word block size.",
+      "answer": "1,179,648 bits（= 1152 Kbits）",
+      "explanation": "<ul><li>block 大小：4 words = 16 bytes = 2<sup>4</sup>，offset 4 bits，資料 128 bits。</li><li>block 數：128 KB ÷ 16 B = 2<sup>17</sup> ÷ 2<sup>4</sup> = 2<sup>13</sup> = 8192，index 13 bits。</li><li>tag：32 − 13 − 4 = 15 bits。</li></ul><p>每個 block 要存 valid 1 + tag 15 + data 128 = 144 bits：</p><p>總共 2<sup>13</sup> × 144 = <b>1,179,648 bits = 1152 Kbits</b>（144 KB），是資料容量的 1.125 倍，多出的 12.5% 是 tag 和 valid。</p>"
+    },
+    {
+      "id": "ccu-114-hardware-iii-3",
+      "topics": [
+        "data-hazards",
+        "pipelining"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 114,
+        "dept": "資訊工程學系-甲組（計算機系統）",
+        "no": "III-3",
+        "paper": "ccu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_114_computer-systems.pdf"
+      },
+      "question": "<p>(每個空格 5 分) For a datapath with five pipeline stages: instruction fetch (IF), instruction decode (ID), execution (EXE), memory (MEM), and write back (WB), the following code is executed.</p><pre class=\"code\">add   $2,  $1, $3\nand   $12, $2, $5\nsub   $13, $6, $2\nor    $14, $2, $2</pre><p>(a) Some dependency in this code segment is ______. (b) The cycles needed to execute this code is ______ without any technique. (c) We can apply ______ (<i>hint: technique</i>) to solve the hazards.</p>",
+      "answer": "(a) data dependency（RAW，後三道都用到 $2）；(b) 10；(c) forwarding（bypassing）",
+      "explanation": "<p><b>(a)</b> <code>add</code> 寫 $2，後面三道都要讀 $2，是 <b>data dependency（true dependence，RAW）</b>。</p><p><b>(b)</b> 沒有 forwarding，<code>and</code> 的 ID 必須等到 <code>add</code> 的 WB（同一 cycle 前半寫、後半讀），要 stall 2 個 cycle：</p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr><tr><td>add</td><td>IF</td><td>ID</td><td>EXE</td><td>MEM</td><td>WB</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>and</td><td></td><td>IF</td><td>stall</td><td>stall</td><td>ID</td><td>EXE</td><td>MEM</td><td>WB</td><td></td><td></td></tr><tr><td>sub</td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td><td>EXE</td><td>MEM</td><td>WB</td><td></td></tr><tr><td>or</td><td></td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td><td>EXE</td><td>MEM</td><td>WB</td></tr></table></div><p>理想是 4 + 4 = 8 個 cycle，加上 2 個 stall 共 <b>10 cycles</b>。（若 register file 連「前半寫、後半讀」都不支援，要 stall 3 個，變成 11。）</p><p><b>(c)</b> 用 <b>forwarding（轉送）</b>：<code>add</code> 在 EXE 結束就算出 $2，直接從管線暫存器送到下一道的 ALU 輸入，完全不用 stall，回到 8 個 cycle。</p>"
+    },
+    {
+      "id": "ccu-115-hardware-1",
+      "topics": [
+        "cache-mapping",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 115,
+        "dept": "資訊工程學系（計算機系統）",
+        "no": "1",
+        "paper": "ccu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_115_computer-systems.pdf"
+      },
+      "question": "<p>(30 points) Consider a 32-bit, byte-addressable system with a single cache that has the following specifications: total cache size = 4 KB (4096 bytes) and cache block size = 16 bytes. You will compare three cache organizations that all share the same total capacity and block size but differ in placement: (1) direct-mapped, (2) 4-way set-associative, and (3) fully-associative. Assume the cache is initially empty (all lines invalid). For the associative caches (4-way and fully-associative), assume LRU replacement. For writes, assume a write-back, write-allocate policy (i.e., on a write miss, the block is brought into the cache, and modified blocks are written back upon eviction).</p><p>Now process the following 10 memory accesses in order, where each access is either a read (R) or write (W) to the given byte address: (1) R 0x12345678, (2) R 0x1234567C, (3) W 0x12345670, (4) R 0x12346678, (5) R 0x12347678, (6) W 0x12348678, (7) R 0x12345674, (8) R 0x12349678, (9) R 0x1234667C, (10) W 0x1234867C. For each cache organization (direct-mapped, 4-way set-associative, fully-associative), determine whether each of the 10 accesses is a cache hit or cache miss, and then report the total number of hits and misses for that organization.</p>",
+      "answer": "direct-mapped：2 hits、8 misses；4-way：4 hits、6 misses；fully-associative：5 hits、5 misses",
+      "explanation": "<p>block 16 bytes → offset 4 bits；共 4096 ÷ 16 = 256 個 block。</p><ul><li>direct-mapped：256 個 index → 8 bits（位址的 bit 4–11）。所有位址後三位都是 67x，index 都是 <b>0x67</b>。</li><li>4-way：64 個 set → 6 bits（bit 4–9）。bit 4–11 = 0x67 = 01100111<sub>2</sub>，低 6 bits 是 100111<sub>2</sub> = 39，所以也全部在 <b>set 39</b>。</li><li>fully-associative：沒有 index。</li></ul><p>也就是說 10 次存取都搶同一格或同一個 set，只要看前面的 tag。把 block 12345、12346、12347、12348、12349 記成 A、B、C、D、E：</p><div class=\"table-scroll\"><table><tr><th>#</th><th>存取</th><th>block</th><th>direct-mapped</th><th>4-way（set 39，由新到舊）</th><th>fully-associative</th></tr><tr><td>1</td><td>R 12345678</td><td>A</td><td>miss</td><td>miss　A</td><td>miss</td></tr><tr><td>2</td><td>R 1234567C</td><td>A</td><td>hit</td><td>hit　A</td><td>hit</td></tr><tr><td>3</td><td>W 12345670</td><td>A</td><td>hit</td><td>hit　A</td><td>hit</td></tr><tr><td>4</td><td>R 12346678</td><td>B</td><td>miss</td><td>miss　B A</td><td>miss</td></tr><tr><td>5</td><td>R 12347678</td><td>C</td><td>miss</td><td>miss　C B A</td><td>miss</td></tr><tr><td>6</td><td>W 12348678</td><td>D</td><td>miss</td><td>miss　D C B A</td><td>miss</td></tr><tr><td>7</td><td>R 12345674</td><td>A</td><td>miss</td><td>hit　A D C B</td><td>hit</td></tr><tr><td>8</td><td>R 12349678</td><td>E</td><td>miss</td><td>miss　E A D C（擠掉 B）</td><td>miss</td></tr><tr><td>9</td><td>R 1234667C</td><td>B</td><td>miss</td><td>miss　B E A D（擠掉 C）</td><td>hit</td></tr><tr><td>10</td><td>W 1234867C</td><td>D</td><td>miss</td><td>hit　D B E A</td><td>hit</td></tr><tr><td></td><td><b>合計</b></td><td></td><td><b>2 hits / 8 misses</b></td><td><b>4 hits / 6 misses</b></td><td><b>5 hits / 5 misses</b></td></tr></table></div><p>fully-associative 的 5 次 miss 都是 compulsory；4-way 多的 1 次、direct-mapped 多的 3 次都是 conflict miss。關聯度越高，衝突越少。（寫入用 write-allocate，所以 W 的 hit／miss 判斷和 R 一樣。）</p>"
+    },
+    {
+      "id": "ccu-115-hardware-2",
+      "topics": [
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 115,
+        "dept": "資訊工程學系（計算機系統）",
+        "no": "2",
+        "paper": "ccu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_115_computer-systems.pdf"
+      },
+      "question": "(5 points)（承上題：32-bit、byte-addressable 的系統，cache 總容量 4 KB、block 16 bytes。）In Problem 1, if the main memory size is increased significantly (e.g., from 4 GB to 16 GB), is it mandatory to increase the total cache size (currently 4 KB) for the system to function correctly? (Increase, Decrease, or No Change Required)",
+      "answer": "No Change Required",
+      "explanation": "<p><b>不需要改。</b>cache 只是主記憶體的一小部分副本，靠 <b>tag</b> 分辨現在放的是哪個位址；資料不在 cache 裡就去主記憶體拿，不管 cache 多大，<b>結果都正確</b>，大小只影響效能（miss rate）。</p><p>真正要變的是位址寬度：16 GB 需要 34 bits 的實體位址，比 4 GB 多 2 bits，index 與 offset 不變，所以每個 tag 要多 2 bits。</p>"
+    },
+    {
+      "id": "ccu-115-hardware-3",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 115,
+        "dept": "資訊工程學系（計算機系統）",
+        "no": "3",
+        "paper": "ccu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_115_computer-systems.pdf"
+      },
+      "question": "<p>(5 points) Our favorite program runs on Computer A in 10 seconds. Computer A uses a 5-stage pipeline, has an average CPI of 1.0, and operates at a clock rate of 2 GHz. A computer designer is considering a new machine, Computer B, with the goal of reducing the execution time of this program to 6 seconds.</p><p>The Computer B uses a deeper 10-stage pipeline. The increased pipeline depth allows for a higher clock rate; however, it also introduces additional pipeline overhead, such as larger branch misprediction penalties. As a result, the average CPI of Computer B increases to 1.2. The clock rate of Computer B is not yet determined.</p><p>Assume that the instruction count of the program is identical on Computer A and Computer B. Determine the clock rate that Computer B must achieve in order to meet the 6-second execution time target.</p>",
+      "answer": "4 GHz",
+      "explanation": "<p>先由 A 求指令數：</p><p>10 s = IC × 1.0 ÷ (2 × 10<sup>9</sup>)，所以 IC = 2 × 10<sup>10</sup> 道指令。</p><p>B 需要的 clock cycles = 2 × 10<sup>10</sup> × 1.2 = 2.4 × 10<sup>10</sup>，要在 6 秒內跑完：</p><p>clock rate = 2.4 × 10<sup>10</sup> ÷ 6 = 4 × 10<sup>9</sup> Hz = <b>4 GHz</b>。</p><p>執行時間只快 10/6 ≈ 1.67 倍，時脈卻要變成 2 倍，多出來的就是 CPI 變差的代價。管線階段數（5、10）在計算中用不到。</p>"
+    },
+    {
+      "id": "ccu-115-hardware-4",
+      "topics": [
+        "power-wall",
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中正大學",
+        "year": 115,
+        "dept": "資訊工程學系（計算機系統）",
+        "no": "4",
+        "paper": "ccu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/ccu_115_computer-systems.pdf"
+      },
+      "question": "<p>(10 points) Modern ARM processors often use a big.LITTLE architecture to reduce energy consumption by executing only performance-critical code on high-power cores while running the remaining code on energy-efficient cores. Consider an ARM-based SoC with one big core and one LITTLE core, where only one core is active at any time. The LITTLE core consumes 2 W when active, while the big core consumes 8 W when active. When a core is inactive, its power consumption can be ignored.</p><p>A given program takes 10 seconds to complete when executed entirely on the LITTLE core. Profiling shows that 30% of the execution time is performance-critical code that can benefit from the big core. The big core executes this portion 4× faster than the LITTLE core. There is no overhead for switching between cores.</p><p>The program is executed using the following strategy:</p><p>a. The performance-critical portion runs on the big core.<br>b. The remaining portion runs on the LITTLE core.</p><p>What is the average power consumption (in watts) of the program when executed using the ARM big.LITTLE strategy described above?</p>",
+      "answer": "20 J ÷ 7.75 s ≈ 2.58 W",
+      "explanation": "<div class=\"table-scroll\"><table><tr><th>部分</th><th>時間</th><th>功率</th><th>能量</th></tr><tr><td>關鍵部分（big）</td><td>10 × 30% ÷ 4 = 0.75 s</td><td>8 W</td><td>6 J</td></tr><tr><td>其餘（LITTLE）</td><td>10 × 70% = 7 s</td><td>2 W</td><td>14 J</td></tr><tr><td><b>合計</b></td><td><b>7.75 s</b></td><td></td><td><b>20 J</b></td></tr></table></div><p>平均功率 = 總能量 ÷ 總時間 = 20 ÷ 7.75 ≈ <b>2.58 W</b>。</p><p>意義：全用 LITTLE 也是 2 W × 10 s = 20 J，所以總能量一樣，但時間縮短成 7.75 秒（快 1.29 倍）——因為 big core 功率是 4 倍、速度也剛好是 4 倍。注意不能直接用 30%、70% 去加權功率，要用<b>加速後的時間</b>加權。</p>"
+    },
+    {
+      "id": "nsysu-110-hardware-1-1",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.1",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(2%) （Please explain your reasons for the choices, which you don’t select.）A computer has 128MB of memory. Each word in the computer is eight bytes. How many bits at least are needed to address any single word in memory?",
+      "choices": [
+        "(a) 8 bits",
+        "(b) 16 bits",
+        "(c) 24 bits",
+        "(d) 32 bits"
+      ],
+      "answer": "(c)",
+      "explanation": "<p>word 的個數 = 128 MB ÷ 8 bytes = 2<sup>27</sup> ÷ 2<sup>3</sup> = 2<sup>24</sup> 個，所以至少要 <b>24 bits</b>。</p><ul><li>(a) 8 bits 只能分辨 2<sup>8</sup> = 256 個 word，不夠。</li><li>(b) 16 bits 只能分辨 65536 個 word（512 KB），不夠。</li><li>(d) 32 bits 夠用，但題目問「至少」，多了 8 bits。</li></ul><p>如果是以 byte 定址，才需要 27 bits。</p>"
+    },
+    {
+      "id": "nsysu-110-hardware-1-2",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.2",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(2%) （Please explain your reasons for the choices, which you don’t select.）In modern computer architectures, TLB is usually involved to improve the efficiency of the memory hierarchy. If we meet a situation of TLB miss, what is the following description true?",
+      "choices": [
+        "(a) The data requested by the CPU must be not in the cache.",
+        "(b) The data requested by the CPU must be not in the main memory.",
+        "(c) The CPU is failed to get the physical address of the required data.",
+        "(d) The CPU must send a request to access the main memory immediately."
+      ],
+      "answer": "(c)",
+      "explanation": "<p>TLB 是 page table 的快取，存「虛擬頁碼 → 實體頁框」的對應。<b>TLB miss 只代表這次沒能從 TLB 拿到實體位址</b>，跟資料在哪裡無關。</p><ul><li>(a) 錯：資料可能還在 cache 裡，只是翻譯項目被換掉了。</li><li>(b) 錯：page 也可能在主記憶體，查 page table 就找得到；不在的話才是 page fault。</li><li>(c) 對。</li><li>(d) 錯：接下來要查 page table，而 page table entry 可能就在 cache 裡，不一定要馬上去主記憶體。</li></ul>"
+    },
+    {
+      "id": "nsysu-110-hardware-1-3",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.3",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(2%) （Please explain your reasons for the choices, which you don’t select.）To solve the cache coherence problem, Snoopy protocol is the simplest. Regarding the Snoopy coherence protocol, what is the following description true?",
+      "choices": [
+        "(a) Any CPU should invalidate the cache block if it receives a write miss signal to the data in the local cache block from the bus.",
+        "(b) Any CPU should invalidate the cache block if it receives a read miss signal to the data in the local cache block from the bus.",
+        "(c) The Snoopy coherence protocol is an atomic operation.",
+        "(d) The Snoopy coherence protocol is proper to apply to a single-core system."
+      ],
+      "answer": "(a)",
+      "explanation": "<p><b>Snooping（監聽）協定</b>：每個 cache 監聽 bus 上的訊息，決定自己的 block 要怎麼改狀態。</p><ul><li>(a) 對：bus 上的 write miss 代表別的 CPU 要寫這個 block，自己的副本即將過時，必須 invalidate（若是 dirty 要先寫回）。</li><li>(b) 錯：read miss 只是別人要讀，可以一起 shared；自己若是 modified，提供資料並降成 shared 即可。</li><li>(c) 錯：一次 write miss 要「偵測 miss、取得 bus、收到回應」好幾步，實作上不是 atomic，中間可能插入別的動作，所以需要額外的暫態來處理。</li><li>(d) 錯：單核心只有一份 cache，沒有 coherence 問題，不需要它。</li></ul>"
+    },
+    {
+      "id": "nsysu-110-hardware-1-4",
+      "topics": [
+        "cache-performance",
+        "cache-coherence"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.4",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(2%) （Please explain your reasons for the choices, which you don’t select.）Regarding the cache miss, what is the following description true?",
+      "choices": [
+        "(a) Compulsory miss indicates that the cache cannot contain all blocks required for the execution.",
+        "(b) Coherence miss only happens in multi-core systems.",
+        "(c) The miss rate will go down while the block size is made very large.",
+        "(d) Increasing the associativity decreases miss rate due to lower compulsory miss."
+      ],
+      "answer": "(b)",
+      "explanation": "<ul><li>(a) 錯：這是 <b>capacity miss</b>；compulsory miss 是第一次存取一定會發生的。</li><li>(b) 對：<b>coherence miss</b> 是因為別的核心寫入、把自己的副本 invalidate 才造成的，要有多個 cache 才會發生。</li><li>(c) 錯：block 太大時，cache 能放的 block 數太少，互相競爭，miss rate 反而<b>上升</b>。</li><li>(d) 錯：提高關聯度減少的是 <b>conflict miss</b>，compulsory 不受影響。</li></ul>"
+    },
+    {
+      "id": "nsysu-110-hardware-1-5",
+      "topics": [
+        "cache-performance",
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.5",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(2%) （Please explain your reasons for the choices, which you don’t select.）Regarding the cache design, what is the following description true?",
+      "choices": [
+        "(a) With the criteria of the identical entries, we need more tag bits in a multi-word cache than in set-accusative cache.（註：原卷寫 set-accusative，應為 set-associative）",
+        "(b) Through interchanging the loops in a code, the cache miss rate cannot be degraded.",
+        "(c) Through the way prediction technique, the miss penalty during the cache access can be reduced.",
+        "(d) If we pipeline the cache access, the cache bandwidth can be improved."
+      ],
+      "answer": "(d)",
+      "explanation": "<ul><li>(a) 錯：block 數相同時，multi-word block 的 offset 變長、tag 變<b>短</b>；set-associative 的 index 變短、tag 變<b>長</b>，說反了。</li><li>(b) 錯：<b>loop interchange</b> 讓存取順序符合陣列的儲存順序（C 是 row-major），可以明顯降低 miss rate。</li><li>(c) 錯：<b>way prediction</b> 先猜會命中哪一個 way，減少的是 <b>hit time</b>（和功耗），不是 miss penalty。</li><li>(d) 對：<b>pipelined cache</b> 每個 cycle 都能開始一次新的存取，頻寬提高（代價是 hit 的延遲變多個 cycle）。</li></ul>"
+    },
+    {
+      "id": "nsysu-110-hardware-2",
+      "topics": [
+        "cache-performance",
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "<p>(30%) Suppose we have a processor with a base CPI of 1.0, assuming all reference hit in the primary cache, and a clock rate of 5GHz. Assume a main memory access time of 100 ns, including all the miss handling. Suppose the miss rate per instruction at the primary cache is 2%.</p><p>2.1 (10%) What is the CPI if this single-core processor only has one level of cache?</p><p>2.2 (20%) To speed up the process, we increase the CPU cores from 1-core CPU to 2-core CPU and retain other design settings. We assume 60% of instructions must be executed sequentially. Please estimate the speedup ratio by using the new architecture.</p>",
+      "answer": "2.1 CPI = 11；2.2 speedup = 1.25",
+      "explanation": "<p><b>2.1</b> 週期 = 1 ÷ 5 GHz = 0.2 ns，一次 miss 的 penalty = 100 ÷ 0.2 = 500 cycles。</p><p>CPI = 1 + 2% × 500 = <b>11</b>，等記憶體的時間佔了 10/11，約 91%。</p><p><b>2.2</b> 用 <b>Amdahl's law</b>：60% 只能循序，40% 可以平分給 2 個核心：</p><p>speedup = 1 ÷ (0.6 + 0.4 ÷ 2) = 1 ÷ 0.8 = <b>1.25</b></p><p>每個核心的 CPI 都還是 11，所以不用另外考慮 cache。核心數加倍也只快 25%；就算核心無限多，上限也只有 1 ÷ 0.6 ≈ 1.67 倍。</p>"
+    },
+    {
+      "id": "nsysu-110-hardware-3",
+      "topics": [
+        "multiprocessors"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "(20%) Assume a GPU architecture that contains 10 SIMD processors. Each SIMD instruction has a width of 32 and each SIMD processor contains 8 lanes for single-precision arithmetic and load/store instructions, meaning that each non-diverged SIMD instruction can produce 32 results every 4 cycles. Assume a kernel that has divergent branches that cause on average 80% of threads to be active. Assume that 70% of all SIMD instructions executed are single-precision arithmetic and 20% are load/store. Since not all memory latencies are covered, assume an average SIMD instruction issue rate of 0.85. Assume that the GPU has a clock speed of 1.5 GHz. Please compute the throughput, in GFLOP/sec, for this kernel on this GPU.",
+      "answer": "57.12 GFLOP/s",
+      "explanation": "<p>先算理想值，再乘上每個打折的比例：</p><ul><li>每個 SIMD 處理器每個 cycle 產生 32 ÷ 4 = 8 個結果</li><li>10 個處理器：10 × 8 = 80 個結果／cycle</li><li>1.5 GHz：80 × 1.5 = 120 G 個結果／秒（峰值）</li></ul><p>折扣：</p><ul><li>只有 80% 的 thread 有作用：× 0.8</li><li>平均發出率 0.85：× 0.85</li><li>只有 70% 是浮點運算（load/store 的 20% 不算 FLOP）：× 0.7</li></ul><p>throughput = 120 × 0.8 × 0.85 × 0.7 = <b>57.12 GFLOP/s</b>，不到峰值的一半（47.6%）。</p>"
+    },
+    {
+      "id": "nsysu-110-hardware-4",
+      "topics": [
+        "cache-mapping",
+        "cache-performance",
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 110,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4",
+        "paper": "nsysu-110-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_110_hardware.pdf"
+      },
+      "question": "<p>(40%) You are a system engineer. Today, you need to design a memory hierarchical system, including one CPU, one or two-level cache, one main memory, and one hard disk. Currently, you have the following design policies for the cache-level design.</p><p><b>Policy 1:</b> With only L1 cache by using 2-way associativity<br><b>Policy 2:</b> With direct mapping L1 cache and 2-way associative L2 cache<br><b>Policy 3:</b> With 2-way associative L1 and L2 caches</p><p>Assume that there is one embedded TLB in each cache level and one embedded page table in the main memory (<i>i.e.</i>, we do not need extra memory to store the TLB and page table). On the other hand, the specifications of this memory hierarchical system are</p><ul><li>This is a 32-bit machine.</li><li>The base CPI is 1.0 and the clock rate is 5GHz.</li><li>Each cache block is a single-word block.</li><li>The L1 cache can contain 8KB data.</li><li>The L2 cache can contain 16KB data.</li><li>The page size is 2<sup>12</sup> bytes.</li><li>In the TLB and page table, we need to involve an extra one dirty bit to implement the write-back policy; one reference bit to approximate the LRU replacement policy; one valid bit to judge the data hit/miss.</li><li>The number of the TLB entries in L1 and L2 caches are 10 and 20 respectively. Besides, the number of entries in the page table is 30. To reduce the miss rate, the fully associative policy is adopted to implement the TLB and page table.</li></ul><p>4.1 (10%) Please determine the number of bits required in the page table, TLB in the L1 cache, and TLB in the L2 cache.</p><p>4.2 (10%) Please determine the number of bits required if</p><p>a. (5%) L1 cache is implemented by using 2-way associative mapping strategy.<br>b. (5%) L2 cache is implemented by using 2-way associative mapping strategy.</p><p>4.3 (20%) Without considering the data transferring time, we assume the access time of L2 cache is 5 ns including all the miss handling; the access time of the main memory is 100 ns including all the miss handling; the access time of the hard disk is 1 us including all the miss handling. According to the data transference time between each memory level, we ignore the data transference time between the L1 and L2 cache and the data transference time between the main memory and the lowest level cache and disk are both 50 ns including all the miss handling. In this system, the TLB will be located at the lowest level cache. When a data request comes, the TLB must be accessed first. If the TLB miss happens, we need to spend 10ns to handle the TLB-miss exception. When we adopt direct mapping strategy, the miss rate of the L1 cache and the embedded TLB are both 2%; the miss rate of the L2 cache and the embedded TLB are both 0.5%. If the 2-way mapping strategy is applied, the miss rate of the L1 cache and the embedded TLB are both 1%; the miss rate of the L2 cache and the embedded TLB are both 0.1%. At last, the miss rate of the main memory is 0.1%. During manufacturing, we need to spend 0.01 USD to handle one bit in each kind of memory. Please provide a design suggestion, including how many cache level you suggest and what kind of mapping strategy for each cache level you suggest, to your customer by considering the system performance and the manufacturing simultaneously cost.</p>",
+      "answer": "4.1 page table 1290 bits、L1 的 TLB 430 bits、L2 的 TLB 860 bits（page table 待確認）；4.2 L1 = 108,544 bits、L2 = 212,992 bits；4.3 建議 Policy 3：兩層 cache、L1 與 L2 都用 2-way",
+      "explanation": "<p><b>4.1</b> page 2<sup>12</sup> bytes → offset 12 bits，虛擬頁碼（VPN）與實體頁碼（PPN）各 32 − 12 = 20 bits。fully associative 沒有 index，整個 VPN 都要當 tag 存起來：</p><p>每個 entry = tag 20 + PPN 20 + dirty 1 + reference 1 + valid 1 = <b>43 bits</b></p><ul><li>L1 的 TLB：10 × 43 = <b>430 bits</b></li><li>L2 的 TLB：20 × 43 = <b>860 bits</b></li><li>page table：30 × 43 = <b>1290 bits</b>（待確認：題目說 page table 也採 fully associative，所以要存 tag；若是一般用 VPN 當索引的 page table，不必存 tag，每個 entry 23 bits，共 690 bits）</li></ul><p><b>4.2</b> block 1 word = 4 bytes，byte offset 2 bits：</p><div class=\"table-scroll\"><table><tr><th></th><th>block 數</th><th>set 數</th><th>index</th><th>tag</th><th>每個 block（data + tag + valid）</th><th>總 bits</th></tr><tr><td>L1 8 KB</td><td>2048</td><td>1024</td><td>10</td><td>20</td><td>32 + 20 + 1 = 53</td><td><b>108,544</b></td></tr><tr><td>L2 16 KB</td><td>4096</td><td>2048</td><td>11</td><td>19</td><td>32 + 19 + 1 = 52</td><td><b>212,992</b></td></tr></table></div><p><b>4.3</b> 題目有不少留白，以下假設：miss rate 都是對全部存取而言；TLB 只看最低一層；成本只算 cache（題目說 TLB 與 page table 不用額外的記憶體）。</p><p>最低層 cache miss 的代價 = 主記憶體 100 + 傳輸 50 + 0.1% ×（磁碟 1000 + 傳輸 50）= <b>151.05 ns</b>。週期 0.2 ns。</p><p>Policy 2 的 direct-mapped L1：index 11、tag 19，共 2048 × 52 = 106,496 bits。</p><div class=\"table-scroll\"><table><tr><th>Policy</th><th>每次存取多花的時間</th><th>CPI</th><th>成本</th></tr><tr><td>1</td><td>TLB 1% × 10 + 1% × 151.05 = 1.6105 ns</td><td>1 + 8.05 = <b>9.05</b></td><td>108,544 bits，<b>$1,085</b></td></tr><tr><td>2</td><td>0.1% × 10 + 2% × 5 + 0.1% × 151.05 = 0.2611 ns</td><td>1 + 1.31 = <b>2.31</b></td><td>319,488 bits，<b>$3,195</b></td></tr><tr><td>3</td><td>0.1% × 10 + 1% × 5 + 0.1% × 151.05 = 0.2111 ns</td><td>1 + 1.06 = <b>2.06</b></td><td>321,536 bits，<b>$3,215</b></td></tr></table></div><p><b>建議 Policy 3（兩層 cache，L1、L2 都用 2-way）</b>：</p><ul><li>和 Policy 2 比：成本只多 0.6%（約 $20），CPI 少 11%，明顯划算。</li><li>和 Policy 1 比：成本約 3 倍，但速度快 4.4 倍。看 CPI × 成本：三者約為 9,826、7,365、6,608，Policy 3 最低。</li></ul><p>若客戶預算非常有限，Policy 1 是最便宜的選擇。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-1-1",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1-1",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "(2%) Please explain why we need virtual memory and explain its pros and cons.",
+      "answer": "需要：程式大小不受實體記憶體限制、多個程式能安全共用記憶體；優點：保護、共享、好寫程式；缺點：位址轉換多花時間、page fault 代價極大、page table 佔空間",
+      "explanation": "<p><b>為什麼需要</b>：</p><ul><li>程式需要的記憶體可能比實體記憶體大，<b>virtual memory（虛擬記憶體）</b>讓主記憶體當成磁碟的快取，只放目前用到的 page。</li><li>多個程式同時執行時，每個程式有自己獨立的位址空間，不會互相干擾。</li></ul><p><b>優點</b>：程式設計師不必自己管記憶體放不放得下；每個 process 互相隔離，有保護；可以共享 page；記憶體以 page 為單位配置，沒有 external fragmentation。</p><p><b>缺點</b>：每次存取都要做位址轉換（所以才需要 TLB）；page fault 要讀磁碟，慢上萬倍以上，記憶體太少時會 thrashing；page table 本身佔記憶體；硬體（MMU、TLB）和 OS 都變複雜。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-1-2",
+      "topics": [
+        "virtual-memory",
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1-2",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "(2%) TLB is usually much smaller than the page table. Hence, fully associative is a good choice to design the TLB. Is it still a good choice to use fully associative if we enlarge the TLB size? Please explain your reasons.",
+      "answer": "不是；entry 變多後 fully associative 需要大量比較器，成本、功耗、hit time 都上升，應改用 set-associative",
+      "explanation": "<p><b>不再是好選擇。</b></p><p>fully associative 要把 tag 和<b>每一個</b> entry 同時比較，n 個 entry 就要 n 個比較器。TLB 小（例如 16–64 個 entry）時還負擔得起，而且 miss rate 最低——TLB miss 很貴，值得這樣做。</p><p>entry 一多（例如上千個），比較器的面積、功耗都跟著等比例增加，找符合的 entry 的電路也變慢。<b>TLB 每次存取記憶體都要先查</b>，hit time 變長會拖慢整個管線，LRU 也很難實作。</p><p>另外 entry 夠多時，conflict miss 本來就少，fully associative 能再降低的 miss rate 有限。所以大的 TLB 應改用 <b>set-associative</b>（例如 4-way），或用兩層：小的 L1 TLB 用 fully associative、大的 L2 TLB 用 set-associative。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-1-3",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1-3",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "(2%) The multi-level cache is usually applied in modern systems. Please determine what kind of strategy is proper for cache consistency in writing data.",
+      "answer": "Write-back（尤其是最靠近主記憶體的那一層）",
+      "explanation": "<p>寫入時維持各層一致的策略有兩種：</p><ul><li><b>Write-through</b>：每次寫入都同時寫到下一層，永遠一致、最簡單，但寫入流量非常大，會被下一層的速度拖住（要靠 write buffer）。</li><li><b>Write-back</b>：只寫這一層並設 dirty bit，等 block 被換掉才寫回下一層。同一個 block 寫很多次也只寫回一次，流量小。</li></ul><p>多層 cache 系統適合用 <b>write-back</b>：主記憶體比 CPU 慢上百倍，若用 write-through，每次 store 都要到主記憶體，加了多層 cache 也沒有意義。</p><p>有些設計 L1 採 write-through（L2 夠快，L1 可以做得簡單），但最後一層到主記憶體之間一定用 write-back。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-1-4",
+      "topics": [
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1-4",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "(2%) Please explain the difference between the multi-word cache organization and set-associative organization and explain their pros and cons.",
+      "answer": "multi-word：一個 block 放多個 word，利用 spatial locality、減少 compulsory miss，但 miss penalty 變大；set-associative：一個 block 可放在 set 中的任一 way，減少 conflict miss，但 hit time、成本增加",
+      "explanation": "<p>兩者改變的東西不同：multi-word 是<b>一個 block 放多大</b>，set-associative 是<b>一個 block 可以放在哪幾個位置</b>，可以同時使用。</p><div class=\"table-scroll\"><table><tr><th></th><th>Multi-word block</th><th>Set-associative</th></tr><tr><td>作法</td><td>一個 block 放多個 word，miss 時一次抓一整塊</td><td>index 選到一個 set，block 可放在 set 內任一個 way</td></tr><tr><td>位址的影響</td><td>多了 block offset</td><td>index 變短、tag 變長</td></tr><tr><td>優點</td><td>利用 spatial locality，減少 compulsory miss；多個 word 共用一個 tag，省空間</td><td>減少 conflict miss</td></tr><tr><td>缺點</td><td>miss penalty 變大；block 太大時 block 數太少，miss rate 反而上升</td><td>要多個比較器和多工器，hit time 變長、成本與功耗增加，還要做替換策略</td></tr></table></div>"
+    },
+    {
+      "id": "nsysu-111-hardware-1-5",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1-5",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "(2%) Please explain why the nonblocking cache can improve the cache bandwidth.",
+      "answer": "miss 時不停住 cache，仍繼續服務後面的 hit（hit under miss），甚至同時處理多個 miss，因此單位時間服務的存取數增加",
+      "explanation": "<p>一般的 blocking cache 發生 miss 時，要等資料從記憶體回來才能處理下一個存取，這段時間（上百個 cycle）cache 的頻寬等於 0。</p><p><b>Nonblocking cache（lockup-free cache）</b>用 <b>MSHR</b> 記錄正在等待的 miss，然後繼續工作：</p><ul><li><b>hit under miss</b>：等待期間後面的 hit 照常服務。</li><li><b>miss under miss</b>：多個 miss 可以重疊，同時向記憶體要資料。</li></ul><p>同樣的時間內能服務更多次存取，頻寬就提高了；miss 的等待時間互相重疊，有效的 miss penalty 也降低。要配合 out-of-order 處理器才能發揮。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-2",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "<p>(30%) You have to run a program, which requires 4GB of memory space. Unfortunately, your computer system only allocates 2GB DRAM to this program. Hence, applying the virtual memory technique is necessary, and we assume that the total page size is 4KB. Besides, you also implement the write-back consistency policy and the LRU replacement policy in this virtual memory technique.</p><p>1. (10%) How large is the involved page table at least?</p><p>2. (10%) We assume that the CPU in your system accesses the data in this program randomly (i.e., no data locality). At the quasi-stationary, please show the approximated page fault rate.</p><p>3. (10%) If we have a TLB in this system and the TLB miss rate is 75% at the quasi-stationary, how large is the involved TLB at least?</p>",
+      "answer": "1. 2<sup>20</sup> × 22 bits = 23,068,672 bits（2.75 MB）；2. 約 50%；3. 2<sup>18</sup> 個 entry × 42 bits = 11,010,048 bits（約 1.31 MB）（待確認）",
+      "explanation": "<p><b>1.</b> 虛擬空間 4 GB ÷ 4 KB = 2<sup>20</sup> 個 page，page table 要有 2<sup>20</sup> 個 entry（用 VPN 當索引，不用存 tag）。</p><p>實體記憶體 2 GB ÷ 4 KB = 2<sup>19</sup> 個 frame，PPN 要 19 bits。再加 valid 1、dirty 1（write-back 用）、reference 1（近似 LRU 用）：每個 entry 19 + 3 = 22 bits。</p><p>大小 = 2<sup>20</sup> × 22 = 23,068,672 bits = <b>22 Mbits = 2.75 MB</b>。</p><p><b>2.</b> 穩定之後 2 GB 的記憶體裝滿了 4 GB 中的一半 page。存取完全隨機，要的 page 在記憶體的機率是 2 GB ÷ 4 GB = 1/2，所以 page fault rate ≈ <b>50%</b>（沒有 locality 時，LRU 也幫不上忙）。</p><p><b>3.</b> 隨機存取下，TLB 命中率 = TLB 裝得下的 page 比例。miss rate 75% 就是 hit rate 25%，TLB 至少要涵蓋 25% × 2<sup>20</sup> = 2<sup>18</sup> 個 page。</p><p>TLB 採 fully associative，每個 entry = tag（VPN）20 + PPN 19 + valid、dirty、reference 3 = 42 bits。</p><p>大小 = 2<sup>18</sup> × 42 = 11,010,048 bits ≈ <b>1.31 MB</b>。（待確認：若用 set-associative，tag 可以少幾個 bits，答案會略小。）</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-3",
+      "topics": [
+        "cache-mapping",
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "<p>(25%) Now, you have a 32-bit processor, including a cache with 16KB data. We assume that the write-back consistency policy and the LRU replacement policy are both implemented in this cache as well. Please analyze the different architecture designs below.</p><p>1. (5%) How many total bits are required if the direct-mapping strategy is involved, and the one-word block is considered?</p><p>2. (5%) How many total bits are required if the direct-mapping strategy is involved, and the four-word block is considered?</p><p>3. (5%) How many total bits are required if the two-way set-associative strategy is involved, and the four-word block is considered?</p><p>4. (5%) TLB is usually adopted in modern systems. If we use the 32-bit address to access the TLB with 10 entries and each page size is 4KB, how large is the involved TLB?</p><p>5. (5%) By following the previous question, how large is the involved page table?</p>",
+      "answer": "1. 212,992 bits；2. 151,552 bits；3. 153,088 bits（每個 set 一個 LRU bit，待確認）；4. 430 bits；5. 2<sup>20</sup> × 23 = 24,117,248 bits（2.875 MB）",
+      "explanation": "<p>write-back 要 dirty bit，所以每個 block 有 valid 1 + dirty 1。direct-mapped 沒有「選誰換掉」的問題，不需要 LRU bit。</p><div class=\"table-scroll\"><table><tr><th></th><th>block 數</th><th>offset</th><th>index</th><th>tag</th><th>每個 block 的 bits</th><th>總 bits</th></tr><tr><td>1. DM、1 word</td><td>4096</td><td>2</td><td>12</td><td>18</td><td>32 + 18 + 2 = 52</td><td><b>212,992</b></td></tr><tr><td>2. DM、4 words</td><td>1024</td><td>4</td><td>10</td><td>18</td><td>128 + 18 + 2 = 148</td><td><b>151,552</b></td></tr><tr><td>3. 2-way、4 words</td><td>1024（512 sets）</td><td>4</td><td>9</td><td>19</td><td>128 + 19 + 2 = 149，另外每個 set 1 個 LRU bit</td><td>1024 × 149 + 512 = <b>153,088</b></td></tr></table></div><p>（第 3 小題待確認：2-way 的 LRU 每個 set 用 1 bit 記錄哪一個 way 較舊就夠了；若每個 block 各放一個 reference bit，則是 1024 × 150 = 153,600。）</p><p>比較 1 和 2：block 變 4 倍大，tag 的份數變成 1/4，總 bits 少了約 29%。</p><p><b>4.</b> 4 KB page → offset 12 bits，VPN = PPN = 20 bits。TLB 採 fully associative，每個 entry = tag 20 + PPN 20 + valid、dirty、reference 3 = 43 bits，10 個 entry 共 <b>430 bits</b>。</p><p><b>5.</b> page table 有 2<sup>20</sup> 個 entry，用 VPN 當索引、不用 tag，每個 entry = PPN 20 + 3 = 23 bits，共 2<sup>20</sup> × 23 = <b>24,117,248 bits</b>（2.875 MB；實務上每個 entry 湊成 4 bytes，就是 4 MB）。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-4",
+      "topics": [
+        "cache-performance",
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "<p>(20%) The clock cycle time of a given processor is 1ns. We assume only one level cache is installed in this system and every data can be found in the main memory. Besides, we know the miss penalty is 20 clock cycles; the average miss rate is 5%; the cache access time is one clock cycle. Today, we have a program, and 40% of codes can be executed parallelly.</p><p>1. (10%) Please find the average memory access time of this system.</p><p>2. (10%) How many cores do you have to use to double the performance of this system? Please explain your answer.</p>",
+      "answer": "1. AMAT = 2 ns（2 個 cycle）；2. 做不到，核心再多 speedup 上限也只有約 1.67",
+      "explanation": "<p><b>1.</b> AMAT = hit time + miss rate × miss penalty = 1 + 5% × 20 = 2 cycles = <b>2 ns</b>。</p><p><b>2.</b> 用 <b>Amdahl's law</b>：40% 可以平行，60% 只能循序。用 n 個核心：</p><p>speedup = 1 ÷ (0.6 + 0.4 / n)</p><p>要等於 2 就要 0.6 + 0.4 / n = 0.5，得 0.4 / n = −0.1，n 是負數，<b>無解</b>。就算 n 趨近無限大，speedup 也只有 1 ÷ 0.6 ≈ <b>1.67 倍</b>。</p><p>意思是：循序的那 60% 就要花掉原本 60% 的時間，已經超過目標的 50%，所以<b>不可能只靠增加核心讓效能加倍</b>，必須先把可平行的比例提高到 50% 以上。</p>"
+    },
+    {
+      "id": "nsysu-111-hardware-5",
+      "topics": [
+        "pipelining",
+        "data-hazards",
+        "control-unit"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 111,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5",
+        "paper": "nsysu-111-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_111_hardware.pdf"
+      },
+      "question": "<p>(15%) Figure 1 shows a 5-stage pipelined MIPS CPU to support a simple code in Figure 2. We need to spend one clock cycle to complete all tasks in each pipeline stage.</p><figure class=\"fig\"><img class=\"q-img\" data-src=\"assets/exam-img/computer-organization/nsysu-111-q5.png\" alt=\"原卷附圖\"><figcaption><b>Figure 1</b>：5-stage pipelined MIPS CPU（原卷附圖）</figcaption></figure><pre class=\"code\">sub  $2, $1, $3\nand  $12, $2, $5\nor   $13, $6, $2\nadd  $14, $2, $2\nsw   $15, 100($2)\n        Figure 2</pre><p>1. (5%) Do we need to stall this architecture in Figure 1 to run the code in Figure 2? If yes, please determine how many cycles we should stall and explain your reasons. If not, please describe your reason.</p><p>2. (5%) To support the code in Figure 2, please design a minimum viable product (MVP) of the ALU in Figure 1. You need to show the ALU architecture.</p><p>3. (5%) Is it possible to move the Adder from the third pipeline stage to the second pipeline stage? If yes, please explain your re-design strategy. If not, please describe your reason.</p>",
+      "answer": "1. 要，stall 2 個 cycle（register file 前半寫、後半讀）；2. 32 個 1-bit ALU 串接，每個含 AND、OR、全加器、B 反相選擇與輸出多工器，支援 and、or、add、sub；3. 可以，把分支目標加法器與 shift left 2 移到 ID",
+      "explanation": "<p><b>1.</b> 圖中<b>沒有 forwarding unit</b>，資料只能經由暫存器傳遞。<code>sub</code> 在 cycle 5 的 WB 才寫回 $2，緊接的 <code>and</code> 原本在 cycle 3 的 ID 就要讀，所以要等到 cycle 5（同一 cycle 前半寫、後半讀），<b>stall 2 個 cycle</b>：</p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th></tr><tr><td>sub</td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>and</td><td></td><td>IF</td><td>stall</td><td>stall</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td><td></td><td></td></tr><tr><td>or</td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td><td></td></tr><tr><td>add</td><td></td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td></tr><tr><td>sw</td><td></td><td></td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td></tr></table></div><p>後面的 <code>or</code>、<code>add</code>、<code>sw</code> 因為跟著延後，讀 $2 時都已經寫好。（若 register file 不支援同一 cycle 先寫後讀，要 stall 3 個。）</p><p><b>2.</b> 程式用到的運算只有 and、or、add（<code>sw</code> 算位址也是加法）、sub，不需要 slt、nor。每一位元用一個 1-bit ALU：</p><pre class=\"code\">a ──┬──────── AND ───────────── 0 ┐\n    ├──────── OR  ───────────── 1 ├─ MUX ── Result\n    └── Full Adder (Cin, Cout) ─ 2 ┘    (Operation)\n            ^\nb ── MUX(b, ~b) ── 同時送到 AND、OR、Full Adder\n      (Binvert)</pre><p>32 個 1-bit ALU 串起來，第 i 位的 Cout 接第 i+1 位的 Cin（ripple carry）；第 0 位的 Cin 接 Binvert，這樣 a − b = a + b′ + 1。</p><div class=\"table-scroll\"><table><tr><th>運算</th><th>Binvert（也是 Cin0）</th><th>Operation</th></tr><tr><td>and</td><td>0</td><td>00</td></tr><tr><td>or</td><td>0</td><td>01</td></tr><tr><td>add、sw</td><td>0</td><td>10</td></tr><tr><td>sub</td><td>1</td><td>10</td></tr></table></div><p><b>3. 可以。</b>第三階段那個 Adder 是算 <b>branch target</b>：(PC + 4) + (sign-extended 立即值 &lt;&lt; 2)。兩個輸入在 ID 就都有了——PC + 4 在 IF/ID 暫存器，立即值在 ID 做完 sign extend。作法：</p><ul><li>把 Adder 與 shift left 2 移到 ID，輸入接 IF/ID 的 PC + 4 與 sign extend 的輸出，結果直接接回 PC 前的多工器。</li><li>ID/EX 不用再傳 PC + 4，EX/MEM 也不用傳 branch target。</li><li>要真正縮短分支的 penalty，還要在 ID 加一個<b>相等比較器</b>比兩個暫存器，提早決定跳不跳；再加 <b>IF.Flush</b> 清掉已抓進來的一道指令。這樣 taken 的 penalty 由 3 個 cycle 降為 1 個（比較器需要的值還沒算好時，仍要 stall 或 forwarding 到 ID）。</li></ul>"
+    },
+    {
+      "id": "nsysu-112-hardware-1",
+      "topics": [
+        "cache-performance",
+        "control-hazards",
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(20% total) Performance Calculations</p><p>1.1 (5%) The miss latency is 10 cycles. If the direct-mapped cache has a two-cycle hit latency, what is the average memory latency with a 15% miss rate?</p><p>1.2 (5%) The miss latency is 10 cycles. If the set-associative cache has a three-cycle hit latency, what the miss rate must the set-associative cache obtain to have a lower average latency than the direct-mapped cache with 15% miss rate?</p><p>1.3 (5%) Consider a workload with 30% branches and a 66.66% branch prediction accuracy (33.33% misprediction rate). You may ignore memory operations. For a simple five-stage pipeline, what is the CPI of this workload assuming a three-cycle misprediction penalty and a single-cycle latency for all other instructions?</p><p>1.4 (5%) Consider a workload with 30% branches and a 66.66% branch prediction accuracy (33.33% misprediction rate). You may ignore memory operations. Calculate under what condition a much deeper pipeline with double the core clock frequency will outperform the shallower pipeline?</p>",
+      "answer": "1.1 3.5 cycles；1.2 miss rate 低於 5%；1.3 CPI = 1.3；1.4 較深管線的 misprediction penalty 小於 16 cycles",
+      "explanation": "<p><b>1.1</b> 平均延遲 = hit time + miss rate × miss penalty = 2 + 0.15 × 10 = <b>3.5 cycles</b>。</p><p><b>1.2</b> 設 miss rate 為 m：3 + 10m &lt; 3.5，得 m &lt; 0.05，要<b>低於 5%</b>。hit 多花 1 個 cycle，miss rate 就得降到原來的三分之一以下才划算。</p><p><b>1.3</b> 每道指令平均的 branch stall = 30% × 33.33% × 3 = 0.1 × 3 = 0.3，CPI = 1 + 0.3 = <b>1.3</b>。</p><p><b>1.4</b> 較深的管線時脈是 2 倍（週期是一半），設 misprediction penalty 為 p 個（自己的）cycle，CPI = 1 + 0.1p。指令數相同，比較「CPI × 週期」：</p><p>(1 + 0.1p) × T/2 &lt; 1.3 × T → 1 + 0.1p &lt; 2.6 → <b>p &lt; 16</b></p><p>也就是只要 misprediction penalty 少於 16 個 cycle，深管線就比較快。等於 CPI 可以惡化到 2.6 以內，才不會把時脈加倍的好處吃光。</p>"
+    },
+    {
+      "id": "nsysu-112-hardware-2",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(15% total) A memory system has four channels, and each channel has two ranks of DRAM chips. Each memory channel is controlled by a separate memory controller. Each rank of DRAM contains eight banks. A bank contains 32K rows. Each row in one bank is 8KB. The minimum retention time among all DRAM rows in the system is 64 ms. In order to ensure that no data is lost, every DRAM row is refreshed once per 64 ms. Every DRAM row refresh is initiated by a command from the memory controller which occupies the command bus on the associated memory channel for 5 ns and the associated bank for 40 ns. Let us consider a 1.024 second span of time. We define utilization (of a resource such as a bus or a memory bank) as the fraction of total time for which a resource is occupied by a refresh command. (Note: For each calculation in this question, you may leave your answer in simplified form in terms of powers of 2 and powers of 10.)</p><p>2.1 (5%) How many refreshes are performed by the memory controllers during the 1.024 second period in total across all four memory channels?</p><p>2.2 (5%) What command bus utilization, across all memory channels, is directly caused by DRAM refreshes?</p><p>2.3 (5%) What bank utilization (on average across all banks) is directly caused by DRAM refreshes?</p>",
+      "answer": "2.1 2<sup>25</sup> 次；2.2 2<sup>12</sup> × 10<sup>−5</sup> = 4.096%；2.3 2<sup>11</sup> × 10<sup>−5</sup> = 2.048%",
+      "explanation": "<p><b>2.1</b> 總 row 數 = 4 channels × 2 ranks × 8 banks × 32K rows = 2<sup>2</sup> × 2<sup>1</sup> × 2<sup>3</sup> × 2<sup>15</sup> = 2<sup>21</sup>。</p><p>1.024 秒裡每個 row 要 refresh 1.024 ÷ 0.064 = 16 = 2<sup>4</sup> 次，總共 2<sup>21</sup> × 2<sup>4</sup> = <b>2<sup>25</sup> 次</b>。</p><p><b>2.2</b> 每個 channel 有自己的 command bus，平均分到 2<sup>25</sup> ÷ 2<sup>2</sup> = 2<sup>23</sup> 次，每次 5 ns：</p><p>2<sup>23</sup> × 5 × 10<sup>−9</sup> ÷ 1.024。因為 1.024 = 2<sup>10</sup> × 10<sup>−3</sup>，所以 = 2<sup>13</sup> × 5 × 10<sup>−6</sup> = 2<sup>12</sup> × 10<sup>−5</sup> = <b>4.096%</b>。</p><p><b>2.3</b> 每個 bank 有 2<sup>15</sup> 個 row，refresh 2<sup>15</sup> × 2<sup>4</sup> = 2<sup>19</sup> 次，每次 40 ns：</p><p>2<sup>19</sup> × 40 × 10<sup>−9</sup> ÷ (2<sup>10</sup> × 10<sup>−3</sup>) = 2<sup>9</sup> × 40 × 10<sup>−6</sup> = 2<sup>11</sup> × 10<sup>−5</sup> = <b>2.048%</b>。</p><p>意思是有 2% 的時間每個 bank 都不能讀寫，只是為了保住資料。row 的 8 KB 大小用不到。</p>"
+    },
+    {
+      "id": "nsysu-112-hardware-3",
+      "topics": [
+        "flynn-taxonomy",
+        "data-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(15% total) A benchmark searches for an entry in a linked list build from the following structure, which contains a key, a pointer to the next node in the linked list, and a pointer to the data entry.</p><pre class=\"code\">struct node  {\n    int  key;\n    struct  node  *next;\n    struct  data  *ptr;\n}</pre><p>The following RISC-V code shows the core of the benchmark, which traverses the linked list and finds an entry with a particular key.</p><pre class=\"code\">loop: LW    x3, 0 (x1)        #  load a key\n      LW    x4, 4 (x1)        #  load the next pointer key\n      SEQ   x3, x3, x2        #  set x3 if x3 == x2\n      BNEZ  x3, end           #  find the entry\n      ADD   x1, x0, x4\n      BNEZ  x4, loop          #  check the next code\nend:</pre><p>We run this benchmark on a single-issue in-order processor. The processor can fetch and issue (dispatch) one instruction per cycle. If an instruction cannot be issued due to a data dependency, the processor stalls. Integer instructions take one cycle to execute and the result can be used in the next cycle. For example, if SEQ is executed in cycle 1, BNEZ can be executed in cycle 2. We also assume that the processor has a perfect branch predictor with no penalty for both taken and not-taken branches.</p><p>3.1 (5%) Assume that the system does not have a cache. Each memory operation directly accesses main memory and takes 50 CPU cycles. The load/store unit is fully pipelined, and non-blocking. After the processor issues a memory operation, it can continue executing instructions until it reaches an instruction that is dependent on an outstanding memory operation. How many cycles does it take to execute one iteration of the loop in steady state?</p><p>3.2 (5%) Now we add zero-overhead multithreading to the pipeline. A processor executes multiple threads, each of which performs an independent search. Hardware mechanisms schedule a thread to execute each cycle. In the first implementation, the processor switches to a different thread every cycle using fixed round robin scheduling. Each of the N threads executes one instruction every N cycle. What is the minimum number of threads that we need to fully utilize the processor, i.e., execute one instruction per cycle?</p><p>3.3 (5%) We change the processor to only switch to a different thread when an instruction cannot execute due to data dependency (data-dependent switching). What is the minimum number of threads to fully utilize the processor now? Note that the processor issues instructions in order in each thread.<br>Hint: consider how many instructions each thread can execute in steady state.</p>",
+      "answer": "3.1 54 cycles；3.2 25 個 thread；3.3 9 個 thread",
+      "explanation": "<p><b>3.1</b> load 在 cycle 1 發出，50 個 cycle 後（cycle 51）結果才能用：</p><div class=\"table-scroll\"><table><tr><th>指令</th><th>發出的 cycle</th><th>原因</th></tr><tr><td>LW x3</td><td>1</td><td></td></tr><tr><td>LW x4</td><td>2</td><td>不必等 x3</td></tr><tr><td>SEQ</td><td>51</td><td>等 x3（停 48 個 cycle）</td></tr><tr><td>BNEZ x3</td><td>52</td><td></td></tr><tr><td>ADD</td><td>53</td><td>x4 在 52 已經回來</td></tr><tr><td>BNEZ x4</td><td>54</td><td></td></tr><tr><td>下一輪 LW x3</td><td>55</td><td></td></tr></table></div><p>一輪 <b>54 cycles</b>，只做了 6 道指令，利用率 11%。</p><p><b>3.2</b> 每個 thread 每 N 個 cycle 發出一道。要完全不 stall，每組相依都要來得及：</p><ul><li>LW x3 → SEQ：隔 2 道指令，2N ≥ 50，N ≥ 25</li><li>LW x4 → ADD：隔 3 道指令，3N ≥ 50，N ≥ 17</li></ul><p>取最嚴格的，最少 <b>25 個 thread</b>。</p><p><b>3.3</b> 每個 thread 可以連續做 SEQ、BNEZ、ADD、BNEZ、LW、LW 共 <b>6 道</b>，直到下一個 SEQ 才卡住、換別人。</p><p>一輪要 54 個 cycle（由 3.1），自己用掉 6 個 cycle，其餘 48 個 cycle 要由別的 thread 填滿：48 ÷ 6 = 8 個，加上自己共 54 ÷ 6 = <b>9 個 thread</b>。</p><p>比 3.2 少很多，因為每次輪到時能多做幾道，load 的等待時間重疊得更好。</p>"
+    },
+    {
+      "id": "nsysu-112-hardware-4",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(15% total) For a given compute kernel, we define a tensor's reuse interval (RI) as the number of different elements of that tensor that have been referenced between each re-reference of the same element. For example, consider the following:</p><pre class=\"code\">for m in [0, M)\n  for n in [0, N)\n    Z[m, n] = A[m] * B[n]</pre><p>Since A's element is used at every iteration of the inner loop, its RI is 1. Each element of B is re-referenced after N references, so its RI is N. Z has \"infinite\" reuse interval (i.e., no data reuse) since no element is re-referenced throughout the computation:</p><p>RI of A = 1<br>RI of B = N<br>RI of Z = infinite / no reuse</p><p>4.1 (5%) Consider the following Matrix-Matrix multiply pseudocode, which multiplies two dense matrices A and B to produce Z:</p><pre class=\"code\">;; Multiply two matrices A and B to produce Z\n;; First matrix A is M×K\n;; Second matrix B is K×N\n;; Thus, resulting matrix Z is M×N\nfor m in [0, M)\n  for n in [0, N)\n    for k in [0, K)\n      Z[m, n] += A[m, k] * B[k, n]</pre><p>What are the reuse intervals for the three matrices? Provide your answers in terms of M, N, and K.</p><p>4.2 (5%) Now consider the following where we re-order the loop nest:</p><pre class=\"code\">for k in [0, K)\n  for m in [0, M)\n    for n in [0, N)\n      Z[m, n] += A[m, k] * B[k, n]</pre><p>What are the reuse intervals for the three matrices? Provide your answers in terms of M, N, and K.</p><p>4.3 (5%) Now consider the following scenario:</p><ul><li>M = 500, N = 1000, and K = 30</li><li>A, B, and Z are dense matrices.</li><li>The matrices are resident in DRAM at the beginning of the computation kernel.</li></ul><p>Your wish to design a matrix-matrix multiply accelerator given the above assumptions. Your goal is to maximize compute intensity, defined as the average number of computations you perform per DRAM access. You are given the following hardware budget:</p><ul><li>A multiply-accumulate (MAC) unit with a flip-flop on each input and the output.</li><li>An SRAM array large enough to store 32 elements.</li></ul><p>Which order of loop nest in Questions 4.1 or 4.2, would you choose, and given the order how would you partition the SRAM budget among the different elements to maximize compute intensity? You can reorder the loop nests from Questions 4.1 and 4.2, but do not add more loops (e.g., no tiling).</p>",
+      "answer": "4.1 Z：1、A：K、B：NK；4.2 Z：MN、A：1、B：N；4.3 選 4.1 的順序（m → n → k），SRAM 用 30 格存 A 的一整列，Z 放在 MAC 輸出的 flip-flop，B 不存",
+      "explanation": "<p>看「同一個元素再被用到之前，中間用過這個矩陣的幾個不同元素」。沒有出現在下標裡的迴圈變數，就是造成重複使用的那一層。</p><p><b>4.1（m、n、k）</b></p><ul><li>Z[m, n]：下標沒有 k，最內層 k 變動時一直是同一個 → RI = <b>1</b></li><li>A[m, k]：下標沒有 n，n 前進一次、k 跑完一輪才再用到 → RI = <b>K</b></li><li>B[k, n]：下標沒有 m，n 和 k 都跑完才再用到 → RI = <b>NK</b></li></ul><p><b>4.2（k、m、n）</b></p><ul><li>Z[m, n]：下標沒有 k，k 在最外層 → RI = <b>MN</b></li><li>A[m, k]：下標沒有最內層的 n → RI = <b>1</b></li><li>B[k, n]：下標沒有 m，n 跑完一輪再用到 → RI = <b>N</b></li></ul><p><b>4.3</b> 能重複使用的條件是 RI 放得進 SRAM（32 格）或 flip-flop（1 格）：</p><div class=\"table-scroll\"><table><tr><th>順序</th><th>Z 的 RI</th><th>A 的 RI</th><th>B 的 RI</th><th>能重用的</th></tr><tr><td>4.1</td><td>1（可）</td><td>K = 30（可）</td><td>NK = 30,000（不行）</td><td><b>Z 和 A</b></td></tr><tr><td>4.2</td><td>MN = 500,000（不行）</td><td>1（可）</td><td>N = 1000（不行）</td><td>只有 A</td></tr></table></div><p>選 <b>4.1 的順序</b>：</p><ul><li><b>Z</b>：累加值留在 MAC 輸出的 flip-flop，K 次加完才寫回一次。</li><li><b>A</b>：用 <b>SRAM 的 30 格</b>存第 m 列 A[m, 0..29]，N 次內層迴圈都能重用。</li><li><b>B</b>：每次都從 DRAM 讀，不佔 SRAM（剩下 2 格用不到）。</li></ul><p>計算量 MNK = 15,000,000 次 MAC；DRAM 存取 = B 15,000,000 + A（MK）15,000 + Z（MN）500,000 = 15,515,000 次。compute intensity ≈ <b>0.967</b>。</p><p>（也可以把 4.1 的外兩層對調成 n、m、k，改成存 B 的一行 30 格、A 每次讀；但 B 共要載入 NK = 30,000 個，比 A 的 15,000 多，compute intensity 0.966 略差。）</p>"
+    },
+    {
+      "id": "nsysu-112-hardware-5",
+      "topics": [
+        "cache-coherence",
+        "multiprocessors"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(15% total) Considering a system which applies the Sequential Consistency (SC). Suppose that three processes, P1, P2 and P3 are applied with different processors on a system (the values of RA, RB, RC were all zeros before the execution):</p><div class=\"table-scroll\"><table><tr><th>P1</th><th>P2</th><th>P3</th></tr><tr><td>P1.1: ST (A), 1</td><td>P2.1: ST (B), 1</td><td>P3.1: ST (C), 1</td></tr><tr><td>P1.2: LD RC, (C)</td><td>P2.2: LD RA, (A)</td><td>P3.2: LD RB, (B)</td></tr></table></div><p>After all processes are executed, it is possible for the system to have multiple machine states. For example, {RA, RB, RC} = {1,1,1} is possible if the execution sequence of instructions is P1.1→P2.1→P3.1→P1.2→P2.2→P3.2. Also, {RA, RB, RC}= {1,1,0} is possible if the sequence is P1.1 → P1.2 → P2.1 → P3.1 → P2.2 → P3.2. For each state of {RA, RB, RC}: {0,0,0} {0,1,0} {1,0,0} {0,0,1}, specify the execution sequence of instructions that results in the corresponding state. If the state is NOT possible with SC, just put X.</p>",
+      "answer": "{0,0,0}：X；{0,1,0}：P2.1→P2.2→P1.1→P1.2→P3.1→P3.2；{1,0,0}：P1.1→P1.2→P3.1→P3.2→P2.1→P2.2；{0,0,1}：P3.1→P3.2→P2.1→P2.2→P1.1→P1.2",
+      "explanation": "<p><b>Sequential consistency（循序一致性）</b>：所有指令像排成一條線依序執行，而且同一個處理器的指令保持程式順序（P<i>i</i>.1 在 P<i>i</i>.2 之前）。</p><p>讀到 0 代表「load 在對應的 store 之前」，讀到 1 代表「在之後」：</p><ul><li>RA = 0：P2.2 在 P1.1 之前</li><li>RB = 0：P3.2 在 P2.1 之前</li><li>RC = 0：P1.2 在 P3.1 之前</li></ul><p><b>{0,0,0}：X</b>。三個條件加上程式順序會繞成一圈：P1.1 → P1.2 → P3.1 → P3.2 → P2.1 → P2.2 → P1.1，P1.1 要在自己之前，不可能。</p><p><b>{0,1,0}</b>：RA = 0 要 P2 全部在 P1 之前，RC = 0 要 P1 全部在 P3 之前，順序只能是 P2、P1、P3：<b>P2.1→P2.2→P1.1→P1.2→P3.1→P3.2</b>。</p><p><b>{1,0,0}</b>：RC = 0 要 P1 在 P3 前，RB = 0 要 P3 在 P2 前：<b>P1.1→P1.2→P3.1→P3.2→P2.1→P2.2</b>。</p><p><b>{0,0,1}</b>：RB = 0 要 P3 在 P2 前，RA = 0 要 P2 在 P1 前：<b>P3.1→P3.2→P2.1→P2.2→P1.1→P1.2</b>。</p><p>這三種狀態各自只有唯一一種排法；8 種狀態裡只有 {0,0,0} 不會出現。</p>"
+    },
+    {
+      "id": "nsysu-112-hardware-6",
+      "topics": [
+        "cache-mapping",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 112,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "6",
+        "paper": "nsysu-112-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_112_hardware.pdf"
+      },
+      "question": "<p>(20% total) Assuming that you want to design a more efficient, machine-specific implementation of an algorithm by observing an existing cache system. The patterns that access various bytes in the system can be used to determine the cache characteristics. However, the only statistic that you can collect on this system is cache hit rate after performing the access patterns as listed below:</p><div class=\"table-scroll\"><table><tr><th>Sequence No.</th><th>Addresses Accessed (Oldest to Youngest)</th><th>Hit Rate</th></tr><tr><td>1</td><td>0, 4, 8, 16, 64, 128</td><td>1/2</td></tr><tr><td>2</td><td>31, 8192, 63, 16384, 4096, 8192, 64, 16384</td><td>5/8</td></tr><tr><td>3</td><td>32768, 0, 129, 1024, 3072, 8192</td><td>1/3</td></tr></table></div><p>Assume that the cache is initially empty at the beginning of the first sequence, but not at the beginning of the second and third sequences. The sequences are executed back-to-back, i.e., no other accesses take place between the three sequences. Thus, at the beginning of the second (third) sequence, the contents are the same as at the end of the first (second) sequence. Based on what you observe, what are the following characteristics of the cache? Explain to get points!</p><p>6.1 (5%) Cache block size (8, 16, 32, 64, or 128 B)?</p><p>6.2 (5%) Cache associativity (1-, 2-, 4-, or 8-way)?</p><p>6.3 (5%) Cache size (4 or 8 KB)?</p><p>6.4 (5%) Cache replacement policy (LRU or FIFO)?</p>",
+      "answer": "6.1 64 B；6.2 4-way；6.3 8 KB；6.4 LRU",
+      "explanation": "<p><b>6.1 block size = 64 B</b>：序列 1 命中 3 次。0 一定 miss。</p><ul><li>64 B：4、8、16 都和 0 同一個 block，命中；64、128 是新的 block，miss → 剛好 3 次。</li><li>8 B 只有 4 命中（1 次）；16 B 是 4、8（2 次）；32 B 也是 4、8、16 命中，<b>3 次</b>，要靠序列 2 排除；128 B 連 64 也命中（4 次）。</li></ul><p>排除 32 B：序列 2 的 63 在 32 B 時屬於另一個 block（32–63），會 miss，那最多只有 31、8192（第二次）、64、16384（第二次）4 次命中，到不了 5 次。所以是 64 B。</p><p><b>6.2 associativity = 4-way</b>：0、8192、16384、4096 不管哪一種大小都對到 set 0。序列 2 要 5 次命中，只可能是 31、63（和 0 同 block）、64，加上<b>第二次</b>的 8192 和 16384。0、8192、16384、4096 四個 block 要同時留在 set 0，<b>至少 4-way</b>。</p><p>再看序列 3 的 0：若是 8-way，set 0 還有空位，32768 放進去不會擠掉 0，於是 0、129、8192 都命中（3/6），和 1/3 不合。所以是 <b>4-way</b>。</p><p><b>6.3、6.4：8 KB、LRU</b>：序列 3 要命中 2 次。129 和 128 同一個 block，必定命中；32768、0、1024、3072 都 miss（0 已被 32768 擠掉），所以<b>最後的 8192 必須命中</b>。</p><div class=\"table-scroll\"><table><tr><th>4-way 的情況</th><th>序列 3 中 set 0 的變化（由舊到新）</th><th>8192</th></tr><tr><td><b>8 KB、LRU</b></td><td>序列 2 結束：0、4096、8192、16384；32768 擠掉 0；0 擠掉 4096；1024、3072 在 set 16，不影響</td><td><b>hit</b>（2/6）</td></tr><tr><td>8 KB、FIFO</td><td>序列 2 結束：0、8192、16384、4096；32768 擠掉 0；0 擠掉 <b>8192</b></td><td>miss（1/6）</td></tr><tr><td>4 KB</td><td>只有 16 個 set，1024、3072 也對到 set 0，再擠掉兩個（包含 8192）</td><td>miss（1/6）</td></tr></table></div><p>只有 <b>8 KB 加 LRU</b> 符合。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-1",
+      "topics": [
+        "amdahls-law",
+        "multiprocessors"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(8% total) When parallelizing an application, the ideal speedup is speeding up by the number of processors. This is limited by two things: percentage of the application that can be parallelized and the cost of communication. If 80% of the application is parallelizable, answer the following questions.</p><p>1.1 (4%) What is the speedup with 8 processors, ignoring the cost of communication?</p><p>1.2 (4%) What is the speedup with 8 processors if, for every time the number of processors is doubled, the communication overhead is increased by 0.5% of the original execution time?</p>",
+      "answer": "1.1 約 3.33；1.2 約 3.17",
+      "explanation": "<p>設原本的執行時間是 1。</p><p><b>1.1</b> <b>Amdahl's law</b>：新時間 = 0.2 + 0.8 ÷ 8 = 0.3，speedup = 1 ÷ 0.3 ≈ <b>3.33</b>。</p><p><b>1.2</b> 1 → 2 → 4 → 8，處理器加倍了 log<sub>2</sub>8 = 3 次，通訊成本 3 × 0.5% = 0.015。</p><p>新時間 = 0.2 + 0.1 + 0.015 = 0.315，speedup = 1 ÷ 0.315 ≈ <b>3.17</b>。</p><p>用 8 個處理器只快 3 倍多，主因是 20% 的循序部分（佔了新時間的三分之二）；通訊成本的影響相對較小。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-2",
+      "topics": [
+        "multiprocessors"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(8% total) Assume a hypothetical GPU with the following characteristics:</p><ul><li>Clock rate 2.0 GHz</li><li>Contains 16 SIMD processors, each containing 16 single-precision floating-point units</li><li>Has 600 GB/sec off-chip memory bandwidth</li></ul><p>2.1 (4%) Without considering memory bandwidth, what is the peak single-precision floating-point throughput for this GPU in GFLOPS/sec, assuming that all memory latencies can be hidden?</p><p>2.2 (4%) Is this throughput sustainable given the memory bandwidth limitation? Please explain your reasons clearly.</p>",
+      "answer": "2.1 512 GFLOPS/sec；2.2 不能維持：每次運算 12 bytes 需要 6144 GB/s，約為可用頻寬的 10 倍",
+      "explanation": "<p><b>2.1</b> 峰值 = 2.0 GHz × 16 個 SIMD 處理器 × 16 個浮點單元 = <b>512 GFLOPS/sec</b>。</p><p><b>2.2 不能。</b>假設每次單精度運算要讀 2 個運算元、寫 1 個結果，各 4 bytes，共 12 bytes 都要經過外部記憶體：</p><p>需要的頻寬 = 512 G × 12 bytes = 6144 GB/s，遠大於 600 GB/s（約 10.2 倍）。</p><p>記憶體只供得起 600 ÷ 12 = <b>50 GFLOPS/sec</b>，不到峰值的 10%。要接近峰值，資料必須大多重複使用晶片內的暫存器、cache 或 local memory，也就是每從記憶體拿 1 個 byte 至少要做 512 ÷ 600 ≈ 0.85 次浮點運算。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-3",
+      "topics": [
+        "pipelining"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(18% total) Assume that individual stages of the datapath have the following latencies, and instructions executed by the processor are broken down as the following percentages:</p><div class=\"table-scroll\"><table><tr><th>IF</th><th>ID</th><th>EX</th><th>MEM</th><th>WB</th></tr><tr><td>250 ps</td><td>150 ps</td><td>350 ps</td><td>300 ps</td><td>200 ps</td></tr></table></div><div class=\"table-scroll\"><table><tr><th>alu</th><th>beq</th><th>lw</th><th>sw</th></tr><tr><td>45%</td><td>10%</td><td>25%</td><td>20%</td></tr></table></div><p>3.1 (4%) What is the clock cycle time in a non-pipelined and pipelined processor, respectively?</p><p>3.2 (4%) What is the individual total latency of the following two instructions: <b>lw</b>, <b>beq</b> in a non-pipelined and pipelined processor?</p><p>3.3 (6%) Assuming there are no stalls or hazards, what is the total execution time of the following four instructions: <b>lw</b>, <b>sw</b>, <b>add</b>, <b>beq</b> in a non-pipelined and pipelined processor, respectively?</p><p>3.4 (4%) Assuming there are no stalls or hazards, what is the utilization of the data memory and the write-register port of the “Register” unit?</p>",
+      "answer": "3.1 1250 ps、350 ps；3.2 lw 與 beq 都是 non-pipelined 1250 ps、pipelined 1750 ps；3.3 5000 ps、2800 ps；3.4 data memory 45%、write-register port 70%",
+      "explanation": "<p><b>3.1</b> non-pipelined（single-cycle）要在一個週期走完全部：250 + 150 + 350 + 300 + 200 = <b>1250 ps</b>。pipelined 由最慢的 EX 決定：<b>350 ps</b>。</p><p><b>3.2</b> non-pipelined 週期固定，不論哪種指令都要一個週期：lw、beq 都是 <b>1250 ps</b>（beq 實際只用到 IF、ID、EX，其餘時間閒置）。pipelined 每道指令都走 5 個階段：5 × 350 = <b>1750 ps</b>，lw、beq 相同。單一指令的延遲反而變長了。</p><p><b>3.3</b></p><ul><li>non-pipelined：4 × 1250 = <b>5000 ps</b></li><li>pipelined：第一道 5 個 cycle，之後每 cycle 完成一道，共 5 + 3 = 8 個 cycle，8 × 350 = <b>2800 ps</b>（快 1.79 倍）</li></ul><p><b>3.4</b> 沒有 stall，每個 cycle 都有一道指令經過每個階段：</p><ul><li>data memory：只有 lw、sw 用到，25% + 20% = <b>45%</b></li><li>write-register port：寫暫存器的有 alu、lw，45% + 25% = <b>70%</b></li></ul>"
+    },
+    {
+      "id": "nsysu-113-hardware-4",
+      "topics": [
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(15% total) The importance of having a good branch predictor depends on how often conditional branches are executed. Together with branch predictor accuracy, this will determine how much time is spent stalling due to mispredicted branches. Assume that the breakdown of dynamic instructions into various instruction categories is as follows:</p><div class=\"table-scroll\"><table><tr><th>R-Type</th><th>BEQ</th><th>JMP</th><th>LW</th><th>SW</th></tr><tr><td>40%</td><td>20%</td><td>5%</td><td>25%</td><td>10%</td></tr></table></div><p>Also, assume the following branch predictor accuracies:</p><div class=\"table-scroll\"><table><tr><th>Always-Taken</th><th>Always-Not-Taken</th><th>2-Bit</th></tr><tr><td>40%</td><td>60%</td><td>80%</td></tr></table></div><p>4.1 (5%) Assume no stall cycle is required when branch prediction is correct. Stall cycles due to mispredicted branches increase the CPI. What is the extra CPI due to mispredicted branches with the always-taken predictor? Assume that branch outcomes are determined in the EX stage of a basic 5-stage pipelined processor, that there are no data hazards, and that no delay slots are used.</p><p>4.2 (5%) Repeat 4.1 for the 2-bit predictor.</p><p>4.3 (5%) With the always-taken predictor, what speedup would be achieved if we could convert half of the branch instructions in a way that replaces a branch instruction with an ALU instruction? Assume that correctly and incorrectly predicted instructions have the same chance of being replaced.</p>",
+      "answer": "以 misprediction penalty 2 個 cycle 計算：4.1 0.24；4.2 0.08；4.3 約 1.107（penalty 待確認：若以 3 個 cycle 計算，為 0.36、0.12、約 1.153）",
+      "explanation": "<p>分支在 <b>EX</b> 階段結束才知道結果，這時後面已經抓錯 2 道（分別在 ID、IF），猜錯要 flush 2 道，penalty = <b>2 cycles</b>。只看 BEQ 的 20%（JMP 一定跳，不算預測錯誤）。</p><p><b>4.1</b> always-taken 猜錯率 1 − 40% = 60%：extra CPI = 20% × 60% × 2 = <b>0.24</b>。</p><p><b>4.2</b> 2-bit 猜錯率 20%：20% × 20% × 2 = <b>0.08</b>，只有 always-taken 的三分之一。</p><p><b>4.3</b> 一半的 branch 換成 ALU 指令，指令總數不變，branch 剩 10%：</p><ul><li>原本 CPI = 1 + 0.24 = 1.24</li><li>改後 CPI = 1 + 10% × 60% × 2 = 1.12</li></ul><p>speedup = 1.24 ÷ 1.12 ≈ <b>1.107</b>。</p><p>（待確認：如果 EX 算出的結果要先存進 EX/MEM，到 MEM 才改 PC，penalty 就是 3 個 cycle，答案變成 0.36、0.12、1.36 ÷ 1.18 ≈ 1.153。卷首說明允許自行假設，作答時寫清楚即可。）</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-5",
+      "topics": [
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(15% total) Caches are important to providing a high-performance memory hierarchy to processors. Below is a list of 32-bit memory address references, given as word addresses.</p><p>3, 180, 43, 2, 191, 88, 190, 14, 181, 44, 186, 253</p><p>5.1 (9%) For each of these references, identify the binary address, the tag, and the index given a direct-mapped cache with two-word blocks and a total size of 8 blocks. Also list if each reference is a hit or a miss, assuming the cache is initially empty.</p><div class=\"table-scroll\"><table><tr><th>Word Address</th><th>Binary Address</th><th>Tag</th><th>Index</th><th>Hit/Miss</th></tr><tr><td>3</td><td>0000 0011</td><td>0</td><td>3</td><td>Miss</td></tr><tr><td>180</td><td></td><td></td><td></td><td></td></tr><tr><td>43</td><td></td><td></td><td></td><td></td></tr><tr><td>2</td><td></td><td></td><td></td><td></td></tr><tr><td>191</td><td></td><td></td><td></td><td></td></tr><tr><td>…</td><td></td><td></td><td></td><td></td></tr><tr><td>181</td><td></td><td></td><td></td><td></td></tr><tr><td>44</td><td></td><td></td><td></td><td></td></tr><tr><td>186</td><td></td><td></td><td></td><td></td></tr><tr><td>253</td><td></td><td></td><td></td><td></td></tr></table></div><p>（註：原卷表格範例列的 Index 印成 3，依題目條件應為 1）</p><p>5.2 (6%) How many total bits are required for a direct-mapped cache with 32 KiB of data, 8-word blocks, and 32-bit address?</p>",
+      "answer": "5.1 命中 2、190、181 三次，其餘 9 次 miss；5.2 280,576 bits（274 Kibits）",
+      "explanation": "<p><b>5.1</b> 位址是 word address。2-word block → offset 1 bit（最低位）；8 個 block → index 3 bits；其餘是 tag：</p><pre class=\"formula\">1011 | 010 | 0      （180）\n tag  index offset</pre><div class=\"table-scroll\"><table><tr><th>位址</th><th>二進位</th><th>Tag</th><th>Index</th><th>結果</th></tr><tr><td>3</td><td>0000 0011</td><td>0</td><td>1</td><td>Miss</td></tr><tr><td>180</td><td>1011 0100</td><td>11</td><td>2</td><td>Miss</td></tr><tr><td>43</td><td>0010 1011</td><td>2</td><td>5</td><td>Miss</td></tr><tr><td>2</td><td>0000 0010</td><td>0</td><td>1</td><td><b>Hit</b></td></tr><tr><td>191</td><td>1011 1111</td><td>11</td><td>7</td><td>Miss</td></tr><tr><td>88</td><td>0101 1000</td><td>5</td><td>4</td><td>Miss</td></tr><tr><td>190</td><td>1011 1110</td><td>11</td><td>7</td><td><b>Hit</b></td></tr><tr><td>14</td><td>0000 1110</td><td>0</td><td>7</td><td>Miss</td></tr><tr><td>181</td><td>1011 0101</td><td>11</td><td>2</td><td><b>Hit</b></td></tr><tr><td>44</td><td>0010 1100</td><td>2</td><td>6</td><td>Miss</td></tr><tr><td>186</td><td>1011 1010</td><td>11</td><td>5</td><td>Miss</td></tr><tr><td>253</td><td>1111 1101</td><td>15</td><td>6</td><td>Miss</td></tr></table></div><p>命中的是 2（和 3 同一個 block）、190（和 191 同）、181（和 180 同），共 <b>3 hits、9 misses</b>。題目範例列寫 3 的 index 是 3，但 0000 0011 去掉 offset 後 index 是 001 = 1，應是印錯。</p><p><b>5.2</b> block 8 words = 32 bytes，offset 5 bits；block 數 = 32 KiB ÷ 32 B = 1024，index 10 bits；tag = 32 − 10 − 5 = 17 bits。</p><p>每個 block = 資料 256 + tag 17 + valid 1 = 274 bits，共 1024 × 274 = <b>280,576 bits</b>，比純資料多 7%。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-6",
+      "topics": [
+        "cache-performance",
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "6",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(16% total) Assume that the CPI with a perfect cache is 2.0, the clock cycle time is 1.0 ns, there are 1.5 memory references per instruction, the size of both caches is 64 KB, and both have a block size of 64 bytes. One cache is direct mapped and the other is two-way set associative. Since the speed of the CPU is tied directly to the speed of a cache hit, assume the CPU clock cycle time must be stretched 1.3 times to accommodate the selection multiplexor of the set-associative cache. To the first approximation, the cache miss penalty is 80 ns for either cache organization. Assume the hit time is 1 clock cycle, the miss rate of a direct-mapped 64 KB cache is 1.5%, and the miss rate for a two-way set-associative cache of the same size is 1.1%.</p><p>6.1 (8%) Calculate the average memory access time for these two different cache organizations.</p><p>6.2 (8%) Calculate the CPU performance in terms of CPU time.</p>",
+      "answer": "6.1 direct-mapped 2.2 ns、2-way 2.18 ns；6.2 direct-mapped 3.8 × IC ns、2-way 3.92 × IC ns，direct-mapped 快約 3%",
+      "explanation": "<p><b>6.1</b> AMAT = hit time + miss rate × miss penalty</p><ul><li>direct-mapped：1.0 + 1.5% × 80 = <b>2.2 ns</b></li><li>2-way：1.0 × 1.3 + 1.1% × 80 = 1.3 + 0.88 = <b>2.18 ns</b>（略好）</li></ul><p><b>6.2</b> CPU time = IC × (CPI × 週期 + 每道指令的記憶體存取次數 × miss rate × miss penalty)</p><ul><li>direct-mapped：IC × (2.0 × 1.0 + 1.5 × 1.5% × 80) = IC × (2.0 + 1.8) = <b>3.8 IC ns</b></li><li>2-way：IC × (2.0 × 1.3 + 1.5 × 1.1% × 80) = IC × (2.6 + 1.32) = <b>3.92 IC ns</b></li></ul><p>3.92 ÷ 3.8 ≈ 1.03，<b>direct-mapped 反而快約 3%</b>。AMAT 是 2-way 較好，但它把時脈拖慢，連不存取資料的部分也跟著變慢，所以最後還是要看 CPU time。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-7-1",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "7.1",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(8%) Consider the virtual memory system. The following list provides parameters of a virtual memory system.</p><div class=\"table-scroll\"><table><tr><th>Virtual Address (bits)</th><th>Physical DRAM Installed</th><th>Page Size</th><th>PTE Size (byte)</th></tr><tr><td>42</td><td>16 GiB</td><td>4 KiB</td><td>4</td></tr></table></div><p>For a single-level page table, how many page table entries (PTEs) are needed? How much physical memory is needed for storing the page table?</p>",
+      "answer": "2<sup>30</sup> 個 PTE；4 GiB",
+      "explanation": "<p>page 4 KiB = 2<sup>12</sup> bytes，offset 12 bits，virtual page number 有 42 − 12 = 30 bits，所以要 <b>2<sup>30</sup> 個 PTE</b>（約 10.7 億個）。</p><p>page table 大小 = 2<sup>30</sup> × 4 bytes = 2<sup>32</sup> bytes = <b>4 GiB</b>。</p><p>只為了一個 process 的 page table 就佔掉 16 GiB 記憶體的四分之一，所以實務上要用 multi-level page table。實體記憶體的大小不影響 PTE 的數量。</p>"
+    },
+    {
+      "id": "nsysu-113-hardware-7-2",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 113,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "7.2",
+        "paper": "nsysu-113-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_113_hardware.pdf"
+      },
+      "question": "<p>(12%) Consider the virtual memory system. The following data constitutes a stream of virtual address as seen on a system. Assume 4 KiB pages, a 4-entry fully associative TLB, and true LRU replacement. If pages must be brought in from disk, increment the next largest page number.</p><p>TLB</p><div class=\"table-scroll\"><table><tr><th>Valid</th><th>Tag</th><th>Physical Page Number</th></tr><tr><td>1</td><td>11</td><td>12</td></tr><tr><td>1</td><td>7</td><td>4</td></tr><tr><td>1</td><td>3</td><td>6</td></tr><tr><td>0</td><td>4</td><td>9</td></tr></table></div><p>Page table</p><div class=\"table-scroll\"><table><tr><th>Valid</th><th>Physical Page or in Disk</th></tr><tr><td>1</td><td>5</td></tr><tr><td>0</td><td>Disk</td></tr><tr><td>0</td><td>Disk</td></tr><tr><td>1</td><td>6</td></tr><tr><td>1</td><td>9</td></tr><tr><td>1</td><td>11</td></tr><tr><td>0</td><td>Disk</td></tr><tr><td>1</td><td>4</td></tr><tr><td>0</td><td>Disk</td></tr><tr><td>0</td><td>Disk</td></tr><tr><td>1</td><td>3</td></tr><tr><td>1</td><td>12</td></tr></table></div><p>Given the following address stream: 4669, 13916, …, and the initial TLB and page table states provided above, show the final state of the system. Also list for each reference if it is a hit in the TLB, a hit in the page table, or a page fault.（作答表的欄位：Address、Virtual Page、TLB H/M、TLB（Valid、Tag、Physical Page Number），列出 4669 與 13916 兩個位址）</p>",
+      "answer": "4669：virtual page 1，TLB miss、page fault，載入到 physical page 13；13916：virtual page 3，TLB hit。最後 TLB 為 (11→12)、(7→4)、(3→6)、(1→13)，全部 valid",
+      "explanation": "<p>virtual page = 位址 ÷ 4096 取整數。</p><p><b>4669</b>：4669 ÷ 4096 = 1 餘 573，virtual page <b>1</b>。</p><ul><li>TLB 沒有 tag 1 → <b>TLB miss</b>。</li><li>查 page table 第 1 列：Valid = 0、在 Disk → <b>page fault</b>。</li><li>從磁碟載入，實體頁號用「目前最大的 12 再加 1」= <b>13</b>。page table 第 1 列改成 (1, 13)。</li><li>放進 TLB：第 4 格 Valid = 0 是空的，直接用它，不必換掉別人。</li></ul><p><b>13916</b>：13916 ÷ 4096 = 3 餘 1628，virtual page <b>3</b>，TLB 有 tag 3 → <b>TLB hit</b>，physical page 6，內容不變（只更新 LRU 順序）。</p><div class=\"table-scroll\"><table><tr><th>Address</th><th>Virtual Page</th><th>結果</th><th>TLB（Valid、Tag、PPN）</th></tr><tr><td>4669</td><td>1</td><td>TLB miss、page table miss、page fault</td><td>(1, 11, 12)、(1, 7, 4)、(1, 3, 6)、<b>(1, 1, 13)</b></td></tr><tr><td>13916</td><td>3</td><td>TLB hit</td><td>(1, 11, 12)、(1, 7, 4)、(1, 3, 6)、(1, 1, 13)</td></tr></table></div><p>page table 只有第 1 列由 (0, Disk) 變成 <b>(1, 13)</b>，其餘不變。</p>"
+    },
+    {
+      "id": "nsysu-114-hardware-1",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(18%) A memory system is composed of <b>eight banks</b>, and each bank contains <b>2<sup>16</sup></b> rows. Every DRAM row refresh is initiated by a command from the memory controller, and it refreshes a single row in a single DRAM bank. Each refresh command keeps the command bus busy for <b>5ns</b>. We define <b>command bus utilization</b> as the fraction of total execution time during which the command bus is occupied.</p><p>1.1 (6%) Given that the refresh interval is <b>64ms</b>, calculate the command bus utilization of refresh commands. Show your work step-by-step.</p><p>1.2 (12%) If <b>70%</b> of all rows can withstand a refresh interval of <b>256ms</b>, how does the command bus utilization of refresh command change? Calculate the reduction (1 − new / old) in bus utilization. Show your work step-by-step.</p>",
+      "answer": "1.1 4.096%；1.2 降為 1.9456%，減少 52.5%",
+      "explanation": "<p><b>1.1</b></p><ul><li>總 row 數 = 8 × 2<sup>16</sup> = 2<sup>19</sup> = 524,288，每個 row 每 64 ms 要 refresh 一次。</li><li>64 ms 內 bus 被佔用 2<sup>19</sup> × 5 ns = 2,621,440 ns ≈ 2.62 ms。</li><li>utilization = 2.62144 ms ÷ 64 ms = <b>4.096%</b>。</li></ul><p><b>1.2</b> 看 256 ms 這段時間內每個 row 要 refresh 幾次：</p><ul><li>30% 的 row 仍是 64 ms 一次 → 256 ÷ 64 = 4 次</li><li>70% 的 row 改成 256 ms 一次 → 1 次</li></ul><p>平均每個 row 0.3 × 4 + 0.7 × 1 = 1.9 次，原本是 4 次，所以 new / old = 1.9 ÷ 4 = 0.475。</p><p>新的 utilization = 4.096% × 0.475 = <b>1.9456%</b>，減少 1 − 0.475 = <b>52.5%</b>。</p><p>也就是只要分辨出哪些 row 撐得比較久，就能省掉一半以上的 refresh。</p>"
+    },
+    {
+      "id": "nsysu-114-hardware-2",
+      "topics": [
+        "virtual-memory"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(14%) Assume we have a virtual memory detailed as follows:</p><ul><li>256 MiB Physical Address Space</li><li>4 GiB Virtual Address Space</li><li>1 KiB page size</li><li>A TLB with 4 sets that is 8-way associative with LRU replacement</li></ul><p>2.1 (10%) How many bits will be used for <b>page offset</b>, <b>Virtual Page Number (VPN)</b>, <b>Physical Page Number (PPN)</b>, <b>TLB index</b>, and <b>TLB tag</b>?</p><p>2.2 (4%) How many entries are in this page table?</p>",
+      "answer": "2.1 page offset 10、VPN 22、PPN 18、TLB index 2、TLB tag 20 bits；2.2 2<sup>22</sup> 個（4,194,304）",
+      "explanation": "<p><b>2.1</b></p><ul><li>虛擬位址：4 GiB = 2<sup>32</sup> → 32 bits；實體位址：256 MiB = 2<sup>28</sup> → 28 bits</li><li><b>page offset</b>：1 KiB = 2<sup>10</sup> → <b>10 bits</b></li><li><b>VPN</b>：32 − 10 = <b>22 bits</b></li><li><b>PPN</b>：28 − 10 = <b>18 bits</b></li><li><b>TLB index</b>：4 個 set = 2<sup>2</sup> → <b>2 bits</b></li><li><b>TLB tag</b>：TLB 用 VPN 查，22 − 2 = <b>20 bits</b>（幾 way 不影響）</li></ul><p><b>2.2</b> 每個 virtual page 一個 entry：2<sup>22</sup> = <b>4,194,304 個</b>。注意看的是虛擬位址空間，和實體記憶體大小無關。</p>"
+    },
+    {
+      "id": "nsysu-114-hardware-3",
+      "topics": [
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(18%) Assume a machine with a <b>7-stage</b> pipeline. Assume that branches are resolved in the sixth stage. Assume that 20% of instructions are branches.</p><p>3.1 (4%) How many instructions of wasted work are there per branch misprediction on this machine?</p><p>3.2 (4%) Assume <b>N</b> instructions are on the correct path of a program and assume a branch predictor accuracy of <b>A</b>. Write the equation for the number of instructions that are fetched on this machine in terms of <b>N</b> and <b>A</b>. (Show your work step by step)</p><p>3.3 (4%) Let's say we modify the machine so that it uses dual path execution (where an equal number of instructions are fetched from each of the two branch paths). Assume branches are resolved before new branches are fetched. Write how many instructions would be fetched in this case, as a function of <b>N</b>. (Show your work step by step)</p><p>3.4 (6%) Now let's say that the machine combines branch prediction and dual path execution in the following way: A branch confidence estimator is used to gauge how confident the machine is of the prediction made for a branch. When confidence in a prediction is high, the branch predictor's prediction is used to fetch the next instruction; when confidence in a prediction is low, dual path execution is used instead. Assume that the confidence estimator estimates a fraction <b>C</b> of the branch predictions have high confidence, and that the probability that the confidence estimator is wrong in its high confidence estimation is <b>M</b>. Write how many instructions would be fetched in this case, as a function of <b>N</b>, <b>A</b>, <b>C</b>, and <b>M</b>. (Show your work step by step)</p>",
+      "answer": "3.1 5 道；3.2 N + 0.2N(1 − A) × 5 = N(2 − A)；3.3 N + 0.2N × 5 = 2N；3.4 N + 0.2N × 5 × [CM + (1 − C)] = N(2 − C + CM)",
+      "explanation": "<p><b>3.1</b> 分支走到第 6 階段才知道結果，這時第 1–5 階段裡裝的都是後來才抓的指令，猜錯就全部作廢：<b>5 道</b>。</p><p><b>3.2</b> 總共抓的指令 = 正確路徑 N 道 + 浪費的。分支有 0.2N 個，猜錯的比例 1 − A，每次浪費 5 道：</p><p>N + 0.2N × (1 − A) × 5 = N + N(1 − A) = <b>N(2 − A)</b></p><p><b>3.3</b> dual path 不預測，遇到分支兩條路都抓，直到分支決定為止；錯的那一條也抓了 5 道，<b>每個</b>分支都浪費 5 道：</p><p>N + 0.2N × 5 = <b>2N</b>。相當於 A = 0 的情況，好處是不會斷掉，壞處是一半的工作是白做的。</p><p><b>3.4</b> 把分支分成兩類：</p><ul><li>高信心（比例 C）：用預測的，其中猜錯的機率是 M，浪費 0.2N × C × M × 5 = NCM</li><li>低信心（比例 1 − C）：走 dual path，一律浪費 5 道，0.2N × (1 − C) × 5 = N(1 − C)</li></ul><p>總和 = N + NCM + N(1 − C) = <b>N(2 − C + CM)</b>。</p><p>結果不含 A：高信心的分支猜錯的機率已經由 M 表示，低信心的不使用預測。</p>"
+    },
+    {
+      "id": "nsysu-114-hardware-4",
+      "topics": [
+        "data-hazards",
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(14%) Suppose that (after optimization) a typical <b>n</b>-instruction program requires an additional <b>4*n NOP</b> instructions to correctly handle data hazards.（註：原卷寫 4*n，依 4.1 小題應為 0.4*n）</p><p>4.1 (4%) Suppose that the cycle time of this pipeline without forwarding is 250 ps. Suppose also that adding forwarding hardware will reduce the number of <b>NOP</b>s from <b>0.4*n</b> to <b>0.05*n</b>, but increase the cycle time to 300 ps. What is the speedup of this new pipeline compared to the one without forwarding?</p><p>4.2 (4%) Can a program with only <b>0.075*n NOPs</b> possibly run faster on the pipeline with forwarding? Explain why or why not.</p><p>4.3. (6%) At minimum, how many <b>NOP</b>s (as a percentage of code instructions) must a program have before it can possibly run faster on the pipeline with forwarding?</p>",
+      "answer": "4.1 約 1.11 倍；4.2 不可能；4.3 NOP 要超過 code 指令數的 20%",
+      "explanation": "<p>每道指令（含 NOP）佔一個 cycle。</p><p><b>4.1</b></p><ul><li>沒有 forwarding：1.4n × 250 ps = 350n ps</li><li>有 forwarding：1.05n × 300 ps = 315n ps</li></ul><p>speedup = 350 ÷ 315 ≈ <b>1.11</b>。時脈慢了 20%，但省下的 NOP 更多，整體仍快 11%。</p><p><b>4.2 不可能。</b>沒有 forwarding 時花 1.075n × 250 = 268.75n ps。加了 forwarding，最理想是 NOP 全部消失：n × 300 = 300n ps，還是比較慢。省下的 NOP 補不回變慢的時脈。</p><p><b>4.3</b> 設 NOP 數為 x·n，最理想的情況是 forwarding 把 NOP 全部消除：</p><p>n × 300 &lt; (1 + x) n × 250 → 1 + x &gt; 1.2 → <b>x &gt; 20%</b></p><p>NOP 超過 20% 時，加 forwarding <b>才有可能</b>比較快（剛好 20% 是打平）。</p>"
+    },
+    {
+      "id": "nsysu-114-hardware-5",
+      "topics": [
+        "flynn-taxonomy",
+        "data-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(18%) Consider a single-issue in-order multithreading processor. Each cycle, the processor can fetch and issue one instruction that performs any of the following operations:</p><ul><li><b>load/store, 13-cycle latency (fully pipelined)</b></li><li><b>integer add, 1-cycle latency</b></li><li><b>floating-point add, 6-cycle latency (fully pipelined)</b></li><li><b>branch, no delay slots, 1-cycle latency</b></li></ul><p>The processor <b>does not have a cache</b>. Each memory operation directly accesses main memory. If an instruction cannot be issued due to a data dependency, the processor stalls. We also assume that the processor has a perfect branch predictor with no penalty for both taken and not-taken branches. Please analyze the processor utilizations for the following two thread-switching implementations:</p><p><b>Fixed Switching:</b> the processor switches to a different thread every cycle using fixed round robin scheduling. Each of the N threads executes an instruction every N cycles.<br><b>Data-dependent Switching:</b> the processor only switches to a different thread when an instruction cannot execute due to a data dependency.</p><p>Each thread executes the following RISC-V code:</p><pre class=\"code\">loop:  LD    f2, 0 (x1)      # load data into f2\n       ADDI  x1, x1, 4       # bump pointer\n       FADD  f3, f3, f2      # f3 = f3 + f2\n       BNE   f2, f4, loop    # continue if f2 != f4</pre><p>5.1 (8%) What is the minimum number of threads that we need to fully utilize the processor for each thread-switching implementation? Explain your reasoning.</p><p>5.2 (10%) What is the minimum number of threads that we need to fully utilize the processor for each thread-switching implementation if we change the <b>load/store latency to 1-cycle (but keep the 6-cycle floating-point add)</b>? Explain your reasoning.</p>",
+      "answer": "5.1 Fixed：7 個、Data-dependent：4 個；5.2 兩種都是 2 個",
+      "explanation": "<p>延遲 L 的指令在 cycle t 發出，用到它結果的指令最早在 cycle t + L 發出。程式裡的相依：</p><ul><li>LD → FADD（f2）：隔 2 道指令</li><li>LD → BNE（f2）：隔 3 道指令</li><li>FADD → 下一輪的 FADD（f3）：隔 4 道指令</li><li>ADDI → 下一輪的 LD（x1）：隔 3 道，延遲只有 1，不成問題</li></ul><p><b>5.1 load 13 cycles</b></p><p><b>Fixed switching</b>：同一個 thread 相隔 k 道的指令，時間相隔 kN 個 cycle，必須 ≥ 延遲：</p><ul><li>LD → FADD：2N ≥ 13 → N ≥ 6.5</li><li>LD → BNE：3N ≥ 13 → N ≥ 4.3</li><li>FADD → FADD：4N ≥ 6 → N ≥ 1.5</li></ul><p>最少 <b>7 個 thread</b>。</p><p><b>Data-dependent switching</b>：單一 thread 的穩定狀態：</p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5 – 15</th><th>16</th></tr><tr><td>發出</td><td>FADD</td><td>BNE</td><td>LD</td><td>ADDI</td><td>stall（等 LD）</td><td>FADD</td></tr></table></div><p>LD 在 cycle 3 發出，FADD 要到 3 + 13 = 16 才能發，一輪 15 個 cycle 只做 4 道。每個 thread 每次貢獻 4 個 cycle 的工作，15 ÷ 4 = 3.75，最少 <b>4 個 thread</b>。</p><p><b>5.2 load 改成 1 cycle</b>，剩下 FADD → FADD 的 6 個 cycle 是瓶頸：</p><ul><li><b>Fixed</b>：4N ≥ 6 → N ≥ 1.5，最少 <b>2 個 thread</b>。</li><li><b>Data-dependent</b>：FADD 在 cycle 1，BNE、LD、ADDI 在 2–4，下一個 FADD 要到 cycle 7，stall 2 個 cycle；一輪 6 個 cycle 做 4 道，6 ÷ 4 = 1.5，最少 <b>2 個 thread</b>（另一個 thread 的 4 道足以填滿 2 個空檔）。</li></ul>"
+    },
+    {
+      "id": "nsysu-114-hardware-6",
+      "topics": [
+        "instruction-level-parallelism",
+        "flynn-taxonomy"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 114,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "6",
+        "paper": "nsysu-114-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_114_hardware.pdf"
+      },
+      "question": "<p>(18%) Processor microarchitecture : VLIW vs. Superscalar vs. Array Processor</p><p>6.1 (3%) What do VLIW, superscalar execution, and array processing concepts have in common?</p><p>6.2 (6%) Provide two reasons why a VLIW microarchitecture is simpler than a \"same-width\" superscalar microarchitecture.</p><p>6.3 (3%) Provide a reason why a superscalar microarchitecture could provide higher performance than a \"same-width\" VLIW microarchitecture.</p><p>6.4 (3%) Provide a reason why a VLIW processor is more flexible than an array processor.</p><p>6.5 (3%) Provide a reason why an array processor is simpler than a \"same-width\" VLIW processor.</p>",
+      "answer": "6.1 都在同一個 cycle 執行多個運算；6.2 不需要硬體檢查相依性、不需要動態排程（指令分派固定對應到功能單元）；6.3 可在執行時動態排程，避開編譯時不知道的延遲（如 cache miss）；6.4 各 slot 可執行不同的運算；6.5 所有單元執行同一個運算，只需抓取與解碼一道指令",
+      "explanation": "<p><b>6.1</b> 三者都<b>在同一個 cycle 內平行執行多個運算</b>，用多個功能單元提高 IPC。</p><p><b>6.2</b> <b>VLIW（超長指令字組）</b>由<b>編譯器</b>事先把互不相依的運算包成一道長指令，硬體因此比較簡單：</p><ul><li><b>不需要相依性檢查</b>：同一道指令裡的運算保證互不相依；superscalar 要在 issue 時兩兩比較暫存器，寬度越大越複雜（約 N<sup>2</sup> 個比較器）。</li><li><b>不需要動態排程與複雜的分派電路</b>：每個 slot 固定對應到某個功能單元，不用 reservation station、register renaming、reorder buffer。</li></ul><p><b>6.3</b> superscalar 在<b>執行時</b>才決定怎麼排，能利用編譯時不知道的資訊：例如某個 load 發生 cache miss，out-of-order 的 superscalar 可以先做後面不相依的指令，VLIW 通常只能整道停下來等。另外動態分支預測、記憶體位址的相依也只有執行時才知道。</p><p><b>6.4</b> VLIW 的一道指令裡，<b>每個 slot 可以是不同的運算</b>（一個加法、一個乘法、一個 load），對不同的資料做；array processor（SIMD）所有單元必須做<b>同一種</b>運算，只適合規律的資料平行，不規則的程式碼用不上。</p><p><b>6.5</b> array processor 一道指令控制全部的單元，<b>只要抓取、解碼一個運算</b>，指令頻寬小、控制邏輯只需一份；VLIW 每個 slot 的運算都要各自解碼、各有控制訊號，register file 也需要更多埠。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-1-1",
+      "topics": [
+        "power-wall",
+        "cache-performance",
+        "instruction-level-parallelism"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) For several decades, processor performance improvements were largely achieved by increasing clock frequency. However, this approach eventually stopped being the primary driver of performance gains. Modern processors now rely heavily on techniques such as instruction-level parallelism, pipelining, speculative execution, and hierarchical memory systems.</p><p><i>Please explain why increasing clock frequency alone has become an ineffective and unsustainable method for improving processor performance. In your explanation:</i></p><ol><li><i>(4 points) Identify two fundamental physical or architectural constraints that limit the benefits of higher clock frequencies.</i></li><li><i>(3 points) Explain how each constraint directly motivates the architectural shift toward parallelism, prediction, and memory hierarchy.</i></li></ol><p><i>(Your answer should be based on core computer architecture principles rather than manufacturing or marketing considerations.)</i></p>",
+      "answer": "1. Power wall（功耗與散熱限制）、memory wall（記憶體延遲跟不上 CPU）；2. power wall 促使改用平行（ILP、多核心）提高每個 cycle 的工作量；memory wall 促使使用 cache 階層；時脈提高使管線加深，又促使使用分支預測與推測執行",
+      "explanation": "<p><b>1. 兩個限制</b></p><ul><li><b>Power wall（功耗牆）</b>：動態功耗 ∝ 電容 × 電壓<sup>2</sup> × 頻率。以前每一代可以降電壓來抵銷頻率上升；後來電壓低到再降漏電就太大，不能再降，提高頻率就直接變成更多熱，超過散熱能力。</li><li><b>Memory wall（記憶體牆）</b>：DRAM 延遲（約 50–100 ns）幾乎沒有變快。時脈越快，一次 cache miss 等的 cycle 數就越多：100 ns 在 1 GHz 是 100 個 cycle，4 GHz 變成 400 個，CPU 只是等得更久。</li></ul><p>（也可以寫：高頻率要把管線切得更深，分支猜錯的 penalty 和 pipeline register 的額外延遲跟著增加。）</p><p><b>2. 各自帶來的轉變</b></p><ul><li><b>Power wall → 平行（parallelism）</b>：既然不能讓每個 cycle 更短，就讓<b>每個 cycle 做更多事</b>——pipelining、superscalar、out-of-order 提高 IPC，再用多核心；兩個較慢的核心比一個兩倍快的核心省電得多。</li><li><b>Memory wall → 記憶體階層（memory hierarchy）</b>：利用 locality，用小而快的多層 cache 讓大多數存取不用去主記憶體；nonblocking cache、prefetch 也是為了遮掉延遲。</li><li><b>平行 → 預測（prediction）</b>：要在一個 cycle 抓多道指令、又有很深的管線，不能每遇到分支就停下來等，所以需要 branch prediction 與 speculative execution，先猜先做。</li></ul>"
+    },
+    {
+      "id": "nsysu-115-hardware-1-2",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) A program executes on a processor with the following characteristics:</p><ul><li>Total instruction count: 2 × 10<sup>9</sup> instructions</li><li>Instruction mix:<ul><li>50% arithmetic instructions, CPI = 1</li><li>30% memory instructions, CPI = 5</li><li>20% control instructions, CPI = 2</li><li>Processor clock frequency: 2 GHz</li></ul></li></ul><p><i>Please answer the following questions:</i></p><ol><li><i>(3 points) Compute the total CPU execution time of the program.</i></li><li><i>(4 points) The processor designer improves the memory system so that the CPI of memory instructions is reduced from 5 to 2. Compute the new execution time and the overall speedup.</i></li></ol>",
+      "answer": "1. 2.4 秒；2. 1.5 秒，speedup = 1.6",
+      "explanation": "<p><b>1.</b> 平均 CPI = 0.5 × 1 + 0.3 × 5 + 0.2 × 2 = 0.5 + 1.5 + 0.4 = 2.4</p><p>CPU time = IC × CPI ÷ clock rate = 2 × 10<sup>9</sup> × 2.4 ÷ (2 × 10<sup>9</sup>) = <b>2.4 秒</b>。</p><p><b>2.</b> 新 CPI = 0.5 + 0.3 × 2 + 0.4 = 1.5，新時間 = 2 × 10<sup>9</sup> × 1.5 ÷ (2 × 10<sup>9</sup>) = <b>1.5 秒</b>。</p><p>speedup = 2.4 ÷ 1.5 = <b>1.6</b>。記憶體指令只佔 30%，卻花掉 1.5 ÷ 2.4 = 62.5% 的時間，所以改善它效果很明顯。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-1-3",
+      "topics": [
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "1.3",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(6 points) Many architectural optimizations are designed to “make the common case fast.” <i>Please explain what this principle means in practice and why violating it often leads to worse overall performance, even if rare cases become faster.</i></p>",
+      "answer": "把資源用在最常發生（佔執行時間最多）的情況；依 Amdahl's law，加速罕見情況的整體效益很小，反而可能因為硬體變複雜而拖慢常見情況",
+      "explanation": "<p><b>意思</b>：設計有取捨時，優先讓<b>最常發生、佔執行時間最多</b>的情況變快，罕見的情況只要正確、慢一點沒關係。例子：</p><ul><li>cache：大多數存取有 locality，所以讓 hit 很快，miss 慢也沒關係。</li><li>分支預測：多數分支可以猜中，猜中時零成本，猜錯才付 penalty。</li><li>RISC：常用的簡單指令做得很快，複雜的功能用多道指令組合。</li></ul><p><b>為什麼違反會變慢</b>：</p><ol><li><b>效益有限（Amdahl's law）</b>：speedup = 1 ÷ [(1 − f) + f/s]。若罕見情況只佔 f = 5% 的時間，就算變成無限快，整體也只快 1 ÷ 0.95 ≈ 1.05 倍。</li><li><b>會傷到常見情況</b>：為罕見情況加的硬體可能拉長 critical path、讓<b>每一個</b> cycle 變慢，或佔掉面積與功耗。例如為了 5% 的情況讓時脈慢 10%：新時間約為 (0.95 + 0) × 1.1 = 1.045，罕見情況即使完全不花時間，整體還是<b>慢了</b> 4.5%。</li></ol>"
+    },
+    {
+      "id": "nsysu-115-hardware-2-1",
+      "topics": [
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(10 points) A program executes on a processor with the following characteristics:</p><ul><li>35% of instructions are arithmetic instructions (CPI = 1)</li><li>45% are memory access instructions (CPI = 3)</li><li>20% are control instructions (CPI = 2)</li><li>Clock cycle time = 0.4 ns</li></ul><p>The program executes 1 billion instructions.</p><p><i>Please calculate:</i></p><ol><li><i>(5 points) Average CPI</i></li><li><i>(5 points) Total CPU execution time</i></li></ol>",
+      "answer": "1. 平均 CPI = 2.1；2. 0.84 秒",
+      "explanation": "<p><b>1.</b> 平均 CPI 是各類的加權平均：0.35 × 1 + 0.45 × 3 + 0.20 × 2 = 0.35 + 1.35 + 0.40 = <b>2.1</b>。</p><p><b>2.</b> CPU time = IC × CPI × cycle time = 10<sup>9</sup> × 2.1 × 0.4 ns = 0.84 × 10<sup>9</sup> ns = <b>0.84 秒</b>。</p><p>其中記憶體指令佔 1.35 ÷ 2.1 ≈ 64% 的時間，是最值得改善的部分。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-2-2",
+      "topics": [
+        "amdahls-law"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "2.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(10 points) An architect accelerates a floating-point unit so that floating-point instructions run five times faster. Originally, floating-point instructions account for 30% of total execution time. <i>Please use the fundamental performance laws to compute the maximum possible speedup of the entire program.</i></p>",
+      "answer": "1 ÷ 0.76 ≈ 1.32 倍",
+      "explanation": "<p>用 <b>Amdahl's law</b>：可加速的比例 f = 0.3，加速倍數 s = 5：</p><p>speedup = 1 ÷ [(1 − 0.3) + 0.3 ÷ 5] = 1 ÷ (0.7 + 0.06) = 1 ÷ 0.76 ≈ <b>1.32</b></p><p>浮點快了 5 倍，整體只快 32%，因為另外 70% 完全沒有改善。補充：就算浮點無限快，上限也只有 1 ÷ 0.7 ≈ 1.43 倍。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-3-1",
+      "topics": [
+        "mips-instruction-formats",
+        "cpu-performance"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(8 points) A processor designer is considering adding complex instructions that directly operate on memory operands (thus potentially doing more work per instruction), which would reduce the number of instructions in programs but increase the complexity and latency of each instruction. <i>Considering architectural trade-off principles, please explain why modern instruction set architectures favor simple, RISC-style instructions even if this means executing more instructions to accomplish the same task.</i></p>",
+      "answer": "CPU time = IC × CPI × cycle time；複雜指令雖減少 IC，但提高 CPI、拉長 cycle time，且不利管線化；RISC 讓 CPI 接近 1、時脈高、容易平行，整體較快",
+      "explanation": "<p>從 <b>CPU time = IC × CPI × cycle time</b> 來看，複雜指令只改善 IC，卻傷害另外兩項：</p><div class=\"table-scroll\"><table><tr><th></th><th>複雜指令（CISC）</th><th>簡單指令（RISC）</th></tr><tr><td>IC（指令數）</td><td>較少</td><td>較多</td></tr><tr><td>CPI</td><td>高：一道要好幾個 cycle，還可能多次存取記憶體</td><td>接近 1</td></tr><tr><td>Cycle time</td><td>較長：解碼與控制複雜</td><td>短：每個階段工作少</td></tr></table></div><ul><li><b>容易管線化</b>：指令長度固定、格式規則，ID 階段可以一邊解碼一邊讀暫存器；只有 load/store 存取記憶體，每道指令最多一次，五個階段分得很平均。直接對記憶體運算的指令要先算位址、讀記憶體、再運算、再寫回，管線變長又不規則，hazard 更難處理。</li><li><b>容易平行</b>：簡單指令的相依關係清楚，superscalar 與 out-of-order 可以同時發出多道，有效 CPI 可以小於 1；把 load 和運算拆開，編譯器也能把 load 提前排好，遮掉記憶體延遲。</li><li><b>Make the common case fast</b>：程式大多數時間用的是簡單指令，複雜指令很少用到，不該為了它們拖慢全部指令的時脈。</li><li><b>編譯器可以最佳化</b>：暫存器裡的值可以重複使用，不必每次都讀記憶體。</li></ul><p>因此 IC 增加的幅度（通常幾成）小於 CPI 與週期下降的幅度，整體比較快。連 x86 現在也是在內部把複雜指令拆成類似 RISC 的 micro-op 來執行。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-3-2",
+      "topics": [
+        "addressing-modes",
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "3.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) In modern 64-bit processors with fixed-length instructions and deep pipelines, conditional branch instructions almost always use PC-relative addressing, where the branch target is encoded as an offset from the current program counter, instead of using an absolute target address.</p><p>Consider the following design and system context:</p><ul><li>Programs may be loaded at different memory addresses due to dynamic linking, shared libraries, or address space layout randomization.</li><li>Branch instructions are frequent and often target nearby instructions such as loop back-edges or conditional blocks.</li><li>Deep pipelines require early branch target calculation to reduce control hazards.</li><li>Instruction cache performance is sensitive to instruction size and code density.</li></ul><p><i>Based on the above context, please answer the following two questions:</i></p><p><i>(a) (4 points) State two reasons at the instruction-set / system level why PC-relative addressing is preferred over absolute addressing.</i></p><p><i>(b) (3 points) State one reason at the microarchitectural level why PC-relative addressing is especially beneficial for pipelined processors.</i></p><p>Your answers should be concise and focus on architectural principles.</p>",
+      "answer": "(a) 位置無關（position-independent），載入到哪裡都不用改；offset 很短，塞得進固定長度的指令、code density 高；(b) target = PC + offset，只需指令本身與 PC，可在管線前段（ID）就用專用加法器算出，不用讀暫存器或記憶體，縮短 control hazard 的 penalty",
+      "explanation": "<p><b>(a) 指令集／系統層面</b></p><ul><li><b>Position-independent code（位置無關碼）</b>：branch 和目標之間的距離固定，整段程式搬到哪裡執行都對。動態連結、共享函式庫、ASLR 把程式載入不同位址時，不必逐一修改（relocate）分支指令，同一份程式碼也能讓多個 process 共用。絕對位址則每次載入都要改。</li><li><b>編碼短、code density 高</b>：64-bit 的絕對位址根本放不進 32-bit 的固定長度指令；而分支目標大多很近，十幾個 bits 的 offset 就夠用（例如 MIPS 的 16-bit offset 可以跳 ±2<sup>15</sup> 道指令）。一道指令就能完成，不必另外用好幾道指令組出位址，I-cache 的利用率也比較好。</li></ul><p><b>(b) 微架構層面</b></p><p>target = PC + offset，需要的兩個值在<b>抓到指令時就都有了</b>，不必等暫存器讀取或前面指令的結果，也不會有 data hazard。所以可以在 ID（甚至 IF）用一個專用的加法器提早算出目標，早點開始抓正確的指令，減少 branch taken 時的 bubble；深管線裡每早一個 cycle 都能少清掉一道指令。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-4-1",
+      "topics": [
+        "twos-complement-overflow"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(8 points) A processor represents signed integers using 8-bit two’s complement format. The most significant bit is used as the sign bit, and arithmetic is performed using standard two’s complement rules. Consider the following design and usage context:</p><ul><li>All arithmetic operations are performed modulo 2^8.</li><li>Negation is implemented by bitwise inversion followed by adding 1.</li><li>The same hardware is used for both signed and unsigned arithmetic.</li></ul><p><i>Please answer the following three questions</i></p><p><i>(a) (3 points) determine the minimum and maximum integers that can be represented in this system.</i></p><p><i>(b) (3 points) Explain why the set of representable values is asymmetric, i.e., why there is one more negative value than positive value.</i></p><p><i>(c) (2 points) Identify which specific bit pattern causes this asymmetry and explain its role in two’s complement arithmetic.</i></p><p>Your answers should be concise and based on representation properties rather than examples alone.</p>",
+      "answer": "(a) 最小 −128、最大 +127；(b) 256 種組合平分成 MSB = 0 與 MSB = 1 各 128 種，0 佔掉非負的一種，正數只剩 127 個；(c) 10000000（−128），沒有對應的正數，取負後仍是自己，會造成 overflow",
+      "explanation": "<p><b>(a)</b> MSB 的權重是 −2<sup>7</sup>，其餘 7 bits 是正的權重：最小 10000000<sub>2</sub> = <b>−128</b>，最大 01111111<sub>2</sub> = 64 + 32 + … + 1 = <b>+127</b>。</p><p><b>(b)</b> 8 bits 共 2<sup>8</sup> = 256 種組合，MSB 把它們平分：</p><ul><li>MSB = 1：128 種，全部是負數（−128 到 −1）</li><li>MSB = 0：128 種，要表示 <b>0</b> 和正數，所以正數只有 127 個（1 到 127）</li></ul><p>根本原因是<b>二補數只有一個 0</b>，而 0 佔用了正的那一半。總數是偶數，扣掉一個 0 剩奇數個，正負不可能一樣多。</p><p><b>(c)</b> 是 <b>10000000</b>（−128，0x80）。</p><ul><li>它沒有對應的正數：+128 超出範圍。對它取負：反相得 01111111，加 1 又變回 10000000，<b>自己的負數就是自己</b>。這是取負運算中唯一會 <b>overflow</b> 的數（除了 0 之外，也只有它取負等於自己）。</li><li>在模 2<sup>8</sup> 的算術裡，它代表 128 ≡ −128，正是有號與無號解讀的分界：同一個 pattern 無號看是 128，有號看是 −128。把它解讀成負數，MSB 才能一致地當作符號位元，同一套加法器才能有號、無號共用。</li></ul>"
+    },
+    {
+      "id": "nsysu-115-hardware-4-2",
+      "topics": [
+        "ieee-754"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "4.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) A processor implements floating-point arithmetic using a fixed-precision binary floating-point format that rounds the result of every arithmetic operation to the nearest representable value. Consider the following scenario:</p><ul><li>You are given a very large array of floating-point numbers whose magnitudes vary widely.</li><li>Two programs compute the sum of all elements in the array:<ul><li>Program A sums the elements from left to right.</li><li>Program B sorts the elements by magnitude and sums from smallest to largest.</li></ul></li><li>Both programs use the same floating-point format and run on the same hardware.</li></ul><p>Despite using identical arithmetic instructions, the two programs produce different results.</p><p><i>Please answer the following questions:</i></p><p><i>(a) (4 points) State two fundamental properties of floating-point arithmetic that explain why the two programs may produce different sums.</i></p><p><i>(b) (3 points) Explain which summation order is expected to produce a more accurate result and why.</i></p><p>Your answers should refer to representation and arithmetic properties of floating-point numbers, not implementation bugs or software errors.</p>",
+      "answer": "(a) 精度有限，每次運算都要捨入（大數加小數時對階會把小數的位元移掉）；浮點加法不滿足結合律；(b) Program B（由小到大）較準，小的數先累積成夠大的和，才不會被大數吃掉",
+      "explanation": "<p><b>(a)</b></p><ul><li><b>有限精度與捨入</b>：significand 位數固定（單精度 24 bits），每次加法都要捨入，誤差會累積。兩數相加要先<b>對階</b>（把小數的 significand 右移到指數相同），大小差太多時，小的數的低位元會被移掉，甚至整個消失：單精度的 2<sup>24</sup> + 1 還是 2<sup>24</sup>。</li><li><b>加法沒有結合律</b>：因為每一步都捨入，(a + b) + c 不一定等於 a + (b + c)。例如單精度 (2<sup>24</sup> + 1) + 1 = 2<sup>24</sup>，但 2<sup>24</sup> + (1 + 1) = 2<sup>24</sup> + 2。順序不同，每一步被捨掉的東西就不同。</li></ul><p><b>(b) Program B（由小到大）通常比較準。</b></p><p>每次加法的捨入誤差大小，大約和<b>當時的部分和</b>成正比。由小到大加時，部分和在大部分過程中都很小，誤差就小；而且許多小的數先加成一個大小相當的和，才和大數相加，它們的貢獻就保留下來了。</p><p>Program A 若一開始就遇到大數，後面的小數一個一個加進去，每一個都被捨掉，總和可能差很多。（若有正有負、會互相抵銷，由小到大就不保證最準，這時可用 Kahan summation。）</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-5-1",
+      "topics": [
+        "data-hazards"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(8 points) Consider a 5-stage pipeline (IF, ID, EX, MEM, WB). A load instruction is immediately followed by an instruction that uses the loaded value (for example, LW R1, 0(R2) followed by ADD R3, R1, R4). <i>Please explain in detail: (1) (3 points) Why a data hazard occurs in this scenario, (2) (3 points) Why forwarding alone is insufficient to resolve it, and (3) (2 points) The minimum pipeline stall required (if any) to handle the hazard.</i></p>",
+      "answer": "(1) ADD 在 ID 讀 R1 時，LW 還沒寫回（RAW 相依）；(2) LW 的資料在 MEM 結束才有，ADD 的 EX 卻和它同一個 cycle，資料不能往回傳；(3) 最少 stall 1 個 cycle，再加 MEM/WB 的 forwarding",
+      "explanation": "<p><b>(1)</b> ADD 要用 LW 寫的 R1，是 <b>RAW 相依</b>。LW 在 cycle 5（WB）才寫回 R1，緊接的 ADD 在 cycle 3（ID）就要讀，讀到的是<b>舊值</b>，所以有 data hazard。</p><p><b>(2)</b> forwarding 是把算好、還沒寫回的值直接送到 ALU 輸入，但前提是值<b>已經存在</b>。</p><ul><li>一般 ALU 指令在 EX 結束（cycle 3）就有結果，下一道的 EX 在 cycle 4，來得及。</li><li>LW 的 EX 只是在算位址，資料要到 <b>MEM 結束（cycle 4 結束）</b>才從記憶體讀出；而 ADD 的 EX 在 cycle 4 <b>一開始</b>就需要。</li></ul><p>資料要從 cycle 4 的結尾送回 cycle 4 的開頭，等於<b>往時間的反方向送</b>，做不到。這叫 <b>load-use hazard</b>。</p><p><b>(3)</b> 最少 <b>stall 1 個 cycle</b>：hazard detection unit 在 ID 發現後，讓 PC 與 IF/ID 不動、在 ID/EX 插入一個 bubble。ADD 的 EX 延到 cycle 5，這時資料已在 MEM/WB 暫存器，可以 forwarding：</p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr><tr><td>LW R1</td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td><td></td></tr><tr><td>ADD R3</td><td></td><td>IF</td><td>stall</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td></tr></table></div><p>沒有 forwarding 的話要 stall 2 個。編譯器若能在中間插入一道不相關的指令，就不用 stall。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-5-2",
+      "topics": [
+        "control-hazards"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "5.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) Modern high-performance processors often use deep pipelines to increase clock frequency. However, deeper pipelines suffer higher penalties when branch predictions are incorrect. Assume the following simplified model:</p><ul><li>A branch is resolved at the end of the pipeline</li><li>A mis-predicted branch causes all younger instructions in the pipeline to be flushed</li><li>Branch prediction accuracy is fixed at 90%</li><li>Each pipeline stage takes 1 cycle</li></ul><p><i>Please answer the following two parts.</i></p><p><i>(a) Numerical Analysis (3 points)<br>For the following pipeline depths, please compute the branch misprediction penalty and the average misprediction cost per branch. Please draw a new table on your answer sheet for your answers.</i></p><div class=\"table-scroll\"><table><tr><th>Pipeline Depth (stages)</th><th>Misprediction Penalty (cycles)</th><th>Average Cost per Branch (cycles)</th></tr><tr><td>5</td><td>?</td><td>?</td></tr><tr><td>10</td><td>?</td><td>?</td></tr><tr><td>20</td><td>?</td><td>?</td></tr></table></div><p><i>(b) Based on your numerical results and graph, explain why deeper pipelines rely more heavily on accurate branch prediction, even when prediction accuracy does not change. (4 points)</i></p>",
+      "answer": "(a) 5 階段：4、0.4；10 階段：9、0.9；20 階段：19、1.9；(b) 平均成本 = (1 − 準確率) × (深度 − 1)，隨深度線性增加，同樣的錯誤率在深管線損失更多 cycle",
+      "explanation": "<p><b>(a)</b> 分支在最後一個階段才決定，這時前面 N − 1 個階段裝的都是比它晚的指令，猜錯全部清掉，penalty = <b>N − 1</b>。平均成本 = 猜錯率 10% × penalty：</p><div class=\"table-scroll\"><table><tr><th>Pipeline Depth</th><th>Misprediction Penalty</th><th>Average Cost per Branch</th></tr><tr><td>5</td><td>4</td><td>0.1 × 4 = <b>0.4</b></td></tr><tr><td>10</td><td>9</td><td>0.1 × 9 = <b>0.9</b></td></tr><tr><td>20</td><td>19</td><td>0.1 × 19 = <b>1.9</b></td></tr></table></div><p><b>(b)</b> 每個分支的平均成本 = (1 − 準確率) × (N − 1)，和深度<b>成正比</b>。準確率同樣是 90%，深度由 5 變 20（4 倍），成本由 0.4 變 1.9（將近 5 倍）。</p><p>假設 20% 的指令是分支，CPI 分別多出 0.08、0.18、0.38；20 階段時光是分支就讓 CPI 變差 38%，把提高時脈的好處吃掉一大塊。</p><p>反過來看，準確率<b>每提高 1%</b>，5 階段只省 0.04 個 cycle，20 階段能省 0.19 個。所以管線越深，猜錯一次浪費的工作越多，也就越依賴準確的分支預測；否則加深管線反而會變慢。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-6-1",
+      "topics": [
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "6.1",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(8 points) A system has a cache and memory with the following characteristics:</p><ul><li>Cache hit time = 1 cycle</li><li>Cache miss rate = 2% (0.02)</li><li>Miss penalty (time to fetch from lower-level memory on a miss) = 100 cycles</li></ul><p><i>Please calculate the average memory access time (AMAT) for this system.</i></p>",
+      "answer": "3 cycles",
+      "explanation": "<p>AMAT = hit time + miss rate × miss penalty = 1 + 0.02 × 100 = 1 + 2 = <b>3 cycles</b>。</p><p>雖然 98% 都命中，平均仍比 hit time 慢 3 倍：2% 的 miss 就貢獻了三分之二的時間。</p>"
+    },
+    {
+      "id": "nsysu-115-hardware-6-2",
+      "topics": [
+        "cache-performance",
+        "cache-mapping"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "exam",
+        "school": "國立中山大學",
+        "year": 115,
+        "dept": "資工系碩士班甲組、乙組（計算機結構）",
+        "no": "6.2",
+        "paper": "nsysu-115-hardware",
+        "url": "https://files.cstoolman.com/exam-papers/nsysu_115_hardware.pdf"
+      },
+      "question": "<p>(7 points) Increasing cache associativity reduces conflict misses but may degrade performance. <i>Please explain why increasing associativity eventually hurts performance, using architectural cost reasoning.</i></p>",
+      "answer": "關聯度提高使 hit time（比較器、多工器、tag 變長）與功耗、面積上升，每次存取都要付；而 miss rate 的改善遞減，最後 AMAT 與 CPU time 反而變差",
+      "explanation": "<p>用 <b>AMAT = hit time + miss rate × miss penalty</b> 來看，提高關聯度有得有失：</p><p><b>成本：hit time 一直增加</b></p><ul><li>n-way 要同時讀出 n 個 way、用 n 個比較器比 tag，再用 n 選 1 的多工器選資料；n 越大，線路越長、延遲越高。</li><li>資料要等 tag 比完才知道選哪一個；direct-mapped 可以先把資料送出去再確認。</li><li>L1 的 hit time 常常決定整個 CPU 的週期，hit time 變長可能讓<b>所有指令</b>的時脈都變慢，或多一個管線階段、load-use 的 stall 增加。</li><li>同時讀 n 個 way，功耗與面積增加；tag 變長、LRU 更複雜。</li></ul><p><b>好處：miss rate 的改善越來越小</b></p><p>關聯度只能減少 <b>conflict miss</b>，對 compulsory 和 capacity miss 沒有幫助。一般 1-way 到 2-way、4-way 改善明顯，8-way 以後已經很接近 fully associative。</p><p><b>結論</b>：hit time 的代價<b>每次存取都要付</b>（超過 95% 的存取是 hit），miss rate 的好處只出現在少數 miss。例如 miss penalty 100 個 cycle，關聯度加倍只把 miss rate 由 2.0% 降到 1.9%，省 0.1 個 cycle；只要 hit time 因此增加超過 0.1 個 cycle，AMAT 就變差了。所以 L1 常用 4 到 8-way，較不在意 hit time 的 L2、L3 才用 8 到 16-way。</p>"
     }
   ]
 }

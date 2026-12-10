@@ -30,7 +30,8 @@ def topic_ids(subject):
     return {t["id"] for c in d["chapters"] for t in c["topics"]}
 
 
-SCHOOL_SLUG = {"國立臺灣大學": "ntu", "國立陽明交通大學": "nycu", "國立中央大學": "ncu", "國立成功大學": "ncku"}
+SCHOOL_SLUG = {"國立臺灣大學": "ntu", "國立陽明交通大學": "nycu", "國立中央大學": "ncu", "國立成功大學": "ncku",
+               "國立中山大學": "nsysu", "國立中正大學": "ccu"}
 
 
 def paper_id(school, year, paper):
