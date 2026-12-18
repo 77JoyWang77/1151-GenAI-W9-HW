@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Disk Scheduling 磁碟排程 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="磁碟存取時間、FCFS／SSTF／SCAN／C-SCAN／LOOK／C-LOOK 的軌跡與距離計算、公平性與 SSD">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a4220d47">
+  <script src="../../../assets/js/theme.js?v=a4220d47"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="storage" data-chno="8" data-topic="operating-systems/storage/disk-scheduling" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch8 Mass-Storage Structure 大量儲存結構 › Disk Scheduling 磁碟排程</nav>
+      <div class="topic-head">
+        <h1>Disk Scheduling 磁碟排程<small>磁頭該先去哪裡：存取時間的組成、六種排程演算法的走法與總距離，以及 SSD 為什麼不需要尋道排程</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Mass-Storage Structure</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">seek / rotational latency</span>
+          <span class="chip">SSTF / SCAN / LOOK</span>
+          <span class="chip">C-SCAN / C-LOOK</span>
+          <span class="chip">starvation</span>
+          <span class="chip">SSD / FTL</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要磁碟排程</h2>
+        <div class="panel prose">
+          <p>傳統硬碟 <span class="term">HDD<small>（Hard Disk Drive，硬碟）</small></span>是機械裝置：讀一筆資料前，要先把讀寫臂移到正確的位置，再等盤片轉到要的那一段，兩件事都是毫秒（ms）等級；記憶體存取只要約 100 ns，差了大約十萬倍。CPU 等一次磁碟，夠它執行好幾百萬個指令。</p>
+          <p>在多工系統裡，很多 process 同時發出 I/O 請求，OS 會把還沒處理的請求放在磁碟的 <span class="term">Device Queue<small>（裝置佇列）</small></span>裡。同一批請求用不同的順序服務，讀寫臂要走的總距離可以差好幾倍：本頁的例子用「照到達順序」要走 642 個磁柱，換一個順序只要 208 個，差了 3 倍多。<span class="term">Disk Scheduling<small>（磁碟排程）</small></span>就是決定佇列裡的請求要以什麼順序服務，目標有兩個：</p>
+          <ul>
+            <li><b>效率</b>：縮短平均 <span class="term">Access Time<small>（存取時間）</small></span>、提高 <span class="term">Bandwidth<small>（頻寬）</small></span>，也就是單位時間內完成的資料量。</li>
+            <li><b>公平</b>：每個請求都要在合理的時間內被服務，不能有請求一直等不到。</li>
+          </ul>
+          <p>這兩個目標會互相拉扯，後面會看到：總距離最短的演算法可能讓某些請求「餓死」，而最公平的演算法要多走一些路。另外，排程只有在<b>佇列裡同時有好幾個請求</b>時才有用；如果每次只有一個請求在等，不管用什麼演算法都只能服務那一個，結果全部等於照到達順序。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 本頁講的是「磁碟上的請求要照什麼順序服務」。I/O 請求怎麼從 system call 一路走到 driver、DMA 和中斷怎麼完成傳輸，見 <a href="../io-systems/io-systems.html#kernel-io">I/O Hardware and DMA 的 Kernel I/O Subsystem</a>；排程的想法和 <a href="../cpu-scheduling/cpu-scheduling.html">CPU Scheduling CPU 排程</a>很像（FCFS 對 FCFS、SJF 對 SSTF，也一樣有飢餓問題），可以對照著讀。</p></div>
+        </div>
+      </section>
+
+      <section id="disk-structure">
+        <h2>磁碟結構：盤片、磁軌、磁柱與邏輯區塊</h2>
+        <div class="panel prose">
+          <p>一顆硬碟裡有好幾片疊在一起的 <span class="term">Platter<small>（盤片）</small></span>，套在 <span class="term">Spindle<small>（主軸）</small></span>上以固定轉速旋轉，每片的上下兩面都可以存資料。每一面劃分成一圈一圈的同心圓，叫做 <span class="term">Track<small>（磁軌）</small></span>；每條磁軌再切成固定大小的 <span class="term">Sector<small>（磁區）</small></span>，是讀寫的最小單位（傳統是 512 bytes，新硬碟多是 4 KB）。</p>
+          <p>每一面有一個 <span class="term">Read-Write Head<small>（讀寫頭）</small></span>，全部固定在同一支 <span class="term">Disk Arm<small>（讀寫臂）</small></span>上<b>一起移動</b>。所以讀寫臂停在某個位置時，所有讀寫頭都在各自那一面的同一半徑上，這些同一半徑的磁軌合起來叫一個 <span class="term">Cylinder<small>（磁柱）</small></span>。同一個磁柱上的資料不必移動讀寫臂就讀得到，因此磁碟排程都用「磁柱編號」計算移動距離。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="disk-scheduling-structure"></div>
+            <figcaption><b>圖 1</b>：(a) 一面盤片上的磁軌（同心圓）與磁區（磁軌上的一小段），讀寫臂繞著支點擺動，把讀寫頭帶到某條磁軌上；(b) 三片盤片、六個讀寫頭都裝在同一支臂上，虛線穿過的六條同半徑磁軌就是一個磁柱。</figcaption>
+          </figure>
+          <h3>CHS 位址與容量</h3>
+          <p>早期用三個數字定位一個磁區：磁柱 C、讀寫頭（也就是第幾面）H、磁區 S，叫 <span class="term">CHS Address<small>（CHS 位址）</small></span>。容量就是三者的個數相乘再乘磁區大小：</p>
+          <pre class="formula">容量 = 磁柱數 × 讀寫頭數 × 每軌磁區數 × 磁區大小</pre>
+          <p>例：位址共 24 bits，其中 10 bits 給磁柱、8 bits 給讀寫頭、6 bits 給磁區，磁區 512 bytes。最多可定址 2<sup>10</sup> × 2<sup>8</sup> × 2<sup>6</sup> = 2<sup>24</sup> 個磁區，容量 2<sup>24</sup> × 2<sup>9</sup> = 2<sup>33</sup> bytes = 8 GB。這種題目如果把請求寫成 24-bit 的十六進位位址，磁柱編號就是最高的 10 bits（右移 14 位），算出磁柱之後才能做排程。</p>
+          <h3>LBA：OS 看到的是一維的區塊陣列</h3>
+          <p>現代磁碟對外只提供 <span class="term">LBA<small>（Logical Block Address，邏輯區塊位址）</small></span>：把整顆磁碟看成編號 0、1、2… 的一長串區塊，由磁碟控制器自己換成實際位置。對應的方式是先填滿一條磁軌，再換同一磁柱的下一面，最後才換磁柱，所以：</p>
+          <pre class="formula">LBA = (C × 讀寫頭數 + H) × 每軌磁區數 + (S − 1)      （磁區 S 從 1 開始編號）</pre>
+          <p>例：16 個讀寫頭、每軌 63 個磁區，(C, H, S) = (2, 3, 4) 的 LBA = (2 × 16 + 3) × 63 + 3 = 2208。反過來，LBA 5000 ÷ (16 × 63 = 1008) = 4 餘 968，所以 C = 4；968 ÷ 63 = 15 餘 23，所以 H = 15、S = 24。因為 LBA 是一個磁柱一個磁柱往外排，<b>LBA 差得多，磁柱通常也差得多</b>，OS 就用 LBA 的距離近似磁柱距離。</p>
+          <p>為什麼 OS 不直接用真實的幾何位置？因為磁碟根本不告訴它：</p>
+          <ul>
+            <li><b>外圈磁軌比較長</b>，現代硬碟在外圈放比較多磁區（zoned recording），每軌磁區數不是固定的，CHS 只是相容用的假數字。</li>
+            <li><b>壞磁區會被重新對應</b>到備用磁區（後面的 <a href="#disk-management">sector sparing</a>），某個 LBA 實際在哪裡只有控制器知道。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> OS 不知道每個區塊在磁軌上的角度位置，所以<b>沒辦法估算旋轉延遲</b>，OS 層的磁碟排程只能考慮 seek 距離。真正知道幾何位置的是磁碟自己：OS 一次把多個請求交給磁碟（NCQ），由磁碟同時考慮尋道和旋轉來重排。</p></div>
+        </div>
+      </section>
+
+      <section id="access-time">
+        <h2>存取時間：seek、旋轉延遲與傳輸</h2>
+        <div class="panel prose">
+          <p>讀寫一個區塊的時間分成三段：</p>
+          <pre class="formula">Access Time = Seek Time + Rotational Latency + Transfer Time</pre>
+          <ol>
+            <li><span class="term">Seek Time<small>（尋道時間）</small></span>：讀寫臂移到目標磁柱的時間。實際上包含加速、等速、減速與定位，和距離不成正比；考題一般給「平均 seek time」，或簡化成「每移動一個磁柱 x ms」。</li>
+            <li><span class="term">Rotational Latency<small>（旋轉延遲）</small></span>：讀寫頭到了正確磁軌之後，等目標磁區轉到讀寫頭下方的時間。最好 0（剛好到）、最差一整圈，<b>平均是半圈</b>。</li>
+            <li><span class="term">Transfer Time<small>（傳輸時間）</small></span>：資料真正通過讀寫頭的時間 = 資料量 ÷ 傳輸率；也可以用「轉一圈的時間 ÷ 每軌磁區數」算出讀一個磁區要多久。</li>
+          </ol>
+          <p>seek time 加上旋轉延遲，合稱 <span class="term">Positioning Time<small>（定位時間）</small></span>，也就是「還沒開始傳資料前要等多久」。轉速用 RPM（每分鐘轉幾圈）表示，一圈 = 60 / RPM 秒：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>轉速</th><th>轉一圈</th><th>平均旋轉延遲（半圈）</th></tr></thead>
+              <tbody>
+                <tr><td>5400 RPM</td><td>60,000 / 5400 ≈ 11.11 ms</td><td>5.56 ms</td></tr>
+                <tr><td>7200 RPM</td><td>60,000 / 7200 ≈ 8.33 ms</td><td>4.17 ms</td></tr>
+                <tr><td>10,000 RPM</td><td>6 ms</td><td>3 ms</td></tr>
+                <tr><td>15,000 RPM</td><td>4 ms</td><td>2 ms</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可以看到平均旋轉延遲和平均 seek time（常見 3～10 ms）是<b>同一個數量級</b>，不能忽略。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="disk-scheduling-access-time"></div>
+            <figcaption><b>圖 2</b>：同一顆磁碟（平均 seek 5 ms、7200 RPM、傳輸率 200 MB/s）讀 4 KB 和讀 1 MB 的時間組成。小量隨機讀取幾乎全部時間都花在定位，傳輸只佔一條細線。</figcaption>
+          </figure>
+          <p>圖 2 的計算：隨機讀 4 KB = 5 + 4.17 + 4 KB ÷ 200 MB/s（約 0.02 ms）≈ 9.19 ms，其中 99.8% 在定位，有效頻寬只有 4 KB ÷ 9.19 ms ≈ 0.43 MB/s，是傳輸率的 1/470。連續讀 1 MB = 5 + 4.17 + 5 = 14.17 ms，定位只付一次，有效頻寬約 71 MB/s。這就是為什麼：</p>
+          <ul>
+            <li><b>磁碟排程要減少定位次數與距離</b>：一次隨機存取的成本幾乎都是定位。</li>
+            <li><b>檔案系統想把同一個檔案的區塊放在一起</b>：例如 100 個區塊的檔案，每塊都要平均 seek 5 ms、旋轉 10 ms、傳輸 0.02 ms，共 1502 ms；集中放置把 seek 降到 0.5 ms，變成 1052 ms。seek 少了 90%，總時間只少了 30%，因為旋轉延遲沒變，它才是大宗。區塊怎麼配置見 Allocation Methods 檔案配置方法與 inode（籌備中）。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：accessTimeMs()（平均存取時間）</summary>
+            <div class="code-block"><div class="code-head">accessTimeMs()：seek + 半圈 + 傳輸</div><pre class="code">/* 一次隨機存取的平均時間（ms）= 平均 seek + 平均旋轉延遲（半圈）+ 傳輸 */
+double accessTimeMs(double seekMs, int rpm, double kb, double mbPerSec) {
+  double rotation = 60000.0 / rpm;       /* 轉一圈要幾 ms */
+  double latency = rotation / 2;         /* 平均要等半圈 */
+  double transfer = kb / 1024.0 / mbPerSec * 1000.0;
+  return seekMs + latency + transfer;
+}</pre></div>
+          </details>
+          <h3>平均 seek 距離約是磁柱數的 1/3</h3>
+          <p>如果磁頭位置和請求位置都是在 0～L 之間均勻隨機，兩點距離的期望值是 L/3，不是 L/2。直覺是：兩點都靠中間時距離短，只有一個在頭、一個在尾才會遠。所以 200 個磁柱的磁碟，隨機請求平均要移動約 67 個磁柱；排程演算法的效果，就是把每次的移動壓到遠小於這個數。</p>
+          <p>每秒能完成的隨機存取次數叫 <span class="term">IOPS<small>（I/O Operations Per Second）</small></span>，約等於 1 ÷ 平均存取時間；上面 9.19 ms 的例子大約是 109 IOPS。</p>
+        </div>
+      </section>
+
+      <section id="fcfs-sstf">
+        <h2>FCFS 與 SSTF</h2>
+        <div class="panel prose">
+          <h3>本頁的例子</h3>
+          <p>下面每個演算法都用同一組條件，只改「下一個服務誰」的規則：</p>
+          <pre class="formula">磁柱編號 0～199，磁頭目前在 50，上一個服務的請求在 40（所以正往編號變大的方向走）
+佇列（到達順序）：82, 170, 43, 140, 24, 16, 190
+排序後：16, 24, 43 ｜ 50 ｜ 82, 140, 170, 190</pre>
+          <p>總移動距離 = 每一步磁柱編號差的絕對值加總，單位是「磁柱」。</p>
+          <h3>FCFS：照到達順序</h3>
+          <p><span class="term">FCFS<small>（First-Come, First-Served，先到先服務）</small></span>完全不排序：50 → 82 → 170 → 43 → 140 → 24 → 16 → 190，每一步的距離是 32、88、127、97、116、8、174，共 <b>642</b> 個磁柱。讀寫臂在 43 和 170 之間來回大幅擺動，像是走了三趟全程。</p>
+          <p>FCFS 的優點是公平、不會有人餓死，實作也最簡單；缺點是負載重時完全不顧位置，總距離最長。佇列很短（例如每次只有一個請求）或是根本沒有尋道成本的 SSD，FCFS 反而是好選擇。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Arm、moveTo() 與 fcfs()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="fcfs()"><div class="code-head">fcfs()：照佇列順序移動</div><pre class="code">/* FCFS：照到達順序服務，不管遠近 */
+int fcfs(int head, const int req[], int n, int order[]) {
+  Arm arm = { head, 0 };
+  for (int i = 0; i &lt; n; i++) {
+    moveTo(&amp;arm, req[i]);                /* 佇列裡的下一個 */
+    order[i] = req[i];
+  }
+  return arm.total;
+}</pre></div>
+              <div class="code-block" data-tab="Arm / moveTo()"><div class="code-head">Arm 與 moveTo()：所有演算法共用</div><pre class="code">/* 磁頭狀態：目前所在磁柱與累計移動距離 */
+typedef struct {
+  int pos;
+  int total;
+} Arm;
+
+/* 把磁頭移到磁柱 c，移動距離算進 total */
+void moveTo(Arm *a, int c) {
+  a-&gt;total += abs(c - a-&gt;pos);
+  a-&gt;pos = c;
+}</pre></div>
+            </div>
+          </details>
+          <h3>SSTF：每次挑最近的</h3>
+          <p><span class="term">SSTF<small>（Shortest Seek Time First，最短尋道時間優先）</small></span>每次從還沒服務的請求裡挑<b>離磁頭目前位置最近</b>的一個，概念和 CPU 排程的 SJF 一樣：先做「最快能做完」的事。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>磁頭在</th><th>尚未服務的請求與距離</th><th>選</th><th>移動</th><th>累計</th></tr></thead>
+              <tbody>
+                <tr><td>50</td><td>82（32）、170（120）、<b>43（7）</b>、140（90）、24（26）、16（34）、190（140）</td><td>43</td><td>7</td><td>7</td></tr>
+                <tr><td>43</td><td>82（39）、170（127）、140（97）、<b>24（19）</b>、16（27）、190（147）</td><td>24</td><td>19</td><td>26</td></tr>
+                <tr><td>24</td><td>82（58）、170（146）、140（116）、<b>16（8）</b>、190（166）</td><td>16</td><td>8</td><td>34</td></tr>
+                <tr><td>16</td><td><b>82（66）</b>、170（154）、140（124）、190（174）</td><td>82</td><td>66</td><td>100</td></tr>
+                <tr><td>82</td><td>170（88）、<b>140（58）</b>、190（108）</td><td>140</td><td>58</td><td>158</td></tr>
+                <tr><td>140</td><td><b>170（30）</b>、190（50）</td><td>170</td><td>30</td><td>188</td></tr>
+                <tr><td>170</td><td><b>190（20）</b></td><td>190</td><td>20</td><td>208</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>共 <b>208</b> 個磁柱，不到 FCFS 的 1/3。但 SSTF 有兩個問題：</p>
+          <ol>
+            <li><b>可能 <span class="term">Starvation<small>（飢餓）</small></span></b>：如果磁頭附近一直有新請求進來，遠處的請求會一直被插隊。例如磁頭在 100 附近處理一連串新到的請求，磁柱 20 的請求可能永遠等不到。所以 SSTF 的回應時間變異很大，最差情況（tail latency）很糟。</li>
+            <li><b>不保證總距離最短</b>：它是貪婪法，只看下一步。例：磁頭在 50，請求 30、62、100。SSTF 先去最近的 62（12），再到 30（32），最後到 100（70），共 114；但先往下到 30（20）再一路往上到 100（70），只要 90。</li>
+          </ol>
+          <p>距離一樣近時（例如磁頭在 50，請求 40 和 60），題目通常會避開或另外說明；本頁的程式和動畫一律挑<b>沿目前移動方向</b>的那個。</p>
+          <details class="code-fold">
+            <summary>看程式碼：sstf()</summary>
+            <div class="code-block"><div class="code-head">sstf()：每次掃一遍未服務的請求找最近的</div><pre class="code">/* SSTF：每次挑離磁頭最近的請求；距離平手時挑沿目前方向的 */
+int sstf(int head, int up, const int req[], int n, int order[]) {
+  Arm arm = { head, 0 };
+  int done[MAXQ] = { 0 };
+  for (int k = 0; k &lt; n; k++) {
+    int best = -1;
+    for (int i = 0; i &lt; n; i++) {
+      if (done[i]) continue;
+      if (best &lt; 0) { best = i; continue; }
+      int d = abs(req[i] - arm.pos), bd = abs(req[best] - arm.pos);
+      if (d &lt; bd || (d == bd &amp;&amp; (up ? req[i] &gt; req[best] : req[i] &lt; req[best])))
+        best = i;                        /* 更近，或一樣近但在前進方向上 */
+    }
+    done[best] = 1;
+    if (req[best] != arm.pos) up = req[best] &gt; arm.pos;   /* 記下這次往哪走 */
+    moveTo(&amp;arm, req[best]);
+    order[k] = req[best];
+  }
+  return arm.total;
+}</pre></div>
+          </details>
+          <p>每次都要掃一遍剩下的請求，n 個請求共 O(n<sup>2</sup>)；實務上佇列用依位置排序的結構，往兩邊各看一個就好。</p>
+        </div>
+      </section>
+
+      <section id="scan-look">
+        <h2>SCAN 與 LOOK：電梯演算法</h2>
+        <div class="panel prose">
+          <p><span class="term">SCAN<small>（掃描，也叫 Elevator Algorithm 電梯演算法）</small></span>讓讀寫臂像電梯一樣：沿目前方向一路服務經過的請求，<b>走到磁碟的盡頭</b>（磁柱 0 或最大編號）才掉頭，往反方向繼續服務。</p>
+          <p>要算 SCAN，一定要先知道<b>磁頭現在往哪個方向走</b>。題目可能直接說（moving toward 0／toward larger cylinders），也可能只給「上一個服務的請求」，要自己推：上一個在 40、現在在 50，表示正往大的方向走。</p>
+          <p>本頁例子（往大）：先往上服務 82、140、170、190，<b>繼續走到盡頭 199</b>，再掉頭往下服務 43、24、16：</p>
+          <pre class="formula">50 → 82 → 140 → 170 → 190 → 199 → 43 → 24 → 16
+(199 − 50) + (199 − 16) = 149 + 183 = 332</pre>
+          <p><span class="term">LOOK<small>（看了再走）</small></span>是 SCAN 的改良：只走到這個方向上<b>最遠的請求</b>就回頭，不必走到盡頭。本頁例子在 190 就掉頭：</p>
+          <pre class="formula">50 → 82 → 140 → 170 → 190 → 43 → 24 → 16
+(190 − 50) + (190 − 16) = 140 + 174 = 314</pre>
+          <p>兩者的差別剛好是「最遠請求到盡頭」的來回 2 × (199 − 190) = 18。注意一個細節：前方已經沒有請求、背後還有的時候，SCAN 仍然要先走到盡頭；如果<b>所有請求都在背後</b>（例如磁頭在 100 往上，請求是 30、60、10），SCAN 會先空跑到 199 再回頭（99 + 189 = 288），LOOK 則立刻回頭（90）。反過來，如果所有請求都在前方，兩者服務完最後一個就結束，不用再走到盡頭。</p>
+          <h3>SCAN 解決了飢餓，但等待不平均</h3>
+          <p>讀寫臂一定會掃過整個範圍，任何請求最多等兩趟就會被服務，不會像 SSTF 那樣餓死。不過等待時間並不平均：磁頭剛掉頭時，掉頭處附近的請求剛被服務過，而另一端的請求已經等了最久、數量也最多，卻要等讀寫臂走完全程才輪到；中間的磁柱一來一回被經過兩次，兩端的磁柱要隔將近兩趟才被經過一次。下一節的 C-SCAN 就是為了解決這件事。</p>
+          <details class="code-fold">
+            <summary>看程式碼：scan() / look()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="scan()"><div class="code-head">scan()：背後還有請求時先走到盡頭</div><pre class="code">/* SCAN（電梯）：沿目前方向服務到磁碟盡頭，再反向；maxCyl 是最大磁柱編號 */
+int scan(int head, int up, int maxCyl, const int req[], int n, int order[]) {
+  int s[MAXQ], k = 0;
+  Arm arm = { head, 0 };
+  sortedCopy(req, n, s);
+  if (up) {
+    int m = splitAt(s, n, head);         /* s[m..] 在前方 */
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &gt; 0) moveTo(&amp;arm, maxCyl);     /* 背後還有請求：先走到盡頭 */
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+  } else {
+    int m = splitAt(s, n, head + 1);     /* s[..m-1] 在前方（&lt;= head） */
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &lt; n) moveTo(&amp;arm, 0);          /* 背後還有請求：先走到磁柱 0 */
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+  }
+  return arm.total;
+}</pre></div>
+              <div class="code-block" data-tab="look()"><div class="code-head">look()：走到最遠的請求就回頭</div><pre class="code">/* LOOK：和 SCAN 一樣來回掃，但只走到最遠的請求就回頭 */
+int look(int head, int up, const int req[], int n, int order[]) {
+  int s[MAXQ], k = 0;
+  Arm arm = { head, 0 };
+  sortedCopy(req, n, s);
+  if (up) {
+    int m = splitAt(s, n, head);
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }   /* 直接回頭 */
+  } else {
+    int m = splitAt(s, n, head + 1);
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }        /* 直接回頭 */
+  }
+  return arm.total;
+}</pre></div>
+              <div class="code-block" data-tab="輔助函式"><div class="code-head">sortedCopy()、splitAt()：排序並找出磁頭兩側的分界</div><pre class="code">/* 複製一份請求並由小到大排序（插入排序，請求數很少） */
+void sortedCopy(const int req[], int n, int s[]) {
+  for (int i = 0; i &lt; n; i++) {
+    int v = req[i], j = i - 1;
+    while (j &gt;= 0 &amp;&amp; s[j] &gt; v) { s[j + 1] = s[j]; j--; }
+    s[j + 1] = v;
+  }
+}
+
+/* 回傳第一個 &gt;= head 的位置 m：s[0..m-1] 在磁頭下方，s[m..n-1] 在磁頭或上方 */
+int splitAt(const int s[], int n, int head) {
+  int m = 0;
+  while (m &lt; n &amp;&amp; s[m] &lt; head) m++;
+  return m;
+}</pre></div>
+            </div>
+          </details>
+          <p>往小的方向時，<code>splitAt(s, n, head + 1)</code> 找的是第一個大於 head 的位置，讓剛好在磁頭上的請求算在前方、距離 0 先服務。</p>
+        </div>
+      </section>
+
+      <section id="circular">
+        <h2>C-SCAN 與 C-LOOK：只往一個方向服務</h2>
+        <div class="panel prose">
+          <p><span class="term">C-SCAN<small>（Circular SCAN，環狀掃描）</small></span>只在一個方向服務：沿方向走到盡頭後，<b>直接回到另一端</b>，回程途中不服務任何請求，然後<b>繼續同一個方向</b>。等於把磁柱看成一個環，最後一個磁柱接回第一個。</p>
+          <pre class="formula">50 → 82 → 140 → 170 → 190 → 199 →（回程）0 → 16 → 24 → 43
+(199 − 50) + 199 + 43 = 149 + 199 + 43 = 391      （回程不計：149 + 43 = 192）</pre>
+          <p>回到 0 之後是<b>往大</b>服務 16、24、43，不是往回掃；把 C-SCAN 寫成 190 之後接 43、24、16，就變成 SCAN／LOOK 了，這是考題最常設的陷阱。</p>
+          <p><span class="term">C-LOOK<small>（Circular LOOK）</small></span>同理：服務完前方最遠的請求（190）就直接跳到<b>另一側最遠</b>的請求（16），再同方向服務：</p>
+          <pre class="formula">50 → 82 → 140 → 170 → 190 →（回程）16 → 24 → 43
+(190 − 50) + (190 − 16) + (43 − 16) = 140 + 174 + 27 = 341      （回程不計：140 + 27 = 167）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="disk-scheduling-sweeps"></div>
+            <figcaption><b>圖 3</b>：同一組請求在四種掃描演算法下的磁頭軌跡（往下是時間，回程計入）。SCAN、LOOK 掉頭往回服務；C-SCAN、C-LOOK 的虛線是回程，回來之後仍然往大服務。</figcaption>
+          </figure>
+          <h3>回程算不算移動距離</h3>
+          <p>各家考題的約定不同，要看清楚題目怎麼問：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>怎麼算</th><th>本頁例子</th></tr></thead>
+              <tbody>
+                <tr><td>問「讀寫臂總共移動多少磁柱」（total distance / head movement），沒有特別說明</td><td><b>計入</b>：讀寫臂真的從 199 移到 0，這段是實際的移動</td><td>C-SCAN 391、C-LOOK 341</td></tr>
+                <tr><td>題目說明回程是快速歸位、不算 seek，或只算「服務請求時的移動」</td><td>不計：回程那一段跳過</td><td>C-SCAN 192、C-LOOK 167</td></tr>
+                <tr><td>題目沒說清楚</td><td>照計入算，並在答案寫出假設；有時間再附上不計的數字</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考古題裡，中山 110 年的計算題問 total distance，標準答案把 C-SCAN 的回程 1000 和 C-LOOK 的回程都算進去（C-SCAN 1925、C-LOOK 1475）；中正 112 年的 CHS 題同樣把回程算進去（1999）。動畫裡可以用「回程：計入／不計」切換，看兩種答案差多少。</p>
+          <h3>C-SCAN 的目的是公平，不是更快</h3>
+          <p>上面的數字已經說明：C-SCAN（391）比 SCAN（332）走得更多，C-LOOK（341）也比 LOOK（314）多，因為回程是空跑。C 系列換到的是<b>等待時間比較平均</b>：每個磁柱都是每一趟被經過一次，請求的最長等待大約是一趟掃描加一次回程，不會因為位置在兩端就特別吃虧。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cscan() / clook()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="cscan()"><div class="code-head">cscan()：走到盡頭、回到另一端、繼續同方向</div><pre class="code">/* C-SCAN：只在一個方向服務；到盡頭後跳回另一端，繼續同方向
+   countJump = 1：回程算進移動距離；0：不算 */
+int cscan(int head, int up, int maxCyl, const int req[], int n, int order[], int countJump) {
+  int s[MAXQ], k = 0;
+  Arm arm = { head, 0 };
+  sortedCopy(req, n, s);
+  if (up) {
+    int m = splitAt(s, n, head);
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &gt; 0) {
+      moveTo(&amp;arm, maxCyl);              /* 走到盡頭 */
+      if (countJump) moveTo(&amp;arm, 0);    /* 回程：一路回到磁柱 0，途中不服務 */
+      else arm.pos = 0;
+      for (int i = 0; i &lt; m; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }       /* 繼續往大 */
+    }
+  } else {
+    int m = splitAt(s, n, head + 1);
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &lt; n) {
+      moveTo(&amp;arm, 0);
+      if (countJump) moveTo(&amp;arm, maxCyl);
+      else arm.pos = maxCyl;
+      for (int i = n - 1; i &gt;= m; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }  /* 繼續往小 */
+    }
+  }
+  return arm.total;
+}</pre></div>
+              <div class="code-block" data-tab="clook()"><div class="code-head">clook()：跳到另一側最遠的請求</div><pre class="code">/* C-LOOK：C-SCAN 不走到盡頭的版本；服務完前方最遠的請求，直接跳到另一側最遠的請求 */
+int clook(int head, int up, const int req[], int n, int order[], int countJump) {
+  int s[MAXQ], k = 0;
+  Arm arm = { head, 0 };
+  sortedCopy(req, n, s);
+  if (up) {
+    int m = splitAt(s, n, head);
+    for (int i = m; i &lt; n; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &gt; 0) {
+      if (countJump) moveTo(&amp;arm, s[0]); /* 回程：跳到最小的請求 */
+      else arm.pos = s[0];
+      for (int i = 0; i &lt; m; i++) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    }
+  } else {
+    int m = splitAt(s, n, head + 1);
+    for (int i = m - 1; i &gt;= 0; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    if (m &lt; n) {
+      if (countJump) moveTo(&amp;arm, s[n - 1]);
+      else arm.pos = s[n - 1];
+      for (int i = n - 1; i &gt;= m; i--) { moveTo(&amp;arm, s[i]); order[k++] = s[i]; }
+    }
+  }
+  return arm.total;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：磁頭軌跡與總移動距離</h2>
+        <div class="panel prose">
+          <p>輸入磁頭起點、最大磁柱編號（磁柱範圍是 0 到這個數）和請求序列（最多 15 個，用空白或逗號分隔），選一個演算法。上方是到達順序的佇列，中間是磁柱數線（橘色長條是磁頭），下方一列一步畫出磁頭軌跡：每個點旁邊寫著這一步到哪個磁柱、移動了多少；橘點是「走到盡頭」或「跳回」的位置，虛線是回程。右上角是累計移動距離。</p>
+          <ul>
+            <li>「方向」切換磁頭一開始往大或往小；「回程」切換 C-SCAN、C-LOOK 的回程算不算進距離。</li>
+            <li>「全部比較」用同一組資料跑六種演算法，一條一條畫出總移動距離和服務順序。</li>
+            <li>「例：中山 110」是考古題的資料，比較結果應該是 FCFS 2975、LOOK 1425、C-LOOK 1475、SCAN 1775、C-SCAN 1925（SSTF 這組剛好也是 1425）。</li>
+            <li>「例：請求全在背後」看 SCAN 怎麼先空跑到盡頭，再切到 LOOK 比較。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="disk-scheduling-sim"></div>
+      </section>
+
+      <section id="comparison">
+        <h2>比較與選擇：效率、公平與負載</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>規則</th><th>走到盡頭</th><th>回程服務</th><th>飢餓</th><th>等待時間</th><th>本頁例子</th></tr></thead>
+              <tbody>
+                <tr><td>FCFS</td><td>照到達順序</td><td>—</td><td>—</td><td>不會</td><td>公平但整體長</td><td>642</td></tr>
+                <tr><td>SSTF</td><td>挑最近的</td><td>—</td><td>—</td><td><b>會</b></td><td>平均短、變異大</td><td>208</td></tr>
+                <tr><td>SCAN</td><td>來回掃</td><td>要</td><td>要</td><td>不會</td><td>兩端較長</td><td>332</td></tr>
+                <tr><td>LOOK</td><td>來回掃</td><td>不用（到最遠請求）</td><td>要</td><td>不會</td><td>兩端較長</td><td>314</td></tr>
+                <tr><td>C-SCAN</td><td>單向掃</td><td>要</td><td>不服務</td><td>不會</td><td>最平均</td><td>391（不計回程 192）</td></tr>
+                <tr><td>C-LOOK</td><td>單向掃</td><td>不用（跳到最遠請求）</td><td>不服務</td><td>不會</td><td>平均</td><td>341（不計回程 167）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>怎麼選</h3>
+          <ul>
+            <li><b>負載重、佇列長</b>：SCAN 家族（尤其 LOOK、C-LOOK）最好，既減少移動又不會餓死；FCFS 完全不排序最差。</li>
+            <li><b>負載輕、佇列長度只有 1</b>：沒有東西可以排，所有演算法表現一樣，用最簡單、沒有額外計算的 FCFS 即可。</li>
+            <li><b>SSTF</b>：總距離常常很短，但有飢餓問題，不適合要保證回應時間的系統。</li>
+            <li><b>C-SCAN／C-LOOK</b>：要讓每個請求的等待時間接近時使用，代價是多走回程。</li>
+          </ul>
+          <h3>避免飢餓與「黏住」的改良</h3>
+          <p>即使是 SCAN，如果某個磁柱附近一直有新請求，讀寫臂也可能在那裡停留很久（arm stickiness）。常見的改良：</p>
+          <ul>
+            <li><span class="term">N-step SCAN／F-SCAN<small>（分批掃描）</small></span>：把佇列切成一批一批，正在掃的這一批不接受新請求，新到的請求排到下一批，保證每一批都在一趟之內完成。</li>
+            <li><span class="term">Deadline Scheduler<small>（期限排程）</small></span>：平常照 LBA 排序服務，但每個請求都有期限（Linux 預設讀 500 ms、寫 5 秒），有請求過期就先服務它，概念和 CPU 排程的 aging 一樣。讀的期限比寫短，因為 process 通常會停下來等讀取結果，寫入則多半可以先放進快取。</li>
+          </ul>
+          <h3>實際的系統還要考慮什麼</h3>
+          <ul>
+            <li><b>旋轉延遲</b>：OS 不知道幾何位置，所以交給磁碟自己排（NCQ／tagged queuing：磁碟一次接收多個命令，依 seek 與旋轉位置重排）。</li>
+            <li><b>優先權</b>：page fault 的分頁 I/O 通常比一般應用程式的 I/O 急。</li>
+            <li><b>寫入順序</b>：檔案系統為了當機後的一致性，有些寫入必須照特定順序（見 <a href="../file-systems/file-system-interface.html#write-order">寫入順序、fsync 與當機一致性</a>），排程不能隨便打亂。</li>
+          </ul>
+          <p>所以現代 OS 的磁碟排程，重點從「最小化 seek 距離」變成「合併相鄰請求、控制公平與期限，把最佳化交給磁碟」。Linux 目前的選項是 mq-deadline、BFQ（依 process 公平分配頻寬）、Kyber 和 none（不排序，給 NVMe SSD 用）。</p>
+        </div>
+      </section>
+
+      <section id="disk-management">
+        <h2>磁碟管理：格式化、ECC 與壞磁區</h2>
+        <div class="panel prose">
+          <h3>格式化與 ECC</h3>
+          <p>新磁碟出廠前要做 <span class="term">Low-Level Formatting<small>（低階格式化）</small></span>：把每條磁軌切成磁區，每個磁區由 header、資料區和 trailer 組成，header 和 trailer 存磁區編號與 <span class="term">ECC<small>（Error-Correcting Code，錯誤更正碼）</small></span>。之後 OS 再分割 partition、建立檔案系統（logical formatting），見 <a href="../file-systems/file-system-interface.html#mounting">Mounting、Partition 與 VFS</a>。</p>
+          <p>寫入時，控制器用資料算出 ECC 一起存下；讀取時重新計算並比對。不一致就表示有位元壞了：錯的位元<b>夠少</b>（在 ECC 的更正能力內）就能算出正確的值並修正，叫 soft error；錯太多只能回報讀取失敗（hard error）。ECC 是把資料和檢查碼一起編碼，所以錯誤出在資料區還是 ECC 本身都一樣，能不能修只看<b>錯了幾個位元</b>。</p>
+          <h3>壞磁區：Sector Sparing 與 Sector Slipping</h3>
+          <p>磁碟用久了難免有磁區壞掉。低階格式化時會預留一些 OS 看不到的備用磁區，由控制器把壞磁區換掉，叫 <span class="term">Sector Sparing<small>（磁區備援，也叫 sector forwarding）</small></span>。典型過程是：</p>
+          <ol>
+            <li>OS 要讀 logical block 87。</li>
+            <li>控制器計算 ECC，發現這個磁區壞了。</li>
+            <li>控制器以 I/O error 回報 OS。</li>
+            <li>控制器用一個備用磁區取代壞磁區（有的系統在下次開機時，由 OS 下特殊命令要求取代）。</li>
+            <li>之後只要有人要 block 87，控制器就自動轉到備用磁區的位址，OS 不用做任何修改。</li>
+          </ol>
+          <p>重新導向會讓「LBA 相近 = 位置相近」不再成立，打亂排程的最佳化，所以每個磁柱都會留幾個備用磁區，盡量用同一磁柱的。另一種做法 <span class="term">Sector Slipping<small>（磁區滑移）</small></span>：壞磁區之後的磁區全部往後挪一格，讓最後一個佔用備用磁區，這樣邏輯上連續的區塊實體上仍然相鄰。</p>
+          <h3>哪些機制是為了效能、哪些是為了可靠</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>機制</th><th>目的</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>NCQ／tagged queuing</td><td>效能</td><td>磁碟一次收下多個命令，自己依幾何位置重排</td></tr>
+                <tr><td>控制器緩衝（track buffer、read-ahead）</td><td>效能</td><td>把整條磁軌或後面的區塊先讀進緩衝區，下一次讀直接命中</td></tr>
+                <tr><td>DMA</td><td>效能</td><td>大量資料直接在磁碟控制器與記憶體間搬，不佔用 CPU，見 <a href="../io-systems/io-systems.html#dma">DMA</a></td></tr>
+                <tr><td>ECC</td><td>可靠</td><td>偵測並修正少量位元錯誤</td></tr>
+                <tr><td>Sector sparing／slipping</td><td>可靠</td><td>用備用磁區取代壞磁區；讀寫頭要跑到備用磁區，效能反而可能變差</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>用多顆磁碟同時提升效能與可靠度，則是 RAID（籌備中）的主題。</p>
+        </div>
+      </section>
+
+      <section id="ssd">
+        <h2>SSD 與 NVM：不需要尋道排程</h2>
+        <div class="panel prose">
+          <p><span class="term">SSD<small>（Solid-State Drive，固態硬碟）</small></span>這類 <span class="term">NVM<small>（Nonvolatile Memory，非揮發性記憶體）</small></span>裝置用 NAND flash 存資料，沒有讀寫臂、沒有盤片，存取任何位置的時間幾乎一樣（數十 μs）。沒有 seek、沒有旋轉延遲，<b>依位置排序就沒有意義</b>，前面六種演算法的結論都不能直接套用。所以 SSD 通常用最簡單的 FCFS（Linux 的 none），頂多把相鄰的請求合併成一個大請求。</p>
+          <p>但 SSD 有自己的麻煩，來自 NAND flash 的三個特性：</p>
+          <ul>
+            <li><b>讀寫以 page 為單位</b>（例如 4～16 KB），<b>抹除以 block 為單位</b>（一個 block 有幾十到幾百個 page）。</li>
+            <li><b>不能原地覆寫</b>：寫過的 page 要先抹除才能再寫，而且只能整個 block 一起抹，抹除比寫入慢一個數量級。</li>
+            <li><b>抹寫次數有限</b>：每個 block 只能抹寫幾千到幾萬次就會壞。</li>
+          </ul>
+          <h3>FTL：異地更新與 Garbage Collection</h3>
+          <p>SSD 控制器裡有一層 <span class="term">FTL<small>（Flash Translation Layer，快閃轉換層）</small></span>，維護「邏輯位址 LBA → 實體 page」的對應表，讓 OS 看到的仍然是普通的區塊裝置。要改寫某個 LBA 時，FTL 把新資料寫到一個<b>空的 page</b>，改對應表，舊的 page 標成無效，這叫異地更新（out-of-place update）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="disk-scheduling-ssd-gc"></div>
+            <figcaption><b>圖 4</b>：(a) 改寫 L1 時寫到 block B 的空 page，block A 裡的舊 L1 變成無效；(b) 空 block 不夠時，GC 把 block A 裡還有效的 3 個 page 搬到 block C，再整塊抹除 A。搬移是 SSD 自己多寫的資料。</figcaption>
+          </figure>
+          <p>空的 page 用完時，<span class="term">Garbage Collection<small>（GC，垃圾回收）</small></span>挑一個無效 page 多的 block，把其中仍有效的 page 搬到別處，再整塊抹除。搬移造成 flash 實際寫入量大於 host 寫入量，這個比例叫 <span class="term">Write Amplification<small>（寫入放大）</small></span>：</p>
+          <pre class="formula">寫入放大 = 實際寫進 flash 的資料量 ÷ host 要求寫入的資料量
+GC 挑到的 block 有效比例是 u：回收一個 block 可以空出 (1 − u) 的空間，卻要搬 u 的資料
+寫入放大 ≈ 1 / (1 − u)      u = 0.25 → 1.33；u = 0.75 → 4</pre>
+          <p>寫入放大越大，SSD 越慢、越快壞。會讓它變大的情況：<b>磁碟快滿</b>（每個 block 都還有很多有效 page）、<b>小量隨機覆寫</b>（有效與無效 page 混在同一個 block）、<b>冷熱資料混放</b>（常改的和不常改的放一起，GC 一直搬不常改的資料）、<b>沒有 TRIM</b>。降低的方法：</p>
+          <ul>
+            <li><span class="term">TRIM<small>（修剪命令）</small></span>：OS 刪除檔案時告訴 SSD 哪些 LBA 已經不用了，GC 就不必把這些資料當成有效的搬來搬去。</li>
+            <li><span class="term">Over-provisioning<small>（預留空間）</small></span>：保留一部分容量不給使用者用，GC 有更多空 block 可用，挑到的 block 有效比例較低，寫入放大<b>降低</b>。</li>
+            <li><b>冷熱分離</b>：常改的資料集中在同一些 block，它們很快就整塊無效，回收幾乎不用搬。</li>
+          </ul>
+          <p><span class="term">Wear Leveling<small>（磨損平均）</small></span>讓每個 block 的抹寫次數差不多，避免某些 block 先壞。它和 GC 一樣由 <b>SSD 控制器（FTL）負責</b>，OS 看不到實體 block，無法也不需要做這件事。</p>
+          <h3>Tail Latency：少數請求特別慢</h3>
+          <p>儲存裝置的平均延遲可能很好，但第 99 百分位（最慢的 1%）可能是平均的幾十倍，這叫 <span class="term">Tail Latency<small>（尾端延遲）</small></span>，對有即時需求的系統是大問題。常見原因：</p>
+          <ul>
+            <li>請求剛好碰上 <b>GC</b> 或 <b>block 抹除</b>，要等數 ms。</li>
+            <li>裝置內的<b>寫入緩衝滿了</b>要整批寫回，期間新請求被擋住。</li>
+            <li><b>排隊干擾</b>：讀請求排在大量寫入後面；HDD 的壞軌重試、檔案系統的 journal／checkpoint 等背景工作佔用裝置。</li>
+            <li>排程本身：SSTF 這類演算法讓某些請求一直被插隊。</li>
+          </ul>
+          <p>對策：把 GC 切小或在閒置時預先做、讓前景請求可以暫停 GC 與抹除；用期限或優先權排程（讀優先、限制最長等待）；加大 over-provisioning；用有電容保護的寫入快取先回應寫入。這些背景工作造成延遲的整體觀念，也可以對照 <a href="../io-systems/io-systems.html#io-lifecycle">一次 read() 的完整旅程與效能</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>給佇列算各演算法的總移動距離</td><td>很常考</td><td>確認磁柱範圍與方向（可由上一個請求推）→ 排序請求、找磁頭兩側 → SCAN／C-SCAN 走到盡頭，LOOK／C-LOOK 到最遠請求 → C 系列回程照題意計入</td><td><a class="q-link" href="#q-nsysu-110-software-2">例題</a> <a class="q-link" href="#q-os-disk-scheduling-04">例題</a></td></tr>
+              <tr><td>判斷服務順序與敘述對錯</td><td>很常考</td><td>SSTF 每步列出距離；C-SCAN 回到另一端後<b>同方向</b>服務；檢查「目的」的敘述（C-SCAN 為公平、SCAN 防飢餓）</td><td><a class="q-link" href="#q-nycu-110-hardware-5">例題</a> <a class="q-link" href="#q-os-disk-scheduling-02">例題</a></td></tr>
+              <tr><td>先換算位址再排程（CHS、LBA）</td><td>偶爾</td><td>CHS 取高位 bits 當磁柱；LBA = (C × H數 + H) × S數 + (S − 1)；容量 = 各欄位個數相乘 × 磁區大小</td><td><a class="q-link" href="#q-ccu-112-hardware-iii-1">例題</a> <a class="q-link" href="#q-os-disk-scheduling-07">例題</a></td></tr>
+              <tr><td>存取時間、旋轉延遲、讀檔時間計算</td><td>常考</td><td>一圈 = 60000 / RPM ms，平均延遲半圈；傳輸 = 大小 ÷ 速率；每個不連續區塊都要付一次 seek + 延遲</td><td><a class="q-link" href="#q-nycu-115-hardware-10">例題</a> <a class="q-link" href="#q-nsysu-111-software-7">例題</a> <a class="q-link" href="#q-nsysu-114-software-8">例題</a> <a class="q-link" href="#q-os-disk-scheduling-01">例題</a> <a class="q-link" href="#q-os-disk-scheduling-05">例題</a> <a class="q-link" href="#q-os-disk-scheduling-11">例題</a></td></tr>
+              <tr><td>飢餓、公平、各演算法的目的</td><td>很常考</td><td>SSTF 會飢餓且非最佳；SCAN 防飢餓但兩端等較久；C-SCAN／C-LOOK 用較長距離換平均等待</td><td><a class="q-link" href="#q-ncku-115-hardware-11">例題</a> <a class="q-link" href="#q-ccu-113-hardware-1-14">例題</a> <a class="q-link" href="#q-os-disk-scheduling-06">例題</a> <a class="q-link" href="#q-os-disk-scheduling-08">例題</a></td></tr>
+              <tr><td>依負載選演算法</td><td>偶爾</td><td>佇列長 → LOOK 家族；佇列長度 1 → 全部等同 FCFS</td><td><a class="q-link" href="#q-ncku-111-hardware-4-i-to-j">例題</a> <a class="q-link" href="#q-os-disk-scheduling-03">例題</a></td></tr>
+              <tr><td>OS 為什麼只看 seek 距離</td><td>常考</td><td>磁碟只提供 LBA，不揭露幾何位置與重新對應 → OS 算不出旋轉延遲 → 由磁碟自己（NCQ）最佳化</td><td><a class="q-link" href="#q-ncku-112-hardware-1-7">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-5">例題</a> <a class="q-link" href="#q-ccu-112-hardware-ii-1">例題</a> <a class="q-link" href="#q-os-disk-scheduling-12">例題</a></td></tr>
+              <tr><td>ECC、壞磁區處理、效能機制</td><td>偶爾</td><td>ECC 看錯誤位元數；sector sparing 五步驟、為可靠度；NCQ、緩衝、DMA 為效能</td><td><a class="q-link" href="#q-ccu-111-hardware-1-12">例題</a> <a class="q-link" href="#q-nsysu-115-software-4">例題</a> <a class="q-link" href="#q-ncku-115-hardware-1">例題</a></td></tr>
+              <tr><td>SSD：FTL、GC、TRIM、寫入放大、wear leveling</td><td>常考</td><td>不能原地覆寫 → 異地更新 → GC 搬有效 page → 寫入放大 ≈ 1/(1 − u)；wear leveling 在控制器</td><td><a class="q-link" href="#q-ncu-115-hardware-14">例題</a> <a class="q-link" href="#q-ncku-115-hardware-12">例題</a> <a class="q-link" href="#q-os-disk-scheduling-10">例題</a></td></tr>
+              <tr><td>Tail latency 開放題</td><td>偶爾</td><td>原因（GC、抹除、緩衝 flush、排隊干擾）＋對策（拆小 GC、可搶先、優先權排程、預留空間），每點附一句說明</td><td><a class="q-link" href="#q-ncku-112-hardware-3">例題</a></td></tr>
+              <tr><td>平均 seek 距離、排程的效果分析</td><td>偶爾</td><td>均勻隨機兩點的期望距離 = L/3；比較集中放置與分散放置時，看哪一項時間沒變</td><td><a class="q-link" href="#q-nsysu-111-software-7">例題</a> <a class="q-link" href="#q-os-disk-scheduling-09">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> C-SCAN 到盡頭後回頭往回掃</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 回到另一端後<b>繼續同方向</b>服務；往回掃的是 SCAN／LOOK</span> <a class="q-link" href="#q-nycu-110-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> C-SCAN、C-LOOK 的回程不服務，所以不算移動距離</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 問總移動距離時讀寫臂真的動了，要計入；只有題目說明不計時才扣掉</span> <a class="q-link" href="#q-nsysu-110-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SCAN 服務完最遠的請求就回頭</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 LOOK；SCAN 背後還有請求時要走到磁碟盡頭（0 或最大編號）</span> <a class="q-link" href="#q-os-disk-scheduling-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 題目只給上一個請求，方向隨便選</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由「上一個 → 目前」推方向，例如 125 → 175 就是往大</span> <a class="q-link" href="#q-nsysu-110-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> C-SCAN 是為了減少尋道時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是為了讓等待時間平均（公平），總距離通常比 SCAN 多</span> <a class="q-link" href="#q-ccu-113-hardware-1-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SSTF 每步都最近，所以總距離最短，也不會飢餓</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 貪婪不保證最佳，而且遠處請求可能一直被插隊</span> <a class="q-link" href="#q-os-disk-scheduling-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 平均旋轉延遲是轉一整圈的時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均是半圈；7200 RPM 一圈 8.33 ms，平均 4.17 ms</span> <a class="q-link" href="#q-os-disk-scheduling-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 旋轉延遲比 seek 小很多，所以排程只看 seek</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者同一數量級；只看 seek 是因為 OS 不知道區塊的實體位置</span> <a class="q-link" href="#q-ncku-112-hardware-1-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 現代 OS 知道磁碟的磁軌、磁區排列</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 磁碟只提供 LBA，幾何位置與壞磁區對應都藏在控制器裡</span> <a class="q-link" href="#q-ccu-112-hardware-ii-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Sector sparing 是提升效能的機制</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是為了可靠度，重新導向反而可能讓效能變差</span> <a class="q-link" href="#q-ccu-111-hardware-1-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ECC 只有在錯誤沒發生在 ECC 欄位時才能修正</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 能不能修只看錯了幾個位元，錯在哪一部分都一樣</span> <a class="q-link" href="#q-ncku-115-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SSD 可以原地覆寫，wear leveling 由 OS 負責</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先抹除才能寫，所以異地更新；wear leveling 和 GC 都在 SSD 控制器的 FTL</span> <a class="q-link" href="#q-ncu-115-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Over-provisioning 佔掉空間，會讓寫入放大變大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 預留空間讓 GC 挑到的 block 有效比例較低，寫入放大<b>變小</b></span> <a class="q-link" href="#q-ncku-115-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> HDD 的排程結論也適用 SSD</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SSD 沒有 seek，通常用 FCFS（none），重點變成合併請求與控制 GC 干擾</span> <a class="q-link" href="#q-ncku-115-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換成更好的演算法，任何負載下都會變快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 佇列長度只有 1 時沒有東西可排，所有演算法都等於 FCFS</span> <a class="q-link" href="#q-ncku-111-hardware-4-i-to-j">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="disk-scheduling"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz-core.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz/operating-systems/disk-scheduling.js?v=a4220d47"></script>
+</body>
+</html>

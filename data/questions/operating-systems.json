@@ -235,7 +235,8 @@
     {
       "id": "os-bankers-algorithm-08",
       "topics": [
-        "bankers-algorithm"
+        "bankers-algorithm",
+        "deadlock-characterization"
       ],
       "level": "exam",
       "type": "計算",
@@ -10363,6 +10364,372 @@
       "question": "Thread A 要通知 thread B「資料準備好了」。考慮兩種寫法：<br>(甲) 用號誌 ready（初值 0）：A 做 <code>signal(ready)</code>，B 做 <code>wait(ready)</code>。<br>(乙) 用 condition variable c 與 mutex m：A 做 <code>lock(m); cond_signal(c); unlock(m);</code>，B 做 <code>lock(m); cond_wait(c, m); unlock(m);</code>（B 不檢查任何共享變數）。<br>如果 A 的通知<b>先於</b> B 開始等待，兩種寫法各會怎樣？乙要怎麼改？",
       "answer": "甲：B 直接通過（signal 被記在號誌值裡）；乙：B 永遠睡著（signal 沒人等就消失，lost wakeup）。乙要加共享變數 ready_flag，A 設 1 再 signal，B 用 while (!ready_flag) cond_wait(c, m);",
       "explanation": "<p>(甲) A 先 signal：ready 0 → 1，這個「1」留在號誌裡。B 之後 wait：1 → 0，直接通過。號誌的 signal <b>有記憶</b>。</p><p>(乙) condition variable 沒有值，cond_signal 只叫醒「此刻」正在等的 thread；沒有人在等，這次 signal 就像沒發生過。B 後來 cond_wait 會一直睡下去，這叫 lost wakeup。</p><p>改法：condition variable 一定搭配一個共享的條件變數。A：<code>lock(m); ready_flag = 1; cond_signal(c); unlock(m);</code>；B：<code>lock(m); while (!ready_flag) cond_wait(c, m); unlock(m);</code>。條件已經成立時 B 根本不會去睡；用 while 而不是 if，是因為被叫醒後要重新檢查（可能有其他 thread 先改掉、或發生 spurious wakeup）。檢查條件時要持有 m，cond_wait 會在睡著的同時放開 m、醒來時重新拿回，避免「檢查完、還沒睡著」之間被插隊漏掉 signal。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-01",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列「死結預防方法 → 它破壞的必要條件」配對，何者<b>錯誤</b>？",
+      "choices": [
+        "(A) 行程開始執行前一次申請所有需要的資源 → hold and wait",
+        "(B) 資源編號，只能依編號遞增申請 → circular wait",
+        "(C) 申請不到時，把手上已有的資源全部釋放 → no preemption",
+        "(D) 印表機改用 spooling，大家先把工作丟進磁碟佇列 → hold and wait"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>(A) 對：執行前一次要齊，代表等待時手上一定沒有資源，hold and wait 不成立。<br>(B) 對：只能依編號遞增申請，等待方向只會由小往大，不可能繞一圈，circular wait 不成立。<br>(C) 對：要不到就把手上的收回，等於資源可以被拿走，破壞 no preemption。<br><b>(D) 錯</b>：spooling 讓各行程不必互斥地直接使用印表機，破壞的是 <b>mutual exclusion</b>；行程仍可能拿著別的資源等待，跟 hold and wait 無關。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-02",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 resource-allocation graph（RAG）中的環（cycle）與死結，下列何者正確？",
+      "choices": [
+        "(A) RAG 中只要有環，系統就一定處於死結",
+        "(B) RAG 中沒有環，系統一定沒有死結",
+        "(C) 每種資源都有多個 instance 時，RAG 有環也一定沒有死結",
+        "(D) 系統死結時，RAG 中一定沒有環"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>(A) 錯：有資源有多個 instance 時，環外的行程可能做完歸還，把環解開；只有每種資源都是 1 個 instance 時，有環才一定死結。<br><b>(B) 對</b>：死結一定有循環等待，對應到 RAG 就是環，所以環是必要條件，沒有環就不可能死結。<br>(C) 錯：多 instance 時有環「可能」死結，也可能沒有，要用歸約判斷，不能說一定沒有。<br>(D) 錯：剛好相反，死結時一定有環。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-03",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "填入處理死結的策略（prevention、avoidance、detection and recovery、ignore）：<br>(1) 每次請求時用 Banker's algorithm 檢查配置後是否仍為 safe state：____<br>(2) 定期在 wait-for graph 上找環，找到就終止其中一個行程：____<br>(3) Linux kernel 在原始碼裡規定所有人取鎖的先後順序：____<br>(4) 多數桌上型作業系統對一般應用程式之間的死結不做處理，卡住就由使用者結束程式：____",
+      "answer": "(1) avoidance　(2) detection and recovery　(3) prevention　(4) ignore",
+      "explanation": "<p>(1) <b>avoidance</b>：不限制條件，而是每次請求時試算，只停在 safe state。很多人誤選 prevention。<br>(2) <b>detection and recovery</b>：允許死結發生，事後找出來、終止行程來解開。<br>(3) <b>prevention</b>：固定取鎖順序讓 circular wait 永遠不成立，是從結構上預防。<br>(4) <b>ignore</b>（鴕鳥法）：死結很少發生，預防與避免的成本又高，所以通用作業系統多半不處理。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-04",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統有三種資源：R1 有 2 個 instance、R2 有 1 個、R3 有 2 個。目前狀態：<br>P1 持有 R1 一個，請求 R2 一個；<br>P2 持有 R1 一個、R3 一個，請求 R3 一個；<br>P3 持有 R2，請求 R1 一個；<br>P4 持有 R3 一個，沒有請求。<br>(1) 這個 RAG 有沒有環？系統有沒有死結？若沒有，寫出歸約時行程完成的順序（每輪從 P1 掃到 P4）。<br>(2) 若 P4 改成也請求 R2 一個，哪些行程死結？",
+      "answer": "(1) 有環（例如 P1 → R2 → P3 → R1 → P1），但沒有死結，完成順序 P4、P2、P3、P1　(2) P1、P2、P3、P4 全部死結",
+      "explanation": "<p>先算空著的 instance：R1 兩個都配出去了（P1、P2），R2 配給 P3，R3 兩個配給 P2、P4，所以 Work = (R1 0, R2 0, R3 0)。</p><p>(1) 環：P1 等 R2，R2 在 P3 手上；P3 等 R1，R1 有一個在 P1 手上，形成 P1 → R2 → P3 → R1 → P1。但 R1 有兩個 instance，要歸約：</p><ul><li>第一輪：P1 要 R2（0 個空）不行；P2 要 R3（0 個空）不行；P3 要 R1（0 個空）不行；P4 沒有請求，完成，還回 R3 一個，Work = (0, 0, 1)。</li><li>第二輪：P1 仍不行；P2 要的 R3 現在有 1 個，完成，還回 R1、R3 各一個，Work = (1, 0, 2)；P3 要的 R1 有 1 個，完成，還回 R2，Work = (1, 1, 2)。</li><li>第三輪：P1 要的 R2 有了，完成。</li></ul><p>全部完成，<b>沒有死結</b>，順序 P4、P2、P3、P1。有環卻沒死結，關鍵是 P4 不在等任何東西，它放出的 R3 一路把環解開。</p><p>(2) P4 也等 R2 後，第一輪四個行程的請求都 &gt; Work = (0, 0, 0)，沒有人能完成，Work 不再變化，<b>四個全部死結</b>。注意 P2 等的是 R3，它的命運取決於 P4，所以也被拖下水。</p><p>以上用程式跑過歸約驗證。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-05",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統只有一種資源，共 R 個。三個行程 P1、P2、P3 執行期間最多分別同時需要 2、3、4 個，每次申請 1 個，拿滿最大需求就會做完並全部歸還。<br>(1) R 至少要多少，才能保證不管怎麼配置都不會死結？<br>(2) 若 R 比 (1) 的答案少 1，寫出一個會死結的配置。",
+      "answer": "(1) 7　(2) R = 6 時 P1、P2、P3 分別拿 1、2、3 個",
+      "explanation": "<p>(1) 最壞情況是每個行程都卡在「最大需求 − 1」：P1 拿 1、P2 拿 2、P3 拿 3，共 1 + 2 + 3 = 6 個，大家都還差 1 個。只要再多 1 個，給誰誰就能湊滿、做完歸還，所以 R = Σ(k<sub>i</sub> − 1) + 1 = <b>7</b>。</p><p>(2) R = 6：配置 (1, 2, 3) 剛好把 6 個發完，P1 還要 1、P2 還要 1、P3 還要 1，但一個都不剩，三個都在等，死結。</p><p>常見錯誤：用 n(k − 1) + 1 時把 k 取成最大值 4，得到 3 × 3 + 1 = 10，太保守；需求不同時要各自減 1 再相加。答案已用程式窮舉所有配置驗證（R = 6 可達死結、R = 7 不會）。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-06",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）資源編號 R1 &lt; R2 &lt; R3 &lt; R4，三個執行緒各自<b>依序</b>取得下列鎖，全部拿到後做事，最後一起釋放：<br>T1：R1、R3<br>T2：R3、R2<br>T3：R2、R4<br>下列哪些正確？",
+      "choices": [
+        "(A) T1 遵守資源排序",
+        "(B) T2 違反資源排序",
+        "(C) 因為 T2 違反資源排序，T1、T2、T3 一起執行時可能死結",
+        "(D) 若再加入 T4：先取 R2 再取 R3，就可能死結"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<p>(A) 對：1 → 3，編號遞增。<br>(B) 對：T2 拿著 R3 又要 R2，2 &lt; 3，違反規則。<br>(C) 錯：把「拿著 a 時要 b」畫成 a → b：T1 給 R1 → R3，T2 給 R3 → R2，T3 給 R2 → R4。這張圖沒有環（R1 → R3 → R2 → R4 是一條鏈），所以這三個執行緒不會循環等待。資源排序是<b>充分條件</b>，違反了只是失去保證，不代表一定死結。<br>(D) 對：T4 拿著 R2 要 R3，加上 T2 拿著 R3 要 R2，出現 R2 → R3 → R2 的環。T2 拿到 R3、T4 拿到 R2 後互等，死結。修法是讓 T2 改成先 R2 再 R3。</p><p>以上用程式窮舉所有交錯驗證：T1、T2、T3 一起跑不會死結，加入 T4 後會。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-07",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統替每種資源 R<sub>i</sub> 指定一個不重複的整數 F(R<sub>i</sub>)，並規定：行程持有 R<sub>i</sub> 時，只能再申請 F(R<sub>j</sub>) &gt; F(R<sub>i</sub>) 的資源 R<sub>j</sub>。證明在這個規則下不可能發生死結。",
+      "answer": "反證：若有循環等待 P0 → P1 → … → Pn → P0，Pi 等的 Ri 被 P(i+1) 持有，則 F(R0) < F(R1) < … < F(Rn) < F(R0)，矛盾",
+      "explanation": "<p>死結需要 circular wait，所以只要證明 circular wait 不可能成立。</p><p>假設規則下仍有一組行程 {P<sub>0</sub>, P<sub>1</sub>, …, P<sub>n</sub>} 循環等待：P<sub>i</sub> 在等資源 R<sub>i</sub>，而 R<sub>i</sub> 被 P<sub>i+1</sub> 持有（下標取 mod n + 1，也就是 P<sub>n</sub> 在等的 R<sub>n</sub> 被 P<sub>0</sub> 持有）。</p><p>P<sub>i+1</sub> 手上拿著 R<sub>i</sub>，又在申請 R<sub>i+1</sub>，依規則必須 F(R<sub>i</sub>) &lt; F(R<sub>i+1</sub>)。這對每個 i 都成立，串起來得到</p><p>F(R<sub>0</sub>) &lt; F(R<sub>1</sub>) &lt; … &lt; F(R<sub>n</sub>) &lt; F(R<sub>0</sub>)，</p><p>也就是 F(R<sub>0</sub>) &lt; F(R<sub>0</sub>)，矛盾。所以 circular wait 不成立；四個必要條件缺一個，死結不可能發生。</p><p>評分重點：(1) 說明只要破壞 circular wait；(2) 正確寫出「持有 R<sub>i</sub>、申請 R<sub>i+1</sub>」推出的不等式；(3) 不等式繞一圈得到矛盾。常見錯誤是只寫「因為順序固定所以不會繞圈」而沒有推導。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-08",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統有 m 個同類型資源，由 n 個行程共用，行程每次只申請或釋放 1 個。每個行程的最大需求 Max<sub>i</sub> 滿足 1 ≤ Max<sub>i</sub> ≤ m，拿滿 Max<sub>i</sub> 就會做完並全部歸還。證明：若 ΣMax<sub>i</sub> &lt; m + n，系統不會死結。",
+      "answer": "假設死結：所有資源都配出去（ΣAllocation = m），且每個行程都還差至少 1 個（Need_i ≥ 1）。則 ΣMax = ΣAllocation + ΣNeed ≥ m + n，和 ΣMax < m + n 矛盾",
+      "explanation": "<p>反證。假設系統死結，看死結那一刻：</p><ul><li>所有行程都在等，代表沒有空的資源可以給：ΣAllocation<sub>i</sub> = m。（如果還有空的，任何在等的行程都能拿到 1 個，就不是死結。）</li><li>每個卡住的行程都還沒拿滿：Need<sub>i</sub> = Max<sub>i</sub> − Allocation<sub>i</sub> ≥ 1，所以 ΣNeed<sub>i</sub> ≥ n。（先假設 n 個行程都卡住，部分行程已做完的情況見最後一段。）</li></ul><p>相加：ΣMax<sub>i</sub> = ΣAllocation<sub>i</sub> + ΣNeed<sub>i</sub> ≥ m + n，和題目給的 ΣMax<sub>i</sub> &lt; m + n 矛盾，所以不會死結。</p><p>和「最少資源數」的關係：ΣMax<sub>i</sub> &lt; m + n ⟺ Σ(Max<sub>i</sub> − 1) &lt; m ⟺ m ≥ Σ(Max<sub>i</sub> − 1) + 1，正是每人都卡在 Max − 1 時還多 1 個。</p><p>（嚴謹版：若只有部分行程 n' 個卡住，其餘已做完並歸還，則 ΣMax(卡住的) ≥ m + n'；而 ΣMax(全部) ≥ ΣMax(卡住的) + (n − n')，因為每個 Max ≥ 1，所以仍得到 ΣMax(全部) ≥ m + n。）</p><p>已用程式窮舉 m ≤ 6、n ≤ 4 的所有 Max 組合確認沒有反例；而 ΣMax = m + n 時確實可以構造出死結，說明條件不能放寬。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-09",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "五位哲學家圍著圓桌，每兩人之間有一支筷子（共 5 支）。每位哲學家吃飯時先拿左手邊的筷子，再拿右手邊的，吃完兩支一起放下。<br>(1) 說明這個做法為什麼可能死結，四個必要條件各在哪裡。<br>(2) 若限制「最多只能有 x 位同時坐上餐桌」，x 最大是多少才保證不死結？用最少資源數的推導說明。<br>(3) 改成「奇數號先拿左再拿右，偶數號先拿右再拿左」，破壞的是哪個條件？",
+      "answer": "(1) 五人同時拿起左手筷子，都在等右手筷子；(2) x = 4；(3) circular wait",
+      "explanation": "<p>(1) 五個人同時拿起左手的筷子，每人手上一支、都在等右邊那支，而右邊那支在右邊鄰居手上：</p><ul><li>mutual exclusion：一支筷子同時只能一個人拿。</li><li>hold and wait：拿著左手的筷子等右手的。</li><li>no preemption：不能從鄰居手上搶筷子。</li><li>circular wait：0 等 1、1 等 2、……、4 等 0，繞成一圈。</li></ul><p>(2) 筷子是同一種資源，共 5 支；每個坐上桌的人最多要 2 支（k = 2）。x 個人同時在桌上時，保證不死結需要 x(k − 1) + 1 ≤ 5，也就是 x + 1 ≤ 5，<b>x ≤ 4</b>。直覺：4 個人搶 5 支筷子，就算每人都先拿到 1 支，還剩 1 支，總有人能湊滿 2 支吃完放下。x = 5 時就是 (1) 的死結。這個做法打破的是 circular wait 那一圈（少一個人就圍不成整圈）。</p><p>(3) 編號 i 的哲學家左手是筷子 i、右手是筷子 i + 1。0 號（偶數）先拿右手的筷子 1，1 號（奇數）先拿左手的筷子 1，兩人<b>先搶同一支</b>；搶輸的人手上什麼都沒有，不會「拿著一支等下一支」，等待鏈在這裡斷掉，不可能五個人繞成一圈，破壞的是 <b>circular wait</b>。這和「替筷子定順序、依序拿」是同一個想法。</p><p>(2)、(3) 都用程式窮舉所有交錯驗證：5 人同時入座會死結，最多 4 人入座、或奇偶反向時都不會。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-10",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) 系統有 R 台磁帶機，6 個行程共用，每個行程最多同時需要 3 台。R 最少多少才保證不會死結？<br>(2) 若改成只有 10 台磁帶機、每個行程最多同時需要 4 台，最多允許幾個行程同時執行而保證不會死結？",
+      "answer": "(1) 13　(2) 3",
+      "explanation": "<p>最壞情況是每個行程都拿到「最大需求 − 1」台、資源剛好用完，全部卡住。所以保證不死結的條件是 R ≥ n(k − 1) + 1。</p><p>(1) n = 6、k = 3：6 × 2 + 1 = <b>13</b>。R = 12 時每人各拿 2 台剛好發完，大家都差 1 台，死結。</p><p>(2) R = 10、k = 4：n × 3 + 1 ≤ 10 ⟹ n ≤ 3，最多 <b>3</b> 個。n = 3 時最壞用掉 9 台，還剩 1 台；n = 4 時可以每人各拿 3、3、3、1 台把 10 台發完，四人都在等，死結。</p><p>常見錯誤：(1) 寫成 6 × 2 = 12（少了再加 1）或 6 × 3 = 18（太保守）；(2) 用 10 ÷ 4 得到 2（那是「每個人都能同時拿滿」的條件，不是不死結的條件）。兩小題都已用程式窮舉驗證。</p>"
+    },
+    {
+      "id": "os-deadlock-characterization-11",
+      "topics": [
+        "deadlock-characterization"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於死結的敘述，哪些正確？",
+      "choices": [
+        "(A) circular wait 成立時，hold and wait 一定成立",
+        "(B) 系統保證不會死結，就保證不會有行程 starvation",
+        "(C) 「申請新資源前先釋放手上全部資源」可以破壞 hold and wait，但可能讓某些行程 starvation",
+        "(D) 破壞 no preemption 的方法適用於 mutex lock 與印表機",
+        "(E) 兩個行程都「先 blocking send 給對方，再 receive 對方的訊息」，若訊息佇列容量為 0（zero capacity），可能死結"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<p><b>(A) 對</b>：circular wait 的定義是環上每個行程都拿著一個資源、同時在等下一個，本身就滿足 hold and wait。<br>(B) 錯：沒有死結時，某個行程仍可能一直被插隊（例如低優先權），starvation 照樣會發生；反過來 starvation-free 才保證 deadlock-free。<br><b>(C) 對</b>：要新的先放舊的確實讓「拿著又等」不成立，但需要好幾個熱門資源的行程可能每次都湊不齊，一直重來，這就是 starvation。<br>(D) 錯：搶奪只適合狀態可以存起來再還原的資源（CPU 暫存器、記憶體）；mutex 保護的資料改到一半、印表機印到一半，都不能被搶走。<br><b>(E) 對</b>：zero capacity 時 send 要等對方 receive 才返回，兩人都卡在 send，沒人走到 receive，互相等待形成循環，死結。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-01",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆 7200 RPM 的硬碟，平均 seek time 是 8 ms。讀一個 4 KB 區塊時，<b>平均旋轉延遲</b>大約是多少？",
+      "choices": [
+        "(A) 8.33 ms",
+        "(B) 4.17 ms",
+        "(C) 2.08 ms",
+        "(D) 0 ms，因為 seek 的同時盤片也在轉"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>7200 RPM 表示每分鐘轉 7200 圈，一圈 = 60,000 ms ÷ 7200 ≈ 8.33 ms。目標磁區可能剛好在讀寫頭下（等 0），也可能剛錯過（等一整圈），平均要等<b>半圈</b> ≈ 4.17 ms。</p><ul><li>(A) 是轉一整圈的時間，是最差情況，不是平均。</li><li>(D) 錯：seek 期間盤片確實在轉，但到達磁軌時目標磁區在哪個角度是隨機的，平均仍要等半圈。</li></ul><p>平均 seek 8 ms 和平均旋轉延遲 4.17 ms 是同一個數量級，所以旋轉延遲不能忽略。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-02",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 SCAN、LOOK、C-SCAN、C-LOOK，下列敘述哪些正確？",
+      "choices": [
+        "(A) SCAN 在背後還有請求時，要先走到磁碟的盡頭才掉頭",
+        "(B) LOOK 只走到這個方向最遠的請求就掉頭，所以總移動距離不會比 SCAN 多",
+        "(C) C-SCAN 回到另一端之後，會往回掃並服務沿途的請求",
+        "(D) C-SCAN 的主要目的是讓每個請求的等待時間比較平均",
+        "(E) C-LOOK 的總移動距離一定比 LOOK 少"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對：這是 SCAN 和 LOOK 的差別。</li><li>(B) 對：同樣的服務順序，LOOK 少走「最遠請求到盡頭」的那一段來回，不會更多（所有請求都在前方時兩者一樣）。</li><li>(C) 錯：C-SCAN 回程不服務，回到另一端後<b>繼續同方向</b>服務。往回掃並服務的是 SCAN。</li><li>(D) 對：C 系列用較長的距離換取較平均的等待時間。</li><li>(E) 錯：C-LOOK 要空跑回程，通常比 LOOK <b>多</b>。本頁例子 LOOK 314、C-LOOK 341（回程計入）。</li></ul>"
+    },
+    {
+      "id": "os-disk-scheduling-03",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "basic",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) FCFS、SSTF、SCAN、C-SCAN 中，哪些可能發生 starvation？為什麼？(2) 如果系統很閒，磁碟佇列裡幾乎每次都只有一個請求，換成 SSTF 能不能改善效能？",
+      "answer": "(1) 只有 SSTF；(2) 不能，佇列只有一個請求時所有演算法都等於 FCFS",
+      "explanation": "<p><b>(1)</b> SSTF 每次挑最近的請求。如果磁頭附近一直有新請求進來，遠處的請求會一直被插隊，可能永遠等不到，這就是 starvation。FCFS 照到達順序，一定輪得到；SCAN 和 C-SCAN 讀寫臂一定會掃過整個範圍，任何請求最多等一兩趟就會被服務。</p><p><b>(2)</b> 不能。排程是「在佇列裡挑下一個」，只有一個請求時沒有選擇的空間，SSTF、SCAN 都只能服務那一個，表現和 FCFS 一樣，還多了排序的計算。磁碟排程只在負載重、佇列長時才有幫助。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-12",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於磁碟排程在現代系統中的敘述，哪些正確？",
+      "choices": [
+        "(A) OS 透過 LBA 存取磁碟，通常不知道每個區塊實際在第幾條磁軌、哪個角度",
+        "(B) 因為 OS 不知道區塊的角度位置，OS 層的排程很難把旋轉延遲納入考量",
+        "(C) NCQ 讓磁碟一次接收多個命令，由磁碟自己依幾何位置重排",
+        "(D) NVMe SSD 沒有 seek time，所以 Linux 通常替它選 SSTF 來減少移動距離"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<ul><li>(A) 對：磁碟只提供一維的 LBA，外圈多放磁區、壞磁區重新對應等細節都藏在控制器裡。</li><li>(B) 對：所以 OS 層的排程只能用 LBA 距離近似 seek 距離。</li><li>(C) 對：知道幾何位置的磁碟自己可以同時考慮 seek 和旋轉來重排。</li><li>(D) 錯：SSD 沒有讀寫臂，「移動距離」沒有意義，SSTF 的依據不存在；Linux 通常給 NVMe 用 none（不排序，等於 FCFS）。</li></ul>"
+    },
+    {
+      "id": "os-disk-scheduling-04",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "磁碟有 300 個磁柱（編號 0～299）。磁頭目前在磁柱 120，上一個服務的請求在 130。佇列（到達順序）為：200, 35, 150, 90, 260, 10, 125。分別用 FCFS、SSTF、SCAN、LOOK、C-SCAN、C-LOOK，求磁頭的總移動距離（C-SCAN、C-LOOK 的回程計入，並另外寫出回程不計的值）。",
+      "answer": "FCFS 955；SSTF 390；SCAN 380；LOOK 360；C-SCAN 593（不計回程 294）；C-LOOK 495（不計回程 245）",
+      "explanation": "<p>上一個在 130、現在在 120，磁頭正往<b>磁柱變小</b>的方向走。排序：10, 35, 90 ｜ 120 ｜ 125, 150, 200, 260。</p><ol><li><b>FCFS</b>：120→200→35→150→90→260→10→125：80 + 165 + 115 + 60 + 170 + 250 + 115 = <b>955</b>。</li><li><b>SSTF</b>：120→125（5）→150（25）→200（50）→260（60）→90（170）→35（55）→10（25）= <b>390</b>。在 125 時最近的是 150（25），比 90（35）近，所以一路往上。</li><li><b>SCAN</b>（往小）：120→90→35→10→<b>0</b>→125→150→200→260：120 + 260 = <b>380</b>。</li><li><b>LOOK</b>：在 10 就掉頭：(120 − 10) + (260 − 10) = 110 + 250 = <b>360</b>。</li><li><b>C-SCAN</b>（往小）：120→90→35→10→0（120），回程 0→299（299），再<b>往小</b>服務 260→200→150→125（174）：120 + 299 + 174 = <b>593</b>；回程不計是 120 + 174 = 294。</li><li><b>C-LOOK</b>：120→…→10（110），跳到另一側最遠的 260（250），再往小到 125（135）：110 + 250 + 135 = <b>495</b>；不計回程 245。</li></ol><p>常見錯誤：方向弄反（以為往大）；C-SCAN 回到 299 後寫成往大服務；SCAN 只走到 10 就掉頭（那是 LOOK）。以上結果已用程式模擬驗算。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-05",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆硬碟轉速 10,000 RPM，平均 seek time 4 ms，每條磁軌 500 個磁區、每個磁區 512 bytes。忽略控制器延遲。(1) 隨機讀一個 4 KB（8 個連續磁區）的區塊，平均要多久？這顆磁碟大約有多少隨機讀取的 IOPS？(2) 若要讀 1000 個 4 KB 區塊，分散在磁碟各處和全部連續存放（只需一次 seek 與旋轉延遲，忽略換軌時間）各要多久？",
+      "answer": "(1) 約 7.096 ms，約 141 IOPS　(2) 分散 7096 ms；連續 103 ms",
+      "explanation": "<p><b>(1)</b> 一圈 = 60,000 ÷ 10,000 = 6 ms，平均旋轉延遲 = 3 ms。一圈讀過 500 個磁區，一個磁區 6 ÷ 500 = 0.012 ms，8 個磁區 = 0.096 ms。</p><pre class=\"formula\">4 + 3 + 0.096 = 7.096 ms      IOPS ≈ 1000 ÷ 7.096 ≈ 141</pre><p><b>(2)</b> 分散：每塊都要付一次定位，1000 × 7.096 = <b>7096 ms</b>。連續：8000 個磁區只定位一次，4 + 3 + 8000 × 0.012 = 4 + 3 + 96 = <b>103 ms</b>，快了約 69 倍。</p><p>這說明一次隨機存取的時間幾乎都在 seek 與旋轉（7 ms 對 0.096 ms），所以排程與檔案配置的重點都是減少定位次數。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-06",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "磁柱 0～199，磁頭在 100、正往大的方向走，佇列有兩個請求：20 和 105。之後的規則是：<b>每服務完一個請求，就在磁頭目前位置 +5 的磁柱新到一個請求</b>（如果 +5 超過 199，就改成目前位置 −5）。(1) 用 SSTF，磁柱 20 的請求什麼時候會被服務？(2) 用 SCAN，在 20 被服務之前一共服務了幾個請求？磁頭從 100 出發到服務完 20，共移動多少磁柱？",
+      "answer": "(1) 永遠不會（starvation）　(2) 20 個請求；278 個磁柱",
+      "explanation": "<p><b>(1)</b> SSTF：100→105→110→…→195，每次新請求都在 5 個磁柱外，比 20 近得多。到 195 時 +5 = 200 超出範圍，新請求在 190；服務 190 後新請求在 195……磁頭在 190 與 195 之間來回，20 的距離永遠最遠，<b>永遠不會被服務</b>，這就是 starvation。</p><p><b>(2)</b> SCAN：往大服務 105, 110, …, 195（共 19 個）。服務完 195 時新到的請求在 190，已在磁頭背後，SCAN 不理它，繼續走到盡頭 199。掉頭往小，先遇到 190（第 20 個），服務後新請求在 195，又在背後；繼續往小，下一個就是 20。</p><pre class=\"formula\">移動距離 = (199 − 100) + (199 − 20) = 99 + 179 = 278</pre><p>SCAN 一定會掃過整個範圍，新到的請求只要在磁頭背後，就要等下一趟，因此不會讓 20 餓死。結果已用程式模擬驗算。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-07",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某磁碟有 1024 個磁柱、16 個讀寫頭，每條磁軌 63 個磁區（磁區從 1 開始編號），每個磁區 512 bytes。LBA 的排列方式是先填滿一條磁軌，再換同一磁柱的下一個讀寫頭，最後換磁柱。(1) 磁碟容量是多少 bytes？(2) CHS (C, H, S) = (2, 3, 4) 的 LBA 是多少？(3) LBA 5000 對應的 CHS 是多少？",
+      "answer": "(1) 528,482,304 bytes（約 504 MB）　(2) 2208　(3) (4, 15, 24)",
+      "explanation": "<p><b>(1)</b> 1024 × 16 × 63 × 512 = 528,482,304 bytes ≈ 504 MB（這是早期 BIOS CHS 的 504 MB 限制）。</p><p><b>(2)</b> LBA = (C × 16 + H) × 63 + (S − 1) = (32 + 3) × 63 + 3 = 2205 + 3 = <b>2208</b>。</p><p><b>(3)</b> 一個磁柱有 16 × 63 = 1008 個磁區：5000 ÷ 1008 = 4 餘 968 → C = 4；968 ÷ 63 = 15 餘 23 → H = 15；S = 23 + 1 = 24。答案 <b>(4, 15, 24)</b>。</p><p>常見錯誤是忘了磁區從 1 開始，少加或多減 1。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-08",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "只考慮「把佇列裡的請求全部服務完」的磁頭總移動距離，請求不再增加。(1) 磁頭在 50，請求為 10、70、140、0。求 SSTF 的服務順序與總距離，以及最短可能的總距離。(2) 設請求中最小的是 lo、最大的是 hi，磁頭在 h（lo ≤ h ≤ hi）。證明最短總距離是 min(h − lo, hi − h) + (hi − lo)。(3) 由 (2) 說明 SSTF 為什麼不一定最佳。",
+      "answer": "(1) SSTF：70, 10, 0, 140，共 230；最短 190（10, 0, 70, 140）　(2)(3) 見詳解",
+      "explanation": "<p><b>(1)</b> 50 → 70（20，比 10 的 40 近）→ 10（60，比 140 的 70 近）→ 0（10）→ 140（140），共 <b>230</b>。若先往下：50 → 10 → 0（50），再一路往上到 140（140），共 <b>190</b>。</p><p><b>(2)</b> 下界：磁頭必須到過 lo 和 hi 兩個位置。若先到 lo 後到 hi，路徑至少包含 h → lo（≥ h − lo）和 lo → hi（≥ hi − lo）；若先到 hi，至少是 (hi − h) + (hi − lo)。所以任何順序的距離 ≥ min(h − lo, hi − h) + (hi − lo)。上界：先走到較近的一端，再一路走到另一端，沿途經過所有請求，距離剛好等於這個值。兩者相等，所以這就是最短距離。</p><p><b>(3)</b> 最佳解的路徑只會「掉頭一次」。SSTF 只看下一步，可能在兩側之間來回好幾次：(1) 裡它先往上到 70，又往下到 0，再往上到 140，掉頭兩次，多走了 2 × (70 − 50) = 40。所以 SSTF 是貪婪近似，不保證最佳；它還有飢餓問題。注意：這裡的最佳是「靜態、請求不再增加」的情況；請求會持續進來時，沒有任何線上演算法能保證最佳。數字已用程式窮舉驗算。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-09",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把磁柱看成連續區間 [0, L]。假設磁頭目前位置 X 與下一個請求的位置 Y 互相獨立，且都在 [0, L] 上均勻分布。(1) 證明平均 seek 距離 E|X − Y| = L/3。(2) 一顆 300 個磁柱的磁碟，若每移動一個磁柱需要 0.02 ms、另有固定 1 ms 的啟動與定位時間，用 FCFS 處理大量隨機請求時，平均 seek time 約是多少？",
+      "answer": "(1) 見詳解　(2) 約 1 + 100 × 0.02 = 3 ms",
+      "explanation": "<p><b>(1)</b> (X, Y) 在正方形 [0, L]² 上均勻分布，密度 1/L²。</p><pre class=\"formula\">E|X − Y| = (1/L²) ∫₀ᴸ ∫₀ᴸ |x − y| dy dx\n對固定 x：∫₀ᴸ |x − y| dy = ∫₀ˣ (x − y) dy + ∫ₓᴸ (y − x) dy = x²/2 + (L − x)²/2\nE|X − Y| = (1/L²) ∫₀ᴸ [x²/2 + (L − x)²/2] dx = (1/L²) × (L³/6 + L³/6) = L/3</pre><p>直覺：兩點都靠中間時距離短，只有一頭一尾才會遠，所以平均比 L/2 小。</p><p><b>(2)</b> FCFS 不排序，每個請求的位置相對於目前磁頭位置是隨機的，平均移動 300 / 3 = 100 個磁柱，seek time ≈ 1 + 100 × 0.02 = <b>3 ms</b>。排程演算法的價值，就是把每次平均移動壓到遠小於 L/3。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-10",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 SSD 每個 block 有 64 個 page。GC 每次挑一個 block 回收：把其中仍有效的 page 搬到空 block，再抹除這個 block。(1) 若被挑中的 block 平均有 25% 的 page 有效，寫入放大（flash 實際寫入量 ÷ host 寫入量）是多少？(2) 磁碟快滿時，被挑中的 block 平均有 75% 有效，寫入放大變成多少？(3) 說明 TRIM 與 over-provisioning 為什麼能降低寫入放大。",
+      "answer": "(1) 4/3 ≈ 1.33　(2) 4　(3) 見詳解",
+      "explanation": "<p>回收一個 block：要搬 64u 個有效 page，空出 64(1 − u) 個 page 給 host 寫。穩定狀態下，host 每寫 64(1 − u) 個 page，flash 實際寫 64(1 − u) + 64u = 64 個 page。</p><pre class=\"formula\">寫入放大 = 64 ÷ 64(1 − u) = 1 / (1 − u)</pre><p><b>(1)</b> u = 0.25：搬 16 個、空出 48 個，寫入放大 = 64 / 48 = <b>4/3 ≈ 1.33</b>。</p><p><b>(2)</b> u = 0.75：搬 48 個、只空出 16 個，寫入放大 = 64 / 16 = <b>4</b>。快滿時 SSD 寫入變慢、磨損變快 3 倍。</p><p><b>(3)</b> <b>TRIM</b>：OS 告訴 SSD 哪些 LBA 已被刪除，這些 page 直接變成無效，GC 不必再搬，u 下降。<b>Over-provisioning</b>：保留不給使用者的空間，同樣多的有效資料分散在更多 block 裡，GC 挑到的 block 有效比例較低，u 下降。兩者都是讓 u 變小，寫入放大 1/(1 − u) 就跟著變小。</p>"
+    },
+    {
+      "id": "os-disk-scheduling-11",
+      "topics": [
+        "disk-scheduling"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一個 1 MB 的檔案存在 7200 RPM 的硬碟上，平均 seek time 6 ms，傳輸率 150 MB/s，區塊大小 4 KB（1 MB = 1024 KB）。(1) 檔案的 256 個區塊連續存放時，讀完整個檔案要多久？(2) 256 個區塊分散在磁碟各處（每塊都要一次平均 seek 與平均旋轉延遲）時要多久？(3) 兩者相差幾倍？如果只把 seek 降成 0.6 ms（例如把區塊集中在相鄰磁柱），分散情況會變成多久？說明哪一項才是瓶頸。",
+      "answer": "(1) 約 16.83 ms　(2) 約 2609 ms　(3) 約 155 倍；seek 0.6 ms 時約 1227 ms，旋轉延遲變成瓶頸",
+      "explanation": "<p>平均旋轉延遲 = 60,000 ÷ 7200 ÷ 2 ≈ 4.17 ms；一個 4 KB 區塊的傳輸 = 4 ÷ 1024 ÷ 150 × 1000 ≈ 0.026 ms；1 MB 傳輸 = 1 ÷ 150 × 1000 ≈ 6.67 ms。</p><p><b>(1)</b> 連續：6 + 4.17 + 6.67 ≈ <b>16.83 ms</b>。</p><p><b>(2)</b> 分散：256 × (6 + 4.17 + 0.026) ≈ 256 × 10.19 ≈ <b>2609 ms</b>。</p><p><b>(3)</b> 2609 ÷ 16.83 ≈ <b>155 倍</b>。seek 降到 0.6 ms：256 × (0.6 + 4.17 + 0.026) ≈ 1227 ms，只快了約一半，因為每塊仍要等平均半圈 4.17 ms，旋轉延遲成了瓶頸。真正有效的做法是讓區塊<b>連續</b>，連旋轉延遲也只付一次。數字已用程式驗算。</p>"
     }
   ]
 }

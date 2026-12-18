@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deadlock Characterization and Prevention 死結的條件與預防 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="死結的四個必要條件、資源配置圖與圖歸約、四種預防方法、資源排序證明與最少資源數計算。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a4220d47">
+  <script src="../../../assets/js/theme.js?v=a4220d47"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="deadlocks" data-chno="5" data-topic="operating-systems/deadlocks/deadlock-characterization" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch5 Deadlocks 死結 › Deadlock Characterization and Prevention 死結的條件與預防</nav>
+      <div class="topic-head">
+        <h1>Deadlock Characterization and Prevention 死結的條件與預防<small>死結要四個條件同時成立：學會用資源配置圖判斷、用破壞條件來預防</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Deadlocks</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">four conditions</span>
+          <span class="chip">resource-allocation graph</span>
+          <span class="chip">deadlock prevention</span>
+          <span class="chip">resource ordering</span>
+        </div>
+      </div>
+
+      <section id="what-is-deadlock">
+        <h2>什麼是死結</h2>
+        <div class="panel prose">
+          <p>兩個執行緒各要兩把鎖：T1 先鎖 A 再鎖 B，T2 先鎖 B 再鎖 A。運氣不好時，T1 剛拿到 A、T2 剛拿到 B，接下來 T1 等 B、T2 等 A，兩邊都不放手，程式就永遠停在那裡。這種「一群行程互相等對方手上的東西」的狀態叫 <span class="term">Deadlock<small>（死結）</small></span>：集合裡的每個行程都在等一個<b>只有集合裡其他行程才能觸發</b>的事件（釋放資源、送出訊息），所以誰都等不到。</p>
+          <p>要討論死結，先把系統想成一堆<b>資源</b>：CPU、記憶體、印表機、檔案、mutex lock、semaphore 都算。同一種資源可以有好幾個 <span class="term">Instance<small>（實例）</small></span>，例如「印表機有 3 台」；只要是同一種，給哪一台都可以。行程使用資源一律照三步走：</p>
+          <ol>
+            <li><b>Request（請求）</b>：要不到就等待（block）。</li>
+            <li><b>Use（使用）</b>：拿到了，開始用。</li>
+            <li><b>Release（釋放）</b>：用完歸還。</li>
+          </ol>
+          <p>請求與釋放通常是系統呼叫（open／close、malloc／free），或是同步工具的操作（wait／signal、lock／unlock）。死結就發生在第 1 步：大家都卡在「等待」，而能讓它們繼續的釋放動作永遠不會來。</p>
+          <h3>死結和飢餓不一樣</h3>
+          <p><span class="term">Starvation<small>（飢餓）</small></span>是某個行程<b>一直輪不到</b>，但系統整體還在前進，別人照樣在做事；死結則是一群行程<b>全部卡死</b>。兩者的關係是單向的：</p>
+          <ul>
+            <li>死結裡的行程永遠等不到，本身就是飢餓，所以 <b>starvation-free ⟹ deadlock-free</b>。</li>
+            <li>反過來不成立：沒有死結時，低優先權的行程仍可能一直被插隊。所以「deadlock-free 不保證 starvation-free」。</li>
+          </ul>
+          <p>臨界區問題的 progress、bounded waiting 和這兩個名詞的關係，在 <a href="../synchronization/critical-section.html">The Critical-Section Problem 臨界區問題</a>整理過；兩個號誌 S、Q 用相反順序 wait 造成的死結，在 <a href="../synchronization/semaphores.html">Mutex Locks and Semaphores 互斥鎖與號誌</a>有逐步追蹤。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：死結 = 一群行程<b>全部</b>在等<b>彼此</b>，而且等的東西只有這群人能給。</div>
+        </div>
+      </section>
+
+      <section id="four-conditions">
+        <h2>四個必要條件</h2>
+        <div class="panel prose">
+          <p>死結要發生，下面四個條件必須<b>同時</b>成立。只要有一個不成立，就不可能死結，這是後面「預防」的出發點。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>條件</th><th>意思</th><th>開頭例子中在哪裡</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Mutual Exclusion<small>（互斥）</small></span></td><td>至少有一個資源一次只能給一個行程用，別人要就得等</td><td>鎖 A、B 同時只能被一個執行緒持有</td></tr>
+                <tr><td><span class="term">Hold and Wait<small>（持有並等待）</small></span></td><td>行程手上至少拿著一個資源，同時又在等別人手上的資源</td><td>T1 拿著 A 等 B</td></tr>
+                <tr><td><span class="term">No Preemption<small>（不可搶奪）</small></span></td><td>資源只能由持有者用完後自願釋放，不能被強制拿走</td><td>不能從 T2 手上把 B 搶給 T1</td></tr>
+                <tr><td><span class="term">Circular Wait<small>（循環等待）</small></span></td><td>存在一串行程 P<sub>0</sub>, P<sub>1</sub>, …, P<sub>n</sub>，P<sub>0</sub> 等 P<sub>1</sub> 手上的資源、P<sub>1</sub> 等 P<sub>2</sub> 的……P<sub>n</sub> 等 P<sub>0</sub> 的</td><td>T1 等 T2、T2 等 T1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="deadlock-four-conditions"></div>
+            <figcaption><b>圖 1</b>：兩個行程、兩個資源的死結。方框是資源、裡面的小點是 instance，橘色箭頭從 instance 指向持有它的行程，紅色虛線是「正在等」。右邊是四個條件在這張圖上分別對應到什麼。</figcaption>
+          </figure>
+          <h3>四個條件不是互相獨立的</h3>
+          <p>circular wait 的定義裡，每個行程都「拿著下一個人要的資源，又在等別人的資源」，這正好就是 hold and wait。所以 <b>circular wait 成立 ⟹ hold and wait 一定成立</b>。四個條件被列成四條，是因為從「怎麼破壞它」的角度分開討論比較方便，不是因為它們彼此獨立。</p>
+          <h3>必要條件，不是充分條件</h3>
+          <p>四個條件是死結的<b>必要條件</b>。在每種資源都只有一個 instance 時，四個條件同時成立就一定死結；但資源有多個 instance 時，看起來「繞成一圈」的等待，可能因為圈外有人放出一個 instance 而解開。下一節的 RAG 會把這件事看得很清楚。</p>
+          <h3>情境辨識：這樣寫會不會死結</h3>
+          <p>考題常常不直接說「資源」，而是換成鎖、訊息或交易，要你看出四個條件：</p>
+          <ul>
+            <li><b>每個寫入都要同時拿兩把鎖</b>（例如資料區塊的鎖和索引的鎖）：如果沒有規定取鎖順序，一個先拿 m 再拿 I、另一個先拿 I 再拿 m，就是開頭的例子，可能死結。只有規定固定順序（或一次原子地拿齊兩把）才安全。</li>
+            <li><b>訊息傳遞</b>：三個行程 P→Q→R→P 都「先送再收」。如果 send 是 blocking（要等對方收下才返回）而且沒有緩衝，三個人都卡在 send，沒人走到 receive，形成循環等待；send 改成 nonblocking 就不會。行程間通訊的細節在 Interprocess Communication 行程間通訊（籌備中）。</li>
+            <li><b>資料庫的 two-phase locking（兩階段鎖定）</b>：它保證交易可序列化，但兩個交易各鎖一筆資料再互等對方，照樣死結，所以 2PL <b>不能</b>防止死結。</li>
+            <li><b>同一個執行緒對非遞迴 mutex 鎖兩次</b>：第二次 lock 要等自己放手，自己卡死自己，也是一種死結。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="rag">
+        <h2>Resource-Allocation Graph 資源配置圖</h2>
+        <div class="panel prose">
+          <p>描述「誰拿著什麼、誰在等什麼」最清楚的工具是 <span class="term">Resource-Allocation Graph<small>（資源配置圖，RAG）</small></span>。它是一張有向圖：</p>
+          <ul>
+            <li>圓形是行程 P<sub>i</sub>；方形是資源 R<sub>j</sub>，方框裡的小點代表它的 instance。</li>
+            <li><b>Request edge（請求邊）</b>P<sub>i</sub> → R<sub>j</sub>：P<sub>i</sub> 要了一個 R<sub>j</sub>，正在等。箭頭指到方框就好，因為哪一個 instance 都可以。</li>
+            <li><b>Assignment edge（配置邊）</b>R<sub>j</sub> → P<sub>i</sub>：R<sub>j</sub> 的某個 instance 已經給了 P<sub>i</sub>。箭頭從那個小點出發，因為它是具體的某一個。</li>
+          </ul>
+          <p>請求被滿足時，請求邊會翻轉成配置邊；資源釋放時，配置邊消失。銀行家演算法頁面另外加了一種虛線的 claim edge（將來可能請求），用在死結避免，見 <a href="bankers-algorithm.html#claim-edge">Deadlock Avoidance and Banker's Algorithm 死結避免與銀行家演算法</a>。</p>
+          <h3>環和死結的關係</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>沒有環</th><th>有環</th></tr></thead>
+              <tbody>
+                <tr><td>每種資源都只有 1 個 instance</td><td>一定沒有死結</td><td><b>一定死結</b>（有環 ⟺ 死結，充要條件）</td></tr>
+                <tr><td>有資源有多個 instance</td><td>一定沒有死結</td><td><b>可能</b>死結，也可能沒有（環只是必要條件）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>為什麼單一 instance 時有環就死結？環上每個資源都被下一個行程拿著，而且只有那一個；那個行程又在等環上的下一個資源。沿著環繞一圈，每個人等的都只能由環上的人放，誰都放不了。多個 instance 時，環上的資源可能還有另一個 instance 在<b>環外</b>的行程手上，那個行程做完歸還，環就解開了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="deadlock-cycle-multi"></div>
+            <figcaption><b>圖 2</b>：R1 有 2 個 instance，R2 只有 1 個，兩張圖都有同一個環 P1 → R2 → P2 → R1 → P1（橘色）。唯一的差別是 P3 有沒有在等 R2。(a) P3 不等資源，做完把 R1 還回來，P2 拿到 R1 做完，再換 P1，沒有死結。(b) P3 也在等 R2，三個行程都等不到，死結。</figcaption>
+          </figure>
+          <h3>多個 instance 時怎麼判斷：圖歸約</h3>
+          <p>有環時，用 <span class="term">Graph Reduction<small>（圖歸約）</small></span>判斷：把空著的 instance 數當成 Work，重複找「所有請求都 ≤ Work」的行程，假設它拿到後跑完、把手上的 instance 全部還回來（它的邊全部擦掉，Work 增加）。直到再也找不到為止：</p>
+          <ul>
+            <li>所有行程都被擦掉：圖可以<b>完全歸約</b>，沒有死結。</li>
+            <li>還剩下行程：剩下的就是<b>死結的行程</b>。</li>
+          </ul>
+          <p>用圖 2 (b) 走一次：R1 兩個都配出去了（P1、P3 各一個）、R2 配給 P2，Work = (R1 0, R2 0)。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>行程</th><th>持有</th><th>請求</th><th>請求 ≤ Work？</th></tr></thead>
+              <tbody>
+                <tr><td>P1</td><td>R1 × 1</td><td>R2 × 1</td><td>R2 要 1 &gt; 0，不行</td></tr>
+                <tr><td>P2</td><td>R2 × 1</td><td>R1 × 1</td><td>R1 要 1 &gt; 0，不行</td></tr>
+                <tr><td>P3</td><td>R1 × 1</td><td>R2 × 1</td><td>R2 要 1 &gt; 0，不行</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第一輪沒有任何行程能完成，Work 不會再變，三個行程都死結。換成圖 2 (a)：P3 沒有請求，第一個被擦掉，Work 變 (R1 1, R2 0)；接著 P2 要的 R1 夠了，擦掉後 Work = (R1 2, R2 1)；最後 P1 也能完成，圖被完全歸約。</p>
+          <p>這個歸約其實就是多 instance 的<b>死結偵測演算法</b>，和銀行家的安全演算法只差在比較的是「現在的請求」而不是「最大需求」，兩者的比較見 <a href="bankers-algorithm.html#detection-compare">優缺點與死結偵測的比較</a>。每種資源都只有一個 instance 時，偵測可以把資源節點縮掉，只留 P<sub>i</sub> → P<sub>j</sub>（P<sub>i</sub> 在等 P<sub>j</sub> 手上的資源），這叫 <span class="term">Wait-for Graph<small>（等待圖）</small></span>，有環就是死結。</p>
+          <details class="code-fold">
+            <summary>看程式碼：DFS 找環（hasCycle）</summary>
+            <div class="code-block">
+              <div class="code-head">dfs()、hasCycle()：行程與資源一起編號，color 記錄是否在目前路徑上</div>
+              <pre class="code">int color[MAXP + MAXR];        /* 0 = 還沒走過，1 = 在目前的路徑上，2 = 走完了 */
+
+int dfs(int u) {
+  color[u] = 1;
+  for (int v = 0; v &lt; n + m; v++) {
+    int edge = u &lt; n ? (v &gt;= n &amp;&amp; Req[u][v - n] &gt; 0)   /* P -&gt; R：請求邊 */
+                     : (v &lt; n &amp;&amp; Alloc[v][u - n] &gt; 0); /* R -&gt; P：配置邊 */
+    if (!edge) continue;
+    if (color[v] == 1) return 1;          /* 走回目前路徑上的點：有環 */
+    if (color[v] == 0 &amp;&amp; dfs(v)) return 1;
+  }
+  color[u] = 2;                           /* 從 u 出發找不到環 */
+  return 0;
+}
+int dfs(int u) {
+  color[u] = 1;
+  for (int v = 0; v &lt; n + m; v++) {
+    int edge = u &lt; n ? (v &gt;= n &amp;&amp; Req[u][v - n] &gt; 0)   /* P -&gt; R：請求邊 */
+                     : (v &lt; n &amp;&amp; Alloc[v][u - n] &gt; 0); /* R -&gt; P：配置邊 */
+    if (!edge) continue;
+    if (color[v] == 1) return 1;          /* 走回目前路徑上的點：有環 */
+    if (color[v] == 0 &amp;&amp; dfs(v)) return 1;
+  }
+  color[u] = 2;                           /* 從 u 出發找不到環 */
+  return 0;
+}
+int hasCycle(void) {
+  memset(color, 0, sizeof color);
+  for (int u = 0; u &lt; n + m; u++)
+    if (color[u] == 0 &amp;&amp; dfs(u)) return 1;
+  return 0;
+}</pre>
+            </div>
+          </details>
+          <p>DFS 時，color = 1 代表「在目前這條路徑上」。如果沿著邊走到一個 color = 1 的點，代表繞回來了，有環。每個點、每條邊各看一次，行程 n 個、資源 m 種時是 O((n + m)²)（用鄰接矩陣）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：圖歸約（reduce）</summary>
+            <div class="code-block">
+              <div class="code-head">reduce()：回傳死結的行程數</div>
+              <pre class="code">int reduce(int dead[]) {
+  int Work[MAXR], Finish[MAXP], changed = 1, cnt = 0;
+  for (int j = 0; j &lt; m; j++) {
+    Work[j] = Inst[j];
+    for (int i = 0; i &lt; n; i++) Work[j] -= Alloc[i][j];   /* 空著的 instance */
+  }
+  for (int i = 0; i &lt; n; i++) Finish[i] = 0;
+  while (changed) {                       /* 一整輪都沒人能完成才停 */
+    changed = 0;
+    for (int i = 0; i &lt; n; i++) {
+      if (Finish[i]) continue;
+      int ok = 1;
+      for (int j = 0; j &lt; m; j++)
+        if (Req[i][j] &gt; Work[j]) ok = 0;  /* 有一項請求滿足不了 */
+      if (ok) {                           /* 請求都給得起：它會跑完並歸還 */
+        for (int j = 0; j &lt; m; j++) Work[j] += Alloc[i][j];
+        Finish[i] = 1;
+        changed = 1;
+      }
+    }
+  }
+  for (int i = 0; i &lt; n; i++) { dead[i] = !Finish[i]; cnt += dead[i]; }
+  return cnt;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz-rag">
+        <h2>動手操作：畫 RAG 判斷死結</h2>
+        <div class="panel prose">
+          <p>第一個輸入框是資源與 instance 數（例如 <code>R1:2 R2:1</code>，最多 4 種，每種 1～4 個）；第二個是邊：<code>P1-&gt;R2</code> 是請求邊、<code>R1-&gt;P1</code> 是配置邊，同一條邊要好幾個時寫 <code>R1-&gt;P1*2</code>（最多 5 個行程）。按「判斷死結」會先用 DFS 找環：找不到環就直接判定沒有死結；找到環就標成橘色，接著用圖歸約找出真正卡住的行程。示範是圖 2 (a)，可以按「多 instance 死結」比較圖 2 (b)。</p>
+        </div>
+        <div class="viz" data-viz="deadlock-rag"></div>
+      </section>
+
+      <section id="strategies">
+        <h2>處理死結的四種策略</h2>
+        <div class="panel prose">
+          <p>作業系統面對死結有四種態度，考題很愛考「某個方法屬於哪一種」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>策略</th><th>核心想法</th><th>代表做法</th><th>會不會發生死結</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Deadlock Prevention<small>（死結預防）</small></span></td><td>事先定規則，讓四個條件至少一個<b>永遠不成立</b></td><td>資源排序、一次要齊</td><td>不會</td></tr>
+                <tr><td><span class="term">Deadlock Avoidance<small>（死結避免）</small></span></td><td>條件都允許，但每次配置前試算，只停在 safe state</td><td>Banker's algorithm、RAG 加 claim edge</td><td>不會</td></tr>
+                <tr><td><span class="term">Deadlock Detection and Recovery<small>（死結偵測與復原）</small></span></td><td>想給就給，定期檢查，發生了再解開</td><td>wait-for graph、偵測演算法</td><td><b>會</b>，事後處理</td></tr>
+                <tr><td>忽略（ostrich algorithm，鴕鳥法）</td><td>假裝死結不會發生，真的卡住就重開或由程式設計師自己避免</td><td>Linux、Windows 對一般程式之間的死結</td><td>會，不處理</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三個最常見的混淆：</p>
+          <ul>
+            <li><b>Banker's algorithm 是 avoidance，不是 prevention</b>。它不改變四個條件，而是每次請求時看「給了之後還安不安全」。詳見 <a href="bankers-algorithm.html">Deadlock Avoidance and Banker's Algorithm 死結避免與銀行家演算法</a>。</li>
+            <li><b>Detection 不會「避免」死結</b>。它讓死結發生，再找出來處理；題目說「用偵測演算法避免死結」是錯的。</li>
+            <li><b>忽略也算一種處理方式</b>，而且是多數通用作業系統的選擇：死結很少見，預防和避免的代價卻是每次配置都要付。</li>
+          </ul>
+          <h3>偵測到以後怎麼復原</h3>
+          <p>偵測的演算法在銀行家頁面已經和安全演算法比較過，這裡補上找到死結之後的兩種 <span class="term">Recovery<small>（復原）</small></span>：</p>
+          <ul>
+            <li><b>終止行程</b>：一次把死結的行程全部終止（快，但白做的工作多）；或一次終止一個，每終止一個就重跑偵測（代價小，但偵測要跑很多次）。選誰先終止要看優先權、已執行多久、還剩多少、持有多少資源等。</li>
+            <li><b>搶奪資源</b>：從某個行程（victim，犧牲者）手上拿走資源給別人，它要 <b>rollback</b>（回到安全的檢查點或乾脆重來）。要小心同一個行程每次都被選中而 starvation，常見做法是把「被回滾幾次」算進成本。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="prevention">
+        <h2>Deadlock Prevention：一次破壞一個條件</h2>
+        <div class="panel prose">
+          <p>預防的想法很直接：四個條件缺一不可，那就挑一個讓它永遠不成立。每一種都有代價，考題常問「這個方法破壞哪個條件」「缺點是什麼」。</p>
+          <h3>1. 破壞 Mutual Exclusion</h3>
+          <p>讓資源可以共享，就不用等。唯讀檔案可以讓很多行程同時開；印表機可以用 <span class="term">Spooling<small>（排存）</small></span>：大家先把要印的東西丟進磁碟上的佇列，只有 spooler 一個行程真正操作印表機，所以各行程不必互斥地搶印表機。可是 mutex lock、要寫入的資料天生就不能共享，<b>大多數資源沒辦法這樣做</b>，所以這招幾乎不能當通用解法。</p>
+          <h3>2. 破壞 Hold and Wait</h3>
+          <p>保證行程要資源時手上<b>沒有</b>別的資源，有兩種寫法：</p>
+          <ul>
+            <li><b>一次要齊</b>：開始執行前就把所有要用的資源全部申請到，要不到就一個都不拿。</li>
+            <li><b>要新的先放舊的</b>：要申請新資源時，先把手上的全部釋放，再一起重新申請。</li>
+          </ul>
+          <p>例子：一個程式先用掃描器把文件掃成影像檔、花幾分鐘做文字辨識，最後印出結果。一次要齊的話，印表機從頭被占到尾，但它只在最後幾秒用到，別人也不能印；要新先放舊的話，掃描完要先放掉掃描器和影像檔，再重新申請影像檔和印表機，中間影像檔可能被別人改掉。代價是<b>資源使用率低</b>，而且需要很多熱門資源的行程可能一直湊不齊，<b>starvation</b>。</p>
+          <h3>3. 破壞 No Preemption</h3>
+          <p>允許搶奪：行程 P 要的資源暫時拿不到時，把 P 手上已有的資源全部收回（隱式釋放），P 等到「原本的 + 新要的」全部可用時才重新開始。另一種是：P 要的資源在另一個也在等待的行程 Q 手上，就從 Q 搶過來給 P。這只適合<b>狀態容易存起來、之後還原</b>的資源，例如 CPU 暫存器、記憶體；印表機印到一半、mutex 保護的資料改到一半，都不能被搶走。</p>
+          <h3>4. 破壞 Circular Wait</h3>
+          <p>替每種資源編號，規定行程只能<b>依編號遞增</b>的順序申請（拿著 R<sub>i</sub> 時只能再要編號比 i 大的）。這是最實用的一種，因為它只限制「順序」，不浪費資源，也不需要知道未來的需求。下一節證明它為什麼有效。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>破壞的條件</th><th>做法</th><th>代價</th></tr></thead>
+              <tbody>
+                <tr><td>Mutual exclusion</td><td>資源改成可共享（唯讀檔案、spooling）</td><td>多數資源本質上不能共享</td></tr>
+                <tr><td>Hold and wait</td><td>一次要齊；或要新的前先放掉全部</td><td>使用率低、可能 starvation</td></tr>
+                <tr><td>No preemption</td><td>要不到就收回手上的；或從等待中的行程搶</td><td>只適用狀態可存回的資源；被搶的要重做</td></tr>
+                <tr><td>Circular wait</td><td>資源編號，只能遞增申請</td><td>程式要照順序寫，資源多時難以維護</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 預防是「從結構上」讓死結不可能，不需要知道行程未來要什麼；避免則需要事先知道每個行程的最大需求，每次請求都要試算。</div>
+        </div>
+      </section>
+
+      <section id="resource-ordering">
+        <h2>Resource Ordering 為什麼能防止死結</h2>
+        <div class="panel prose">
+          <p>規則：給每種資源一個不重複的編號 F(R)，行程<b>持有</b> R<sub>i</sub> 時只能再申請 F(R<sub>j</sub>) &gt; F(R<sub>i</sub>) 的 R<sub>j</sub>。如果需要同一種資源的好幾個 instance，要一次申請。</p>
+          <h3>證明（反證法）</h3>
+          <p>假設遵守規則仍出現 circular wait：P<sub>0</sub>, P<sub>1</sub>, …, P<sub>n</sub>，其中 P<sub>i</sub> 在等 R<sub>i</sub>，而 R<sub>i</sub> 被 P<sub>i+1</sub> 持有（P<sub>n</sub> 等的 R<sub>n</sub> 被 P<sub>0</sub> 持有）。</p>
+          <ul>
+            <li>P<sub>i+1</sub> 拿著 R<sub>i</sub>、又在申請 R<sub>i+1</sub>，依規則 F(R<sub>i</sub>) &lt; F(R<sub>i+1</sub>)。</li>
+            <li>對每個 i 都成立，串起來：F(R<sub>0</sub>) &lt; F(R<sub>1</sub>) &lt; … &lt; F(R<sub>n</sub>) &lt; F(R<sub>0</sub>)。</li>
+            <li>得到 F(R<sub>0</sub>) &lt; F(R<sub>0</sub>)，矛盾。所以不可能有 circular wait，也就不可能死結。</li>
+          </ul>
+          <p>直覺版：把「拿著 a 時又要 b」畫成 a → b，遵守規則時每條邊都從小編號指向大編號，沿著邊走編號只會越來越大，永遠繞不回起點。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="deadlock-resource-ordering"></div>
+            <figcaption><b>圖 3</b>：綠色是遵守規則時可能出現的等待方向（拿著 a 時要 b 就畫 a → b），全部由小編號指向大編號，所以不會有環。要繞成環，一定需要一條由大到小的邊（紅色虛線 R5 → R2），也就是某個行程拿著大編號的資源去要小編號的，這正是規則禁止的。</figcaption>
+          </figure>
+          <h3>實務：lock ordering</h3>
+          <p>Linux kernel 的原始碼註解裡就寫著鎖的先後順序，例如 mm/filemap.c 規定先拿 mmap_lock 再拿 i_mmap_rwsem，再往下才是 page table lock。所有程式都照這個順序拿鎖，等待方向只會由前往後，就是在打破 circular wait。檔案鎖、資料庫的列鎖也常用同樣的做法（依 inode 編號、主鍵排序後再鎖）。</p>
+          <p>要注意：規則只約束「寫程式的人」，系統不會自動幫你檢查；而且順序是對<b>整個系統</b>定的，只要有一個地方反著拿，保證就沒了。另一個陷阱是鎖的身分可能在執行時才決定，例如轉帳函式 transfer(from, to) 一律「先鎖 from 再鎖 to」，A 轉給 B 和 B 轉給 A 同時發生就死結；正確做法是依帳號（或位址）大小決定順序。</p>
+          <details class="code-fold">
+            <summary>看程式碼：檢查取得順序、依編號取鎖</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="檢查順序">
+                <div class="code-head">followsOrder()：回傳第一個違規的位置</div>
+                <pre class="code">int followsOrder(const int seq[], int len) {
+  int top = -1;                    /* 目前手上編號最大的資源 */
+  for (int k = 0; k &lt; len; k++) {
+    if (seq[k] &lt;= top) return k;   /* 編號沒有比手上的大：違反順序 */
+    top = seq[k];
+  }
+  return -1;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="依編號取鎖">
+                <div class="code-head">lockBoth()：不管傳入順序，一律先拿編號小的</div>
+                <pre class="code">void acquire(int r) { printf("  acquire R%d\n", r); }
+void lockBoth(int a, int b) {
+  int lo = a &lt; b ? a : b, hi = a &lt; b ? b : a;
+  acquire(lo);
+  acquire(hi);
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>規則是「充分條件」：遵守它保證沒有死結，但違反了不代表一定死結。下面的動畫先逐一檢查每個行程的取得順序，再把所有行程「拿著 a 時要 b」的方向畫成圖，看看違規的邊有沒有真的繞成環。</p>
+        </div>
+        <div class="viz" data-viz="deadlock-order"></div>
+      </section>
+
+      <section id="min-resources">
+        <h2>保證不死結的最少資源數</h2>
+        <div class="panel prose">
+          <p>另一類常見計算題：系統只有一種資源（例如 R 台磁帶機），n 個行程每個最多同時要 k 台，一次要一台，拿滿 k 台就會做完歸還。R 至少要多少，才能保證<b>不管怎麼配置</b>都不會死結？</p>
+          <h3>推導：先想最壞情況</h3>
+          <p>死結的樣子是「每個人都還差一點，但已經沒有空的」。每個行程最多能拿到 k − 1 台而還沒做完，所以最壞時大家各拿 k − 1 台，總共用掉 n(k − 1) 台。</p>
+          <ul>
+            <li>如果 R = n(k − 1)：可以剛好分成每人 k − 1 台，全部在等最後一台，<b>死結</b>。</li>
+            <li>如果 R = n(k − 1) + 1：就算每人都拿到 k − 1 台，還剩 1 台，給誰誰就湊滿 k 台、做完歸還 k 台，接下來其他人也都做得完。在任何狀態下，只要還沒人做完，由鴿籠原理總有人能拿到最後一台，所以<b>不會死結</b>。</li>
+          </ul>
+          <pre class="formula">最少資源數 = n(k − 1) + 1
+每個行程最大需求不同時：Σ (k_i − 1) + 1</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="deadlock-min-resources"></div>
+            <figcaption><b>圖 4</b>：4 個行程、每個最多要 3 個。(a) 只有 8 個時，可以剛好分成每人 2 個（紅色），每人都差 1 個，死結。(b) 有 9 個時，多出來的 1 個給誰，誰就湊滿 3 個（綠色），做完還回 3 個，其他人也跟著做得完。</figcaption>
+          </figure>
+          <h3>常見變化</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>題目給</th><th>要求</th><th>做法</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>n、k</td><td>最少 R</td><td>R = n(k − 1) + 1</td><td>6 個行程各要 3 台：6 × 2 + 1 = 13 台</td></tr>
+                <tr><td>R、k</td><td>最多幾個行程</td><td>n(k − 1) + 1 ≤ R，n ≤ (R − 1)/(k − 1)</td><td>R = 10、k = 4：n ≤ 9/3 = 3</td></tr>
+                <tr><td>R、n</td><td>每個行程最多能要幾個</td><td>k ≤ (R − 1)/n + 1</td><td>R = 13、n = 6：k ≤ 3</td></tr>
+                <tr><td>各行程最大需求 k<sub>i</sub> 不同</td><td>最少 R</td><td>Σ(k<sub>i</sub> − 1) + 1</td><td>最多要 2、3、4 個：1 + 2 + 3 + 1 = 7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>還有一種寫法：m 個資源、n 個行程，每個行程的最大需求 1 ≤ Max<sub>i</sub> ≤ m，若 <b>ΣMax<sub>i</sub> &lt; m + n</b>，系統不會死結。它和上面是同一件事：ΣMax<sub>i</sub> &lt; m + n 等價於 Σ(Max<sub>i</sub> − 1) &lt; m，也就是 m ≥ Σ(Max<sub>i</sub> − 1) + 1。</p>
+          <p>這類題目最常錯在少加那個 1：n(k − 1) 是「剛好全部卡住」的數量，答案要再多 1。銀行家頁面也有一題同類型的練習，可以拿來對照。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>RAG 有環和死結的關係</td><td>很常考</td><td>先看是不是每種資源都只有 1 個 instance：是就「有環 ⟺ 死結」；否則有環只是必要條件，要歸約</td><td><a class="q-link" href="#q-ncku-113-hardware-1-6">例題</a> <a class="q-link" href="#q-ntu-111-hardware-13">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-02">例題</a></td></tr>
+                <tr><td>多 instance 的 RAG 判斷誰死結</td><td>常考</td><td>Work = 空著的 instance；反覆擦掉請求 ≤ Work 的行程並歸還；剩下的就是死結的行程</td><td><a class="q-link" href="#q-os-deadlock-characterization-04">例題</a></td></tr>
+                <tr><td>四個必要條件：名稱、關係</td><td>很常考</td><td>mutual exclusion、hold and wait、no preemption、circular wait；circular wait ⟹ hold and wait</td><td><a class="q-link" href="#q-nsysu-114-software-8">例題</a> <a class="q-link" href="#q-nsysu-115-software-1">例題</a></td></tr>
+                <tr><td>情境辨識：這樣寫會不會死結</td><td>常考</td><td>找出「拿著一個又等另一個」和「順序相反」；鎖、blocking send、2PL 都可能死結</td><td><a class="q-link" href="#q-ncku-114-hardware-3">例題</a> <a class="q-link" href="#q-nycu-112-hardware-24-27">例題</a> <a class="q-link" href="#q-ntu-113-hardware-9">例題</a></td></tr>
+                <tr><td>預防方法破壞哪個條件、代價</td><td>常考</td><td>一次要齊／先放再要 → hold and wait；收回 → no preemption；編號遞增 → circular wait；spooling → mutual exclusion</td><td><a class="q-link" href="#q-ccu-112-hardware-iii-2">例題</a> <a class="q-link" href="#q-nsysu-112-software-8-a">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-01">例題</a></td></tr>
+                <tr><td>處理策略分類</td><td>很常考</td><td>banker = avoidance；偵測不會避免；忽略也是一種策略</td><td><a class="q-link" href="#q-ncu-110-hardware-13">例題</a> <a class="q-link" href="#q-ncu-112-hardware-11">例題</a> <a class="q-link" href="#q-nsysu-115-software-3-a">例題</a> <a class="q-link" href="#q-ncu-114-hardware-12">例題</a></td></tr>
+                <tr><td>資源排序的證明與判斷</td><td>常考</td><td>反證：環上編號 F(R0) &lt; F(R1) &lt; … &lt; F(R0) 矛盾；判斷時畫「拿著 a 要 b」的方向圖找環</td><td><a class="q-link" href="#q-os-deadlock-characterization-07">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-06">例題</a></td></tr>
+                <tr><td>保證不死結的最少資源數</td><td>常考</td><td>最壞每人卡在 k − 1：n(k − 1) + 1；不同需求 Σ(k<sub>i</sub> − 1) + 1；ΣMax &lt; m + n</td><td><a class="q-link" href="#q-os-deadlock-characterization-05">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-10">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-08">例題</a></td></tr>
+                <tr><td>哲學家用餐等綜合題</td><td>偶爾</td><td>先寫出四個條件怎麼成立，再看每個修法破壞哪一個</td><td><a class="q-link" href="#q-os-deadlock-characterization-09">例題</a></td></tr>
+                <tr><td>deadlock、starvation、unsafe 的關係</td><td>常考</td><td>starvation-free ⟹ deadlock-free；deadlock ⊂ unsafe，unsafe 不一定死結</td><td><a class="q-link" href="#q-ntu-111-hardware-13">例題</a> <a class="q-link" href="#q-nycu-112-hardware-10">例題</a> <a class="q-link" href="#q-os-deadlock-characterization-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAG 有環就一定死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有每種資源都是 1 個 instance 時才成立；多 instance 時環只是必要條件</span> <a class="q-link" href="#q-ncku-113-hardware-1-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 死結的行程一定都在環上</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 在等死結行程手上資源的行程也會卡住；用歸約看剩下哪些</span> <a class="q-link" href="#q-os-deadlock-characterization-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 四個必要條件彼此獨立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> circular wait 成立時 hold and wait 一定成立</span> <a class="q-link" href="#q-nsysu-115-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Banker's algorithm 是死結預防</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是避免（avoidance）：不破壞條件，而是每次請求時試算安全性</span> <a class="q-link" href="#q-ncu-110-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用偵測演算法可以避免死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 偵測是讓死結發生後再找出來復原，沒有避免</span> <a class="q-link" href="#q-ncu-112-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有死結就沒有 starvation</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反過來才對：starvation-free ⟹ deadlock-free</span> <a class="q-link" href="#q-ncu-114-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個寫入都先拿到兩把鎖才動作，就不會死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 拿著一把等另一把正是 hold and wait；沒規定順序就可能循環等待</span> <a class="q-link" href="#q-ncku-114-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 規定取鎖順序是在破壞 hold and wait</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 照樣是拿著一個要下一個；它破壞的是 circular wait</span> <a class="q-link" href="#q-ccu-112-hardware-iii-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有一個行程違反資源排序，系統就一定會死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 規則是充分條件；違反後要看等待方向有沒有真的形成環</span> <a class="q-link" href="#q-os-deadlock-characterization-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最少資源數是 n(k − 1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n(k − 1) 時剛好可以全部卡住，要再加 1</span> <a class="q-link" href="#q-os-deadlock-characterization-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Two-phase locking 能防止死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2PL 保證可序列化，兩個交易互鎖照樣死結</span> <a class="q-link" href="#q-ntu-113-hardware-9">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="deadlock-characterization"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz-core.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz/operating-systems/deadlock-characterization.js?v=a4220d47"></script>
+</body>
+</html>

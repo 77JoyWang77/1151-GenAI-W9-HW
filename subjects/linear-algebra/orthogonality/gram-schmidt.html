@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gram–Schmidt and QR Gram–Schmidt 正交化與 QR 分解 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="Gram–Schmidt 正交化的流程、相依時的零向量、QR 分解與用 QR 解最小平方、Legendre 多項式。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a4220d47">
+  <script src="../../../assets/js/theme.js?v=a4220d47"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="orthogonality" data-chno="5" data-topic="linear-algebra/orthogonality/gram-schmidt" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch5 Orthogonality 正交性 › Gram–Schmidt and QR Gram–Schmidt 正交化與 QR 分解</nav>
+      <div class="topic-head">
+        <h1>Gram–Schmidt and QR Gram–Schmidt 正交化與 QR 分解<small>依序扣掉投影得到單位正交基底，寫成矩陣就是 A = QR</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Orthogonality</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">orthonormal basis</span>
+          <span class="chip">QR factorization</span>
+          <span class="chip">projection</span>
+          <span class="chip">Legendre</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要 Gram–Schmidt</h2>
+        <div class="panel prose">
+          <p>手上有一組基底，例如 a<sub>1</sub> = (1, 1, 0)、a<sub>2</sub> = (1, 0, 1)、a<sub>3</sub> = (0, 1, 1)，它們線性獨立、張成整個 ℝ<sup>3</sup>，可是彼此不垂直。不垂直的基底用起來很麻煩：</p>
+          <ul>
+            <li><b>求座標要解方程組</b>：b = c<sub>1</sub>a<sub>1</sub> + c<sub>2</sub>a<sub>2</sub> + c<sub>3</sub>a<sub>3</sub>，c 要解一個 3×3 方程組；如果基底兩兩垂直且長度 1，c<sub>i</sub> 直接等於 b·q<sub>i</sub>，做 3 次內積就好。</li>
+            <li><b>投影不能分開算</b>：投影到 span{a<sub>1</sub>, a<sub>2</sub>} 時，不能把「投影到 a<sub>1</sub>」和「投影到 a<sub>2</sub>」相加，要解 Gram 方程組；基底正交時才可以直接相加。</li>
+          </ul>
+          <p>這兩點在 <a href="inner-product-projection.html#orthogonality">正交與單位正交基底</a>、<a href="inner-product-projection.html#projection-subspace">投影到子空間</a> 已經講過。這一頁回答下一個問題：<b>給一組任意的基底，怎麼換成一組「張成同一個空間、但兩兩垂直」的基底？</b>答案就是 <span class="term">Gram–Schmidt Process<small>（Gram–Schmidt 正交化）</small></span>：把向量一個一個拿進來，每次扣掉它在前面那些方向上的投影，剩下的部分自然和前面全部垂直。</p>
+          <p>把整個過程寫成矩陣，就得到 <span class="term">QR Factorization<small>（QR 分解）</small></span>：A = QR，Q 的行是單位正交基底，R 是上三角矩陣，記錄每一步扣了多少。這一頁要講清楚：</p>
+          <ul>
+            <li>Gram–Schmidt 每一步在做什麼、為什麼結果一定垂直、相依時會發生什麼（出現零向量）。</li>
+            <li>QR 分解：R 的每個元素從哪裡來、為什麼是上三角、什麼條件下存在且唯一。</li>
+            <li>用 QR 解最小平方、在函數空間（積分內積）做 Gram–Schmidt 得到 Legendre 多項式。</li>
+            <li>數值計算上的問題：為什麼實務上用 modified Gram–Schmidt。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>Gram–Schmidt = 依序「扣掉在前面方向上的投影」，再單位化</b>。投影的公式就是 <a href="inner-product-projection.html#projection-vector">投影到一個向量</a> 的 (a·v / v·v)v，整個流程只是重複用它。</p></div>
+        </div>
+      </section>
+
+      <section id="process">
+        <h2>流程：一個一個扣掉投影</h2>
+        <div class="panel prose">
+          <h3>二維：只扣一次</h3>
+          <p>先看兩個向量 a<sub>1</sub>、a<sub>2</sub>。第一個方向直接用 a<sub>1</sub>：v<sub>1</sub> = a<sub>1</sub>。a<sub>2</sub> 可以拆成「平行 v<sub>1</sub>」和「垂直 v<sub>1</sub>」兩部分，平行的部分就是 a<sub>2</sub> 在 v<sub>1</sub> 上的投影；把它扣掉，剩下的就是垂直的部分：</p>
+          <pre class="formula">v₁ = a₁
+v₂ = a₂ − (a₂·v₁ / v₁·v₁) v₁</pre>
+          <p>驗算一下：v<sub>2</sub>·v<sub>1</sub> = a<sub>2</sub>·v<sub>1</sub> − (a<sub>2</sub>·v<sub>1</sub> / v<sub>1</sub>·v<sub>1</sub>)(v<sub>1</sub>·v<sub>1</sub>) = 0，所以 v<sub>2</sub> ⟂ v<sub>1</sub>。而且 v<sub>2</sub> 是 a<sub>1</sub>、a<sub>2</sub> 的線性組合，a<sub>2</sub> 又能用 v<sub>1</sub>、v<sub>2</sub> 組回來，所以 span{v<sub>1</sub>, v<sub>2</sub>} = span{a<sub>1</sub>, a<sub>2</sub>}，張成的空間沒有變。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gs-2d-step"></div>
+            <figcaption><b>圖 1</b>：a<sub>2</sub> = (2, 2) 扣掉在 a<sub>1</sub> = (3, 1) 方向的投影 (12/5, 4/5)，剩下 v<sub>2</sub> = (−2/5, 6/5)，和 v<sub>1</sub> 垂直。橘色虛線是平移過去的 v<sub>2</sub>：a<sub>2</sub> 被拆成「投影 + 垂直部分」。</figcaption>
+          </figure>
+          <h3>一般情形：扣掉在前面每個方向的投影</h3>
+          <p>有 n 個向量 a<sub>1</sub>, …, a<sub>n</sub> 時，第 k 個向量要扣掉它在<b>已經做好的</b> v<sub>1</sub>, …, v<sub>k−1</sub> 上的投影：</p>
+          <pre class="formula">v₁ = a₁
+v₂ = a₂ − (a₂·v₁ / v₁·v₁) v₁
+v₃ = a₃ − (a₃·v₁ / v₁·v₁) v₁ − (a₃·v₂ / v₂·v₂) v₂
+  ⋮
+vₖ = aₖ − Σⱼ₌₁ᵏ⁻¹ (aₖ·vⱼ / vⱼ·vⱼ) vⱼ
+
+最後單位化：qₖ = vₖ / ‖vₖ‖</pre>
+          <p>因為 v<sub>1</sub>, …, v<sub>k−1</sub> 已經兩兩垂直，Σ (a<sub>k</sub>·v<sub>j</sub> / v<sub>j</sub>·v<sub>j</sub>) v<sub>j</sub> 正好是 a<sub>k</sub> 在 span{v<sub>1</sub>, …, v<sub>k−1</sub>} 上的投影（正交基底的投影可以各方向相加）。所以 v<sub>k</sub> 就是 a<sub>k</sub> 垂直於前面整個子空間的那一部分。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gs-3d-step"></div>
+            <figcaption><b>圖 2</b>：第三步。v<sub>1</sub>、v<sub>2</sub> 已經垂直，a<sub>3</sub> 在平面 span{v<sub>1</sub>, v<sub>2</sub>} 上的投影 p 就是兩個方向的投影相加；v<sub>3</sub> = a<sub>3</sub> − p 垂直於整個平面。如果 a<sub>3</sub> 本來就在平面上，p = a<sub>3</sub>，v<sub>3</sub> 就變成零向量。</figcaption>
+          </figure>
+          <h3>為什麼結果一定兩兩垂直</h3>
+          <p>用歸納法：假設 v<sub>1</sub>, …, v<sub>k−1</sub> 兩兩垂直。對任一個 i &lt; k，把 v<sub>k</sub> 和 v<sub>i</sub> 做內積，求和裡 j ≠ i 的項都因為 v<sub>j</sub>·v<sub>i</sub> = 0 消失，只剩 j = i 那一項：</p>
+          <pre class="formula">vₖ·vᵢ = aₖ·vᵢ − (aₖ·vᵢ / vᵢ·vᵢ)(vᵢ·vᵢ) = 0</pre>
+          <p>另外每個 v<sub>k</sub> 都是 a<sub>k</sub> 減去 a<sub>1</sub>, …, a<sub>k−1</sub> 的組合，反過來 a<sub>k</sub> = v<sub>k</sub> + （前面 v 的組合），所以對每個 k 都有 <b>span{v<sub>1</sub>, …, v<sub>k</sub>} = span{a<sub>1</sub>, …, a<sub>k</sub>}</b>。這個「前 k 個張成的空間不變」的性質，就是後面 R 會是上三角的原因。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>分母一定是 v<sub>j</sub>·v<sub>j</sub>，不是 a<sub>j</sub>·a<sub>j</sub></b>：投影要投到已經正交化的 v<sub>j</sub> 上。分子用 a<sub>k</sub>·v<sub>j</sub> 或「扣到一半的 v<sub>k</sub>」·v<sub>j</sub> 都可以（因為扣掉的部分和 v<sub>j</sub> 垂直），兩者算出來一樣。</p></div>
+          <h3>兩種寫法：先正交再單位化，或邊做邊單位化</h3>
+          <p>如果每一步就把 v<sub>j</sub> 單位化成 q<sub>j</sub>，q<sub>j</sub>·q<sub>j</sub> = 1，公式變得更短：</p>
+          <pre class="formula">vₖ = aₖ − (aₖ·q₁) q₁ − (aₖ·q₂) q₂ − ⋯ − (aₖ·qₖ₋₁) qₖ₋₁,   qₖ = vₖ / ‖vₖ‖</pre>
+          <p>兩種寫法得到的 q 完全一樣。手算時通常先用 v（不開根號、全是分數），最後才一起單位化，比較不容易算錯；而且中途可以把 v<sub>k</sub> 乘上任意非零倍數化成整數向量，方向不變，後面的投影也不受影響（係數的分子分母同乘一個倍數）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gramSchmidt()（分數精確版，只正交化不開根號）</summary>
+            <div class="code-block">
+              <div class="code-head">gramSchmidt()：v_k = a_k − Σ 投影，回傳 rank</div>
+              <pre class="code">int gramSchmidt(int m, int n) {
+  int rank = 0;
+  for (int k = 0; k &lt; n; k++) {
+    for (int i = 0; i &lt; m; i++) V[i][k] = A[i][k];      /* v_k 先複製 a_k */
+    for (int j = 0; j &lt; k; j++) {
+      mu[j][k] = frac(0, 1);
+      if (isZero(s[j])) continue;                       /* v_j = 0（相依）：沒有方向可投影，跳過 */
+      Frac d = frac(0, 1);
+      for (int i = 0; i &lt; m; i++) d = fadd(d, fmul(A[i][k], V[i][j]));   /* a_k · v_j */
+      mu[j][k] = fdiv(d, s[j]);                         /* 係數 = a_k·v_j / v_j·v_j */
+      for (int i = 0; i &lt; m; i++) V[i][k] = fsub(V[i][k], fmul(mu[j][k], V[i][j]));   /* 扣掉 a_k 在 v_j 方向的投影 */
+    }
+    s[k] = frac(0, 1);
+    for (int i = 0; i &lt; m; i++) s[k] = fadd(s[k], fmul(V[i][k], V[i][k]));   /* s_k = ‖v_k‖² */
+    if (isZero(s[k])) continue;                         /* v_k = 0：a_k 落在前面向量的 span 裡，捨去 */
+    rank++;                                             /* 單位化：q_k = v_k / √s_k，r_kk = √s_k */
+  }
+  return rank;
+}</pre>
+            </div>
+          </details>
+          <p>程式用分數記下 v<sub>k</sub> 和 s<sub>k</sub> = ‖v<sub>k</sub>‖<sup>2</sup>，單位化只是「除以 √s<sub>k</sub>」，留到要輸出時再做。運算量：第 k 個向量要做 k − 1 次內積與扣除，每次 O(m)，總共約 Σ 2m(k − 1) ≈ mn<sup>2</sup> 次乘法，m 是維度、n 是向量個數。</p>
+        </div>
+      </section>
+
+      <section id="example">
+        <h2>完整例子：ℝ³ 的三個向量</h2>
+        <div class="panel prose">
+          <p>對 a<sub>1</sub> = (1, 1, 0)、a<sub>2</sub> = (1, 0, 1)、a<sub>3</sub> = (0, 1, 1) 依序做 Gram–Schmidt：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>計算</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>v<sub>1</sub></td><td>直接取 a<sub>1</sub></td><td>v<sub>1</sub> = (1, 1, 0)，‖v<sub>1</sub>‖<sup>2</sup> = 2</td></tr>
+                <tr><td>v<sub>2</sub></td><td>a<sub>2</sub>·v<sub>1</sub> = 1，係數 1/2；(1, 0, 1) − (1/2)(1, 1, 0)</td><td>v<sub>2</sub> = (1/2, −1/2, 1)，‖v<sub>2</sub>‖<sup>2</sup> = 3/2</td></tr>
+                <tr><td>v<sub>3</sub>：扣 v<sub>1</sub> 方向</td><td>a<sub>3</sub>·v<sub>1</sub> = 1，係數 1/2</td><td>(0, 1, 1) − (1/2, 1/2, 0) = (−1/2, 1/2, 1)</td></tr>
+                <tr><td>v<sub>3</sub>：扣 v<sub>2</sub> 方向</td><td>a<sub>3</sub>·v<sub>2</sub> = −1/2 + 1 = 1/2，係數 (1/2)/(3/2) = 1/3</td><td>v<sub>3</sub> = (−1/2, 1/2, 1) − (1/6, −1/6, 1/3) = (−2/3, 2/3, 2/3)，‖v<sub>3</sub>‖<sup>2</sup> = 4/3</td></tr>
+                <tr><td>單位化</td><td>v<sub>2</sub> 乘 2 得 (1, −1, 2)；v<sub>3</sub> 乘 3/2 得 (−1, 1, 1)</td><td>q<sub>1</sub> = (1, 1, 0)/√2、q<sub>2</sub> = (1, −1, 2)/√6、q<sub>3</sub> = (−1, 1, 1)/√3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>驗算：v<sub>1</sub>·v<sub>2</sub> = 1/2 − 1/2 = 0、v<sub>1</sub>·v<sub>3</sub> = −2/3 + 2/3 = 0、v<sub>2</sub>·v<sub>3</sub> = −1/3 − 1/3 + 2/3 = 0，三個都垂直。單位化時用整數化後的向量算長度最方便：(1, −1, 2) 的長度是 √6，所以 q<sub>2</sub> = (1, −1, 2)/√6；考卷上的答案寫成 (1/√6, −1/√6, 2/√6) 也一樣。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 手算技巧：<b>係數算出來是 0 就整項跳過</b>（例如兩個向量本來就垂直）；<b>每算完一個 v<sub>k</sub> 先驗算它和前面每個 v 的內積是 0</b>，錯了馬上發現，不會一路錯到最後。</p></div>
+        </div>
+      </section>
+
+      <section id="dependent">
+        <h2>相依向量與補成整個空間的基底</h2>
+        <div class="panel prose">
+          <h3>扣完變成零向量 ⇔ 相依</h3>
+          <p>如果 a<sub>k</sub> 已經落在 span{a<sub>1</sub>, …, a<sub>k−1</sub>} = span{v<sub>1</sub>, …, v<sub>k−1</sub>} 裡，它在這個子空間上的投影就是它自己，扣完剩下 <b>v<sub>k</sub> = 0</b>。反過來 v<sub>k</sub> = 0 代表 a<sub>k</sub> 等於前面 v 的組合，也就是前面 a 的組合。所以：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>做 Gram–Schmidt 時出現零向量 ⇔ 這個向量和前面的向量線性相依</b>。零向量不能單位化（除以 0），要<b>捨去</b>，繼續處理下一個；最後留下的向量個數就是 rank，它們是原來那組向量張成空間的單位正交基底。</p></div>
+          <p>例：a<sub>1</sub> = (1, 0, 1)、a<sub>2</sub> = (2, 1, 0)、a<sub>3</sub> = (3, 1, 1) = a<sub>1</sub> + a<sub>2</sub>。v<sub>1</sub> = (1, 0, 1)；v<sub>2</sub> = a<sub>2</sub> − (2/2)v<sub>1</sub> = (1, 1, −1)；a<sub>3</sub>·v<sub>1</sub> = 4、a<sub>3</sub>·v<sub>2</sub> = 3，v<sub>3</sub> = a<sub>3</sub> − 2v<sub>1</sub> − v<sub>2</sub> = <b>(0, 0, 0)</b>。所以三個向量只張成 2 維平面，單位正交基底是 {(1, 0, 1)/√2, (1, 1, −1)/√3}。</p>
+          <p>這也是判斷相依的一種方法，而且會順便告訴你「是哪一個向量多餘」。要注意<b>順序會影響結果</b>：哪一個向量變成零、得到的單位正交基底長什麼樣子，都和處理順序有關，所以考題常要求「依行的順序」做。</p>
+          <h3>已經垂直的向量：係數是 0</h3>
+          <p>如果 a<sub>k</sub> 和某個 v<sub>j</sub> 本來就垂直，係數 a<sub>k</sub>·v<sub>j</sub> = 0，那一項直接不用扣。一組向量本來就兩兩垂直時，Gram–Schmidt 什麼也不做，只要單位化；QR 分解裡對應的 r<sub>jk</sub> 也是 0。</p>
+          <h3>補成整個空間的單位正交基底</h3>
+          <p>只拿到 r 個單位正交向量（r &lt; m）時，常要再補幾個，湊成 ℝ<sup>m</sup> 的單位正交基底：</p>
+          <ul>
+            <li><b>一般做法</b>：在後面接上標準基底 e<sub>1</sub>, e<sub>2</sub>, …，繼續做 Gram–Schmidt。e<sub>i</sub> 落在已有的 span 裡就會變成零向量，捨去；直到湊滿 m 個為止。補上的向量就是正交補空間（N(A<sup>T</sup>)，見 <a href="../vector-spaces/rank-nullity.html#four-subspaces">四個基本子空間</a>）的單位正交基底。</li>
+            <li><b>另一種做法</b>：補上的向量要和現有的 q 全部垂直，就是解 Q<sup>T</sup>x = 0 的零空間，再對解出來的基底做 Gram–Schmidt。</li>
+            <li><b>ℝ<sup>3</sup> 的捷徑</b>：已有兩個單位正交向量 q<sub>1</sub>、q<sub>2</sub>，第三個就是 ±q<sub>1</sub> × q<sub>2</sub>（外積本來就和兩者垂直、長度 = 1），恰好有正負兩種選擇。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="qr">
+        <h2>QR 分解：把 Gram–Schmidt 寫成矩陣</h2>
+        <div class="panel prose">
+          <h3>從 Gram–Schmidt 讀出 A = QR</h3>
+          <p>把 Gram–Schmidt 的式子移項，每個 a<sub>k</sub> 都寫成 q<sub>1</sub>, …, q<sub>k</sub> 的組合：</p>
+          <pre class="formula">a₁ = r₁₁q₁
+a₂ = r₁₂q₁ + r₂₂q₂
+a₃ = r₁₃q₁ + r₂₃q₂ + r₃₃q₃
+  ⋮
+其中 rⱼₖ = qⱼ·aₖ（j &lt; k），rₖₖ = ‖vₖ‖ &gt; 0</pre>
+          <p>A 的第 k 行 = Q 乘上 R 的第 k 行，整理成矩陣就是 <b>A = QR</b>：</p>
+          <ul>
+            <li><b>Q</b>（m×n）：行是 q<sub>1</sub>, …, q<sub>n</sub>，是 C(A) 的單位正交基底，滿足 Q<sup>T</sup>Q = I<sub>n</sub>。</li>
+            <li><b>R</b>（n×n）：上三角，對角線 r<sub>kk</sub> = ‖v<sub>k</sub>‖ 是「扣完投影後剩下的長度」，一定是正的；對角線上方 r<sub>jk</sub> = q<sub>j</sub>·a<sub>k</sub>，也等於「投影係數 × ‖v<sub>j</sub>‖」。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gs-qr-structure"></div>
+            <figcaption><b>圖 3</b>：A = QR 的結構。a<sub>k</sub> 只用到前 k 個 q（因為 span{a<sub>1</sub>, …, a<sub>k</sub>} = span{q<sub>1</sub>, …, q<sub>k</sub>}），所以 R 的對角線以下都是 0；紫色格子是內積 q<sub>j</sub>·a<sub>k</sub>，綠色對角線是扣完後的長度。</figcaption>
+          </figure>
+          <h3>已知 Q 求 R：R = Q<sup>T</sup>A</h3>
+          <p>A = QR 兩邊左乘 Q<sup>T</sup>，用 Q<sup>T</sup>Q = I 得 <b>R = Q<sup>T</sup>A</b>。考題常直接給 Q 要你求 R：不用重做 Gram–Schmidt，算 r<sub>jk</sub> = q<sub>j</sub>·a<sub>k</sub> 就好。注意 Q 是 m×n、不一定是方陣，<b>沒有 Q<sup>−1</sup></b>，不能寫 R = Q<sup>−1</sup>A；只有 m = n 時 Q 才是 <a href="../eigenvalues/symmetric-matrices.html#orthogonal-matrices">正交矩陣</a>，Q<sup>−1</sup> = Q<sup>T</sup>。</p>
+          <h3>例子</h3>
+          <p>接續上一節的 a<sub>1</sub> = (1, 1, 0)、a<sub>2</sub> = (1, 0, 1)、a<sub>3</sub> = (0, 1, 1)。對角線是 ‖v<sub>k</sub>‖：√2、√(3/2) = √6/2、√(4/3) = 2√3/3；上方是 q<sub>j</sub>·a<sub>k</sub>：</p>
+          <pre class="formula">r₁₂ = q₁·a₂ = 1/√2 = √2/2        r₁₃ = q₁·a₃ = 1/√2 = √2/2
+r₂₃ = q₂·a₃ = (−1 + 2)/√6 = √6/6
+
+    [ 1/√2   1/√6  −1/√3 ]        [ √2   √2/2   √2/2  ]
+Q = [ 1/√2  −1/√6   1/√3 ]    R = [ 0    √6/2   √6/6  ]
+    [  0     2/√6   1/√3 ]        [ 0     0    2√3/3  ]</pre>
+          <p>可以乘回去驗算：QR 的第 2 行 = (√2/2)q<sub>1</sub> + (√6/2)q<sub>2</sub> = (1/2, 1/2, 0) + (1/2, −1/2, 1) = (1, 0, 1) = a<sub>2</sub>。</p>
+          <h3>存在與唯一的條件</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>結論</th></tr></thead>
+              <tbody>
+                <tr><td>A 是 m×n，行線性獨立（rank A = n，所以 m ≥ n）</td><td>A = QR 存在，Q 是 m×n、Q<sup>T</sup>Q = I，R 是 n×n 可逆上三角；規定 r<sub>kk</sub> &gt; 0 時<b>唯一</b></td></tr>
+                <tr><td>A 的行相依</td><td>Gram–Schmidt 會出現零向量，r<sub>kk</sub> = 0，得不到可逆的 R；題目說「A 可以 QR 分解」通常就是在暗示行獨立</td></tr>
+                <tr><td>A 是 n×n 可逆</td><td>Q 是正交矩陣，|det A| = |det Q|·det R = r<sub>11</sub>r<sub>22</sub>⋯r<sub>nn</sub>（det Q = ±1）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>QR 分解不要求 A 是方陣、對稱或可逆，只要求<b>行獨立</b>。唯一性的理由：若 Q<sub>1</sub>R<sub>1</sub> = Q<sub>2</sub>R<sub>2</sub>，則 Q<sub>2</sub><sup>T</sup>Q<sub>1</sub> = R<sub>2</sub>R<sub>1</sub><sup>−1</sup> 既是上三角、又是正交矩陣，只能是對角線 ±1 的對角矩陣，再加上對角線為正就只能是 I。</p>
+          <p>另外常一起考的觀念：Q 是 m×n（m &gt; n）時 Q<sup>T</sup>Q = I<sub>n</sub>，但 <b>QQ<sup>T</sup> ≠ I<sub>m</sub></b>，QQ<sup>T</sup> 是投影到 C(A) 的投影矩陣；「行是單位正交的矩陣」不一定可逆，因為它可能不是方陣。這裡的 Q 叫 reduced QR；把 Q 補成 m×m 的正交矩陣、R 下面補 m − n 列 0，叫 full QR，補的方法就是上一節的「補成整個空間的基底」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：qrClassical()（浮點數版，同時填出 Q 與 R）</summary>
+            <div class="code-block">
+              <div class="code-head">qrClassical()：r_jk = q_j · a_k、r_kk = ‖v_k‖</div>
+              <pre class="code">int qrClassical(int m, int n) {
+  for (int k = 0; k &lt; n; k++) {
+    for (int i = 0; i &lt; m; i++) Q[i][k] = Ad[i][k];     /* 從 a_k 出發 */
+    for (int j = 0; j &lt; k; j++) {
+      R[j][k] = 0;
+      for (int i = 0; i &lt; m; i++) R[j][k] += Q[i][j] * Ad[i][k];   /* r_jk = q_j · a_k（用原本的 a_k） */
+      for (int i = 0; i &lt; m; i++) Q[i][k] -= R[j][k] * Q[i][j];
+    }
+    for (int j = k + 1; j &lt; n; j++) R[j][k] = 0;        /* 對角線以下都是 0：上三角 */
+    double len = 0;
+    for (int i = 0; i &lt; m; i++) len += Q[i][k] * Q[i][k];
+    len = sqrt(len);
+    if (len &lt; 1e-12) return 0;                          /* 行相依：r_kk = 0，R 不可逆 */
+    R[k][k] = len;                                      /* 對角線 = 扣完投影後的長度，一定是正的 */
+    for (int i = 0; i &lt; m; i++) Q[i][k] /= len;         /* q_k = v_k / ‖v_k‖ */
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫把整個過程跑一遍：可以自己輸入 2～4 個向量（分數用 1/2 這種寫法），每一步會顯示投影係數、把 r<sub>jk</sub> 填進 R、把單位化後的 q<sub>k</sub> 列進 Q；2、3 維時同時畫出向量，相依時會標出零向量。</p>
+        </div>
+        <div class="viz" data-viz="gs-qr"></div>
+      </section>
+
+      <section id="least-squares-qr">
+        <h2>用 QR 解最小平方</h2>
+        <div class="panel prose">
+          <p>最小平方解要解正規方程式 A<sup>T</sup>Ax̂ = A<sup>T</sup>b（推導見 <a href="least-squares.html#geometric">最小平方法的幾何推導</a>）。把 A = QR 代進去，用 Q<sup>T</sup>Q = I 化簡成 <b>Rx̂ = Q<sup>T</sup>b</b>，R 是上三角，由下往上回代就好（推導過程見 <a href="least-squares.html#qr-and-more">用 QR 解與其他延伸考法</a>）。考題常把「求 QR」和「用 QR 解最小平方」放在同一題。</p>
+          <p>例：a<sub>1</sub> = (1, 2, 2)、a<sub>2</sub> = (4, 5, 2)、b = (1, 2, 3)。</p>
+          <pre class="formula">r₁₁ = ‖a₁‖ = 3,           q₁ = (1, 2, 2)/3
+r₁₂ = q₁·a₂ = 18/3 = 6,   v₂ = a₂ − 6q₁ = (2, 1, −2),   r₂₂ = 3,   q₂ = (2, 1, −2)/3
+
+Qᵀb = ( (1 + 4 + 6)/3, (2 + 2 − 6)/3 ) = (11/3, −2/3)
+
+[ 3  6 ] [x₁]   [ 11/3 ]      x₂ = (−2/3)/3 = −2/9
+[ 0  3 ] [x₂] = [ −2/3 ]  ⇒   x₁ = (11/3 − 6·(−2/9))/3 = 5/3</pre>
+          <p>x̂ = (5/3, −2/9)，和直接解 A<sup>T</sup>Ax̂ = A<sup>T</sup>b 的結果相同（程式驗算）。好處是完全不用算 A<sup>T</sup>A：A<sup>T</sup>A 的條件數是 A 的平方，數值誤差會被放大，QR 不會。</p>
+          <details class="code-fold">
+            <summary>看程式碼：solveQR()（Rx̂ = Qᵀb 回代）</summary>
+            <div class="code-block">
+              <div class="code-head">solveQR()：先算 c = Qᵀb，再由下往上回代</div>
+              <pre class="code">void solveQR(int m, int n, const double b[], double x[]) {
+  double c[MAXN];
+  for (int j = 0; j &lt; n; j++) {
+    c[j] = 0;
+    for (int i = 0; i &lt; m; i++) c[j] += Q[i][j] * b[i];   /* c = Qᵀb */
+  }
+  for (int j = n - 1; j &gt;= 0; j--) {
+    double t = c[j];
+    for (int k = j + 1; k &lt; n; k++) t -= R[j][k] * x[k];
+    x[j] = t / R[j][j];                                 /* r_jj &gt; 0，一定能除 */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="function-space">
+        <h2>其他內積：Legendre 多項式</h2>
+        <div class="panel prose">
+          <p>Gram–Schmidt 只用到「內積」和「投影」，所以在任何 <a href="inner-product-projection.html#inner-product-space">內積空間</a> 都能做，公式一字不改，只是把點積換成題目給的內積。最常考的是多項式空間配上積分內積：</p>
+          <pre class="formula">⟨f, g⟩ = ∫₋₁¹ f(x)g(x) dx</pre>
+          <p>對 {1, x, x<sup>2</sup>, x<sup>3</sup>} 依序做 Gram–Schmidt。關鍵技巧：在對稱區間 [−1, 1] 上，<b>奇函數的積分是 0</b>，所以「偶次 × 奇次」的內積都不用算（詳見 <a href="inner-product-projection.html#function-space">函數空間中的內積與投影</a>）。需要的積分只有 ∫₋₁¹ x<sup>2k</sup> dx = 2/(2k + 1)。</p>
+          <pre class="formula">φ₁ = 1                                       ⟨1, 1⟩ = 2
+φ₂ = x − (⟨x, 1⟩/2)·1 = x                    ⟨x, 1⟩ = 0（奇函數）
+φ₃ = x² − (⟨x², 1⟩/⟨1, 1⟩)·1 − (⟨x², x⟩/⟨x, x⟩)·x
+   = x² − (2/3)/2 − 0 = x² − 1/3
+φ₄ = x³ − (⟨x³, x⟩/⟨x, x⟩)·x = x³ − ((2/5)/(2/3))x = x³ − (3/5)x
+     （⟨x³, 1⟩、⟨x³, x² − 1/3⟩ 都是奇函數的積分，等於 0）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gs-legendre"></div>
+            <figcaption><b>圖 4</b>：在 [−1, 1] 的積分內積下對 1, x, x<sup>2</sup>, x<sup>3</sup> 做 Gram–Schmidt 的結果。偶函數（1、x<sup>2</sup> − 1/3）和奇函數（x、x<sup>3</sup> − 3x/5）交錯出現，奇偶不同的兩個自動垂直。</figcaption>
+          </figure>
+          <p>這組多項式乘上適當的倍數（讓 P(1) = 1）就是 <span class="term">Legendre Polynomials<small>（Legendre 多項式）</small></span>：P<sub>0</sub> = 1、P<sub>1</sub> = x、P<sub>2</sub> = (3x<sup>2</sup> − 1)/2、P<sub>3</sub> = (5x<sup>3</sup> − 3x)/2。題目只要求 orthogonal 時不用單位化；要 orthonormal 就除以 √⟨φ, φ⟩，例如 ‖x‖ = √(2/3)。</p>
+          <p>常見變化：區間換成 [0, 1]（沒有奇偶性可用，要老實積分，例如 {1, x} 會得到 1、x − 1/2）、加權內積 ∫ w(x)f(x)g(x) dx、或 ℝ<sup>n</sup> 上的 ⟨x, y⟩ = x<sup>T</sup>My。流程都一樣，只有「怎麼算內積」不同。求「f 沿著 φ 的係數」（Fourier coefficient）就是投影係數 ⟨f, φ⟩/⟨φ, φ⟩，記得除以 ⟨φ, φ⟩。</p>
+        </div>
+      </section>
+
+      <section id="stability">
+        <h2>數值穩定性：Modified Gram–Schmidt</h2>
+        <div class="panel prose">
+          <p>上面的寫法叫 <span class="term">Classical Gram–Schmidt<small>（古典 Gram–Schmidt）</small></span>：算 r<sub>jk</sub> 時用的是原本的 a<sub>k</sub>。在精確計算下沒有問題，但用浮點數算、而且 A 的行幾乎平行時，捨入誤差會累積，算出來的 q 彼此不再垂直。</p>
+          <p><span class="term">Modified Gram–Schmidt<small>（修正 Gram–Schmidt）</small></span>只改一件事：每定下一個 q<sub>k</sub>，<b>立刻從後面每一行扣掉 q<sub>k</sub> 方向</b>，之後算內積用的是「已經扣過前面方向」的向量。精確計算下兩者的 Q、R 完全相同，運算量也一樣（約 2mn<sup>2</sup> 次浮點運算），差別只在誤差。</p>
+          <p>程式用三行幾乎相同的 4×3 矩陣測試（第 1 列全是 1，下面是 ε = 10<sup>−8</sup> 的對角線）：古典版算出的 Q 有 max|Q<sup>T</sup>Q − I| = 0.5，也就是 q<sub>2</sub>、q<sub>3</sub> 的夾角離 90° 差很多，正交性幾乎完全失去；修正版只有約 7×10<sup>−9</sup>，和 ε 同一個量級。實務上更常用 Householder 反射做 QR，穩定度更好；考研只要知道「modified 比 classical 穩定、精確算術下結果相同」即可，更多數值方法屬於 Numerical Linear Algebra 數值線性代數（籌備中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：古典版／修正版 Gram–Schmidt</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="古典版"><div class="code-head">qrClassical()：r_jk 用原本的 a_k 算</div><pre class="code">int qrClassical(int m, int n) {
+  for (int k = 0; k &lt; n; k++) {
+    for (int i = 0; i &lt; m; i++) Q[i][k] = Ad[i][k];     /* 從 a_k 出發 */
+    for (int j = 0; j &lt; k; j++) {
+      R[j][k] = 0;
+      for (int i = 0; i &lt; m; i++) R[j][k] += Q[i][j] * Ad[i][k];   /* r_jk = q_j · a_k（用原本的 a_k） */
+      for (int i = 0; i &lt; m; i++) Q[i][k] -= R[j][k] * Q[i][j];
+    }
+    for (int j = k + 1; j &lt; n; j++) R[j][k] = 0;        /* 對角線以下都是 0：上三角 */
+    double len = 0;
+    for (int i = 0; i &lt; m; i++) len += Q[i][k] * Q[i][k];
+    len = sqrt(len);
+    if (len &lt; 1e-12) return 0;                          /* 行相依：r_kk = 0，R 不可逆 */
+    R[k][k] = len;                                      /* 對角線 = 扣完投影後的長度，一定是正的 */
+    for (int i = 0; i &lt; m; i++) Q[i][k] /= len;         /* q_k = v_k / ‖v_k‖ */
+  }
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="修正版"><div class="code-head">qrModified()：定下 q_k 後立刻從後面各行扣掉</div><pre class="code">int qrModified(int m, int n) {
+  for (int k = 0; k &lt; n; k++)
+    for (int i = 0; i &lt; m; i++) Q[i][k] = Ad[i][k];
+  for (int k = 0; k &lt; n; k++) {
+    double len = 0;
+    for (int i = 0; i &lt; m; i++) len += Q[i][k] * Q[i][k];
+    len = sqrt(len);
+    if (len &lt; 1e-12) return 0;
+    R[k][k] = len;
+    for (int i = 0; i &lt; m; i++) Q[i][k] /= len;         /* q_k 一定下來 */
+    for (int j = k + 1; j &lt; n; j++) {                   /* 立刻從後面每一行扣掉 q_k 方向 */
+      R[k][j] = 0;
+      for (int i = 0; i &lt; m; i++) R[k][j] += Q[i][k] * Q[i][j];   /* 用「已經扣過前面方向」的向量算內積 */
+      for (int i = 0; i &lt; m; i++) Q[i][j] -= R[k][j] * Q[i][k];
+      R[j][k] = 0;
+    }
+  }
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>手算 Gram–Schmidt：正交／單位正交基底</td><td>很常考</td><td>依題目指定的順序；v<sub>k</sub> = a<sub>k</sub> − Σ(a<sub>k</sub>·v<sub>j</sub>/v<sub>j</sub>·v<sub>j</sub>)v<sub>j</sub>，分母用 v<sub>j</sub>；每步驗算內積 0，中途可整數化；最後才單位化。求 row space 的基底先化 RREF 取非零列</td><td><a class="q-link" href="#q-ncu-112-math-17">例題</a> <a class="q-link" href="#q-ncu-113-math-7">例題</a> <a class="q-link" href="#q-ccu-112-math-3">例題</a> <a class="q-link" href="#q-la-gram-schmidt-01">例題</a></td></tr>
+                <tr><td>本來就正交：只要單位化、求最近點</td><td>常考</td><td>先檢查兩兩內積；是 0 就不用扣，r<sub>jk</sub> = 0；最近點 = 各方向投影相加</td><td><a class="q-link" href="#q-ccu-110-math-3">例題</a> <a class="q-link" href="#q-ncu-115-math-7">例題</a></td></tr>
+                <tr><td>相依（出現零向量）、補成整個空間的基底</td><td>常考</td><td>v<sub>k</sub> = 0 就捨去；補基底時接上 e<sub>i</sub> 繼續做，或解 Q<sup>T</sup>x = 0；ℝ<sup>3</sup> 用外積，有 ± 兩種</td><td><a class="q-link" href="#q-nycu-111-math-6-b">例題</a> <a class="q-link" href="#q-ccu-110-math-4">例題</a> <a class="q-link" href="#q-la-gram-schmidt-03">例題</a></td></tr>
+                <tr><td>求 QR、已知 Q 求 R</td><td>很常考</td><td>r<sub>kk</sub> = ‖v<sub>k</sub>‖、r<sub>jk</sub> = q<sub>j</sub>·a<sub>k</sub>；已給 Q 就用 R = Q<sup>T</sup>A；乘回去驗算 QR = A</td><td><a class="q-link" href="#q-ncu-114-math-2">例題</a> <a class="q-link" href="#q-ncu-115-math-7">例題</a> <a class="q-link" href="#q-nycu-112-math-2-1">例題</a> <a class="q-link" href="#q-la-gram-schmidt-04">例題</a></td></tr>
+                <tr><td>用 QR 解最小平方</td><td>常考</td><td>算 Q<sup>T</sup>b，解上三角 Rx̂ = Q<sup>T</sup>b（由下往上回代）</td><td><a class="q-link" href="#q-ncku-110-math-5-a">例題</a> <a class="q-link" href="#q-nycu-112-math-2-1">例題</a> <a class="q-link" href="#q-la-gram-schmidt-05">例題</a></td></tr>
+                <tr><td>函數空間：Legendre、Fourier 係數</td><td>常考</td><td>用題目的積分內積；對稱區間先用奇偶性消項；係數 = ⟨f, φ⟩/⟨φ, φ⟩</td><td><a class="q-link" href="#q-ccu-111-math-5">例題</a> <a class="q-link" href="#q-ntu-114-math-8-b">例題</a> <a class="q-link" href="#q-la-gram-schmidt-06">例題</a></td></tr>
+                <tr><td>觀念：QR 存在條件、Q 的性質、數值穩定</td><td>常考</td><td>QR ⇔ 行獨立（m ≥ n），不要求方陣或對稱；Q<sup>T</sup>Q = I 但 QQ<sup>T</sup> 只是投影；modified GS 較穩定</td><td><a class="q-link" href="#q-ncu-110-math-11-15">例題</a> <a class="q-link" href="#q-ncu-111-math-18">例題</a> <a class="q-link" href="#q-ccu-110-math-5">例題</a> <a class="q-link" href="#q-ntu-111-math-7">例題</a> <a class="q-link" href="#q-la-gram-schmidt-10">例題</a></td></tr>
+                <tr><td>證明：保長度 ⇒ 正交、QR 唯一、|det A| = Πr<sub>kk</sub></td><td>偶爾</td><td>展開 ‖Qx‖<sup>2</sup> = x<sup>T</sup>Q<sup>T</sup>Qx；唯一性看 Q<sub>2</sub><sup>T</sup>Q<sub>1</sub> = R<sub>2</sub>R<sub>1</sub><sup>−1</sup> 又正交又上三角</td><td><a class="q-link" href="#q-nycu-112-math-1-2">例題</a> <a class="q-link" href="#q-la-gram-schmidt-08">例題</a> <a class="q-link" href="#q-la-gram-schmidt-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 投影係數除以 ‖a<sub>j</sub>‖<sup>2</sup>（用原本的向量當分母）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要投影到已經正交化的 v<sub>j</sub>：係數 = a<sub>k</sub>·v<sub>j</sub> / v<sub>j</sub>·v<sub>j</sub>；只有 j = 1 時 v<sub>1</sub> = a<sub>1</sub> 才剛好一樣</span> <a class="q-link" href="#q-la-gram-schmidt-01">例題</a> <a class="q-link" href="#q-ncu-112-math-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 已經單位化的 q<sub>j</sub> 還要再除以 ‖q<sub>j</sub>‖<sup>2</sup>，或用 v<sub>j</sub> 時忘了除</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩套公式別混用：用 q 時係數是 a<sub>k</sub>·q<sub>j</sub>；用 v 時係數是 a<sub>k</sub>·v<sub>j</sub> / v<sub>j</sub>·v<sub>j</sub></span> <a class="q-link" href="#q-ncu-113-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 扣完是零向量，照樣單位化或把它留在基底裡</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 零向量代表這個向量和前面相依，要捨去；剩下的個數 = rank</span> <a class="q-link" href="#q-nycu-111-math-6-b">例題</a> <a class="q-link" href="#q-la-gram-schmidt-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換個順序做，得到的單位正交基底一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 張成的空間一樣，但向量本身和順序有關；題目指定順序時一定要照做</span> <a class="q-link" href="#q-la-gram-schmidt-07">例題</a> <a class="q-link" href="#q-nycu-111-math-6-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 給的向量本來就垂直，還硬做 Gram–Schmidt；或求 R 時漏掉 r<sub>jk</sub> = 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先檢查內積：垂直的就只要單位化，R 對應位置是 0</span> <a class="q-link" href="#q-ccu-110-math-3">例題</a> <a class="q-link" href="#q-ncu-115-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 已知 Q 求 R：R = Q<sup>−1</sup>A</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Q 是 m×n 不一定是方陣，用 Q<sup>T</sup>Q = I 得 R = Q<sup>T</sup>A</span> <a class="q-link" href="#q-ncu-114-math-2">例題</a> <a class="q-link" href="#q-la-gram-schmidt-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 行是單位正交的矩陣一定可逆，而且 QQ<sup>T</sup> = I</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有方陣才是正交矩陣；m &gt; n 時 Q<sup>T</sup>Q = I 但 QQ<sup>T</sup> 是投影到 C(Q) 的投影矩陣</span> <a class="q-link" href="#q-ntu-111-math-7">例題</a> <a class="q-link" href="#q-la-gram-schmidt-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> QR 分解要 A 是方陣（或對稱、可逆）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要行線性獨立（因此 m ≥ n）；長方形矩陣也有 QR</span> <a class="q-link" href="#q-ncu-110-math-11-15">例題</a> <a class="q-link" href="#q-ccu-110-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多項式空間做 Gram–Schmidt 時，用係數向量的點積當內積</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定用題目給的內積（例如 ∫₋₁¹ f g dx）；1 和 x<sup>2</sup> 的係數點積是 0，積分內積卻是 2/3</span> <a class="q-link" href="#q-ccu-111-math-5">例題</a> <a class="q-link" href="#q-la-gram-schmidt-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> f 沿著 φ 的 Fourier 係數 = ⟨f, φ⟩</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> φ 沒有單位化時要除以 ⟨φ, φ⟩：係數 = ⟨f, φ⟩/⟨φ, φ⟩</span> <a class="q-link" href="#q-ntu-114-math-8-b">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="gram-schmidt"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz-core.js?v=a4220d47"></script>
+  <script src="../../../assets/js/viz/linear-algebra/gram-schmidt.js?v=a4220d47"></script>
+</body>
+</html>
