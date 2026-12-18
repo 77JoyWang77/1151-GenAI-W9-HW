@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Critical-Section Problem 臨界區問題 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="race condition、三個條件的判斷與反例、Peterson 證明、TAS／CAS 與 spinlock 的取捨。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a85063e4">
+  <script src="../../../assets/js/theme.js?v=a85063e4"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="synchronization" data-chno="4" data-topic="operating-systems/synchronization/critical-section" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch4 Process Synchronization 行程同步 › The Critical-Section Problem 臨界區問題</nav>
+      <div class="topic-head">
+        <h1>The Critical-Section Problem 臨界區問題<small>多個 process 共用資料時，怎麼保證一次只有一人進去，又不會卡住或餓死</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Process Synchronization</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">race condition</span>
+          <span class="chip">Peterson</span>
+          <span class="chip">test_and_set</span>
+          <span class="chip">compare_and_swap</span>
+          <span class="chip">spinlock</span>
+        </div>
+      </div>
+
+      <section id="race-condition">
+        <h2>為什麼需要同步：Race Condition</h2>
+        <div class="panel prose">
+          <p>多個 process（或 thread）共用一份資料時，誰先誰後會影響結果。最經典的例子是兩個 thread 各對同一個計數器做 <code>count++</code>：這一行在機器層級是「讀出、加一、寫回」三個步驟，兩邊可能讀到同一個舊值、各自加一寫回，結果少算一次。這種<b>結果取決於執行先後順序</b>的情況叫 <span class="term">Race Condition<small>（競爭情況）</small></span>。pthread 的完整例子和用 mutex 修好的寫法在 <a href="../processes/threads.html#pthreads">Threads and Multithreading Models 執行緒與多執行緒模型</a>；三條指令怎麼交錯、會得到哪些結果，可以在 <a href="../../computer-organization/parallel/multiprocessors.html#synchronization">Multiprocessors 多處理器</a> 的動畫裡自己排順序看。這一頁不重講，直接問下一個問題：<b>要怎麼寫，才能保證不出事？</b></p>
+          <p>race condition 不只出現在使用者程式。kernel 裡到處是共享資料：開啟檔案表、記憶體配置表、process 清單、下一個可用的 pid。兩個 process 同時呼叫 <code>fork()</code>，如果 kernel 沒保護「下一個 pid」這個變數，兩個 child 可能拿到同一個 pid。</p>
+          <h3>單核心也會發生</h3>
+          <p>常有人以為只有多核心才有 race condition。其實單核心上，只要 process 可能在「讀出」和「寫回」之間被中斷、換別人上 CPU（preemptive 排程），一樣會交錯。真正的關鍵是<b>一段操作能不能被打斷</b>，而不是有幾顆核心。</p>
+          <h3>考題常見的變形</h3>
+          <ul>
+            <li><b>不同的鎖保護同一個變數</b>：thread 1 用鎖 a、thread 2 用鎖 b 包住 <code>i++</code>，兩把鎖互不相干，等於沒有互斥。</li>
+            <li><b>各自原子、組合不原子</b>（check-then-act）：<code>if (atomic_load(&amp;i) == 0) atomic_add(&amp;i, 1);</code>。讀和加各自不可分割，但「檢查是 0 再加 1」整體可以被插隊，兩個 thread 都看到 0、都加 1。這叫 <span class="term">Atomicity Violation<small>（原子性違反）</small></span>。</li>
+            <li><b>順序錯誤</b>（order violation）：程式假設 A 一定在 B 之前發生，例如 signal 一定在 wait 之後，但沒有任何機制保證。它也是並行錯誤，但不是「遺失更新」。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="cs-problem">
+        <h2>臨界區問題與三個條件</h2>
+        <div class="panel prose">
+          <p>把每個 process 裡<b>存取共享資料的那一段程式</b>叫做 <span class="term">Critical Section<small>（臨界區）</small></span>。每個 process 的程式都整理成同一個樣子，一直重複：</p>
+          <ul>
+            <li><span class="term">Entry Section<small>（進入區）</small></span>：要求進入臨界區的程式，例如舉手、排隊、搶鎖。</li>
+            <li><b>critical section</b>：真正存取共享資料。</li>
+            <li><span class="term">Exit Section<small>（離開區）</small></span>：放手、通知別人。</li>
+            <li><span class="term">Remainder Section<small>（剩餘區）</small></span>：其他不碰共享資料的程式。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cs-structure"></div>
+            <figcaption><b>圖 1</b>：每個 process 都在四個區段之間循環。我們能設計的只有 entry 與 exit section；三個條件分別約束「臨界區裡最多幾人」「沒人在裡面時能不能有人進去」「排隊的人會不會一直被插隊」。</figcaption>
+          </figure>
+          <p><span class="term">Critical-Section Problem<small>（臨界區問題）</small></span>就是：設計 entry 和 exit section，讓下面三個條件同時成立。前提是每個 process 都以非零速度前進，但<b>不能假設任何人的相對速度</b>，排程器想怎麼插隊就怎麼插隊。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>條件</th><th>精確意思</th><th>違反時長什麼樣子</th><th>反例要給什麼</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Mutual Exclusion<small>（互斥）</small></span></td><td>任何時刻最多一個 process 在臨界區</td><td>兩個 process 同時在臨界區</td><td>一個執行順序，走完後兩人都在臨界區</td></tr>
+                <tr><td><span class="term">Progress<small>（進行）</small></span></td><td>沒人在臨界區、又有人想進時，只有「不在 remainder section」的 process 能參與決定誰進去，而且這個決定不能無限延後</td><td>沒人在裡面，想進的人卻進不去：大家卡住（deadlock），或「輪到」一個根本不想進的人</td><td>一個執行順序，走完後沒人在臨界區、想進的人不管怎麼排都進不去（在 remainder 的人不動）</td></tr>
+                <tr><td><span class="term">Bounded Waiting<small>（有限等待）</small></span></td><td>一個 process 提出要求之後、獲准之前，別的 process 進入臨界區的次數有上限</td><td>某個 process 一直搶輸，別人一圈又一圈地進去（starvation，飢餓）</td><td>一個可以無限重複的迴圈：迴圈裡它一直在等（自己也有在跑），別人每圈都進去一次</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> progress 管的是「整體會不會卡住、會不會被不想進的人擋住」；bounded waiting 管的是「個人會不會一直被插隊」。一個說系統有沒有在前進，一個說每個人公不公平。</div>
+          <h3>兩個常被忽略的細節</h3>
+          <ul>
+            <li><b>progress 的「不在 remainder」</b>：在 remainder section 的 process 不想進，它停在那裡多久都可以，演算法不能等它做任何事。只用 turn 輪流的寫法就是栽在這裡：輪到的人不想進，想進的人只好乾等。</li>
+            <li><b>bounded waiting 數的是「別人進入的次數」</b>，不是時間：因為不能假設速度，我們只能保證「最多被插隊幾次」。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="judging">
+        <h2>怎麼判斷一段同步程式</h2>
+        <div class="panel prose">
+          <p>考題最常見的形式：給一段兩個 process 的 entry／exit 程式，問滿足哪些條件。三個條件要<b>分開判斷</b>，而且要能給出反例的執行順序：</p>
+          <ol>
+            <li><b>mutual exclusion</b>：試著讓兩人「都通過 while 檢查」。訣竅是讓 P0 剛好在「檢查完、還沒宣告」的空檔被換下，P1 接著跑完整個 entry section。找不到這種空檔，再想「兩人都在臨界區時，共享變數必須同時是什麼值」，看會不會矛盾。</li>
+            <li><b>progress</b>：試兩種情況：(a) 對方在 remainder（不想進）時，自己進得去嗎？(b) 兩人同時想進時，會不會互相等（各自卡在 while）？任一種卡住就違反。</li>
+            <li><b>bounded waiting</b>：讓 P0 卡在 while，讓 P1 進出臨界區一整圈再回來，看 P1 能不能再進一次。能一直重複就違反；如果 P1 離開時會把機會交給 P0（例如設 turn = 0），就有上限。</li>
+          </ol>
+          <h3>用窮舉驗證：狀態空間搜尋</h3>
+          <p>手推容易漏掉某種交錯。可靠的做法是把每個 process 拆成一條一條敘述，把「兩人各在哪一行＋所有共享變數的值」當成一個<b>狀態</b>，從「兩人都在 remainder」出發，每一步選一個人走一條敘述，窮舉所有能到的狀態（兩個 process 的這類程式通常只有幾十個狀態）：</p>
+          <ul>
+            <li>有狀態是「兩人都在臨界區」→ 違反 mutual exclusion；用 BFS 找，路徑就是最短反例。</li>
+            <li>有狀態是「沒人在臨界區、有人想進」，而且只讓不在 remainder 的人走，永遠到不了「有人在臨界區」→ 違反 progress。</li>
+            <li>在「P0 已提出要求、還沒進去」的狀態之間存在一個迴圈，迴圈裡 P0 有走（原地 spin 也算），P1 卻進了臨界區 → 這個迴圈可以無限繞，違反 bounded waiting；沒有這種迴圈時，最長路徑上 P1 進入的次數就是等待的上限。</li>
+          </ul>
+          <p>本頁所有「滿足／違反」的結論，都是用這個方法窮舉驗證的；下方的動畫也用同一套搜尋做「自動找反例」。</p>
+          <p>下面的程式碼裡，<code>succ[u][m]</code> 是狀態 u 讓 process m 走一步之後的狀態（-1 表示原地 busy wait），<code>dec()</code> 把狀態的編碼還原、<code>nIn()</code> 數有幾個人在某一行、<code>pathStr()</code> 沿著 BFS 的 parent 印出執行順序；完整程式（含 bounded waiting 的迴圈偵測）超過 600 行，頁面只放兩個核心函式。</p>
+          <details class="code-fold">
+            <summary>看程式碼：狀態空間搜尋的核心（mutual exclusion 與 progress）</summary>
+            <div class="code-block"><div class="code-head">checkME()、checkProgress()</div><pre class="code">static int checkME(int alg, char *cex) {
+  for (int u = 0; u &lt; nS; u++)
+    if (nIn(alg, u, CS[alg]) &gt;= 2) { pathStr(alg, u, cex); return 0; }
+  return 1;
+}
+
+/* ---------- 2. progress ----------
+   只讓「不在 remainder」的 process 走（在 remainder 的人不想進，也不參與決定）。
+   沒人在臨界區、有人在 entry section，卻再也走不到「有人進臨界區」→ 違反 progress。 */
+static int *canReach;
+static int checkProgress(int alg, char *cex, int *dead) {
+  int *q = malloc(sizeof(int) * (size_t)nS), qh = 0, qt = 0;
+  for (int u = 0; u &lt; nS; u++) {
+    canReach[u] = nIn(alg, u, CS[alg]) &gt; 0;
+    if (canReach[u]) q[qt++] = u;
+  }
+  while (qh &lt; qt) {                                     /* 反向 BFS（直接掃所有邊） */
+    qh = qt;
+    for (int u = 0; u &lt; nS; u++) {
+      if (canReach[u]) continue;
+      St s = dec(keys[u]);
+      for (int m = 0; m &lt; nMoves(alg); m++) {
+        if (s.pc[mover(alg, m)] == REM[alg]) continue;
+        int v = succ[u][m];
+        if (v &gt;= 0 &amp;&amp; canReach[v]) { canReach[u] = 1; q[qt++] = u; break; }
+      }
+    }
+  }
+  free(q);
+  for (int u = 0; u &lt; nS; u++) {
+    if (canReach[u]) continue;
+    St s = dec(keys[u]);
+    int want = 0;
+    for (int p = 0; p &lt; NP[alg]; p++) want |= s.pc[p] &lt; CS[alg];
+    if (!want) continue;
+    *dead = 1;                                          /* 每個能動的人都只能原地等 = deadlock */
+    for (int m = 0; m &lt; nMoves(alg); m++)
+      if (s.pc[mover(alg, m)] != REM[alg] &amp;&amp; succ[u][m] &gt;= 0) *dead = 0;
+    pathStr(alg, u, cex);
+    return 0;
+  }
+  return 1;
+}</pre></div>
+          </details>
+          <h3>條件之間的關係</h3>
+          <p>依上面的定義，三個條件<b>互相獨立</b>，任一個都推不出另一個：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>mutual exclusion</th><th>progress</th><th>bounded waiting</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>只用 turn（strict alternation）</td><td class="ok">滿足</td><td class="bad">違反</td><td class="ok">滿足（最多等 1 次）</td><td>有 bounded waiting 卻沒有 progress</td></tr>
+                <tr><td>test_and_set 鎖</td><td class="ok">滿足</td><td class="ok">滿足</td><td class="bad">違反</td><td>有 progress 卻沒有 bounded waiting</td></tr>
+                <tr><td>flag 先設再看</td><td class="ok">滿足</td><td class="bad">違反（deadlock）</td><td class="ok">滿足（0 次）</td><td>舉手後對方根本進不去，「被插隊 0 次」也算有上限</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>另一組常一起考的名詞是 <span class="term">Deadlock-Free<small>（無死結）</small></span>與 <span class="term">Starvation-Free<small>（無飢餓）</small></span>：<b>starvation-free ⟹ deadlock-free</b>（卡在死結裡的人永遠等不到，本身就是飢餓），反方向不成立（沒有死結時，某個人仍可能一直搶輸）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 選擇題遇到「bounded waiting ⟹ progress」要小心：照字面定義（數被插隊幾次）兩者獨立；但有些題目把 bounded waiting 當成「提出要求後，<b>一定</b>在有限時間內進得去」，這樣它就比 progress 強，得到 bounded waiting ⟹ progress ⟹ no deadlock 這條鏈。看選項怎麼寫、哪個解讀能選出唯一答案，作答時把採用的定義寫出來。</div>
+        </div>
+      </section>
+
+      <section id="software-attempts">
+        <h2>兩個 process 的軟體解法：錯誤的嘗試</h2>
+        <div class="panel prose">
+          <p>先只用一般的 load／store（假設它們不可分割），試著讓 P0、P1 兩個 process 解決臨界區問題。程式裡 <code>i</code> 是自己、<code>j = 1 − i</code> 是對方；<code>critical_section(i)</code>、<code>remainder_section(i)</code> 代表那兩段程式，內容不重要。四種常見的錯誤嘗試，結論都用窮舉驗證過（反例裡的數字代表「哪個 process 走一條敘述」，兩人一開始都在 remainder，第一步是「離開 remainder、想進去」）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>嘗試</th><th>entry section</th><th>mutual exclusion</th><th>progress</th><th>bounded waiting</th></tr></thead>
+              <tbody>
+                <tr><td>1. 只用 turn</td><td><code>while (turn != i);</code></td><td class="ok">滿足</td><td class="bad">違反：turn = 0 而 P0 不想進，P1 想進卻永遠進不去（反例：1）</td><td class="ok">滿足</td></tr>
+                <tr><td>2. 只用 flag，先看再設</td><td><code>while (flag[j]); flag[i] = true;</code></td><td class="bad">違反（反例：0 0 1 1 0 1）</td><td class="ok">滿足</td><td class="bad">違反：P0 只是在等、沒舉手，P1 可以一直進</td></tr>
+                <tr><td>3. flag 先設再看</td><td><code>flag[i] = true; while (flag[j]);</code></td><td class="ok">滿足</td><td class="bad">違反：兩人都舉手後互等，deadlock（反例：0 0 1 1）</td><td class="ok">滿足</td></tr>
+                <tr><td>4. turn 設成自己</td><td><code>turn = i; while (turn == j);</code></td><td class="bad">違反（反例：0 0 0 1 1 1）</td><td class="ok">滿足</td><td class="bad">違反</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>嘗試 1：只用 turn（strict alternation）</h3>
+          <p>共享一個 <code>turn</code>，輪到誰誰才能進，用完交給對方。turn 同一時間只會是一個值，所以互斥；P0 在等的時候，P1 最多再進一次就會把 turn 交出來，所以 bounded waiting 成立（上限 1 次）。問題是它強迫兩人<b>嚴格輪流</b>：turn = 0 但 P0 一直待在 remainder，P1 想進也進不去，這正是 progress 禁止的「讓不想進的人擋路」。兩個 process 進入的頻率差很多時（一個想進 10 次、另一個只進 1 次），速度被慢的那個綁死。</p>
+          <h3>嘗試 2：只用 flag，先看再設</h3>
+          <p>每人一個 <code>flag</code>，「對方想進就等，否則舉手進去」。漏洞在<b>看</b>和<b>舉手</b>之間：P0 看到 flag[1] = false、還沒舉手就被換下，P1 也看到 flag[0] = false，兩人先後舉手、都進了臨界區。順序 <code>0 0 1 1 0 1</code> 是：P0 想進、P0 看到 flag[1] = false；P1 想進、P1 看到 flag[0] = false；P0 舉手、P1 舉手，兩人都在臨界區。</p>
+          <h3>嘗試 3：flag 先設再看</h3>
+          <p>把順序反過來，先舉手再看，互斥就成立了：誰先舉手，後來的人一定看得到。但兩人<b>同時</b>舉手（<code>0 0 1 1</code>：P0 想進、P0 舉手、P1 想進、P1 舉手）之後，兩人都看到對方舉手，都在 while 裡等對方放手，永遠等下去，違反 progress。bounded waiting 反而成立：一旦 P0 舉手，P1 就再也進不去，被插隊次數是 0。</p>
+          <h3>嘗試 4：turn 設成自己</h3>
+          <p>看起來是「先宣告輪到我，只有被對方改掉才等」，其實最糟。P0 設 turn = 0、檢查 turn == 1 不成立、進入臨界區；接著 P1 設 turn = 1、檢查 turn == 0 也不成立、也進入。兩人各自把 turn 改成自己，檢查的永遠是剛寫進去的值，等於沒有檢查。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cs-turn-self-trace"></div>
+            <figcaption><b>圖 2</b>：嘗試 4 的反例。P0 寫入 turn = 0 後馬上檢查，當然不等；P1 寫入 turn = 1 後也一樣。第 6 步兩人都在臨界區（紅色）。修正方法是把 turn 設成<b>對方</b>，再配上 flag，也就是下一節的 Peterson's solution。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：四種錯誤嘗試</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="只用 turn"><div class="code-head">turn_only()：嚴格輪流</div><pre class="code">void turn_only(int i) {
+  int j = 1 - i;
+  while (true) {
+    while (turn != i)
+      ;                        /* 不是我的回合就等 */
+    critical_section(i);
+    turn = j;                  /* 用完換對方 */
+    remainder_section(i);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="先看再設"><div class="code-head">flag_check_then_set()：只用 flag，先看再設</div><pre class="code">void flag_check_then_set(int i) {
+  int j = 1 - i;
+  while (true) {
+    while (flag[j])
+      ;                        /* 對方想進就等 */
+    flag[i] = true;            /* 看完才舉手：中間可能被插隊 */
+    critical_section(i);
+    flag[i] = false;
+    remainder_section(i);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="先設再看"><div class="code-head">flag_set_then_check()：flag 先設再看</div><pre class="code">void flag_set_then_check(int i) {
+  int j = 1 - i;
+  while (true) {
+    flag[i] = true;            /* 先舉手 */
+    while (flag[j])
+      ;                        /* 對方也舉手就等 */
+    critical_section(i);
+    flag[i] = false;
+    remainder_section(i);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="turn 設成自己"><div class="code-head">turn_self()：turn 設成自己</div><pre class="code">void turn_self(int i) {
+  int j = 1 - i;
+  while (true) {
+    turn = i;                  /* 宣告輪到自己 */
+    while (turn == j)
+      ;
+    critical_section(i);
+    turn = j;
+    remainder_section(i);
+  }
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="peterson">
+        <h2>Peterson's Solution 與證明</h2>
+        <div class="panel prose">
+          <p><span class="term">Peterson's Solution<small>（Peterson 解法）</small></span>把 flag 和 turn 合起來用：flag[i] 表示「我想進」，turn 表示「兩人都想進時讓誰先」。關鍵是 turn 設成<b>對方</b>，也就是「我想進，但你先請」：</p>
+          <details class="code-fold">
+            <summary>看程式碼：peterson()</summary>
+            <div class="code-block"><div class="code-head">peterson()：兩個 process 的臨界區解法</div><pre class="code">void peterson(int i) {
+  int j = 1 - i;
+  while (true) {
+    flag[i] = true;            /* 我想進去 */
+    turn = j;                  /* 但先禮讓對方 */
+    while (flag[j] &amp;&amp; turn == j)
+      ;                        /* 對方也想進、而且輪到對方，才等 */
+    critical_section(i);
+    flag[i] = false;           /* 離開：不再想進 */
+    remainder_section(i);
+  }
+}</pre></div>
+          </details>
+          <p>P_i 只有在「對方也想進（flag[j]）<b>而且</b>輪到對方（turn == j）」時才等。對方不想進就直接進去；兩人都想進時，<b>最後一個寫 turn 的人</b>把機會讓給了對方，所以先寫 turn 的人先進。</p>
+          <h3>證明三個條件</h3>
+          <ol>
+            <li><b>mutual exclusion</b>：假設 P0、P1 同時在臨界區。兩人都已經把 flag 設成 true，所以兩人能通過 while，只能是因為通過當時 turn 等於自己（P0 看到 turn = 0、P1 看到 turn = 1）。turn 同一時間只有一個值，所以兩人不是同時通過的；設 P0 先通過（當時 turn = 0），那麼 turn = 0 是 P1 寫的（P0 自己只會寫 1），而 P1 寫完 turn = 0 才去檢查，檢查時 flag[0] = true、turn = 0（P0 已經寫過，不會再改），P1 必須等，不可能進去。矛盾。</li>
+            <li><b>progress</b>：P_i 只會卡在 while，條件是 flag[j] 且 turn == j。若 P_j 不想進（在 remainder），flag[j] = false，P_i 直接進去；若 P_j 也在等，turn 只能是 0 或 1 其中一個，兩人不可能同時滿足等待條件，一定有一人能進。所以不會卡住，也不會被不想進的人擋住。</li>
+            <li><b>bounded waiting</b>：P_i 在等，代表 turn == j，P_j 在臨界區或正要進去。P_j 離開時設 flag[j] = false；如果它馬上又想進，會先執行 <code>turn = i</code>，這下輪到 P_i，P_j 自己被擋在 while。所以 P_i 最多等 P_j 進去 <b>1 次</b>。</li>
+          </ol>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：「先舉手，再讓位，對方想進又輪到他才等」。turn 是讓位，不是搶位；把 turn 設成自己，互斥就沒了。</div>
+          <h3>常考的寫錯變形</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>變形</th><th>結果（窮舉）</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td><code>turn = i;</code>（讓自己）</td><td class="bad">mutual exclusion 違反，反例 <code>0 0 0 0 1 1 1 1</code></td><td>P0 先跑完 entry 進去；P1 設 turn = 1 後檢查 turn == 0 不成立，也進去。等待條件寫的是 turn == j，每個人卻把 turn 寫成自己</td></tr>
+                <tr><td>先 <code>turn = j;</code> 再 <code>flag[i] = true;</code></td><td class="bad">mutual exclusion 違反，反例 <code>0 0 1 1 1 1 0 0</code></td><td>P0 讓位後還沒舉手，P1 讓位、舉手、看到 flag[0] = false 進去；P0 再舉手、檢查時 turn = 0 是自己，也進去</td></tr>
+                <tr><td>while 只寫 <code>turn == j</code></td><td class="bad">progress 違反，反例 <code>0</code></td><td>P0 自己把 turn 設成 1 後就只能等 P1 改回來；P1 若一直在 remainder，P0 永遠進不去</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Peterson 的限制：只適用兩個 process；要 busy waiting；而且依賴「load／store 照程式順序完成」，在現代處理器上不成立（後面「<a href="#reordering">Peterson 在現代處理器為什麼會失效</a>」一節）。所以它是教學用的經典解法，真正的 kernel 不靠它。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：交錯執行與自動找反例</h2>
+        <div class="panel prose">
+          <p>下方動畫可以選一種寫法，自己決定兩個 process 的執行順序：在輸入框寫一串 0 和 1（例如 <code>0 1 1 0</code>，最多 28 步），0 代表 P0 走一條敘述、1 代表 P1 走一條；也可以按「P0 走一步」「P1 走一步」一步一步加。兩人一開始都在 remainder section，左右兩欄是兩人的程式，箭頭指著各自下一條要執行的敘述，下方是共享變數。</p>
+          <ul>
+            <li>藍框是目前所在的行；卡在 while 原地等的那一步變成橘色（busy wait）；在臨界區是綠色，兩人同時在臨界區變紅色。</li>
+            <li>順序走完時，如果沒人在臨界區、想進的人怎麼走都進不去，會標出<b>違反 progress</b>。</li>
+            <li><b>自動找反例</b>：窮舉所有交錯，播放違反條件的最短執行順序；有好幾種違反時，再按一次看下一種。bounded waiting 的反例會先走一段前置，再把迴圈重複兩次，迴圈可以無限繞下去。三個條件都滿足時會顯示 P0 最多等幾次。</li>
+            <li>快捷例子：「交錯搶」兩人輪流一步一步搶著進；「只有 P0 想進」P1 一直待在 remainder，看只用 turn 的寫法怎麼卡住。</li>
+          </ul>
+          <p>動畫為了簡化，把 <code>while (flag[j] &amp;&amp; turn == j)</code> 這種條件當成一步讀完；分開讀也不影響 Peterson 的正確性。</p>
+        </div>
+        <div class="viz" data-viz="cs-interleave"></div>
+      </section>
+
+      <section id="bakery">
+        <h2>多個 process：Bakery Algorithm</h2>
+        <div class="panel prose">
+          <p>Peterson 只能處理兩個 process。另一個經典的兩人軟體解是 <span class="term">Dekker's Algorithm<small>（Dekker 演算法）</small></span>，也是 flag 加 turn，只是流程比較繞；它和 Peterson 一樣有重排的問題，現代 OS 也不用。</p>
+          <p>n 個 process 的純軟體解法是 <span class="term">Bakery Algorithm<small>（麵包店演算法）</small></span>，想法像去麵包店抽號碼牌：</p>
+          <ul>
+            <li>想進的人先舉手表示「我在抽號碼」（choosing[i] = true），取「目前所有號碼的最大值 + 1」當自己的號碼，再放下手。</li>
+            <li>接著對每個其他人 j：先等 j 抽完號碼，再等「j 的號碼比自己小」的人做完。號碼相同（兩人同時抽到）時用 process 編號決定，比較的是 (number, id) 這一對。</li>
+            <li>離開時把號碼設回 0。</li>
+          </ul>
+          <p>號碼小的先進，先來先服務，所以 mutual exclusion、progress、bounded waiting 都成立。缺點是號碼會一直變大、每次進入都要掃過所有人（O(n)），而且同樣是 busy waiting。考研很少要求細節，記得「n 個 process、號碼牌、(number, id) 比大小」就夠了。</p>
+        </div>
+      </section>
+
+      <section id="hardware">
+        <h2>硬體支援：關中斷、test_and_set、compare_and_swap</h2>
+        <div class="panel prose">
+          <p>純軟體的解法又慢又脆弱，實際上要靠硬體幫忙。常說的三種硬體支援是：<b>memory barrier</b>（見後面的「Peterson 在現代處理器為什麼會失效」）、<b>不可分割的硬體指令</b>、以及建立在指令之上的 <b>atomic variable</b>。在這之前，先看最直接的做法。</p>
+          <h3>關中斷</h3>
+          <p>單處理器上，race condition 來自「做到一半被中斷、換人跑」。進臨界區前關中斷、出來再開，就沒人能插隊。但它有三個問題：</p>
+          <ul>
+            <li><b>多處理器沒用</b>：關的是自己這顆核心的中斷，別的核心照樣同時進入。要通知所有核心一起關，代價太高。</li>
+            <li><b>不能交給使用者程式</b>：關中斷是特權指令；讓使用者程式關中斷，它不開回來整台機器就停了。</li>
+            <li><b>影響系統反應</b>：臨界區越長，計時器、I/O 中斷被延後越久。</li>
+          </ul>
+          <p>所以關中斷只在 kernel 裡、單核心、很短的程式碼使用。</p>
+          <h3>test_and_set</h3>
+          <p>硬體提供一條指令，把「讀出舊值」和「寫入 true」一次做完，中間不可能被打斷，多顆核心同時對同一個位址執行時，硬體也會讓它們一個一個來。它的語意寫成 C 是這樣（真正的指令一步完成）：</p>
+          <details class="code-fold">
+            <summary>看程式碼：test_and_set 與用它做的鎖</summary>
+            <div class="code-block"><div class="code-head">test_and_set()、tas_lock()</div><pre class="code">bool test_and_set(bool *target) {
+  bool rv = *target;
+  *target = true;
+  return rv;
+}
+
+void tas_lock(int i) {
+  while (true) {
+    while (test_and_set(&amp;lock))
+      ;                        /* 換回來是 true：別人拿著，繼續轉 */
+    critical_section(i);
+    lock = false;              /* 放鎖 */
+    remainder_section(i);
+  }
+}</pre></div>
+          </details>
+          <p>lock 一開始是 false。第一個執行 test_and_set 的人換回 false（鎖本來是空的），同時把 lock 設成 true，於是進去；之後的人都換回 true，只能繼續轉。mutual exclusion 和 progress 都成立，但 <b>bounded waiting 不成立</b>：誰搶到純看運氣，窮舉找到的反例是 P1 拿到鎖、P0 試一次失敗、P1 放鎖後馬上又搶到，這個迴圈可以無限重複。</p>
+          <h3>compare_and_swap</h3>
+          <p><code>compare_and_swap(&amp;value, expected, new_value)</code>：只有在 *value 等於 expected 時才寫入 new_value，<b>不管有沒有換，都回傳原本的值</b>。用來做鎖時，回傳 0 代表「原本是空的，而且我已經把它設成 1」：</p>
+          <details class="code-fold">
+            <summary>看程式碼：compare_and_swap 與用它做的鎖</summary>
+            <div class="code-block"><div class="code-head">compare_and_swap()、cas_lock()</div><pre class="code">int compare_and_swap(int *value, int expected, int new_value) {
+  int temp = *value;
+  if (*value == expected)
+    *value = new_value;
+  return temp;
+}
+
+void cas_lock(int i) {
+  while (true) {
+    while (compare_and_swap(&amp;busy, 0, 1) != 0)
+      ;                        /* 舊值不是 0：鎖被拿走了 */
+    critical_section(i);
+    busy = 0;
+    remainder_section(i);
+  }
+}</pre></div>
+          </details>
+          <p>考題常給幾段「自稱是 test-and-set、compare-and-swap、fetch-and-add」的程式要你挑對的，檢查重點：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>做什麼</th><th>回傳</th><th>常見寫錯</th></tr></thead>
+              <tbody>
+                <tr><td>test_and_set</td><td>*p = true（或寫入指定的新值）</td><td>舊值</td><td>回傳新值</td></tr>
+                <tr><td>compare_and_swap</td><td>*p == expected 才 *p = new</td><td>*p 的舊值</td><td>只改區域變數、沒寫回 *p；回傳 expected 或 new</td></tr>
+                <tr><td>fetch_and_add</td><td>*p = *p + 1</td><td>舊值（ticket lock 靠它發號碼牌）</td><td>回傳加完的新值</td></tr>
+                <tr><td>ll／sc</td><td>ll 讀並記住位址；sc 期間沒人寫過才寫入</td><td>sc 回傳成功與否</td><td>讀到 1（被占用）就 return，等於沒拿到鎖就進去</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>ll／sc 與 atomic swap 在硬體層怎麼實作、為什麼對管線比較友善，見 <a href="../../computer-organization/parallel/multiprocessors.html#synchronization">Multiprocessors 多處理器</a>。這些指令<b>不是特權指令</b>，使用者程式也能用（C11 的 <code>stdatomic.h</code>、GCC 的 <code>__atomic</code> 系列都是包裝它們）。</p>
+          <h3>用 compare_and_swap 滿足 bounded waiting</h3>
+          <p>要讓 n 個 process 都不會餓死，關鍵是<b>離開的人不要把鎖丟回去讓大家搶，而是直接交給下一個在排隊的人</b>。每人多一個 waiting[i] 表示「我在排隊」：</p>
+          <details class="code-fold">
+            <summary>看程式碼：cas_bounded()：有限等待版</summary>
+            <div class="code-block"><div class="code-head">cas_bounded()：離開時把鎖交給下一個在等的人</div><pre class="code">void cas_bounded(int i) {
+  while (true) {
+    waiting[i] = true;
+    int key = 1;
+    while (waiting[i] &amp;&amp; key == 1)
+      key = compare_and_swap(&amp;busy, 0, 1);
+    waiting[i] = false;
+    critical_section(i);
+    int j = (i + 1) % N;
+    while ((j != i) &amp;&amp; !waiting[j])
+      j = (j + 1) % N;         /* 依 i+1, i+2, … 的順序找下一個在等的人 */
+    if (j == i)
+      busy = 0;                /* 沒人在等：放鎖 */
+    else
+      waiting[j] = false;      /* 鎖直接交給 P_j，busy 保持 1 */
+    remainder_section(i);
+  }
+}</pre></div>
+          </details>
+          <ul>
+            <li><b>進入</b>：P_i 舉手（waiting[i] = true），然後一直試 compare_and_swap。能離開 while 只有兩種方式：自己搶到空鎖（key 變 0），或別人把鎖交給自己（waiting[i] 被改成 false）。</li>
+            <li><b>離開</b>：從 i+1、i+2……依環狀順序找第一個在等的 P_j。找到就把 waiting[j] 改成 false，<b>busy 保持 1</b>，鎖直接轉手，其他人搶不到；一個都沒有才把 busy 設回 0。</li>
+            <li><b>mutual exclusion</b>：鎖要嘛是 busy 從 0 變 1（只有一個人的 CAS 會成功），要嘛是離開的人交給恰好一個人，同一時間只會有一個人持有。</li>
+            <li><b>bounded waiting</b>：離開的人依環狀順序掃描，P_i 前面最多排 n − 1 個人，所以 P_i 最多等 <b>n − 1</b> 次。用 3 個 process 窮舉 55880 個狀態驗證：三個條件都成立，每個人最多等別人進入 2 次，剛好是 n − 1。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cs-cas-handoff"></div>
+            <figcaption><b>圖 3</b>：5 個 process 的交棒。P1（綠）離開時從 P2 開始找，P2 沒在等就跳過，P3 在等（紫），把 waiting[3] 改成 false 交棒；P4 也在等（橘），要等 P3 用完才輪到它。</figcaption>
+          </figure>
+          <h3>Atomic variable</h3>
+          <p>很多時候要保護的只是一個整數（計數器、序號）。<span class="term">Atomic Variable<small>（原子變數）</small></span>用 compare_and_swap 包裝出不可分割的 <code>increment()</code>、<code>add()</code> 等操作：讀出舊值、算新值、用 CAS 寫回，失敗就重來。它解決「單一變數的更新」，但不能讓「檢查一個條件再做事」整段變成原子的，也不能讓人睡覺等待；那需要鎖或下一主題的工具。</p>
+        </div>
+      </section>
+
+      <section id="spinlock">
+        <h2>Spinlock 與 Busy Waiting 的取捨</h2>
+        <div class="panel prose">
+          <p>上面的鎖拿不到時都在 while 裡一直轉，這叫 <span class="term">Busy Waiting<small>（忙碌等待）</small></span>，這種鎖叫 <span class="term">Spinlock<small>（自旋鎖）</small></span>。轉的時候 process 仍然在 CPU 上執行，狀態是 <b>running</b>，不會進 waiting（行程狀態見 <a href="../processes/process-concept.html#process-states">Process Concept 行程與行程狀態</a>）。另一種做法是拿不到就讓 process 睡覺（進 waiting），等放鎖的人叫醒它，這是 Mutex Locks and Semaphores 互斥鎖與號誌（籌備中）的主題。兩者怎麼選：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>選誰</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>多核心、臨界區很短</td><td>spinlock</td><td>鎖很快就放，轉幾圈就拿到；睡覺要兩次 context switch（睡下去、被叫醒），反而比較貴</td></tr>
+                <tr><td>臨界區長、可能等很久</td><td>睡覺的鎖</td><td>一直轉白白浪費 CPU，那段時間本來可以給別人用</td></tr>
+                <tr><td>單核心</td><td>不要 spin</td><td>持鎖的人沒有 CPU 就不可能放鎖，轉到時間片用完都是浪費</td></tr>
+                <tr><td>interrupt handler</td><td>spinlock</td><td>handler 不能睡覺（它不是可以被排程的 process），只能 spin</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>經驗法則：<b>預期等待時間少於兩次 context switch 的時間</b>就 spin，否則睡覺。所以「spin 多久就放棄改睡」的最佳上限和 context switch 的成本直接相關，不能說 spinlock 一般比較有效率。</p>
+          <h3>kernel 怎麼處理自己的臨界區</h3>
+          <ul>
+            <li><span class="term">Nonpreemptive Kernel<small>（不可搶先 kernel）</small></span>：在 kernel mode 執行的 process 不會被搶走，直到它離開 kernel、block 或主動讓出 CPU。單核心上 kernel 資料自然沒有 race，但反應時間差，多核心上也不夠。</li>
+            <li><span class="term">Preemptive Kernel<small>（可搶先 kernel）</small></span>：kernel mode 也可以被搶，反應快、適合即時系統，但每份共享資料都要用鎖保護。現代 OS（Linux、Windows）都是這種。</li>
+            <li><b>Linux 的 spinlock</b>：只在短時間持有；同一個 thread 不能重複取得同一把 spinlock（不可重入，再拿一次就自己卡死）；<b>單處理器</b>上 spinlock 退化成「關閉 kernel preemption」，多處理器（SMP）才真的 spin。反過來說，在 SMP 上只關 preemption 擋不住其他核心。</li>
+            <li><b>拿 spinlock 時關中斷</b>：如果 thread 拿著鎖時被中斷，而 handler 也要同一把鎖，handler 會在同一顆核心上永遠 spin，thread 又回不來放鎖，形成 deadlock。所以和 interrupt handler 共用的 spinlock，拿鎖時要一併關本地中斷。</li>
+          </ul>
+          <h3>Priority Inversion</h3>
+          <p>低優先權的 L 拿著鎖，高優先權的 H 要同一把鎖只能等；這時中優先權的 M 搶走 L 的 CPU，H 反而被比它低的 M 拖住，這叫 <span class="term">Priority Inversion<small>（優先權反轉）</small></span>。preemptive 系統一樣會發生，因為 H 等的是鎖不是 CPU。解法：<span class="term">Priority Inheritance<small>（優先權繼承）</small></span>讓持鎖的 L 暫時繼承 H 的優先權，盡快做完放鎖；priority ceiling 依資源預先設定的上限決定誰能上鎖，可以限制阻塞時間、避免死結，但比較保守。把鎖換成 spinlock 沒有幫助：單核心上 H 一直轉，L 根本拿不到 CPU 放鎖。更多即時排程的細節見 Multiprocessor and Real-Time Scheduling 多處理器與即時排程（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="reordering">
+        <h2>Peterson 在現代處理器為什麼會失效</h2>
+        <div class="panel prose">
+          <p>Peterson 的證明假設每個 process 的 load、store 照程式順序完成，而且寫入立刻被別人看到。現代處理器和編譯器為了效能都會打破這個假設：</p>
+          <ul>
+            <li><b>處理器</b>：store 先放進 store buffer，後面對不同位址的 load 不等它就先執行。x86 的 TSO 正式允許「store 之後的 load 提早」，詳細見 <a href="../../computer-organization/parallel/multiprocessors.html#false-sharing">Multiprocessors 多處理器</a> 的 memory consistency 段落。</li>
+            <li><b>編譯器</b>：看 flag[i] 和 turn 是不同變數、彼此沒有相依，可以把它們的讀寫重新排列，或把變數放在暫存器裡不重讀。</li>
+          </ul>
+          <p>Peterson 正好是「先 store 自己的 flag、再 load 對方的 flag」，踩中 TSO 唯一允許的重排：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cs-store-buffer"></div>
+            <figcaption><b>圖 4</b>：兩個核心都把 flag = true、turn 寫進自己的 store buffer（橘色），還沒寫到記憶體；接著去記憶體讀對方的 flag，讀到的都是 false（紅色虛線），於是兩人都直接進入臨界區。</figcaption>
+          </figure>
+          <p>用加上 store buffer 的模型窮舉（每個核心的寫入先排隊、讀取先看自己的 buffer，buffer 隨時可能清出一筆到記憶體），最短反例只要 8 步：P0 想進、寫 flag[0]、寫 turn、讀到 flag[1] = false 進去；P1 同樣四步也進去，期間兩個 buffer 都沒清。</p>
+          <p>修法是在「寫完 flag、turn」和「讀對方 flag」之間插入 <span class="term">Memory Barrier<small>（記憶體屏障）</small></span>：它要求屏障前的 store 全部完成、其他核心都看得到，才執行屏障後的 load。同一個模型加上屏障後窮舉 200 個狀態，mutual exclusion 恢復成立。離開前也放一道屏障，確保臨界區裡的寫入先完成、別人進來時看得到。</p>
+          <details class="code-fold">
+            <summary>看程式碼：peterson_fenced()：加上 memory barrier</summary>
+            <div class="code-block"><div class="code-head">peterson_fenced()</div><pre class="code">void peterson_fenced(int i) {
+  int j = 1 - i;
+  while (true) {
+    flag[i] = true;
+    turn = j;
+    __sync_synchronize();      /* memory barrier：前面的 store 都被看見，才往下讀 */
+    while (flag[j] &amp;&amp; turn == j)
+      ;
+    critical_section(i);
+    __sync_synchronize();      /* 臨界區內的寫入先完成，才放手 */
+    flag[i] = false;
+    remainder_section(i);
+  }
+}</pre></div>
+          </details>
+          <p>注意 memory barrier <b>只保證順序與可見性，不提供互斥</b>，它本身擋不住兩人同時進臨界區；它是讓 Peterson、鎖這類演算法能正確運作的零件。實務上直接用 test_and_set／compare_and_swap 做的鎖，這些指令本身就帶有屏障的效果，比自己寫 Peterson 加屏障可靠。</p>
+        </div>
+      </section>
+
+      <section id="proofs">
+        <h2>用不變式證明同步程式</h2>
+        <div class="panel prose">
+          <p>證明題常給一段用原子操作寫的鎖，要你證明互斥。最好用的工具是<b>不變式</b>：找一個用「目前有幾個人做到哪裡」寫出的等式，證明每個原子操作都維持它，再用它推出矛盾。</p>
+          <p>例：讀者寫者 spinlock。鎖的初值是 MAXVAL；writer 原子地減 MAXVAL，看到舊值剛好是 MAXVAL 才算拿到，否則加回去重試；reader 原子地減 1，看到舊值大於 0 才算拿到，否則加回去。令 w = 「已減掉 MAXVAL、還沒加回」的 writer 數，r = 「已減 1、還沒加回」的 reader 數（包含失敗還沒加回的），因為加減都是原子的：</p>
+          <pre class="formula">*lock = MAXVAL − MAXVAL · w − r      （任何時刻都成立）</pre>
+          <ul>
+            <li><b>writer 持鎖時 reader 進不來</b>：w ≥ 1，reader 減 1 時看到的舊值 ≤ MAXVAL − MAXVAL − r ≤ 0，失敗。</li>
+            <li><b>reader 持鎖時 writer 進不來</b>：r ≥ 1，writer 看到的舊值 ≤ MAXVAL − 1 ≠ MAXVAL，失敗。</li>
+            <li><b>多個 reader 可以同時進</b>：w = 0 時，reader 看到 MAXVAL − r &gt; 0（r 遠小於 MAXVAL），全部成功。</li>
+          </ul>
+          <p>失敗者還沒加回的那一小段只會讓 *lock 更小、讓別人更難成功，不會破壞互斥。讀者寫者問題本身見 Classic Synchronization Problems 經典同步問題（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="transactions">
+        <h2>延伸：交易的可序列化</h2>
+        <div class="panel prose">
+          <p>臨界區保證「一段程式整段執行、不被插隊」。資料庫把同樣的想法推廣成 <span class="term">Transaction<small>（交易）</small></span>：一串 read／write 要嘛全部完成（commit）、要嘛全部取消（abort、rollback）。多個交易可以交錯執行，只要結果等價於某個一個接一個的執行順序，叫 <span class="term">Serializability<small>（可序列化）</small></span>。兩種常考的協定：</p>
+          <ul>
+            <li><span class="term">Two-Phase Locking<small>（兩階段鎖定，2PL）</small></span>：每個交易先只拿鎖（growing phase），一旦放了任何一把就只能放不能再拿（shrinking phase）。它保證 conflict serializability，但<b>不保證沒有 deadlock</b>：兩個交易各拿一把、互等對方的鎖，一樣卡死。</li>
+            <li><span class="term">Timestamp Ordering<small>（時間戳記排序）</small></span>：每個交易開始時拿一個唯一的 TS，每筆資料 Q 記 W-timestamp(Q)、R-timestamp(Q)（成功寫、讀過它的最大 TS）。T 發出 read(Q)：若 TS(T) &lt; W-timestamp(Q)，表示要讀的值已被比它晚的交易覆蓋，拒絕並 rollback；否則讀，R-timestamp(Q) = max(R-timestamp(Q), TS(T))。T 發出 write(Q)：若 TS(T) &lt; R-timestamp(Q) 或 TS(T) &lt; W-timestamp(Q)，表示有更晚的交易已經讀過或寫過，拒絕並 rollback；否則寫，W-timestamp(Q) = TS(T)。衝突的操作一律照 TS 順序，所以等價於依 TS 排的序列執行；沒有人等待，不會 deadlock。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>給兩個 process 的同步程式，判斷三個條件並給反例</td><td>很常考</td><td>三個條件分開判斷：找「檢查完還沒宣告」的空檔破互斥；試「對方不想進」「兩人同時想進」看 progress；讓對方繞一圈看能否再進判斷 bounded waiting</td><td><a class="q-link" href="#q-ntu-115-hardware-6">例題</a> <a class="q-link" href="#q-os-critical-section-04">例題</a> <a class="q-link" href="#q-os-critical-section-05">例題</a> <a class="q-link" href="#q-os-critical-section-06">例題</a></td></tr>
+                <tr><td>三個條件、deadlock／starvation 的蘊含關係</td><td>常考</td><td>依定義三者獨立，用 strict alternation、test_and_set 鎖當反例；starvation-free ⟹ deadlock-free；注意有些題目把 bounded waiting 當「一定進得去」</td><td><a class="q-link" href="#q-ntu-111-hardware-13">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-9">例題</a> <a class="q-link" href="#q-os-critical-section-10">例題</a></td></tr>
+                <tr><td>race condition、三個條件的定義與填空</td><td>很常考</td><td>race：結果取決於存取順序；三條件：mutual exclusion、progress、bounded waiting</td><td><a class="q-link" href="#q-nsysu-114-software-8">例題</a> <a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-nsysu-115-software-1">例題</a> <a class="q-link" href="#q-nsysu-112-software-9">例題</a> <a class="q-link" href="#q-os-critical-section-01">例題</a></td></tr>
+                <tr><td>count++ 程式輸出、atomicity violation</td><td>常考</td><td>拆成讀、加、寫找遺失更新；不同鎖等於沒鎖；各自原子不代表組合原子</td><td><a class="q-link" href="#q-nycu-112-hardware-8">例題</a> <a class="q-link" href="#q-nycu-115-hardware-7">例題</a> <a class="q-link" href="#q-ncu-113-hardware-17">例題</a></td></tr>
+                <tr><td>硬體指令語意、硬體支援有哪些</td><td>很常考</td><td>TAS 回傳舊值；CAS 要寫回 *p 並回傳舊值；FAA 回傳舊值；三種支援：memory barrier、硬體指令、atomic variable；Peterson 是軟體</td><td><a class="q-link" href="#q-nycu-115-hardware-8">例題</a> <a class="q-link" href="#q-nsysu-114-software-6-a">例題</a> <a class="q-link" href="#q-ccu-112-hardware-ii-2">例題</a> <a class="q-link" href="#q-ntu-114-hardware-1">例題</a> <a class="q-link" href="#q-os-critical-section-02">例題</a></td></tr>
+                <tr><td>test_and_set 鎖與有限等待版 CAS</td><td>常考</td><td>簡單 TAS 鎖沒有 bounded waiting（給反覆搶到的迴圈）；有限等待版離開時依環狀順序交棒，最多等 n − 1 次</td><td><a class="q-link" href="#q-os-critical-section-07">例題</a> <a class="q-link" href="#q-os-critical-section-08">例題</a></td></tr>
+                <tr><td>spinlock／busy waiting 的取捨、kernel 的做法</td><td>很常考</td><td>spin 時是 running；多核心短臨界區才划算；單核心不 spin（Linux 改關 preemption）；handler 不能睡；持鎖關中斷防 deadlock</td><td><a class="q-link" href="#q-ncu-115-hardware-19">例題</a> <a class="q-link" href="#q-ncku-112-hardware-1-10">例題</a> <a class="q-link" href="#q-nycu-111-hardware-4">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-1">例題</a> <a class="q-link" href="#q-ncu-110-hardware-17">例題</a> <a class="q-link" href="#q-os-critical-section-03">例題</a> <a class="q-link" href="#q-os-critical-section-11">例題</a></td></tr>
+                <tr><td>Peterson 證明、重排失效與 memory barrier</td><td>常考</td><td>互斥用「最後寫 turn 的人讓位」推矛盾；store buffer 讓兩人都讀到對方 flag = false；屏障只管順序不管互斥</td><td><a class="q-link" href="#q-os-critical-section-12">例題</a> <a class="q-link" href="#q-os-critical-section-09">例題</a> <a class="q-link" href="#q-ntu-114-hardware-1">例題</a></td></tr>
+                <tr><td>用不變式證明鎖的正確性</td><td>偶爾</td><td>寫出 *lock 和「做到一半的人數」的等式，逐一檢查每個原子操作維持它，再推矛盾</td><td><a class="q-link" href="#q-ccu-115-hardware-7">例題</a></td></tr>
+                <tr><td>priority inversion</td><td>偶爾</td><td>H 等的是鎖；priority inheritance 提升持鎖者；ceiling 保守但可防死結；spinlock 沒幫助</td><td><a class="q-link" href="#q-ncku-115-hardware-14">例題</a> <a class="q-link" href="#q-ncu-114-hardware-18">例題</a></td></tr>
+                <tr><td>交易：2PL、timestamp ordering</td><td>偶爾</td><td>2PL 保證可序列化但不防 deadlock；TS 規則：讀看 W-TS、寫看 R-TS 與 W-TS，太晚就 rollback</td><td><a class="q-link" href="#q-nsysu-113-software-7">例題</a> <a class="q-link" href="#q-ntu-113-hardware-9">例題</a></td></tr>
+                <tr><td>其他綜合（鎖的順序、Windows dispatcher object）</td><td>偶爾</td><td>同時拿兩把鎖要固定順序；mutex 喚醒一個、event 喚醒全部</td><td><a class="q-link" href="#q-ncku-114-hardware-3">例題</a> <a class="q-link" href="#q-ncku-112-hardware-1-9">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 進入前先把 turn 設成自己，就能保證互斥</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每人都把 turn 改成自己，檢查的是剛寫的值，兩人都會通過；Peterson 是把 turn 設成對方</span> <a class="q-link" href="#q-ntu-115-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> strict alternation 違反 bounded waiting</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它滿足互斥和 bounded waiting（最多等 1 次），只違反 progress：輪到的人不想進就擋住別人</span> <a class="q-link" href="#q-ntu-115-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 滿足 progress 就一定滿足 bounded waiting</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者獨立：test_and_set 鎖有 progress 但可能一直搶輸</span> <a class="q-link" href="#q-ntu-111-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有 deadlock 就沒有 starvation</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反過來才對：starvation-free ⟹ deadlock-free</span> <a class="q-link" href="#q-ntu-111-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 先舉手再檢查（flag 先設再看）就解決了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 互斥成立了，但兩人同時舉手會互等，違反 progress</span> <a class="q-link" href="#q-os-critical-section-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Peterson 裡 flag 和 turn 哪一個先設都可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先設 turn 再舉手會破壞互斥（反例 0 0 1 1 1 1 0 0）</span> <a class="q-link" href="#q-os-critical-section-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> test_and_set 回傳設定後的值；compare_and_swap 回傳 new 或 expected</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都回傳記憶體的舊值，CAS 還要真的寫回 *p</span> <a class="q-link" href="#q-nycu-115-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 test_and_set 做的鎖三個條件都滿足</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有 bounded waiting；要像有限等待版那樣離開時直接交棒</span> <a class="q-link" href="#q-os-critical-section-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 等 spinlock 的 process 在 waiting 狀態</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它一直在 CPU 上轉，是 running；會進 waiting 的是會睡覺的鎖</span> <a class="q-link" href="#q-nycu-111-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> spinlock 不用睡覺，所以一般比 semaphore 有效率</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有多核心、等待短於兩次 context switch 時划算；單核心 spin 純浪費</span> <a class="q-link" href="#q-ncu-115-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Linux 在 SMP 上可以用關 preemption 代替 spinlock</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 顛倒了：單處理器才用關 preemption，SMP 必須真的拿 spinlock</span> <a class="q-link" href="#q-ncku-112-hardware-1-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 關中斷是解決臨界區的通用方法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只對單核心、kernel 內的短程式有效；多核心擋不住別的核心，也不能交給使用者</span> <a class="q-link" href="#q-os-critical-section-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 應用程式不用硬體鎖指令，是因為那些是特權指令</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它們不是特權指令；問題在拿不到鎖時 busy waiting 浪費 CPU</span> <a class="q-link" href="#q-ccu-111-hardware-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> memory barrier 可以提供互斥</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它只保證存取順序與可見性；Peterson 要加屏障才在現代 CPU 上正確</span> <a class="q-link" href="#q-ntu-114-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Peterson、Dekker 是 kernel 實際處理臨界區的技術</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它們是教學用的軟體解法，在會重排的處理器上不保證正確；kernel 用 spinlock、關 preemption 等</span> <a class="q-link" href="#q-ncu-110-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> load 和 add 各自是原子的，組起來就不會出錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> check-then-act 整段可被插隊，是 atomicity violation</span> <a class="q-link" href="#q-nycu-115-hardware-7">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="critical-section"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a85063e4"></script>
+  <script src="../../../assets/js/viz-core.js?v=a85063e4"></script>
+  <script src="../../../assets/js/viz/operating-systems/critical-section.js?v=a85063e4"></script>
+</body>
+</html>

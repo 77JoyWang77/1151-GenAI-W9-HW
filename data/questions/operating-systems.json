@@ -9949,6 +9949,206 @@
       "question": "<p>(10 pts) The following table shows the time attributes of five processes in a uni-processor computer, including PID, priority, arrival time, CPU burst, and IO burst. Assuming that the IO burst occurs on different devices and always starts after first time unit. The less the priority value, the higher its priority. Please answer the following sub-questions.</p>\n<div class=\"table-scroll\"><table>\n<tr><th>PID</th><th>Priority</th><th>Arrival Time</th><th>CPU Burst</th><th>IO Burst</th></tr>\n<tr><td>1</td><td>2</td><td>0</td><td>4</td><td>0</td></tr>\n<tr><td>2</td><td>1 (Highest)</td><td>2</td><td>5</td><td>3</td></tr>\n<tr><td>3</td><td>3 (Lowest)</td><td>3</td><td>3</td><td>0</td></tr>\n<tr><td>4</td><td>3</td><td>4</td><td>5</td><td>3</td></tr>\n<tr><td>5</td><td>1</td><td>10</td><td>4</td><td>2</td></tr>\n</table></div>\n<p>(e) (2 pts) When preemptive LIF scheduling algorithm is used and the CPU burst of PID 5 process becomes 8, what's the completion time of PID 5 process?</p>",
       "answer": "20（待確認：LIF 解讀成 last-in-first）",
       "explanation": "<p>LIF 不是標準名稱，卷上也沒有定義，這裡解讀成 <b>preemptive last-in-first</b>：最晚進來的行程優先，而且可以搶先。I/O 的模型和前面小題相同：有 I/O 的行程先用 CPU 跑 1 個單位，去做 I/O，回來再跑剩下的。這題 P5 的 CPU burst 改成 8，所以是 CPU 1 → I/O 2 → CPU 7。</p><p>把 I/O 回來也算成「剛進來」，時間軸如下：</p><div class=\"table-scroll\"><table><tr><th>時間</th><th>執行</th><th>說明</th></tr><tr><td>0–2</td><td>P1</td><td>只有 P1</td></tr><tr><td>2–3</td><td>P2</td><td>P2 剛到，搶先；去 I/O，6 回來</td></tr><tr><td>3–4</td><td>P3</td><td>P3 剛到</td></tr><tr><td>4–5</td><td>P4</td><td>P4 剛到，搶先；去 I/O，8 回來</td></tr><tr><td>5–6</td><td>P3</td><td>比 P1 晚到</td></tr><tr><td>6–8</td><td>P2</td><td>剛從 I/O 回來，搶先</td></tr><tr><td>8–10</td><td>P4</td><td>剛從 I/O 回來，搶先</td></tr><tr><td>10–11</td><td>P5</td><td>剛到，搶先；去 I/O，13 回來</td></tr><tr><td>11–13</td><td>P4</td><td>P4 跑完</td></tr><tr><td>13–20</td><td>P5</td><td>回來後最晚進來，一路跑完 7 單位 → <b>20</b></td></tr></table></div><p>如果改成只看<b>最初的到達時間</b>，中間的順序會不同，但 P5 是最晚到達的，13 之後沒有人搶得過它，一樣在 <b>20</b> 完成。兩種規則都用程式模擬過。</p>"
+    },
+    {
+      "id": "os-critical-section-01",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某個兩 process 的臨界區解法：P0 離開臨界區時把機會交給 P1。如果 P1 之後一直待在 remainder section 不想進，P0 想再次進入時卻只能一直等。這個解法違反哪一個條件？",
+      "choices": [
+        "(A) mutual exclusion",
+        "(B) progress",
+        "(C) bounded waiting",
+        "(D) 三個條件都沒有違反"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>progress 要求：沒人在臨界區、有人想進時，只有<b>不在 remainder section</b> 的 process 能參與決定，而且決定不能無限延後。這裡臨界區是空的、P0 想進，卻在等一個待在 remainder、根本不想進的 P1，正是 progress 禁止的情況。</p><p>(A) 沒違反：從頭到尾沒有兩人同時在臨界區。(C) 也不是：bounded waiting 數的是「P0 提出要求後，<b>別人進入</b>臨界區幾次」，這裡 P1 一次都沒進，被插隊次數是 0。只用 turn 輪流的 strict alternation 就是這種解法：滿足互斥與 bounded waiting，只違反 progress。</p>"
+    },
+    {
+      "id": "os-critical-section-02",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<code>test_and_set</code> 回傳 *target 的舊值並把它設成 true；<code>compare_and_swap(&amp;v, expected, new)</code> 在 v == expected 時把 v 改成 new，並回傳 v 的舊值。一開始 <code>lock = false</code>、<code>busy = 0</code>，依序執行：\n<pre class=\"code\">a = test_and_set(&amp;lock);\nb = test_and_set(&amp;lock);\nlock = false;\nc = test_and_set(&amp;lock);\nd = compare_and_swap(&amp;busy, 0, 5);\ne = compare_and_swap(&amp;busy, 0, 7);\nf = compare_and_swap(&amp;busy, 5, 0);</pre>\n寫出 a、b、c、d、e、f 的值，以及最後 lock 與 busy 的值（true／false 可寫成 1／0）。",
+      "answer": "a = 0、b = 1、c = 0、d = 0、e = 5、f = 5；最後 lock = 1（true）、busy = 0",
+      "explanation": "<p>逐行追蹤（已用程式驗算）：</p><ul><li>a：lock 原本 false，回傳 0，lock 變 true。這就是「搶到鎖」。</li><li>b：lock 已經是 true，回傳 1，lock 仍是 true。這就是「鎖被拿走，繼續轉」。</li><li>lock = false：放鎖。</li><li>c：回傳 0，lock 又變 true。</li><li>d：busy == 0 等於 expected，換成 5，回傳舊值 0。</li><li>e：busy 是 5 ≠ 0，<b>不換</b>，但仍回傳舊值 5。</li><li>f：busy == 5，換成 0，回傳舊值 5。</li></ul><p>常見錯誤：以為 compare_and_swap 失敗時回傳 expected 或 new，或以為成功時回傳 new。兩個指令<b>一律回傳記憶體裡的舊值</b>，呼叫者靠「舊值是不是 0／false」判斷自己有沒有拿到鎖。</p>"
+    },
+    {
+      "id": "os-critical-section-03",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於 spinlock 的敘述，哪些正確？",
+      "choices": [
+        "(A) 在單處理器上，等 spinlock 的 process 一直轉到時間片用完，持鎖的 process 才有機會上 CPU 放鎖",
+        "(B) 等 spinlock 的 process 處於 waiting 狀態，不佔用 CPU",
+        "(C) 在多核心系統上，如果臨界區很短（短於兩次 context switch 的時間），spinlock 通常比讓 process 睡覺划算",
+        "(D) interrupt handler 裡應該使用會讓呼叫者睡覺的 semaphore，而不是 spinlock"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<p>(A) 對：單處理器上持鎖者不在 CPU 上就不可能放鎖，轉的那段時間全是浪費，所以單處理器不該 spin（Linux 在單處理器上把 spinlock 換成關閉 kernel preemption）。<br>(B) 錯：spin 是 busy waiting，process 一直在 CPU 上跑迴圈，狀態是 running。<br>(C) 對：睡覺要「睡下去、被叫醒」兩次 context switch；鎖很快就放時，轉幾圈比較省。<br>(D) 錯：interrupt handler 不能睡覺，只能用 spinlock。</p>"
+    },
+    {
+      "id": "os-critical-section-11",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於「進入臨界區前關中斷、離開後再開中斷」這個做法，下列哪些正確？",
+      "choices": [
+        "(A) 在多處理器上，一顆核心關中斷就能保證所有核心互斥",
+        "(B) 關中斷是特權指令，不適合交給使用者程式保護自己的臨界區",
+        "(C) 在單處理器的 kernel 裡，可以用來保護很短的臨界區",
+        "(D) 臨界區越長，關中斷的代價越小"
+      ],
+      "answer": "(B)(C)",
+      "explanation": "<p>(A) 錯：關的只是自己這顆核心的中斷，別的核心照樣可以同時進入；要所有核心一起關，通知的成本太高。<br>(B) 對：使用者程式若能關中斷，它不開回來整台機器（計時器、I/O）就停擺。<br>(C) 對：單處理器上 race condition 來自「做到一半被中斷換人」，關中斷就沒人能插隊，kernel 用在很短的程式碼上。<br>(D) 錯：相反，關得越久，計時器與 I/O 中斷被延後越久，系統反應越差。</p>"
+    },
+    {
+      "id": "os-critical-section-04",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 Peterson's solution 的 <code>turn = j;</code> 改成 <code>turn = i;</code>（i 是自己、j = 1 − i），其餘不變：<pre class=\"code\">do {\n  flag[i] = true;\n  turn = i;\n  while (flag[j] &amp;&amp; turn == j)\n    ;\n  /* critical section */\n  flag[i] = false;\n  /* remainder section */\n} while (true);</pre>這個寫法滿足 mutual exclusion、progress、bounded waiting 中的哪些？違反的條件請給出執行順序（兩個 process 一開始都在 remainder section）。",
+      "answer": "只滿足 progress；違反 mutual exclusion 與 bounded waiting",
+      "explanation": "<p>用狀態空間搜尋窮舉所有交錯驗證，結論如下。</p><p><b>mutual exclusion 違反</b>：P0 設 flag[0] = true、turn = 0，檢查 flag[1] &amp;&amp; turn == 1：flag[1] 是 false，進入臨界區。接著 P1 設 flag[1] = true、turn = 1，檢查 flag[0] &amp;&amp; turn == 0：turn 是 1，條件不成立，也進入。兩人同時在臨界區。問題在等待條件寫的是 turn == j，每個人卻把 turn 寫成自己，最後寫 turn 的人永遠不會等。</p><p><b>progress 滿足</b>：等待需要 turn == j，turn 只有一個值，兩人不可能同時等；對方不想進時 flag[j] = false，也不會等。</p><p><b>bounded waiting 違反</b>：讓兩人都舉手，P1 最後寫 turn = 1，這時 P0 等（flag[1] 且 turn == 1），P1 通過。P1 進出臨界區後再來一次：flag[1] = true、turn = 1，又剛好維持「P0 等、P1 過」的局面，可以無限重複，P0 一直等。</p><p>常見錯誤：以為「讓自己」比「讓對方」安全。Peterson 的核心是<b>最後寫 turn 的人讓位</b>，turn = i 讓最後寫的人變成贏家，兩種保證同時消失。</p>"
+    },
+    {
+      "id": "os-critical-section-05",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 Peterson's solution 的前兩行對調，先設 turn 再舉手：<pre class=\"code\">do {\n  turn = j;\n  flag[i] = true;\n  while (flag[j] &amp;&amp; turn == j)\n    ;\n  /* critical section */\n  flag[i] = false;\n  /* remainder section */\n} while (true);</pre>這樣還滿足 mutual exclusion 嗎？如果不滿足，給出一個讓兩人同時進入臨界區的執行順序。",
+      "answer": "不滿足。反例：P0 執行 turn = 1；P1 執行 turn = 0、flag[1] = true，檢查 flag[0] 為 false 而進入；P0 再執行 flag[0] = true，檢查時 turn = 0（不是 1）也進入",
+      "explanation": "<p>窮舉找到的最短反例（數字代表哪個 process 走一條敘述，第一步是離開 remainder）是 <code>0 0 1 1 1 1 0 0</code>：</p><ol><li>P0 想進，執行 <code>turn = 1</code>，還沒舉手就被換下。</li><li>P1 想進，執行 <code>turn = 0</code>、<code>flag[1] = true</code>，檢查 flag[0] &amp;&amp; turn == 0：flag[0] 還是 false，進入臨界區。</li><li>P0 執行 <code>flag[0] = true</code>，檢查 flag[1] &amp;&amp; turn == 1：turn 是 0，不成立，也進入。</li></ol><p>原版的證明依賴「寫 turn 的時候自己已經舉手」：最後寫 turn 的人看到對方舉手就會讓。對調之後，P0 讓位時還沒舉手，P1 看不到它，P1 進去後 P0 再舉手，turn 卻已經被 P1 改成對 P0 有利的值。同樣用窮舉驗證：progress 與 bounded waiting（最多等 1 次）仍然成立，只壞了互斥。</p>"
+    },
+    {
+      "id": "os-critical-section-06",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "兩個只用 flag 的嘗試（flag 初值都是 false，i 是自己、j = 1 − i）：\n<pre class=\"code\">/* 嘗試 A：先看再設 */          /* 嘗試 B：先設再看 */\nwhile (flag[j]) ;               flag[i] = true;\nflag[i] = true;                 while (flag[j]) ;\n/* critical section */          /* critical section */\nflag[i] = false;                flag[i] = false;</pre>\n（複選）下列哪些正確？",
+      "choices": [
+        "(A) 嘗試 A 滿足 mutual exclusion",
+        "(B) 嘗試 A 滿足 progress",
+        "(C) 嘗試 B 滿足 mutual exclusion",
+        "(D) 嘗試 B 滿足 progress",
+        "(E) 嘗試 B 滿足 bounded waiting"
+      ],
+      "answer": "(B)(C)(E)",
+      "explanation": "<p>以下結論都用窮舉所有交錯驗證過。</p><p>(A) 錯：P0 看到 flag[1] = false、還沒舉手就被換下；P1 也看到 flag[0] = false；兩人先後舉手、都進入臨界區。漏洞在「看」和「舉手」之間。<br>(B) 對：只有對方已經舉手（也就是對方正在臨界區或正要進去）才等，對方離開就會放下手，不會卡住，不想進的人 flag 是 false 也不會擋路。（它的 bounded waiting 不成立：等的人沒舉手，對方可以一直進出。）<br>(C) 對：先舉手再看，後來的人一定看到先舉手的人。<br>(D) 錯：兩人都舉手之後都看到對方舉手，互相等待，deadlock。<br>(E) 對：照定義數「提出要求後別人進入的次數」：P_i 舉手後，對方要進就必須先通過 while (flag[i])，進不去，次數是 0，有上限。它違反的是 progress，不是 bounded waiting。</p>"
+    },
+    {
+      "id": "os-critical-section-07",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 test_and_set 做的鎖（lock 初值 false）：\n<pre class=\"code\">do {\n  while (test_and_set(&amp;lock))\n    ;\n  /* critical section */\n  lock = false;\n  /* remainder section */\n} while (true);</pre>\n兩個 process P0、P1 使用這個鎖。它違反臨界區問題三個條件中的哪一個？請給出一個可以無限重複的執行順序說明。",
+      "answer": "違反 bounded waiting：P0 在等時，P1 拿鎖 → P0 試一次失敗 → P1 放鎖 → P1 又搶到，這個迴圈可以無限重複",
+      "explanation": "<p><b>mutual exclusion 成立</b>：test_and_set 不可分割，lock 是 false 時只有第一個執行的人換回 false，其他人都換回 true。<b>progress 成立</b>：鎖空著時，下一個執行 test_and_set 的人一定拿到，不會卡住。</p><p><b>bounded waiting 不成立</b>。窮舉找到的迴圈：兩人都想進之後，</p><ol><li>P1 執行 test_and_set，換回 false，進入臨界區。</li><li>P0 執行 test_and_set，換回 true，繼續轉。</li><li>P1 做完臨界區、<code>lock = false</code>、回到 remainder 又想進。</li><li>P1 搶在 P0 之前再執行 test_and_set，又拿到鎖。</li></ol><p>回到第 1 步的狀態，這個迴圈裡 P0 每圈都有試（不是排程器不讓它跑），卻每次都輸，可以無限重複，等待次數沒有上限。要修正，離開的人不能把鎖丟回去讓大家搶，而要依序找下一個在等的人直接交棒（有限等待版的 compare_and_swap 寫法）。</p>"
+    },
+    {
+      "id": "os-critical-section-08",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "n 個 process 用下面的寫法（busy 初值 0，waiting[] 初值全為 false，key、j 是區域變數）：\n<pre class=\"code\">while (true) {\n  waiting[i] = true;\n  key = 1;\n  while (waiting[i] &amp;&amp; key == 1)\n    key = compare_and_swap(&amp;busy, 0, 1);\n  waiting[i] = false;\n  /* critical section */\n  j = (i + 1) % n;\n  while ((j != i) &amp;&amp; !waiting[j])\n    j = (j + 1) % n;\n  if (j == i)\n    busy = 0;\n  else\n    waiting[j] = false;\n  /* remainder section */\n}</pre>\n(a) n = 5，P1 正要離開臨界區，此時 waiting[0]、waiting[3]、waiting[4] 為 true，其餘為 false。下一個進入臨界區的是誰？離開後 busy 的值是多少？<br>\n(b) 有人把 else 分支改成「<code>waiting[j] = false; busy = 0;</code>」（交棒時也把鎖放掉），會破壞哪個條件？請說明會怎麼出錯。<br>\n(c) 一個 process 提出要求後，最多要等其他 process 進入臨界區幾次？為什麼？",
+      "answer": "(a) P3，busy 仍為 1；(b) 破壞 mutual exclusion；(c) 最多 n − 1 次",
+      "explanation": "<p>(a) P1 從 j = 2 開始找：waiting[2] = false 跳過，waiting[3] = true 停下。j ≠ i，執行 <code>waiting[3] = false</code>，<b>busy 保持 1</b>。P3 的 while 條件 waiting[3] 變 false，離開迴圈進入臨界區。鎖是「直接轉手」，P0、P4 的 compare_and_swap 看到 busy = 1 都會失敗。</p><p>(b) 破壞 <b>mutual exclusion</b>。交棒的同時 busy 變回 0，鎖等於被交出兩份：P3 因為 waiting[3] = false 可以進去，另一個人（甚至 P1 自己馬上再來）的 compare_and_swap 也會看到 busy = 0 而成功。用 3 個 process 窮舉驗證，改壞的版本確實能走到兩人同時在臨界區：P0 交棒給 P1 並放鎖、P0 回頭再用 CAS 搶到鎖，P1 也因為被交棒而離開 while。</p><p>(c) 最多 <b>n − 1</b> 次。離開的人依 i+1、i+2…… 的環狀順序找下一個在等的人，P_k 提出要求（waiting[k] = true）後，每一次有人離開，掃描的起點都往前推，最壞情況是排在它前面的 n − 1 個人各進去一次，下一次掃描一定輪到 P_k。用 3 個 process 窮舉 55880 個狀態驗證：三個條件都成立，每個人最多等 2 = n − 1 次。</p>"
+    },
+    {
+      "id": "os-critical-section-09",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Peterson's solution 在一台採用 store buffer（store 之後對不同位址的 load 可以提早，例如 x86 的 TSO）的雙核心機器上執行，P0、P1 分別跑在兩顆核心上：<pre class=\"code\">do {\n  flag[i] = true;\n  turn = j;\n  while (flag[j] &amp;&amp; turn == j)\n    ;\n  /* critical section */\n  flag[i] = false;\n  /* remainder section */\n} while (true);</pre>(a) 說明為什麼兩人可能同時進入臨界區，給出具體的執行情況。<br>(b) 要怎麼修正？修正用的機制本身能不能提供互斥？",
+      "answer": "(a) 兩人的 flag = true、turn 都還在各自的 store buffer，讀到的對方 flag 都是記憶體裡的 false，於是都進入；(b) 在寫完 flag、turn 與讀 flag[j] 之間加 memory barrier；barrier 只保證順序與可見性，本身不提供互斥",
+      "explanation": "<p>(a) store 寫進 store buffer 就算完成，後面讀<b>不同位址</b>的 load 可以先執行，也就是 store→load 可以重排。執行情況：</p><ol><li>P0 執行 flag[0] = true、turn = 1：兩筆寫入都放在 core 0 的 store buffer，記憶體裡 flag[0] 仍是 false。</li><li>P0 讀 flag[1]：自己的 buffer 沒有 flag[1]，去記憶體讀，得到 false，條件不成立，進入臨界區。</li><li>P1 同樣把 flag[1] = true、turn = 0 放在 core 1 的 buffer，讀到記憶體裡的 flag[0] = false，也進入。</li></ol><p>用加上 store buffer 的模型窮舉，最短反例只要 8 步（兩人各：想進、寫 flag、寫 turn、讀 flag），期間兩個 buffer 都沒清出。證明裡「先舉手的人一定被看到」這個前提不成立了。</p><p>(b) 在 <code>turn = j;</code> 與 while 之間插入 <b>memory barrier</b>（fence），要求前面的 store 全部完成、其他核心都看得到，才執行後面的 load；同一模型加上 barrier 窮舉 200 個狀態，互斥恢復成立。離開前也要一道 barrier，讓臨界區裡的寫入先於 flag[i] = false 被看見。barrier <b>不提供互斥</b>，它只限制自己這顆核心的存取順序，兩人照樣可以同時執行；互斥仍是 Peterson 的邏輯給的。實務上直接用 test_and_set／compare_and_swap 的鎖，這些指令本身帶有 barrier 效果。</p>"
+    },
+    {
+      "id": "os-critical-section-10",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）bounded waiting 採用「提出要求後，其他 process 進入臨界區的次數有上限」這個定義。下列哪些正確？",
+      "choices": [
+        "(A) 一個解法滿足 mutual exclusion 與 progress，就一定滿足 bounded waiting",
+        "(B) 一個解法可能同時滿足 mutual exclusion 與 bounded waiting，卻違反 progress",
+        "(C) starvation-free 的解法一定是 deadlock-free",
+        "(D) deadlock-free 的解法一定滿足 progress",
+        "(E) Peterson's solution 在會把 store→load 重排的處理器上，不加任何屏障也保證 mutual exclusion"
+      ],
+      "answer": "(B)(C)",
+      "explanation": "<p>(A) 錯：test_and_set 鎖滿足互斥與 progress，但某個 process 可能每次都搶輸（窮舉可以找到無限重複的迴圈），沒有 bounded waiting。<br>(B) 對：只用 turn 的 strict alternation 滿足互斥、bounded waiting（最多等 1 次），卻違反 progress；「flag 先設再看」也是（互斥、被插隊 0 次，但兩人同時舉手會 deadlock）。<br>(C) 對：deadlock 時卡住的人永遠等不到，就是 starvation，所以沒有 starvation 就沒有 deadlock。<br>(D) 錯：strict alternation 不會發生互等的死結，但輪到的人不想進時，想進的人進不去，違反 progress。<br>(E) 錯：兩人的 flag 寫入都可能還在 store buffer，各自讀到對方 flag = false，同時進入。</p><p>注意：若題目把 bounded waiting 解讀成「一定在有限時間內進得去」，它就蘊含 progress，結論會不同；作答時要看清楚題目採用的定義。</p>"
+    },
+    {
+      "id": "os-critical-section-12",
+      "topics": [
+        "critical-section"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "證明 Peterson's solution（兩個 process P0、P1，flag[] 初值 false）滿足 mutual exclusion 與 bounded waiting，並指出 bounded waiting 的上限。<pre class=\"code\">do {\n  flag[i] = true;\n  turn = j;\n  while (flag[j] &amp;&amp; turn == j)\n    ;\n  /* critical section */\n  flag[i] = false;\n  /* remainder section */\n} while (true);</pre>",
+      "answer": "mutual exclusion：兩人都在臨界區會推出 turn 同時是 0 和 1 的矛盾；bounded waiting：P_i 在等時，P_j 最多再進入 1 次",
+      "explanation": "<p><b>Mutual exclusion。</b>反證：假設 P0、P1 同時在臨界區，則 flag[0] = flag[1] = true（兩人進入前舉手，離開前才放下）。P_i 能離開 while，是因為檢查的那一刻 flag[j] 為 false 或 turn ≠ j；flag[j] 從 P_j 舉手後就是 true，所以若 P_j 先舉手，P_i 通過時必定是 turn = i。</p><p>考慮兩人寫 turn 的先後，設最後寫 turn 的是 P1（它寫 turn = 0）。P1 寫 turn 時已經舉手；P0 也已經寫過 turn（在 P1 之前），所以 P0 也已經舉手。P1 寫完 turn = 0 之後才檢查：flag[0] = true、turn = 0，之後 P0 不會再改 turn（它已在臨界區或正要進去），所以 P1 的條件一直成立，P1 不可能通過 while，與「P1 在臨界區」矛盾。最後寫 turn 的是 P0 時對稱。所以不會兩人同時在臨界區。</p><p><b>Bounded waiting。</b>P_i 在 while 等待，代表 flag[j] = true 且 turn = j。若 P_j 在臨界區，它離開時設 flag[j] = false；若它馬上又想進，必須先執行 <code>flag[j] = true; turn = i;</code>，此後 turn = i，P_j 自己的條件（flag[i] &amp;&amp; turn == i）成立而被擋住，P_i 的條件不再成立而可以進入。所以 P_i 提出要求後，P_j 最多再進入臨界區 <b>1 次</b>。</p><p>用狀態空間搜尋窮舉 42 個可達狀態驗證：沒有兩人同時在臨界區的狀態；P0 舉手之後，P1 進入臨界區的次數最多 1 次。</p>"
     }
   ]
 }
