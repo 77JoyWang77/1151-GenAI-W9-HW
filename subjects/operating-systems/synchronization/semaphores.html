@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mutex Locks and Semaphores 互斥鎖與號誌 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="mutex 的 acquire／release、號誌 wait／signal 兩種實作、互斥與排序用法、死結與追蹤題。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ef531787">
+  <script src="../../../assets/js/theme.js?v=ef531787"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="synchronization" data-chno="4" data-topic="operating-systems/synchronization/semaphores" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch4 Process Synchronization 行程同步 › Mutex Locks and Semaphores 互斥鎖與號誌</nav>
+      <div class="topic-head">
+        <h1>Mutex Locks and Semaphores 互斥鎖與號誌<small>拿不到就睡覺的鎖：用一個整數和 wait／signal 做互斥、排序與資源計數</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Process Synchronization</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">mutex</span>
+          <span class="chip">semaphore</span>
+          <span class="chip">wait/signal</span>
+          <span class="chip">deadlock</span>
+          <span class="chip">precedence</span>
+        </div>
+      </div>
+
+      <section id="why-sleep">
+        <h2>為什麼需要會睡覺的鎖</h2>
+        <div class="panel prose">
+          <p>上一個主題 <a href="critical-section.html">The Critical-Section Problem 臨界區問題</a> 已經講過：同步程式要滿足 mutual exclusion、progress、bounded waiting 三個條件（<a href="critical-section.html#cs-problem">三個條件</a>），硬體提供 test_and_set、compare_and_swap 這類不可分割的指令（<a href="critical-section.html#hardware">硬體支援</a>），用它們可以蓋出 spinlock。這一頁不重講，只接著回答兩個問題：</p>
+          <ul>
+            <li><b>一般程式設計師要用什麼？</b>直接寫 test_and_set 迴圈太底層、容易寫錯。OS 和函式庫把它包成兩種好用的工具：只有「鎖住／沒鎖」兩種狀態的 <span class="term">Mutex Lock<small>（互斥鎖）</small></span>，以及可以計數的 <span class="term">Semaphore<small>（號誌）</small></span>。</li>
+            <li><b>拿不到的時候要做什麼？</b>spinlock 拿不到就一直轉（busy waiting），在 CPU 上白白燒時間。臨界區一長，或是只有一顆核心時，更好的做法是<b>讓等待的 process 睡覺</b>（進 waiting 狀態），讓出 CPU，等放鎖的人把它叫醒。什麼時候該 spin、什麼時候該睡，取捨在 <a href="critical-section.html#spinlock">Spinlock 與 Busy Waiting 的取捨</a>。</li>
+          </ul>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話分工：mutex 管「一次一個」，semaphore 管「還剩幾個」，condition variable 管「條件到了沒」。前兩個是這一頁的主角，第三個在最後比較。</div>
+        </div>
+      </section>
+
+      <section id="mutex">
+        <h2>Mutex Lock：acquire 與 release</h2>
+        <div class="panel prose">
+          <p>mutex lock 是最簡單的同步工具：一個布林值 <code>available</code> 表示鎖是不是空的，加上兩個操作。</p>
+          <ul>
+            <li><code>acquire()</code>：鎖是空的就拿走（設成不可用）；不是空的就等。</li>
+            <li><code>release()</code>：把鎖還回去（設成可用）。</li>
+          </ul>
+          <p>每個 process 進臨界區前 acquire、出來後 release，中間的程式同一時間只有一個人能執行。關鍵是 <b>acquire 整個要不可分割</b>：「檢查 available」和「設成 false」之間如果被插隊，兩個人都會看到 true、都拿到鎖。實作上用 compare_and_swap 一條指令完成「看到空的就拿走」，寫法見 <a href="critical-section.html#hardware">臨界區問題的硬體支援</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：acquire() / release()（定義）</summary>
+            <div class="code-block">
+              <div class="code-head">acquire() / release()：busy waiting 的定義寫法</div>
+              <pre class="code">bool available = true;           /* true：鎖是空的 */
+
+void acquire(void) {
+  while (!available)
+    ;                            /* 拿不到就一直轉 */
+  available = false;             /* 整個 acquire 必須不可分割 */
+}
+
+void release(void) {
+  available = true;
+}</pre>
+            </div>
+          </details>
+          <p>上面是「定義」：拿不到就在 while 裡轉，所以這樣寫出來的 mutex 就是 spinlock。實際系統的 mutex（例如 <code>pthread_mutex_lock</code>）通常是<b>拿不到就睡覺</b>：先 spin 一小段，還拿不到就讓 thread block，等持有者 release 時再叫醒它。不管哪種寫法，對使用者來說介面一樣：上鎖、做事、解鎖。</p>
+          <h3>mutex 的幾個性質</h3>
+          <ul>
+            <li><b>有擁有者</b>：誰 acquire 就該由誰 release。別人去解你的鎖是程式錯誤，pthread 的錯誤檢查型 mutex 會直接回傳錯誤。這是它和號誌最大的差別。</li>
+            <li><b>不可重入（通常）</b>：同一個 thread 已經拿著鎖，再 acquire 一次會自己等自己，卡死。需要重入時要用 recursive mutex。</li>
+            <li><b>喚醒一個</b>：鎖只能給一人，release 時只需要叫醒一個等待者。Windows 把 mutex、event 等都做成 dispatcher object：mutex 變成 signaled 時 kernel 只把<b>一個</b>等待的 thread 移到 ready；event 變成 signaled 時，所有等它的 thread 都移到 ready。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="semaphore">
+        <h2>Semaphore 的定義：wait 與 signal</h2>
+        <div class="panel prose">
+          <p>mutex 只能表達「有」或「沒有」。如果資源有好幾份（例如 4 條資料庫連線、5 台印表機），就需要一個可以計數的工具。Dijkstra 提出的 semaphore 就是<b>一個整數 S，加上兩個不可分割的操作</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>別名</th><th>意思</th></tr></thead>
+              <tbody>
+                <tr><td><code>wait(S)</code></td><td>P、down、acquire、<code>sem_wait</code></td><td>要一份資源：S 大於 0 就減 1 通過；沒有就等</td></tr>
+                <tr><td><code>signal(S)</code></td><td>V、up、release、<code>sem_post</code></td><td>還一份資源：S 加 1，有人在等就讓一個人通過</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>除了初始化，<b>只能用這兩個操作碰 S</b>，不能直接讀寫它。兩個 process 同時對同一個 S 做 wait 或 signal 時，結果必須和「一個做完另一個才做」一樣，也就是 wait、signal 各自要不可分割。注意不可分割的是<b>操作</b>，semaphore 本身只是個整數變數，談不上「執行」；選擇題常拿這點設陷阱。</p>
+          <h3>兩種號誌</h3>
+          <ul>
+            <li><span class="term">Counting Semaphore<small>（計數號誌）</small></span>：值可以是任何非負整數（block 版實作可以是負的，下一節講），初值設成資源份數，<b>值 = 還剩幾份</b>。</li>
+            <li><span class="term">Binary Semaphore<small>（二元號誌）</small></span>：值只有 0 和 1。初值 1 時行為就像 mutex，但它沒有擁有者，任何人都能 signal。</li>
+          </ul>
+          <p>舉例：連線池有 4 條連線，號誌初值 4。2 個 thread 各拿一條（兩次 wait）：4 − 2 = 2；1 個 thread 還回一條（一次 signal）：2 + 1 = 3，表示還有 3 條可以用。值的變化只和 wait、signal 的次數有關：</p>
+          <pre class="formula">最後的值 = 初值 + signal 次數 − wait 次數
+（block 版中途的值可以是負的，但最後若沒人在等，結果一樣）</pre>
+        </div>
+      </section>
+
+      <section id="implementation">
+        <h2>兩種實作：busy waiting 版與 block 版</h2>
+        <div class="panel prose">
+          <p>「沒有就等」可以有兩種等法，對應兩種實作。考題會說明用哪一種，沒說的時候，問「值能不能是負的」「值代表什麼」通常是指 block 版。</p>
+          <h3>busy waiting 版</h3>
+          <p>wait 在 while 裡轉到 S &gt; 0 才減 1，所以 <b>S 永遠 ≥ 0</b>。它其實就是可以計數的 spinlock，缺點和 spinlock 一樣：等的人一直佔著 CPU。</p>
+          <h3>block 版</h3>
+          <p>每個號誌多一條 <span class="term">Waiting Queue<small>（等待佇列）</small></span>。wait 不管三七二十一<b>先減 1</b>，減完小於 0 表示沒資源，把自己放進 queue 並呼叫 <code>block()</code>（running → waiting，讓出 CPU）。signal <b>先加 1</b>，加完還 ≤ 0 表示 queue 裡有人，取出一個呼叫 <code>wakeup()</code>（waiting → ready）。被叫醒的人不用再檢查 S：它的 wait 在減 1 時已經把那份資源算進去了，醒來就直接往下走。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sem-values"></div>
+            <figcaption><b>圖 1</b>：block 版號誌值的三種情況。正數是剩下的資源份數（綠）；0 是剛好用完、沒人在等；負數時資源用完，|S| 正好等於 queue 裡等待的 process 數（橘）。</figcaption>
+          </figure>
+          <p>為什麼負數等於等待人數？每次 wait 都減 1，而 S 從 0 往下減時，每減一次就有一個人排進 queue；每次 signal 加 1，S 從負數往上加時，每加一次就有一個人離開 queue。所以只要 S &lt; 0，<b>|S| = queue 長度</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：wait() / signal()（block 版／busy waiting 版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="block 版"><div class="code-head">semaphore、block()、wakeup()、wait()、signal()</div><pre class="code">typedef struct {
+  int value;                     /* 負數時 = 正在等的 process 數 */
+  int list[NPROC];               /* waiting queue（FIFO） */
+  int head, tail;
+} semaphore;
+
+int current;                     /* 目前在 CPU 上執行的 process */
+int state[NPROC];
+
+void block(void) {
+  state[current] = BLOCKED;      /* 進 waiting，讓出 CPU */
+}
+
+void wakeup(int p) {
+  state[p] = READY;              /* 移回 ready queue */
+}
+
+void wait(semaphore *S) {
+  S-&gt;value--;
+  if (S-&gt;value &lt; 0) {
+    S-&gt;list[S-&gt;tail] = current;  /* 把自己排進這個號誌的 queue */
+    S-&gt;tail = (S-&gt;tail + 1) % NPROC;
+    block();
+  }
+}
+
+void signal(semaphore *S) {
+  S-&gt;value++;
+  if (S-&gt;value &lt;= 0) {           /* 加完還 ≤ 0：有人在等 */
+    int p = S-&gt;list[S-&gt;head];    /* 叫醒排最久的那個 */
+    S-&gt;head = (S-&gt;head + 1) % NPROC;
+    wakeup(p);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="busy waiting 版"><div class="code-head">wait_busy() / signal_busy()</div><pre class="code">void wait_busy(int *S) {
+  while (*S &lt;= 0)
+    ;                            /* 沒有資源就一直轉 */
+  (*S)--;
+}
+
+void signal_busy(int *S) {
+  (*S)++;
+}</pre></div>
+            </div>
+          </details>
+          <h3>wait、signal 自己的原子性怎麼辦</h3>
+          <p>block 版的 wait 裡有「減 1、判斷、排隊」好幾步，它們本身也是臨界區。解法是用更底層的工具保護這幾行：單核心上短暫關中斷；多核心上用 spinlock（compare_and_swap）。所以 block 版<b>沒有完全消除 busy waiting</b>，而是把它從「整段應用程式的臨界區」（可能很長）縮小到「wait、signal 那幾行」（很短，幾乎不會搶）。</p>
+          <h3>queue 的順序</h3>
+          <p>queue 用 FIFO 時，先等的人先被叫醒，滿足 bounded waiting。如果用 LIFO（stack）或依優先權取，可能有人一直被插隊，造成 <span class="term">Starvation<small>（飢餓）</small></span>。</p>
+        </div>
+      </section>
+
+      <section id="usage">
+        <h2>三種用法：互斥、排序、計數</h2>
+        <div class="panel prose">
+          <p>同一個號誌，初值不同就是不同的工具。記法：<b>初值 = 一開始不用等就能通過的 wait 次數</b>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>用途</th><th>初值</th><th>寫法</th><th>值的意思</th></tr></thead>
+              <tbody>
+                <tr><td>互斥（當 mutex 用）</td><td>1</td><td>wait → 臨界區 → signal，同一個 process 成對出現</td><td>1：沒人在臨界區；0：有一人在裡面</td></tr>
+                <tr><td>排序（S1 先於 S2）</td><td>0</td><td>S1 後面 signal，S2 前面 wait，分在兩個 process</td><td>0：S1 還沒做完；1：已做完、S2 還沒開始</td></tr>
+                <tr><td>計數（n 份資源）</td><td>n</td><td>用之前 wait、用完 signal</td><td>還剩幾份可用</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：互斥與排序</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="互斥"><div class="code-head">use_mutex()：初值 1</div><pre class="code">semaphore mutex = {1, {0}, 0, 0};   /* 互斥：初值 1 */
+
+void use_mutex(void) {
+  wait(&amp;mutex);
+  /* critical section */
+  signal(&amp;mutex);
+}</pre></div>
+              <div class="code-block" data-tab="排序"><div class="code-head">p1_first() / p2_second()：初值 0</div><pre class="code">semaphore synch = {0, {0}, 0, 0};   /* 排序：初值 0 */
+
+void p1_first(void) {
+  printf("S1\n");                /* S1 */
+  signal(&amp;synch);                /* 通知：S1 做完了 */
+}
+
+void p2_second(void) {
+  wait(&amp;synch);                  /* S1 還沒做完就睡 */
+  printf("S2\n");                /* S2 */
+}</pre></div>
+            </div>
+          </details>
+          <p>排序為什麼一定要初值 0？如果 P2 先跑到 wait(synch)，0 減成 −1 被 block，要等 P1 做完 S1、signal 才醒來；如果 P1 先做完 S1、先 signal，synch 變成 1，這個 1 會被「記住」，P2 之後 wait 直接通過。兩種情況 S2 都在 S1 之後。初值若是 1，P2 可以不等 S1 就通過，排序就失效了。</p>
+          <h3>precedence graph → 號誌</h3>
+          <p>考題常給一張 <span class="term">Precedence Graph<small>（優先順序圖）</small></span>：節點是一段程式，邊 A → B 表示 A 做完 B 才能開始，要你用號誌實現。做法：</p>
+          <ol>
+            <li>同一個 process 裡前後相鄰的敘述，照程式順序本來就保證，不用號誌。</li>
+            <li><b>每一條跨 process 的邊配一個初值 0 的號誌</b>：邊的起點做完後 signal，終點開始前 wait。</li>
+            <li>一個節點有好幾條進來的邊，就在它前面 wait 好幾次；有好幾條出去的邊，就在它後面 signal 好幾次。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sem-precedence"></div>
+            <figcaption><b>圖 2</b>：S1 → S2、S1 → S3、S2 → S4、S3 → S4。三條跨 process 的邊（橘）各配一個初值 0 的號誌 a、b、c；S3 → S4 在同一個 process 裡（虛線），照程式順序就好。可能的執行順序只有 S1 S2 S3 S4 和 S1 S3 S2 S4。</figcaption>
+          </figure>
+          <p>號誌數量可以更少：只要計數對得上，等「同一件事」的人可以共用號誌。例如 S1 signal(a) 兩次、S2 和 S3 都 wait(a)；S2、S3 結束各 signal(b)、S4 wait(b) 兩次，同樣正確。常見錯誤是 S4 只 wait 一次，那 S2、S3 任一個做完 S4 就能開始。</p>
+          <h3>真實系統：POSIX 號誌</h3>
+          <p>POSIX 的 <code>sem_t</code> 用 <code>sem_init(&amp;s, 0, 初值)</code> 建立（第二個參數 0 表示只在同一個 process 的 thread 之間共用），<code>sem_wait</code> 就是 wait、<code>sem_post</code> 就是 signal，拿不到時 thread 會睡覺。</p>
+          <details class="code-fold">
+            <summary>看程式碼：POSIX 號誌（排序／資源池）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="排序"><div class="code-head">t1() / t2()：S1 做完才能做 S2</div><pre class="code">sem_t s12;                       /* S1 做完才能做 S2：初值 0 */
+
+void *t1(void *arg) {
+  (void)arg;
+  printf("S1\n");
+  sem_post(&amp;s12);                /* signal */
+  return NULL;
+}
+
+void *t2(void *arg) {
+  (void)arg;
+  sem_wait(&amp;s12);                /* wait：S1 還沒做完就睡 */
+  printf("S2\n");
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="資源池"><div class="code-head">worker()：初值 2 的連線池</div><pre class="code">sem_t pool;                      /* 連線池：初值 = 連線數 */
+pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
+int inuse, maxuse;
+
+void *worker(void *arg) {
+  (void)arg;
+  sem_wait(&amp;pool);               /* 拿一條連線，沒有就睡 */
+  pthread_mutex_lock(&amp;lk);
+  if (++inuse &gt; maxuse) maxuse = inuse;
+  pthread_mutex_unlock(&amp;lk);
+  /* 使用連線 */
+  pthread_mutex_lock(&amp;lk);
+  inuse--;
+  pthread_mutex_unlock(&amp;lk);
+  sem_post(&amp;pool);               /* 歸還 */
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <p>資源池的例子開 6 個 thread 搶初值 2 的號誌，實際執行時「同時使用中」的數量從來不會超過 2。號誌只管「幾個人能進去」，進去之後如果要改共享資料（這裡的 inuse 計數器），仍然要另外用 mutex 保護。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：追蹤號誌、queue 與死結</h2>
+        <div class="panel prose">
+          <p>下方動畫有 2～3 個 process，每個 process 是一串敘述：<code>wait(X)</code>、<code>signal(X)</code>（也可以寫 <code>P(X)</code>、<code>V(X)</code>），或是 1～3 個英數字代表「輸出這個字」。自己決定執行順序：在順序欄寫一串數字（例如 <code>0 1 1 0</code>，最多 28 步），0 代表 P0 執行一條敘述；也可以按「P0 走一步」一步一步加。</p>
+          <ul>
+            <li>每個 process 一欄：藍框是下一條要執行的敘述，紫色是剛執行的，青色是已執行的。被 block 或 busy wait 卡住的那一行變成橘色，死結時變成紅色。</li>
+            <li>下方是每個號誌的值；block 版旁邊畫出 waiting queue，看得到誰排進去、誰被 signal 叫醒。</li>
+            <li>順序裡指定了被 block 的 process 時，那一步會略過並說明原因：被 block 的 process 不在 ready queue，排程器不可能選它。</li>
+            <li><b>block 版／busy waiting 版</b>：切換實作。busy waiting 版的值不會變負，拿不到的人原地空轉。</li>
+            <li><b>找死結</b>：窮舉所有執行順序，播放最短的卡死順序；分成<b>死結</b>（卡住的人互相等對方 signal）和<b>永久阻塞</b>（等的號誌之後沒有人會 signal，例如漏寫）。</li>
+            <li><b>所有可能輸出</b>：窮舉所有順序，列出做完時可能的輸出（每種附一個順序），也會告訴你有沒有可能卡死。追蹤題可以拿它對答案。</li>
+            <li>情境：交叉 wait、互斥、排序、precedence graph、資源池、漏掉 signal、consumer 順序顛倒（生產者先 wait(empty) 再 wait(mutex)，消費者卻先 wait(mutex) 再 wait(full)）。也可以改初值和程式，按「執行」。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="sem-trace"></div>
+      </section>
+
+      <section id="mistakes">
+        <h2>常見錯誤：死結、漏 signal、寫反</h2>
+        <div class="panel prose">
+          <p>號誌很好用，但完全靠程式設計師自己把 wait、signal 放對位置，編譯器和 OS 都不會幫你檢查。考題最常見的錯法有下面幾種。</p>
+          <h3>1. 兩個號誌，取得順序相反：死結</h3>
+          <details class="code-fold">
+            <summary>看程式碼：deadlock_p0() / deadlock_p1()</summary>
+            <div class="code-block"><div class="code-head">兩個 process 用相反順序 wait S、Q（初值都是 1）</div><pre class="code">semaphore S = {1, {0}, 0, 0}, Q = {1, {0}, 0, 0};
+
+void deadlock_p0(void) {
+  wait(&amp;S);
+  wait(&amp;Q);
+  /* ... */
+  signal(&amp;S);
+  signal(&amp;Q);
+}
+
+void deadlock_p1(void) {
+  wait(&amp;Q);                      /* 和 P0 順序相反 */
+  wait(&amp;S);
+  /* ... */
+  signal(&amp;Q);
+  signal(&amp;S);
+}</pre></div>
+          </details>
+          <p>只要 P0 拿到 S、P1 拿到 Q 之後兩人再去拿另一個，就互相卡住：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sem-deadlock-cycle"></div>
+            <figcaption><b>圖 3</b>：P0 拿著 S 等 Q，P1 拿著 Q 等 S。能叫醒 P0 的是 P1 的 signal(Q)，能叫醒 P1 的是 P0 的 signal(S)，兩人都在睡，形成循環等待，S、Q 都停在 −1。</figcaption>
+          </figure>
+          <p>這就是 <span class="term">Deadlock<small>（死結）</small></span>：一群 process 都在等一個只有這群裡的人才能觸發的事件。修法是<b>所有人用同一個順序取得</b>（例如都先 S 後 Q）。signal 的順序不影響，因為 signal 不會讓人等。死結的四個必要條件和預防方法在 Deadlock Characterization and Prevention 死結的條件與預防（籌備中），避免死結的銀行家演算法見 <a href="../deadlocks/bankers-algorithm.html">Deadlock Avoidance and Banker's Algorithm 死結避免與銀行家演算法</a>。</p>
+          <h3>2. 計數號誌和 mutex 的順序：consumer 先搶鎖</h3>
+          <p>生產者消費者問題用三個號誌：mutex = 1、empty = n（空格數）、full = 0（有東西的格數）。生產者 wait(empty) → wait(mutex) → 放東西 → signal(mutex) → signal(full)。消費者要對稱：<b>先 wait(full) 再 wait(mutex)</b>。如果寫成先 wait(mutex) 再 wait(full)，buffer 空的時候消費者拿著鎖睡在 full 上，生產者拿不到鎖放不了東西，死結。原則：<b>先等「資源」，再拿「鎖」</b>，不要拿著鎖去睡覺。完整的生產者消費者、讀者寫者問題在 Classic Synchronization Problems 經典同步問題（籌備中）。</p>
+          <h3>3. 漏寫 signal：永久阻塞</h3>
+          <p>某條路徑（例如錯誤處理提早 return）忘了 signal，號誌就少了一份，之後 wait 的人會一直睡下去。這不一定是死結（可能只有一個人在等，而能 signal 的人早就結束了），但效果一樣糟。</p>
+          <h3>4. wait、signal 寫反或寫錯</h3>
+          <ul>
+            <li><b>signal → 臨界區 → wait</b>：signal 先把 mutex 加成 2、3……，好幾個人同時進臨界區，<b>互斥被破壞</b>；離開時 wait 減回來，最後值又回到 1，從值上看不出錯。</li>
+            <li><b>wait → 臨界區 → wait</b>：第一個人出來時把 mutex 減成 −1 自己睡著，之後所有人都進不去，永久阻塞。</li>
+          </ul>
+          <h3>5. 優先權反轉</h3>
+          <p>低優先權的人拿著號誌或 mutex，高優先權的人等它，中優先權的人又搶走低優先權者的 CPU，高優先權反而被中優先權拖住。這叫 priority inversion，解法是 priority inheritance：持鎖者暫時繼承等待者中最高的優先權，放鎖後恢復。細節見 <a href="critical-section.html#spinlock">臨界區問題的 Priority Inversion 段落</a>。</p>
+        </div>
+      </section>
+
+      <section id="tracing">
+        <h2>追蹤題怎麼寫：號誌值與可能輸出</h2>
+        <div class="panel prose">
+          <h3>題型一：給一串操作，問號誌的值</h3>
+          <p>照定義一步一步算，block 版要同時記 queue。例：初值 2，依序 P1 wait、P2 wait、P3 wait、P4 wait、P1 signal：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>S</th><th>queue</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>2</td><td>空</td><td>2 份資源</td></tr>
+                <tr><td>P1 wait</td><td>1</td><td>空</td><td>減完 ≥ 0，通過</td></tr>
+                <tr><td>P2 wait</td><td>0</td><td>空</td><td>拿到最後一份</td></tr>
+                <tr><td>P3 wait</td><td>−1</td><td>P3</td><td>減完 &lt; 0，P3 block</td></tr>
+                <tr><td>P4 wait</td><td>−2</td><td>P3, P4</td><td>2 人在等，|S| = 2</td></tr>
+                <tr><td>P1 signal</td><td>−1</td><td>P4</td><td>加完 ≤ 0，叫醒排最前面的 P3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>看到負值時立刻換算：<b>使用中 = 初值、等待 = |S|</b>；值 ≥ 0 時 <b>空著的 = S、使用中 = 初值 − S</b>。</p>
+          <h3>題型二：給幾個 process，問可能的輸出</h3>
+          <ol>
+            <li>每個號誌當成一條或多條「先後邊」：signal 所在位置之前的敘述 → wait 所在位置之後的敘述。</li>
+            <li>加上同一個 process 內的程式順序。</li>
+            <li>畫出偏序關係，列出所有符合的排列；選項逐一檢查有沒有違反任何一條邊。</li>
+            <li>號誌初值大於 0 時，前幾次 wait 不受限制，要先扣掉；有循環等待的可能就要另外檢查會不會卡死。</li>
+          </ol>
+          <p>例：x = y = 0，P0：A; signal(x); wait(y); C；P1：wait(x); B; signal(y); D。邊有 A → B（x）、B → C（y）、B → D（程式順序），C、D 之間沒有限制，所以可能輸出只有 ABCD 和 ABDC。在上方動畫輸入初值 <code>x=0 y=0</code>、程式 <code>A signal(x) wait(y) C | wait(x) B signal(y) D</code>，按「所有可能輸出」就能驗證。</p>
+          <h3>題型三：填號誌</h3>
+          <p>先判斷每個空格是互斥、排序還是計數：保護共享變數的一定成對出現（wait 在前、signal 在後，同一個號誌、初值 1）；「等某件事」的 wait 和「事情做完」的 signal 在不同 process；最後檢查有沒有「拿著鎖去等資源」的順序。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>mutex、semaphore、condition variable、spinlock 比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>mutex</th><th>semaphore</th><th>condition variable</th><th>spinlock</th></tr></thead>
+              <tbody>
+                <tr><td>內容</td><td>鎖住／沒鎖</td><td>一個整數</td><td>一條 waiting queue，沒有值</td><td>一個旗標</td></tr>
+                <tr><td>用途</td><td>一次一人進臨界區</td><td>n 份資源、事件排序</td><td>等到某個條件成立</td><td>很短的臨界區</td></tr>
+                <tr><td>拿不到時</td><td>睡覺（實作可能先 spin）</td><td>block 版睡覺</td><td>wait 一定睡覺</td><td>原地空轉</td></tr>
+                <tr><td>擁有者</td><td>有，誰鎖誰解</td><td>沒有，誰都能 signal</td><td>搭配的 mutex 有</td><td>有</td></tr>
+                <tr><td>沒人等時 signal</td><td>—</td><td>值加 1，<b>會被記住</b></td><td>什麼都不做，<b>不會記住</b></td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>condition variable 和號誌的差別</h3>
+          <p><span class="term">Condition Variable<small>（條件變數）</small></span>讓 thread 等到某個條件成立：<code>pthread_cond_wait(&amp;c, &amp;m)</code> 睡著、<code>pthread_cond_signal(&amp;c)</code> 叫醒一個、<code>pthread_cond_broadcast</code> 叫醒全部。它和號誌最重要的差別是<b>沒有記憶</b>：沒有人在等的時候 signal，這次 signal 就消失了。所以它一定要搭配一個共享的條件（例如 <code>ready</code> 旗標）和保護這個條件的 mutex：</p>
+          <ul>
+            <li>呼叫 <code>pthread_cond_wait</code> 之前<b>必須先持有 mutex</b>；它會在睡著的同時放開 mutex，醒來時重新拿回，「檢查條件」和「睡著」之間才不會被插隊漏掉 signal。</li>
+            <li>等待要寫成 <code>while (!條件) pthread_cond_wait(&amp;c, &amp;m);</code>：被叫醒不代表條件還成立，要重新檢查。</li>
+            <li><code>pthread_cond_signal</code> <b>不會放開 mutex</b>，通知完要自己 unlock，被叫醒的 thread 才能從 wait 返回。</li>
+          </ul>
+          <p>把 condition variable 和 mutex 包成一個語言層級的結構，就是 Monitors 監視器（籌備中）的主題。</p>
+          <h3>各種工具到底保證了什麼</h3>
+          <ul>
+            <li><b>memory barrier</b>：只保證存取順序和可見性，不提供互斥。</li>
+            <li><b>atomic 指令／atomic variable</b>：保證<b>一個</b>變數的讀-改-寫不可分割，是蓋鎖的積木；臨界區裡有好幾個步驟時不夠。</li>
+            <li><b>mutex</b>：所有人都遵守「先 acquire 再改、改完 release」時，保證整段互斥。</li>
+            <li><b>semaphore</b>：初值 1 時可以做互斥；初值大於 1 會允許多人同時進去，用來管理資源份數，而不是保護一份共享資料。</li>
+          </ul>
+          <h3>應用程式為什麼不直接用 spinlock</h3>
+          <p>應用程式的臨界區長短難以預測，持鎖的 thread 還可能被 preempt 或去做 I/O，spin 的時間沒有上限；單核心上更是白轉，持鎖者根本拿不到 CPU。所以應用程式用 mutex、semaphore、condition variable 這類會睡覺的工具；spinlock 留給 kernel 裡很短、又在多核心上的臨界區，以及不能睡覺的 interrupt handler。Linux 的 spinlock 細節（單處理器改成關 preemption、不可重入）見 <a href="critical-section.html#spinlock">Spinlock 與 Busy Waiting 的取捨</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>號誌的定義與性質</td><td>很常考</td><td>整數＋wait／signal 兩個操作；不可分割的是操作不是號誌；binary 只有 0、1；block 版負值 = 等待人數</td><td><a class="q-link" href="#q-ncu-112-hardware-18">例題</a> <a class="q-link" href="#q-os-semaphores-01">例題</a> <a class="q-link" href="#q-os-semaphores-03">例題</a></td></tr>
+                <tr><td>初值與用途（互斥、排序、計數）</td><td>很常考</td><td>初值 = 不用等就能通過的 wait 次數：mutex 1、排序 0、n 份資源 n；初值 &gt; 1 不保證互斥</td><td><a class="q-link" href="#q-ccu-114-hardware-i-5">例題</a> <a class="q-link" href="#q-nycu-111-hardware-3">例題</a> <a class="q-link" href="#q-os-semaphores-02">例題</a></td></tr>
+                <tr><td>號誌值追蹤</td><td>常考</td><td>最後值 = 初值 + signal − wait；中途逐步記 queue；負值時使用中 = 初值、等待 = |S|</td><td><a class="q-link" href="#q-ccu-114-hardware-iii-6">例題</a> <a class="q-link" href="#q-os-semaphores-04">例題</a> <a class="q-link" href="#q-os-semaphores-09">例題</a></td></tr>
+                <tr><td>可能輸出、優先順序圖</td><td>常考</td><td>每個號誌換成先後邊，加上程式順序，列出合法排列；每條跨 process 的邊一個初值 0 的號誌，計數要對上</td><td><a class="q-link" href="#q-os-semaphores-05">例題</a> <a class="q-link" href="#q-os-semaphores-08">例題</a> <a class="q-link" href="#q-os-semaphores-10">例題</a></td></tr>
+                <tr><td>填號誌、wait 的順序</td><td>常考</td><td>保護變數的成對出現；先等資源再拿鎖；第一個進來／最後一個離開的人代表大家搶／放</td><td><a class="q-link" href="#q-ncu-111-hardware-8">例題</a> <a class="q-link" href="#q-nycu-111-hardware-21-24">例題</a></td></tr>
+                <tr><td>死結與錯誤用法</td><td>常考</td><td>交叉 wait 給出「各拿一個」的順序；修法是固定順序；寫反破壞互斥、漏 signal 永久阻塞</td><td><a class="q-link" href="#q-nycu-111-hardware-3">例題</a> <a class="q-link" href="#q-os-semaphores-06">例題</a> <a class="q-link" href="#q-os-semaphores-07">例題</a></td></tr>
+                <tr><td>mutex、號誌、cond var 比較</td><td>常考</td><td>mutex 有擁有者；號誌 signal 有記憶、cond var 沒有；cond_wait 前要持鎖，signal 不放鎖</td><td><a class="q-link" href="#q-nsysu-112-software-5-b">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-8">例題</a> <a class="q-link" href="#q-os-semaphores-11">例題</a> <a class="q-link" href="#q-os-semaphores-12">例題</a></td></tr>
+                <tr><td>spinlock 與會睡覺的鎖</td><td>很常考</td><td>多核心、等待短於兩次 context switch 才 spin；handler 不能睡；應用程式用 blocking lock</td><td><a class="q-link" href="#q-ncu-115-hardware-19">例題</a> <a class="q-link" href="#q-ccu-111-hardware-2-4">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-1">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-7">例題</a></td></tr>
+                <tr><td>各同步工具保證什麼</td><td>偶爾</td><td>barrier 管順序、atomic 管單一變數、mutex 管整段互斥、號誌初值 &gt; 1 允許多人</td><td><a class="q-link" href="#q-ntu-114-hardware-1">例題</a></td></tr>
+                <tr><td>Windows 物件、優先權反轉</td><td>偶爾</td><td>mutex 物件叫醒一個、event 叫醒全部；priority inheritance 讓持鎖者暫時升級</td><td><a class="q-link" href="#q-ncku-112-hardware-1-9">例題</a> <a class="q-link" href="#q-ccu-111-hardware-2-3">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> semaphore 本身是「不可分割地執行」的單位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不可分割的是 wait、signal 兩個操作；semaphore 只是個整數變數</span> <a class="q-link" href="#q-ncu-112-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 binary semaphore 當 mutex 時初值設 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 初值 1 第一個人才進得去；初值 0 是拿來做排序（等某件事）</span> <a class="q-link" href="#q-nycu-111-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有人在等時呼叫 signal，號誌不會改變</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 號誌一定加 1 並被記住；沒記憶的是 condition variable</span> <a class="q-link" href="#q-nycu-111-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 號誌的值變成負的，表示出錯或資源被超用</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> block 版的負值是正常的：|S| = queue 裡等待的人數，使用中的仍是初值那麼多</span> <a class="q-link" href="#q-os-semaphores-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> busy waiting 版的號誌值也可能是負的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> busy waiting 版要等到 S &gt; 0 才減，最低是 0；會變負的是 block 版</span> <a class="q-link" href="#q-os-semaphores-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 初值大於 1 的號誌也能保證一次只有一人</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它允許好幾個人同時通過；一次一人要用 mutex 或初值 1 的號誌</span> <a class="q-link" href="#q-ccu-114-hardware-i-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> consumer 先 wait(mutex) 再 wait(full) 也可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> buffer 空時拿著鎖睡在 full 上，producer 拿不到鎖，死結；先等資源再拿鎖</span> <a class="q-link" href="#q-ncu-111-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> signal 的順序寫錯也會造成死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> signal 不會讓人等，死結只和 wait 的取得順序有關；修法是大家用同一個順序 wait</span> <a class="q-link" href="#q-os-semaphores-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把 wait、signal 寫反（signal → 臨界區 → wait）會卡死</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不會卡死，而是互斥被破壞，最後值還回到 1；寫成 wait → 臨界區 → wait 才會永久阻塞</span> <a class="q-link" href="#q-os-semaphores-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一個節點有兩條進來的邊，wait 一次就夠</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 進來幾條邊就要 wait 幾次，否則任一個前驅做完就放行</span> <a class="q-link" href="#q-os-semaphores-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> spinlock 不用睡覺，所以一般比 semaphore 有效率</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有多核心、等待短於兩次 context switch 時划算；interrupt handler 不能睡才必須用 spinlock</span> <a class="q-link" href="#q-ncu-115-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> pthread_cond_wait 前不用先鎖 mutex，pthread_cond_signal 會自動放開 mutex</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> wait 前必須持有 mutex（wait 會暫時放開它）；signal 不放鎖，之後要自己 unlock</span> <a class="q-link" href="#q-ccu-110-hardware-1-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Windows 的 mutex 物件變成 signaled 時會叫醒所有等待者</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> mutex 只叫醒一個（只有一人能拿到）；叫醒全部的是 event 物件</span> <a class="q-link" href="#q-ncku-112-hardware-1-9">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="semaphores"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz-core.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz/operating-systems/semaphores.js?v=ef531787"></script>
+</body>
+</html>

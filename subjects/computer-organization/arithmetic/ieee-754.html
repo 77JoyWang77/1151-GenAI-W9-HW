@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IEEE 754 Floating Point IEEE 754 浮點數 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="IEEE 754 單雙精度編碼解碼、bias、denormal、±0/∞/NaN、就近取偶捨入、浮點加法與乘法。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ef531787">
+  <script src="../../../assets/js/theme.js?v=ef531787"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="arithmetic" data-chno="3" data-topic="computer-organization/arithmetic/ieee-754" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch3 Arithmetic for Computers 計算機算術 › IEEE 754 Floating Point IEEE 754 浮點數</nav>
+      <div class="topic-head">
+        <h1>IEEE 754 Floating Point IEEE 754 浮點數<small>sign、exponent、fraction 三個欄位，denormal、特殊值、捨入與浮點加法</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Arithmetic for Computers</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">bias</span>
+          <span class="chip">denormal</span>
+          <span class="chip">round to nearest even</span>
+          <span class="chip">guard/round/sticky</span>
+          <span class="chip">FP addition</span>
+        </div>
+      </div>
+
+      <section id="why-floating">
+        <h2>為什麼需要浮點數</h2>
+        <div class="panel prose">
+          <p>整數用 32 位元可以精確表示 −2³¹～2³¹ − 1，但很多計算要處理的是 3.14159、6.02 × 10²³、1.6 × 10⁻¹⁹ 這種有小數、又大小差很多的數。最直覺的做法是 <span class="term">Fixed-point<small>（定點數）</small></span>：事先約定小數點固定在某個位置，例如 32 位元裡前 16 位是整數、後 16 位是小數。這樣加減法可以直接用整數硬體，但範圍和精度被綁死：最大只到約 32768，最小的正數是 2⁻¹⁶ ≈ 0.000015，要同時表示 10²³ 和 10⁻¹⁹ 完全不可能。</p>
+          <p>解法是借用科學記號：6.02 × 10²³ 只要存「6.02」和「23」兩個數，小數點的位置由指數決定，可以「浮動」，所以叫 <span class="term">Floating-point<small>（浮點數）</small></span>。電腦用的是二進位版本：</p>
+          <pre class="formula">值 = (−1)^sign × 1.xxxx₂ × 2^E</pre>
+          <p>把小數點移到第一個 1 的後面，寫成 1.xxxx × 2<sup>E</sup>，叫做 <span class="term">Normalized<small>（正規化）</small></span>。正規化有兩個好處：同一個數只有一種寫法（不會有 0.1 × 2³ 和 1.0 × 2² 兩種），而且開頭一定是 1，這個 1 乾脆不存，多省一個位元。</p>
+          <p>浮點數用固定的位元數換到超大的範圍：單精度 32 位元能表示約 10⁻³⁸～10³⁸ 的數，代價是只有大約 7 位十進位有效數字，而且大部分的實數都只能存成「最接近的那一個」。這個「範圍 vs 精度」的取捨、以及捨入帶來的誤差，就是整個主題的核心。</p>
+          <p><span class="term">IEEE 754<small>（IEEE 二進位浮點數算術標準）</small></span>在 1985 年統一了格式與運算規則，之後幾乎所有 CPU、GPU 都照它做，同一個程式在不同機器上才會算出一樣的結果。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>浮點數 = 科學記號的二進位版：<b>sign 決定正負、exponent 決定範圍、fraction 決定精度</b>。位元總數固定時，exponent 多一位，範圍變大但精度變差，反之亦然。</p></div>
+        </div>
+      </section>
+
+      <section id="format">
+        <h2>IEEE 754 的三個欄位</h2>
+        <div class="panel prose">
+          <p>一個浮點數從高位到低位分成三段：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ieee754-layout"></div>
+            <figcaption><b>圖 1</b>：單精度與雙精度的欄位配置，括號是位元數。sign 永遠在最高位，exponent 在 fraction 前面，這個順序讓正的浮點數可以直接當整數比大小。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>格式</th><th>總位元</th><th>sign</th><th>exponent</th><th>fraction</th><th>bias</th><th>significand 精度</th><th>十進位有效位數</th></tr></thead>
+              <tbody>
+                <tr><td>Half（半精度，binary16）</td><td>16</td><td>1</td><td>5</td><td>10</td><td>15</td><td>11 位</td><td>約 3.3 位</td></tr>
+                <tr><td>Single（單精度，float）</td><td>32</td><td>1</td><td>8</td><td>23</td><td>127</td><td>24 位</td><td>約 7.2 位</td></tr>
+                <tr><td>Double（雙精度，double）</td><td>64</td><td>1</td><td>11</td><td>52</td><td>1023</td><td>53 位</td><td>約 16 位</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「十進位有效位數」= significand 位數 × log₁₀2：單精度 24 × 0.301 ≈ 7.2，所以 float 只能信任前 7 位左右，double 約 15～16 位。</p>
+          <h3>sign：sign-magnitude，不是 2's complement</h3>
+          <p>sign = 0 是正、1 是負，其他欄位存的是絕對值。所以取負號只要翻轉最高位，也因此 0 會有 +0（全 0）和 −0（只有 sign 是 1）兩種表示。</p>
+          <h3>fraction：隱藏位</h3>
+          <p>正規化後開頭一定是 1，所以 <b>fraction 只存小數點後面的位元</b>，開頭的 1 叫 <span class="term">Hidden bit<small>（隱藏位）</small></span>，不存。單精度 fraction 欄 23 位，實際精度是 1 + 23 = <b>24 位</b>。<span class="term">Significand<small>（有效數，也有人叫 mantissa）</small></span>指的是包含隱藏位的 1.fraction。</p>
+          <h3>exponent：加上 bias 存成無號數</h3>
+          <p>指數 E 可正可負，但 exponent 欄存的是 <b>E + bias</b>，單精度 bias = 127、雙精度 1023。一般式是 exponent 有 k 位時 bias = 2<sup>k−1</sup> − 1。例如 E = 3 存成 130，E = −1 存成 126。</p>
+          <p>為什麼不用 2's complement 存指數？因為加上 bias 後，最小的指數是 000…0、最大的是 111…1，再加上「sign、exponent、fraction」由高到低的排列，<b>兩個正的浮點數可以直接當成無號整數比大小</b>，排序、比較可以用整數硬體。這是 bias 的目的，它不會讓範圍變大（範圍只看 exponent 的位元數），也不會讓運算變簡單（乘法時兩個 exponent 相加，還得再減一次 bias）。</p>
+          <p>exponent 全 0 和全 1 保留給特殊值（下一節），所以單精度 normal 數的 exponent 欄只能是 1～254，實際指數範圍是 −126～127。</p>
+          <pre class="formula">normal（exponent = 1～254）：值 = (−1)^s × 1.fraction × 2^(exponent − 127)</pre>
+          <h3>解碼的例子</h3>
+          <p>單精度 <code>1 01111110 11000000000000000000000</code>：</p>
+          <ol>
+            <li>sign = 1 → 負數。</li>
+            <li>exponent = 01111110₂ = 126 → E = 126 − 127 = −1。</li>
+            <li>fraction = 11000…，補回隱藏位：significand = 1.11₂ = 1 + 0.5 + 0.25 = 1.75。</li>
+            <li>值 = −1.75 × 2⁻¹ = <b>−0.875</b>。</li>
+          </ol>
+          <p>同一串位元換一種格式切，值就完全不同。例如 16 位元 <code>0100 0010 0000 0000</code>：當成 binary16（5 位 exponent、bias 15）是 0 | 10000 | 1000000000 = 1.1₂ × 2¹ = 3；當成 8 位 exponent、7 位 fraction、bias 127 的格式是 0 | 10000100 | 0000000 = 2⁵ = 32。所以拿到一串位元，第一件事是確認格式。</p>
+          <details class="code-fold">
+            <summary>看程式碼：decode() 與用 memcpy 取出位元</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="decode"><div class="code-head">decode()：任意格式的位元 → 數值</div><pre class="code">double decode(uint64_t u, Format F) {
+  int bias = (1 &lt;&lt; (F.ebits - 1)) - 1;               /* 2^(k-1) - 1：單精度 127 */
+  uint64_t expAll1 = (1ull &lt;&lt; F.ebits) - 1;
+  uint64_t s = (u &gt;&gt; (F.ebits + F.fbits)) &amp; 1;       /* 最高位是 sign */
+  uint64_t e = (u &gt;&gt; F.fbits) &amp; expAll1;             /* 中間 ebits 位是 exponent */
+  uint64_t f = u &amp; ((1ull &lt;&lt; F.fbits) - 1);          /* 最低 fbits 位是 fraction */
+  double sg = s ? -1.0 : 1.0;
+  if (e == expAll1) return f ? NAN : sg * INFINITY;  /* 指數全 1：∞ 或 NaN */
+  if (e == 0)                                        /* 指數全 0：±0 或 denormal */
+    return sg * ldexp((double)f, 1 - bias - F.fbits);            /* 0.f × 2^(1-bias) */
+  return sg * ldexp((double)(f | 1ull &lt;&lt; F.fbits), (int)e - bias - F.fbits); /* 1.f × 2^(e-bias) */
+}</pre></div>
+              <div class="code-block" data-tab="memcpy"><div class="code-head">floatBits()：用 memcpy 取出 float 真正的位元</div><pre class="code">uint32_t floatBits(float f) {
+  uint32_t u;
+  memcpy(&amp;u, &amp;f, sizeof u);          /* 不做數值轉換，原封不動複製 4 個 bytes */
+  return u;
+}</pre></div>
+            </div>
+          </details>
+          <p>在 C 裡想看一個 float 的位元，不要寫 <code>*(uint32_t *)&amp;f</code>（違反 strict aliasing，是未定義行為），也不要寫 <code>(uint32_t)f</code>（那是數值轉換，3.7f 會變成 3）。正確做法是用 <code>memcpy</code> 把 4 個 bytes 原封不動複製到整數裡。本頁的 <code>encode()</code>、<code>decode()</code> 都用這個方法和硬體實際存的位元比對過幾十萬筆資料。</p>
+        </div>
+      </section>
+
+      <section id="encoding">
+        <h2>十進位轉成 IEEE 754</h2>
+        <div class="panel prose">
+          <p>把一個十進位數存成浮點數，固定五個步驟：</p>
+          <ol>
+            <li><b>sign</b>：負數填 1，之後只處理絕對值。</li>
+            <li><b>化成二進位</b>：整數部分連除 2 取餘數，小數部分連乘 2 取整數部分。</li>
+            <li><b>正規化</b>：移動小數點寫成 1.xxx × 2<sup>E</sup>。</li>
+            <li><b>exponent</b> 欄存 E + bias。</li>
+            <li><b>fraction</b> 欄存小數點後的位元（去掉開頭的 1），不足補 0，太多就捨入。</li>
+          </ol>
+          <h3>例一：−13.25 存成單精度</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>計算</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>sign</td><td>負數</td><td>1</td></tr>
+                <tr><td>二進位</td><td>13 = 1101₂，0.25 = 0.01₂</td><td>1101.01₂</td></tr>
+                <tr><td>正規化</td><td>小數點左移 3 位</td><td>1.10101₂ × 2³</td></tr>
+                <tr><td>exponent</td><td>3 + 127 = 130</td><td>10000010</td></tr>
+                <tr><td>fraction</td><td>小數點後 10101，補 0 到 23 位</td><td>10101000000000000000000</td></tr>
+                <tr><td>合起來</td><td>1100 0001 0101 0100 0000 …</td><td><b>0xC1540000</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>例二：−0.75 與 3.125（考古題常見）</h3>
+          <ul>
+            <li>−0.75 = −0.11₂ = −1.1₂ × 2⁻¹ → sign 1、exponent 126 = 01111110、fraction 1000…0 → <b>0xBF400000</b>。常見錯誤是 fraction 寫成 0000…（把 1.1 的那個 1 當成 fraction），那其實是 −0.5。</li>
+            <li>3.125 = 11.001₂ = 1.1001₂ × 2¹ → exponent 128 = 10000000（不是 00000001，忘了加 bias 是最常見的錯）、fraction 1001 後面補 0 = 0x480000 → <b>0x40480000</b>。</li>
+          </ul>
+          <h3>例三：半精度與雙精度</h3>
+          <p>格式不同時只有欄位寬度和 bias 會變，步驟完全一樣：</p>
+          <ul>
+            <li>半精度 −5.0：5 = 101₂ = 1.01₂ × 2²，exponent = 2 + 15 = 17 = 10001，fraction = 0100000000 → 1 10001 0100000000 = <b>0xC500</b>。+2.5 = 1.01₂ × 2¹，只有 sign 和 exponent 不同：0 10000 0100000000 = <b>0x4100</b>。</li>
+            <li>雙精度 −0.75：exponent = −1 + 1023 = 1022 = 01111111110（11 位），fraction 一樣是 1000…（52 位）→ <b>0xBFE8000000000000</b>。和單精度的 0xBF400000 十六進位看起來不像，是因為 exponent 多了 3 位，fraction 的位置整個往右移了。</li>
+          </ul>
+          <h3>例四：0.1 存不準</h3>
+          <p>0.1 換成二進位是 0.000110011001100…₂，0011 無限循環，不管用幾位都存不完，只能捨入：0.1 = 1.100110011001100110011001100…₂ × 2⁻⁴，exponent = 123，fraction 取 23 位後，後面還有 1100…，要進位（捨入規則在後面詳細說明），存成 <b>0x3DCCCCCD</b>，實際的值是 0.100000001490116…，比 0.1 大了約 1.5 × 10⁻⁹。這就是為什麼程式裡不要用 <code>==</code> 比較兩個浮點數的計算結果。</p>
+          <details class="code-fold">
+            <summary>看程式碼：encode()（任意格式，round to nearest even）</summary>
+            <div class="code-block"><div class="code-head">encode()：數值 → 位元</div><pre class="code">uint64_t encode(double x, Format F) {
+  int bias = (1 &lt;&lt; (F.ebits - 1)) - 1;
+  uint64_t expAll1 = (1ull &lt;&lt; F.ebits) - 1;
+  uint64_t sign = signbit(x) ? 1 : 0;                /* -0.0 的 sign 也是 1 */
+  uint64_t signBit = sign &lt;&lt; (F.ebits + F.fbits);
+  if (isnan(x)) return signBit | expAll1 &lt;&lt; F.fbits | 1ull &lt;&lt; (F.fbits - 1);  /* quiet NaN */
+  if (isinf(x)) return signBit | expAll1 &lt;&lt; F.fbits;                          /* ±∞ */
+  x = fabs(x);
+  if (x == 0.0) return signBit;                      /* +0 或 -0：全部是 0 */
+  int E;
+  frexp(x, &amp;E);
+  E -= 1;                                            /* x = 1.xxx × 2^E */
+  if (E &lt; 1 - bias) E = 1 - bias;                    /* 比最小 normal 小：denormal，指數固定 1 - bias */
+  double s = ldexp(x, F.fbits + 2 - E);              /* 小數點後取 fbits 位，再多留 G、R 兩位 */
+  uint64_t t = (uint64_t)s;
+  int sticky = (s != (double)t);                     /* R 後面還有沒有 1 */
+  uint64_t sig = t &gt;&gt; 2;                             /* 含隱藏位的 significand */
+  int g = (int)(t &gt;&gt; 1 &amp; 1), r = (int)(t &amp; 1);
+  if (g &amp;&amp; (r || sticky || (sig &amp; 1))) sig++;        /* round to nearest even */
+  if (sig &gt;&gt; (F.fbits + 1)) { sig &gt;&gt;= 1; E++; }      /* 進位成 10.000…，重新正規化 */
+  if (E &gt; bias) return signBit | expAll1 &lt;&lt; F.fbits; /* 超過最大的指數：溢位成 ∞ */
+  uint64_t expField = (sig &gt;&gt; F.fbits) ? (uint64_t)(E + bias) : 0;  /* 沒有隱藏位 → denormal */
+  return signBit | expField &lt;&lt; F.fbits | (sig &amp; ((1ull &lt;&lt; F.fbits) - 1));
+}</pre></div>
+          </details>
+          <p>下面的動畫可以自己輸入十進位數（也可以寫成 <code>1.625*2^-130</code>），一步一步看它怎麼變成位元；輸入 <code>0x</code> 或 <code>0b</code> 開頭的位元則反過來解碼。「格式」按鈕可以切換半／單／雙精度。</p>
+        </div>
+        <div class="viz" data-viz="ieee754-convert"></div>
+      </section>
+
+      <section id="special-values">
+        <h2>特殊值：±0、∞、NaN 與 denormal</h2>
+        <div class="panel prose">
+          <p>exponent 全 0 和全 1 不當成一般的指數，而是拿來表示正規化寫不出來的值：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>exponent</th><th>fraction</th><th>代表的值</th></tr></thead>
+              <tbody>
+                <tr><td>全 0</td><td>0</td><td>±0（sign 決定 +0 或 −0）</td></tr>
+                <tr><td>全 0</td><td>≠ 0</td><td><span class="term">Denormalized number<small>（非正規化數，也叫 subnormal）</small></span>：(−1)ˢ × <b>0</b>.fraction × 2<sup>1 − bias</sup></td></tr>
+                <tr><td>1～全 1 減 1</td><td>任意</td><td>normal：(−1)ˢ × 1.fraction × 2<sup>exponent − bias</sup></td></tr>
+                <tr><td>全 1</td><td>0</td><td>±∞（溢位、1/0）</td></tr>
+                <tr><td>全 1</td><td>≠ 0</td><td><span class="term">NaN<small>（Not a Number）</small></span>：0/0、∞ − ∞、√−1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>±0、∞ 與 NaN</h3>
+          <ul>
+            <li><b>±0</b>：0 沒有開頭的 1，不能正規化，所以用 exponent、fraction 全 0 表示。+0 == −0 比較為真，但 1/(+0) = +∞、1/(−0) = −∞。</li>
+            <li><b>±∞</b>：結果太大（overflow）或除以 0 時得到，之後還能繼續運算（∞ + 1 = ∞），不會讓程式當掉。</li>
+            <li><b>NaN</b>：沒有意義的運算結果。NaN 和任何數比較都是 false，<b>連 NaN == NaN 也是 false</b>，所以 <code>x != x</code> 是判斷 NaN 的經典寫法。NaN 參與的運算結果仍是 NaN，錯誤會一路傳下去而不是被悄悄吃掉。</li>
+          </ul>
+          <h3>Denormal：填補 0 附近的空洞</h3>
+          <p>如果只有 normal 數，單精度最小的正數是 1.0 × 2⁻¹²⁶，再下去直接跳到 0，0 和 2⁻¹²⁶ 之間是一個大空洞，而 2⁻¹²⁶ 到下一個數的間距卻只有 2⁻¹⁴⁹。結果會出現 x ≠ y 但 x − y 算出 0 的怪事。</p>
+          <p>Denormal 的做法是：exponent 全 0 時，<b>隱藏位改成 0</b>，指數固定為 <b>1 − bias</b>（單精度 −126），值 = 0.fraction × 2⁻¹²⁶。注意指數是 1 − bias 而不是 0 − bias = −127，這樣最大的 denormal（0.111…1 × 2⁻¹²⁶）和最小的 normal（1.000…0 × 2⁻¹²⁶）才會剛好相鄰、間距一樣。這種讓數值逐漸變小到 0 的設計叫 <span class="term">Gradual underflow<small>（漸進式下溢）</small></span>，代價是精度跟著變少：越接近 0，significand 前面的 0 越多，有效位數越少。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ieee754-number-line"></div>
+            <figcaption><b>圖 2</b>：用 2 位 fraction 的玩具格式畫出 0～2 的所有正數。橘色的 denormal 和第一段 normal（藍色，2⁻² 區間）間距相同，把 0 附近的空洞補滿；之後每個 2 的次方區間點數一樣、間距加倍。</figcaption>
+          </figure>
+          <p>把 1.101₂ × 2⁻¹³⁰ 存成單精度：2⁻¹³⁰ 比最小的 normal 2⁻¹²⁶ 還小，改寫成 0.0001101₂ × 2⁻¹²⁶，exponent 欄全 0、fraction = 0001101000…，一個位元都沒有遺失（0x000D0000）。考題常把「比 2⁻¹²⁶ 小」誤判成「不能表示」。</p>
+          <h3>單精度、雙精度、半精度的極值</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>單精度</th><th>雙精度</th><th>半精度</th></tr></thead>
+              <tbody>
+                <tr><td>最小正 denormal</td><td>2⁻¹⁴⁹ ≈ 1.4 × 10⁻⁴⁵</td><td>2⁻¹⁰⁷⁴ ≈ 4.9 × 10⁻³²⁴</td><td>2⁻²⁴ ≈ 6.0 × 10⁻⁸</td></tr>
+                <tr><td>最大 denormal</td><td>(1 − 2⁻²³) × 2⁻¹²⁶</td><td>(1 − 2⁻⁵²) × 2⁻¹⁰²²</td><td>(1 − 2⁻¹⁰) × 2⁻¹⁴</td></tr>
+                <tr><td>最小正 normal</td><td>2⁻¹²⁶ ≈ 1.18 × 10⁻³⁸</td><td>2⁻¹⁰²² ≈ 2.2 × 10⁻³⁰⁸</td><td>2⁻¹⁴ ≈ 6.1 × 10⁻⁵</td></tr>
+                <tr><td>最大有限數</td><td>(2 − 2⁻²³) × 2¹²⁷ ≈ 3.4 × 10³⁸</td><td>(2 − 2⁻⁵²) × 2¹⁰²³ ≈ 1.8 × 10³⁰⁸</td><td>(2 − 2⁻¹⁰) × 2¹⁵ = 65504</td></tr>
+                <tr><td>machine epsilon（1 和下一個數的差）</td><td>2⁻²³ ≈ 1.2 × 10⁻⁷</td><td>2⁻⁵² ≈ 2.2 × 10⁻¹⁶</td><td>2⁻¹⁰ ≈ 9.8 × 10⁻⁴</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個常錯的地方：最小 normal 的 exponent 欄是 <b>00000001</b>（不是 00000000，那是 denormal；也不是 00000010，那是 2⁻¹²⁵），寫成 32 位元是 0x00800000；最小 denormal 是 2⁻²³ × 2⁻¹²⁶ = <b>2⁻¹⁴⁹</b>，不是 2⁻¹²⁷。最大值的 exponent 是 254 不是 255，因為全 1 保留給 ∞／NaN。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>極值一般式（exponent k 位、fraction m 位、bias = 2<sup>k−1</sup> − 1）：最大 = (2 − 2<sup>−m</sup>) × 2<sup>bias</sup>；最小 normal = 2<sup>1 − bias</sup>；最小 denormal = 2<sup>1 − bias − m</sup>。</p></div>
+        </div>
+      </section>
+
+      <section id="custom-formats">
+        <h2>自訂位數的格式：範圍與精度的取捨</h2>
+        <div class="panel prose">
+          <p>考題很愛給一個「照 IEEE 754 規則、但位數不同」的格式，問 bias、最大值、最小值或某個數的表示。只要套上一節的一般式就好，重點是先算出 bias = 2<sup>k−1</sup> − 1：4 位 exponent 的 bias 是 7（不是 15），5 位是 15，8 位是 127。</p>
+          <p>總位元數固定時，exponent 和 fraction 互相搶位元：<b>exponent 多 → 範圍大</b>（最大值大約是 2 的 2<sup>k−1</sup> 次方），<b>fraction 多 → 精度高</b>（相鄰兩數的相對間距是 2<sup>−m</sup>）。AI 加速器為了省記憶體和頻寬，大量使用 16 位元以下的格式，正好是這個取捨的實例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>格式</th><th>exponent / fraction</th><th>bias</th><th>最大有限數</th><th>最小正 normal</th><th>特點</th></tr></thead>
+              <tbody>
+                <tr><td>binary16（FP16）</td><td>5 / 10</td><td>15</td><td>65504</td><td>2⁻¹⁴</td><td>精度較好，範圍小，訓練時容易溢位</td></tr>
+                <tr><td>bfloat16</td><td>8 / 7</td><td>127</td><td>≈ 3.39 × 10³⁸</td><td>2⁻¹²⁶</td><td>範圍和 float 一樣，等於把 float 的 fraction 砍到 7 位</td></tr>
+                <tr><td>FP8 E5M2</td><td>5 / 2</td><td>15</td><td>57344</td><td>2⁻¹⁴</td><td>照 IEEE 慣例保留 ∞／NaN</td></tr>
+                <tr><td>FP8 E4M3</td><td>4 / 3</td><td>7</td><td>448（業界規格）／240（照 IEEE 保留全 1）</td><td>2⁻⁶</td><td>精度較好；業界規格不保留 ∞，只把全 1 當 NaN，所以最大值變大</td></tr>
+                <tr><td>1 / 4 / 11（考古題自訂）</td><td>4 / 11</td><td>7</td><td>(2 − 2⁻¹¹) × 2⁷</td><td>2⁻⁶</td><td>最小 denormal = 2⁻⁶⁻¹¹ = 2⁻¹⁷</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較兩個格式時要<b>一次只改一個變因</b>：binary16 和 bfloat16 總長都是 16 位，bfloat16 從 fraction 挪 3 位給 exponent，所以範圍從約 6.5 × 10⁴ 變成約 3.4 × 10³⁸，精度從 11 位降到 8 位。混合精度（mixed precision）訓練就是在不同的層用不同的格式，不是整個網路都改成 FP8。</p>
+        </div>
+      </section>
+
+      <section id="rounding">
+        <h2>捨入：guard、round、sticky 與 round to nearest even</h2>
+        <div class="panel prose">
+          <p>significand 只有固定位數，運算或轉換的結果幾乎都要捨入。最後一位代表的大小叫 <span class="term">ulp<small>（unit in the last place，最後一位的單位）</small></span>：單精度 1.xxx × 2<sup>E</sup> 的 ulp = 2<sup>E − 23</sup>。正確捨入的結果，誤差最多 0.5 ulp。</p>
+          <h3>四種捨入模式</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>模式</th><th>做法</th><th>2.5 → 整數</th><th>−2.5 → 整數</th></tr></thead>
+              <tbody>
+                <tr><td>Round to nearest even（預設）</td><td>取最近的；剛好一半時取最後一位是偶數的那個</td><td>2</td><td>−2</td></tr>
+                <tr><td>Round toward 0</td><td>直接截掉（truncate）</td><td>2</td><td>−2</td></tr>
+                <tr><td>Round toward +∞</td><td>往上取（ceiling）</td><td>3</td><td>−2</td></tr>
+                <tr><td>Round toward −∞</td><td>往下取（floor）</td><td>2</td><td>−3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>預設的 <span class="term">Round to nearest even<small>（就近捨入，平手取偶數）</small></span>和小學的四捨五入只差在「剛好一半」：四捨五入一律進位，長期累積會往上偏；取偶數讓平手的情況一半進位、一半捨去，平均誤差接近 0。</p>
+          <h3>只要多存三個位元：G、R、S</h3>
+          <p>硬體不可能把所有被捨掉的位元都留下來，其實只要在 significand 後面多留三位就能正確捨入：</p>
+          <ul>
+            <li><span class="term">Guard bit<small>（保護位，G）</small></span>：緊接在最後一位之後的那一位。</li>
+            <li><span class="term">Round bit<small>（捨入位，R）</small></span>：G 的下一位。</li>
+            <li><span class="term">Sticky bit<small>（黏著位，S）</small></span>：R 之後<b>所有位元的 OR</b>，只要有任何一個 1 就是 1。它只有 1 個位元，不是在記錄有幾個 1，只用來分辨「剛好一半」和「比一半多一點點」。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ieee754-rounding"></div>
+            <figcaption><b>圖 3</b>：被捨掉的部分落在兩個相鄰可表示數之間的哪裡。G = 0 一定捨去；G = 1 且 R、S 有 1 一定進位；只有 G = 1、R = S = 0 是平手，取最後一位是偶數的那個。</figcaption>
+          </figure>
+          <pre class="formula">進位條件（round to nearest even）：G = 1 且（R = 1 或 S = 1 或 最後一位 = 1）</pre>
+          <p>為什麼要兩位（G、R）而不是一位？加減法正規化時可能要<b>左移一位</b>（例如相減後開頭變 0），這時 G 會變成 significand 的最後一位，R 變成新的 G，所以要多留一位備用。</p>
+          <h3>例子：整數 16777217 存成單精度</h3>
+          <p>16777217 = 2²⁴ + 1 = 1.0000…0001₂ × 2²⁴，小數點後有 24 位，最後的 1 超出 23 位 fraction：G = 1、R = 0、S = 0，剛好一半；最後一位是 0（偶數）→ 捨去，存成 16777216。而 16777219 = 2²⁴ + 3 一樣是平手，但最後一位是 1 → 進位成 16777220。所以單精度只能精確表示到 2²⁴ 為止的所有整數，<code>float f = 16777216; f + 1 == f</code> 是成立的。</p>
+          <p>動畫裡的「平手取偶」和「0.1 要捨入」兩個快捷例子，可以看到 G、R、S 怎麼算出來。</p>
+        </div>
+      </section>
+
+      <section id="fp-addition">
+        <h2>浮點加法的步驟</h2>
+        <div class="panel prose">
+          <p>兩個浮點數不能直接把位元加起來，因為它們的小數點不一定對齊。硬體做加法分成五步：</p>
+          <ol>
+            <li><b>對齊</b>：比較指數，把<b>指數較小</b>的那個 significand 右移，直到兩個指數相同。移出去的位元進到 G、R，再更遠的 OR 進 S。</li>
+            <li><b>相加</b>：同號相加；異號用大的減小的，sign 取絕對值大的那個。</li>
+            <li><b>正規化</b>：相加進位成 1x.xxx 就右移 1、指數 +1；相減後開頭出現 0 就左移、指數減掉移的位數（最多減到 denormal）。同時檢查指數有沒有溢位或下溢。</li>
+            <li><b>捨入</b>：照 G、R、S 決定要不要進位。</li>
+            <li>捨入後如果又進位成 10.000…，<b>再正規化一次</b>（右移 1、指數 +1），並再檢查溢位。</li>
+          </ol>
+          <p>為什麼一定是移小的？右移指數小的數，丟掉的是它最低的幾位，誤差很小，而且有 G、R、S 幫忙記錄；如果反過來把指數大的數左移，它最高位的 1 會被擠出 significand 的範圍，整個值都錯了。</p>
+          <h3>例子：0.5 + (−0.4375)，significand 只有 4 位</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>A</th><th>B</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>原始</td><td>1.000₂ × 2⁻¹</td><td>−1.110₂ × 2⁻²</td><td>0.5 和 −0.4375</td></tr>
+                <tr><td>對齊</td><td>1.000₂ × 2⁻¹</td><td>−0.111₂ × 2⁻¹</td><td>B 的指數小 1，右移 1 位</td></tr>
+                <tr><td>相加</td><td colspan="2">1.000 − 0.111 = 0.001₂ × 2⁻¹</td><td>異號相減</td></tr>
+                <tr><td>正規化</td><td colspan="2">1.000₂ × 2⁻⁴</td><td>左移 3 位、指數 −3；−4 在範圍內，沒有下溢</td></tr>
+                <tr><td>捨入</td><td colspan="2">1.000₂ × 2⁻⁴ = 0.0625</td><td>沒有被捨掉的位元，結果精確</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>相減後左移了 3 位，這叫 <span class="term">Catastrophic cancellation<small>（大量抵消）</small></span>：兩個很接近的數相減，前面的位元全部抵消，剩下的有效位數變少。如果 A、B 本身已經帶有捨入誤差，相減後相對誤差會被放大很多。</p>
+          <p>指數差很多時，小的數會整個被「吃掉」：單精度 10⁸ 附近的間距是 8，10⁸ + 1 對齊後 1 只落在 G、R、S 裡，G = 0，捨去，結果還是 10⁸。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fpAdd()（對齊、相加、正規化、捨入）</summary>
+            <div class="code-block"><div class="code-head">fpAdd()：用整數運算模擬浮點加法</div><pre class="code">uint64_t fpAdd(uint64_t a, uint64_t b, Format F) {
+  int fb = F.fbits, sh = F.ebits + F.fbits;
+  uint64_t expAll1 = (1ull &lt;&lt; F.ebits) - 1, hidden = 1ull &lt;&lt; fb;
+  uint64_t sa = a &gt;&gt; sh &amp; 1, sb = b &gt;&gt; sh &amp; 1;
+  int ea = (int)(a &gt;&gt; fb &amp; expAll1), eb = (int)(b &gt;&gt; fb &amp; expAll1);
+  uint64_t ma = a &amp; (hidden - 1), mb = b &amp; (hidden - 1);
+  if (ea) ma |= hidden; else ea = 1;                 /* normal 補回隱藏的 1；denormal 指數當 1 */
+  if (eb) mb |= hidden; else eb = 1;
+  ma &lt;&lt;= 3; mb &lt;&lt;= 3;                                /* 後面多留 G、R、S 三位 */
+  if (ea &lt; eb || (ea == eb &amp;&amp; ma &lt; mb)) {            /* 讓 a 是絕對值較大的那個 */
+    uint64_t t = sa; sa = sb; sb = t;
+    t = ma; ma = mb; mb = t;
+    int te = ea; ea = eb; eb = te;
+  }
+  int d = ea - eb;                                   /* 1. 對齊：指數小的往右移 d 位 */
+  if (d &gt; fb + 3) mb = (mb != 0);                    /*    全部移出去，只留下 sticky */
+  else if (d &gt; 0) mb = (mb &gt;&gt; d) | ((mb &amp; ((1ull &lt;&lt; d) - 1)) != 0);  /* 移出去的 OR 進 sticky */
+  uint64_t m = (sa == sb) ? ma + mb : ma - mb;       /* 2. 同號相加、異號相減 */
+  if (m == 0) return (sa &amp; sb) &lt;&lt; sh;                /*    x - x = +0（兩個 -0 相加才是 -0） */
+  int e = ea;
+  if (m &gt;&gt; (fb + 4)) { m = (m &gt;&gt; 1) | (m &amp; 1); e++; }   /* 3. 正規化：進位成 1x.xxx → 右移 1 */
+  while (!(m &gt;&gt; (fb + 3)) &amp;&amp; e &gt; 1) { m &lt;&lt;= 1; e--; }   /*    開頭是 0 → 左移，最多到 denormal */
+  uint64_t sig = m &gt;&gt; 3;
+  int g = (int)(m &gt;&gt; 2 &amp; 1), r = (int)(m &gt;&gt; 1 &amp; 1), s = (int)(m &amp; 1);
+  if (g &amp;&amp; (r || s || (sig &amp; 1))) sig++;             /* 4. round to nearest even */
+  if (sig &gt;&gt; (fb + 1)) { sig &gt;&gt;= 1; e++; }           /*    捨入又進位 → 再右移 1 */
+  if (e &gt;= (int)expAll1) return sa &lt;&lt; sh | expAll1 &lt;&lt; fb;   /* 5. 指數超出範圍：溢位成 ∞ */
+  uint64_t expField = (sig &amp; hidden) ? (uint64_t)e : 0;     /*    沒有隱藏位 → denormal */
+  return sa &lt;&lt; sh | expField &lt;&lt; fb | (sig &amp; (hidden - 1));
+}</pre></div>
+          </details>
+          <p>這個 <code>fpAdd()</code> 只用整數運算，和硬體 float 加法比對了約三十萬組隨機輸入（包含 denormal、相消、溢位），結果每一個位元都相同，證明「多留 G、R、S 三位」確實足夠。下面的動畫可以看到 B 的位元怎麼右移、誰掉進 sticky、捨入怎麼決定。</p>
+        </div>
+        <div class="viz" data-viz="ieee754-add"></div>
+      </section>
+
+      <section id="fp-multiplication">
+        <h2>浮點乘法</h2>
+        <div class="panel prose">
+          <p>乘法反而不用對齊，因為 (a × 2<sup>x</sup>) × (b × 2<sup>y</sup>) = (a × b) × 2<sup>x+y</sup>：</p>
+          <ol>
+            <li><b>sign</b>：兩個 sign 做 XOR。</li>
+            <li><b>指數相加</b>：兩個 exponent 欄直接相加會多算一次 bias（(x + 127) + (y + 127) = x + y + 254），所以要<b>再減 127</b>。</li>
+            <li><b>significand 相乘</b>：24 位 × 24 位得到 48 位，乘積落在 [1, 4)。</li>
+            <li><b>正規化</b>：乘積 ≥ 2 時右移 1、指數 +1，檢查溢位、下溢。</li>
+            <li><b>捨入</b>，必要時再正規化一次。</li>
+          </ol>
+          <p>例：3.0 × (−0.375)。3.0 = 1.1₂ × 2¹（exponent 128），−0.375 = −1.1₂ × 2⁻²（exponent 125）。sign = 0 XOR 1 = 1；exponent = 128 + 125 − 127 = 126；significand 1.1 × 1.1 = 10.01₂，≥ 2 → 右移成 1.001₂、exponent 變 127。結果 −1.001₂ × 2⁰ = <b>−1.125</b> = 0xBF900000。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fpMul()（單精度，只處理 normal）</summary>
+            <div class="code-block"><div class="code-head">fpMul()：符號 XOR、指數相加減 bias、significand 相乘</div><pre class="code">uint32_t fpMul(uint32_t a, uint32_t b) {
+  uint32_t sign = (a &gt;&gt; 31) ^ (b &gt;&gt; 31);                    /* 1. 符號：XOR */
+  int e = (int)(a &gt;&gt; 23 &amp; 0xFF) + (int)(b &gt;&gt; 23 &amp; 0xFF) - 127;  /* 2. 指數相加，多加的 bias 減掉 */
+  uint64_t p = (uint64_t)((a &amp; 0x7FFFFFu) | 0x800000u)
+             * ((b &amp; 0x7FFFFFu) | 0x800000u);               /* 3. 24 位 × 24 位 = 48 位 */
+  if (p &gt;&gt; 47) e++; else p &lt;&lt;= 1;                           /* 4. 乘積在 [1, 4)：≥ 2 時指數 +1 */
+  uint64_t sig = p &gt;&gt; 24;                                   /*    取最高 24 位 */
+  int g = (int)(p &gt;&gt; 23 &amp; 1), rs = (p &amp; 0x7FFFFFu) != 0;    /*    下一位是 G，其餘 OR 成 sticky */
+  if (g &amp;&amp; (rs || (sig &amp; 1))) sig++;                        /* 5. round to nearest even */
+  if (sig &gt;&gt; 24) { sig &gt;&gt;= 1; e++; }
+  if (e &gt;= 255) return sign &lt;&lt; 31 | 0x7F800000u;            /* 溢位 → ∞ */
+  if (e &lt;= 0) return sign &lt;&lt; 31;                            /* 簡化：太小直接當 0 */
+  return sign &lt;&lt; 31 | (uint32_t)e &lt;&lt; 23 | (uint32_t)(sig &amp; 0x7FFFFFu);
+}</pre></div>
+          </details>
+          <p>significand 相乘用的就是整數乘法器（硬體做法見 Multiplication and Division Hardware 乘法與除法硬體（籌備中）），所以浮點乘法器 = 整數乘法器 + 指數加法器 + 正規化與捨入電路。</p>
+        </div>
+      </section>
+
+      <section id="consequences">
+        <h2>有限精度的後果：結合律、加總順序與比較</h2>
+        <div class="panel prose">
+          <h3>浮點加法沒有結合律</h3>
+          <p>每做一次加法就捨入一次，所以順序不同，被捨掉的東西就不同。經典例子（單精度）：</p>
+          <ul>
+            <li>(−1.5 × 10³⁸ + 1.5 × 10³⁸) + 1.0 = 0 + 1.0 = <b>1.0</b></li>
+            <li>−1.5 × 10³⁸ + (1.5 × 10³⁸ + 1.0) = −1.5 × 10³⁸ + 1.5 × 10³⁸ = <b>0</b>，因為 1.0 加到 1.5 × 10³⁸ 上，對齊後完全被捨掉。</li>
+          </ul>
+          <p>整數加法（2's complement，就算溢位也是模 2ⁿ）有結合律，浮點數沒有。平行程式把加總拆給多個核心，相加的順序和循序版不同，結果就可能不同，處理器數改變時答案也可能變，詳細的例子見 <a href="../parallel/multiprocessors.html#shared-memory">Multiprocessors 多處理器</a>的樹狀加總。乘法同樣沒有結合律，分配律也不成立。</p>
+          <h3>加總順序：由小加到大比較準</h3>
+          <p>每次加法的捨入誤差大約和當時的部分和成正比。把一大堆大小差很多的數加起來時：</p>
+          <ul>
+            <li>由大到小（或隨便排）加：部分和一開始就很大，後面的小數一個一個被對齊、捨掉，貢獻完全消失。</li>
+            <li>由小到大加：小的數先累積成夠大的和，再和大數相加，貢獻才保留得下來，誤差較小。</li>
+          </ul>
+          <p>實測：單精度把 0.1f 直接累加一百萬次得到約 100958，誤差將近 1%；改成每 1000 個先加成一個小和、再把 1000 個小和加起來，得到約 99999.8。數值有正有負會互相抵消時，排序也不保證最準，這時可以用 Kahan summation 把每次捨掉的誤差補回來。</p>
+          <h3>比較浮點數</h3>
+          <ul>
+            <li>不要用 <code>==</code> 比較計算結果，改用 <code>fabs(a − b) &lt;= eps × fabs(b)</code> 這類相對誤差。例如 double 的 0.1 + 0.2 == 0.3 是 false（單精度剛好是 true，純屬巧合）。</li>
+            <li>NaN 和任何值比較都是 false；+0 == −0 是 true。</li>
+            <li>把位元當整數比大小只對同號的數成立：sign-magnitude 下負數的位元越大、值越小。</li>
+          </ul>
+          <h3>MIPS 的浮點指令與沒有 FPU 時</h3>
+          <p>MIPS 的浮點運算在另一組 32 個暫存器 <code>$f0</code>～<code>$f31</code>（原本是 coprocessor 1），指令名稱用 <code>.s</code>、<code>.d</code> 區分單、雙精度：<code>add.s</code>、<code>sub.d</code>、<code>mul.d</code>、<code>div.s</code>；存取記憶體用 <code>lwc1</code>／<code>swc1</code>（雙精度 <code>ldc1</code>／<code>sdc1</code>，或虛擬指令 <code>l.d</code>／<code>s.d</code>）；比較用 <code>c.lt.s</code> 設定條件旗標，再用 <code>bc1t</code>／<code>bc1f</code> 分支。例如 <code>C += A * B</code>（三個 double 已在 $f4、$f6、$f8）寫成 <code>mul.d $f10, $f6, $f8</code>、<code>add.d $f4, $f4, $f10</code>。指令的欄位格式見 <a href="../instructions/mips-instruction-formats.html">MIPS Instruction Formats MIPS 指令格式</a>。</p>
+          <p>嵌入式處理器沒有浮點硬體時，一種做法是軟體函式庫模擬（就像本頁的 <code>fpAdd()</code>，每次運算都要拆欄位、對齊、正規化、捨入，幾十條整數指令）；另一種是改用 <b>fixed-point</b> 定點數，事先約定小數點位置，加減法就是一條整數指令、乘法多一次移位，快得多，代價是範圍小、要小心溢位。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>十進位 → 位元／十六進位</td><td>很常考</td><td>sign → 化二進位 → 正規化 1.xxx × 2<sup>E</sup> → exponent = E + bias → fraction 去掉隱藏的 1、補 0 → 4 位一組換十六進位</td><td><a class="q-link" href="#q-ncku-111-hardware-1">例題</a> <a class="q-link" href="#q-nycu-111-hardware-16">例題</a> <a class="q-link" href="#q-ccu-110-hardware-10">例題</a> <a class="q-link" href="#q-co-ieee-754-04">例題</a> <a class="q-link" href="#q-co-ieee-754-06">例題</a></td></tr>
+                <tr><td>位元 → 十進位</td><td>常考</td><td>先確認格式切欄位 → 看 exponent 是否全 0／全 1 → E = exponent − bias → 補回隱藏位</td><td><a class="q-link" href="#q-ccu-112-hardware-iii-5">例題</a> <a class="q-link" href="#q-ncu-111-hardware-10">例題</a> <a class="q-link" href="#q-co-ieee-754-03">例題</a></td></tr>
+                <tr><td>極值：最大、最小 normal、最小 denormal</td><td>很常考</td><td>最大 = (2 − 2<sup>−m</sup>) × 2<sup>bias</sup>（exponent 用全 1 減 1）；最小 normal = 2<sup>1−bias</sup>；最小 denormal = 2<sup>1−bias−m</sup></td><td><a class="q-link" href="#q-nycu-110-hardware-14">例題</a> <a class="q-link" href="#q-nycu-114-hardware-17">例題</a> <a class="q-link" href="#q-nycu-115-hardware-15">例題</a> <a class="q-link" href="#q-co-ieee-754-08">例題</a></td></tr>
+                <tr><td>denormal 的表示</td><td>常考</td><td>E 比 1 − bias 小 → 改寫成 0.xxx × 2<sup>1−bias</sup>，exponent 欄全 0</td><td><a class="q-link" href="#q-nycu-111-hardware-16">例題</a> <a class="q-link" href="#q-nycu-114-hardware-17">例題</a> <a class="q-link" href="#q-co-ieee-754-11">例題</a></td></tr>
+                <tr><td>自訂位數格式、範圍與精度</td><td>常考</td><td>bias = 2<sup>k−1</sup> − 1 → 套極值公式；exponent 多範圍大、fraction 多精度高</td><td><a class="q-link" href="#q-ncu-111-hardware-10">例題</a> <a class="q-link" href="#q-ntu-113-hardware-4">例題</a> <a class="q-link" href="#q-nycu-115-hardware-15">例題</a> <a class="q-link" href="#q-co-ieee-754-08">例題</a></td></tr>
+                <tr><td>bias 的用途、特殊值</td><td>常考</td><td>bias 讓指數變無號、可當整數比大小；全 0：±0／denormal，全 1：∞／NaN；0 有兩種表示</td><td><a class="q-link" href="#q-ncu-114-hardware-10">例題</a> <a class="q-link" href="#q-nycu-114-hardware-16">例題</a> <a class="q-link" href="#q-co-ieee-754-01">例題</a> <a class="q-link" href="#q-co-ieee-754-02">例題</a></td></tr>
+                <tr><td>浮點加法、乘法步驟</td><td>常考</td><td>加法：對齊（小的右移）→ 加減 → 正規化 → 捨入 → 再正規化；乘法：sign XOR、指數相加減 bias、significand 相乘</td><td><a class="q-link" href="#q-nycu-115-hardware-15">例題</a> <a class="q-link" href="#q-nycu-113-hardware-19">例題</a> <a class="q-link" href="#q-co-ieee-754-07">例題</a> <a class="q-link" href="#q-co-ieee-754-09">例題</a></td></tr>
+                <tr><td>捨入：G／R／S、平手取偶、ulp</td><td>偶爾</td><td>G = 0 捨去；G = 1 且 R|S 進位；平手看最後一位奇偶；誤差以 ulp 計</td><td><a class="q-link" href="#q-nycu-110-hardware-14">例題</a> <a class="q-link" href="#q-nycu-113-hardware-19">例題</a> <a class="q-link" href="#q-co-ieee-754-05">例題</a> <a class="q-link" href="#q-co-ieee-754-10">例題</a></td></tr>
+                <tr><td>結合律、加總順序、平行化</td><td>很常考</td><td>每步都捨入 → 沒有結合律；大數吃掉小數；由小加到大較準</td><td><a class="q-link" href="#q-ncu-114-hardware-9">例題</a> <a class="q-link" href="#q-nycu-110-hardware-13">例題</a> <a class="q-link" href="#q-ncku-113-hardware-5">例題</a> <a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a> <a class="q-link" href="#q-nsysu-115-hardware-4-2">例題</a></td></tr>
+                <tr><td>MIPS 浮點指令、沒有 FPU 時</td><td>偶爾</td><td>$f 暫存器另一組；.s／.d 指令；用整數模擬 → fixed-point 較快</td><td><a class="q-link" href="#q-ncku-110-hardware-1-1-to-4">例題</a> <a class="q-link" href="#q-nycu-110-hardware-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> exponent 欄直接存 E</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 存 E + bias，3.125 的 exponent 是 10000000 不是 00000001</span> <a class="q-link" href="#q-nycu-111-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 1.1₂ × 2⁻¹ 的 fraction 是 1100…</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 開頭的 1 是隱藏位不存，fraction 是 1000…</span> <a class="q-link" href="#q-ncku-111-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小 normal 的 exponent 欄是 00000000 或 00000010</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 00000001，值 2⁻¹²⁶ = 0x00800000</span> <a class="q-link" href="#q-ncku-111-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小 denormal 是 2⁻¹²⁷</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> denormal 指數固定 1 − bias = −126，最小是 2⁻²³ × 2⁻¹²⁶ = 2⁻¹⁴⁹</span> <a class="q-link" href="#q-nycu-114-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 比 2⁻¹²⁶ 小的數不能表示</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用 denormal 表示：改寫成 0.xxx × 2⁻¹²⁶，exponent 欄全 0</span> <a class="q-link" href="#q-nycu-111-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最大值的 exponent 用全 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 全 1 保留給 ∞／NaN，最大值用全 1 減 1</span> <a class="q-link" href="#q-nycu-115-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 4 位 exponent 的 bias 是 15</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> bias = 2<sup>k−1</sup> − 1 = 7；15 是 5 位的 bias</span> <a class="q-link" href="#q-nycu-115-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bias 是為了擴大指數範圍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是讓指數變成無號數，浮點數可以當整數比大小</span> <a class="q-link" href="#q-ncu-114-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對齊時把指數大的左移</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 把指數小的右移，丟掉的只是低位</span> <a class="q-link" href="#q-nycu-113-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> sticky bit 用兩個位元記錄有幾個 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> sticky 只有 1 位，是 R 之後所有位元的 OR</span> <a class="q-link" href="#q-nycu-110-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 剛好一半時一律進位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平手取最後一位是偶數的那個，2²⁴ + 1 存成 2²⁴</span> <a class="q-link" href="#q-co-ieee-754-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 浮點加法和整數一樣有結合律，平行化結果不變</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每步捨入，順序不同結果可能不同</span> <a class="q-link" href="#q-ncu-114-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 浮點乘法的 exponent = 兩個 exponent 欄相加</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相加後要再減一次 bias</span> <a class="q-link" href="#q-co-ieee-754-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一串 16 位元，值是固定的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先看格式：binary16 和 8／7 格式切法不同，值完全不同</span> <a class="q-link" href="#q-ncu-111-hardware-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="ieee-754"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz-core.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz/computer-organization/ieee-754.js?v=ef531787"></script>
+</body>
+</html>

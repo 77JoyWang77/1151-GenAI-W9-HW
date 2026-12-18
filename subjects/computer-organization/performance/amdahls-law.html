@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amdahl's Law Amdahl 定律 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="Amdahl 定律：部分改良的加速與上限、反推所需倍數、多項改良、平行化與 Gustafson 定律。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ef531787">
+  <script src="../../../assets/js/theme.js?v=ef531787"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="performance" data-chno="1" data-topic="computer-organization/performance/amdahls-law" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch1 Computer Abstractions and Performance 計算機概論與效能 › Amdahl's Law Amdahl 定律</nav>
+      <div class="topic-head">
+        <h1>Amdahl's Law Amdahl 定律<small>改良一部分，整體能快多少、最多快多少</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Computer Abstractions and Performance</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">speedup</span>
+          <span class="chip">上限</span>
+          <span class="chip">平行化</span>
+          <span class="chip">Gustafson</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要 Amdahl 定律</h2>
+        <div class="panel prose">
+          <p>假設你每天通勤 60 分鐘：走路到車站 18 分鐘、坐捷運 42 分鐘。如果捷運突然快了 3 倍，通勤會變成 18 + 14 = 32 分鐘，快了不到 2 倍；就算捷運快到瞬間抵達，你還是得走那 18 分鐘，最多只能快 60 ÷ 18 ≈ 3.3 倍。電腦也一樣：硬體設計者常常只能改良其中一部分（浮點單元、快取、某類指令、可以平行的程式片段），整體會快多少，取決於<b>那一部分原本佔了多少時間</b>。</p>
+          <p><span class="term">Amdahl's Law<small>（Amdahl 定律）</small></span>就是用來回答這個問題的公式：改良一部分之後整體的 <span class="term">Speedup<small>（加速比）</small></span>是多少、最多能快多少。它是計算機組織裡最常用的「估算工具」，考題幾乎每年都會出現，常見的包裝有：</p>
+          <ul>
+            <li>某個模組佔 40% 時間，快了 10 倍，整體快幾倍？</li>
+            <li>只改某一類指令的 CPI，能不能讓程式快 2 倍？</li>
+            <li>程式 80% 可以平行，用 8 個核心快幾倍？要快 2 倍需要幾個核心？</li>
+            <li>兩種改良方案只能選一個，選哪一個？</li>
+          </ul>
+          <p>先複習 speedup 的定義：效能是執行時間的倒數，所以</p>
+          <pre class="formula">speedup = 改良前的執行時間 ÷ 改良後的執行時間 = 改良後的效能 ÷ 改良前的效能</pre>
+          <p>speedup = 1.25 代表新的時間是原本的 1 ÷ 1.25 = 80%。執行時間本身怎麼由 IC、CPI、時脈算出來，見 <a href="cpu-performance.html#cpu-time">CPU Time and CPI CPU 時間與 CPI</a>；這一頁專注在「只改一部分」的效果。</p>
+        </div>
+      </section>
+
+      <section id="formula">
+        <h2>公式：改良一部分，整體快多少</h2>
+        <div class="panel prose">
+          <p>把改良前的總執行時間當成 1，分成兩塊：</p>
+          <ul>
+            <li><b>會被改良的部分</b>：佔原本執行時間的比例 <b>f</b>（fraction enhanced）。</li>
+            <li><b>沒被改良的部分</b>：佔 1 − f，改良前後時間完全不變。</li>
+          </ul>
+          <p>被改良的部分快了 <b>s</b> 倍（speedup enhanced），時間從 f 變成 f ÷ s。新的總時間就是兩塊相加：</p>
+          <pre class="formula">新時間 = (1 − f) + f ÷ s
+speedup = 1 ÷ [ (1 − f) + f ÷ s ]
+上限（s → ∞）= 1 ÷ (1 − f)</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>整體的改善受限於沒被改良的那部分</b>。f 是<b>執行時間</b>的比例，不是指令數、程式碼行數或運算次數的比例。</p></div>
+          <h3>例子：f = 0.3</h3>
+          <p>某程式 30% 的時間在做浮點運算，換不同快的浮點單元：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>浮點快 s 倍</th><th>新時間 = 0.7 + 0.3 ÷ s</th><th>speedup</th><th>解讀</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>0.7 + 0.15 = 0.85</td><td>1.176</td><td>時間少 15%</td></tr>
+                <tr><td>3</td><td>0.7 + 0.1 = 0.8</td><td>1.25</td><td>時間少 20%</td></tr>
+                <tr><td>5</td><td>0.7 + 0.06 = 0.76</td><td>1.316</td><td>浮點快 5 倍，整體只快 32%</td></tr>
+                <tr><td>10</td><td>0.7 + 0.03 = 0.73</td><td>1.370</td><td>s 再加倍，只多 4%</td></tr>
+                <tr><td>30</td><td>0.7 + 0.01 = 0.71</td><td>1.408</td><td>已經是上限的 98.6%</td></tr>
+                <tr><td>∞</td><td>0.7</td><td>1.429</td><td>上限 = 1 ÷ 0.7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amdahl-before-after"></div>
+            <figcaption><b>圖 1</b>：灰色是沒被改良的 0.7，藍色是可以改良的 0.3，綠色是改良後剩下的時間。s 越大綠色越短，但灰色的 0.7 永遠在，所以整體最多快 1 ÷ 0.7 ≈ 1.429 倍。</figcaption>
+          </figure>
+          <h3>「時間減少多少 %」和「快幾倍」不一樣</h3>
+          <p>上表 s = 3 時新時間是 0.8：<b>執行時間減少 20%</b>，<b>speedup 是 1.25</b>（效能提升 25%）。兩個數字都對，但題目問的是哪一個要看清楚。常見的說法對照：</p>
+          <ul>
+            <li>「執行時間變成原本的 80%」「執行時間減少 20%」→ 新時間 = 0.8。</li>
+            <li>「快 1.25 倍」「speedup = 1.25」「效能提升 25%」→ 舊時間 ÷ 新時間 = 1.25。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：amdahl() 與 amdahlLimit()</summary>
+            <div class="code-block"><div class="code-head">amdahl()、amdahlLimit()：部分改良的 speedup 與上限</div><pre class="code">/* 比例 f 的時間快了 s 倍，其他 1 - f 不變 */
+double amdahl(double f, double s) {
+  double unchanged = 1 - f;              /* 沒被改良的部分，時間不變 */
+  double improved = f / s;               /* 被改良的部分，時間變成 1/s */
+  double newTime = unchanged + improved; /* 原本時間當 1 */
+  return 1 / newTime;                    /* speedup = 舊時間 ÷ 新時間 */
+}
+
+/* s 趨近無限大時的上限；f = 1 沒有上限，回傳 -1 */
+double amdahlLimit(double f) {
+  if (f &gt;= 1) return -1;
+  return 1 / (1 - f);                    /* 被改良的部分變成 0，只剩 1 - f */
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：Amdahl 定律計算器</h2>
+        <div class="panel prose">
+          <p>長條代表執行時間（原本當 1），每一步把被改良的部分縮短，算出新時間、speedup 和上限，最後畫出 speedup 隨加速倍數變化的曲線，紅色虛線是漸近上限。</p>
+          <ul>
+            <li><b>比例:倍數</b>：比例可寫 0.4 或 40%，倍數是被改良部分快了幾倍。多項改良用逗號隔開（最多 4 段），例如 <code>0.2:4, 0.1:2</code>，比例加起來不能超過 100%。按「計算」。</li>
+            <li><b>平行化</b>：填可平行比例 p、核心數 n（1～1024），可再填「每加倍通訊 %」（核心數每加倍，多出原本時間的幾 %），畫出 speedup–n 曲線。</li>
+            <li><b>Gustafson 對照</b>：把 p 當成在 n 核心上量到的平行比例，和 Amdahl 的結果並排比較。</li>
+            <li>快捷例子：「40% 快 10 倍」；「二選一」是 60% 快 1.5 倍與 15% 快 8 倍；「能快 2 倍嗎」是只有 40% 可平行時給 64 核；「加通訊成本」看 speedup 什麼時候開始往下掉。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="amdahl-calc"></div>
+      </section>
+
+      <section id="reverse">
+        <h2>反推：要快幾倍、要佔多少比例</h2>
+        <div class="panel prose">
+          <p>考題常反過來問：目標是整體快 S 倍，被改良的部分要快幾倍？或者被改良的部分要佔多少時間？把公式移項即可。</p>
+          <h3>已知 f 與目標 S，求 s</h3>
+          <pre class="formula">(1 − f) + f ÷ s = 1 ÷ S   →   s = f ÷ [ 1 ÷ S − (1 − f) ]
+可行的條件：1 ÷ S > 1 − f，也就是 S < 1 ÷ (1 − f)</pre>
+          <p>意思是：新時間的「預算」是 1 ÷ S，先扣掉不會變的 1 − f，剩下的才是被改良部分能用的時間。如果不變的部分就已經超過預算，s 再大也做不到。</p>
+          <p>例：f = 0.6（上限 1 ÷ 0.4 = 2.5 倍）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>目標 S</th><th>預算 1 ÷ S</th><th>扣掉 0.4 後</th><th>需要的 s</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>0.5</td><td>0.1</td><td>0.6 ÷ 0.1 = 6</td></tr>
+                <tr><td>2.4</td><td>0.4167</td><td>0.0167</td><td>0.6 ÷ 0.0167 = 36：快一點點目標就要多 6 倍的硬體</td></tr>
+                <tr><td>2.5</td><td>0.4</td><td>0</td><td>不可能（剛好等於上限，只有 s → ∞ 時逼近）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>已知 s 與目標 S，求 f</h3>
+          <pre class="formula">f = (1 − 1 ÷ S) ÷ (1 − 1 ÷ s)</pre>
+          <p>例：加速器只能讓某部分快 4 倍，要整體快 2 倍，f ≥ (1 − 0.5) ÷ (1 − 0.25) = <b>0.667</b>，被加速的部分至少要佔原本 2/3 的時間。平行化問「循序部分最多佔多少」也是同一條式子，s 換成核心數 n（見下面的平行化一節）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷「能不能快 S 倍」：先算上限 1 ÷ (1 − f)。上限 ≤ S 就直接答不可能，不用解方程式。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：requiredS() 與 requiredF()</summary>
+            <div class="code-block"><div class="code-head">requiredS()、requiredF()：反推需要的加速倍數與比例</div><pre class="code">/* 要讓整體快 target 倍，比例 f 的部分至少要快幾倍；做不到回傳 -1 */
+double requiredS(double f, double target) {
+  double budget = 1 / target - (1 - f);  /* 新時間扣掉不變的部分，留給被改良部分的時間 */
+  if (budget &lt;= 0) return -1;            /* 不變的部分就已經超過目標時間 */
+  return f / budget;
+}
+
+/* 部分快 s 倍，要讓整體快 target 倍，f 至少要多大 */
+double requiredF(double s, double target) {
+  return (1 - 1 / target) / (1 - 1 / s);
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="multiple">
+        <h2>多項改良：同時做、二選一、巢狀比例</h2>
+        <div class="panel prose">
+          <h3>同時做好幾項</h3>
+          <p>好幾個部分各自被改良時，把它們的新時間分別算出來再加總。前提是每個 f<sub>i</sub> 都是<b>原本總時間</b>的比例，而且彼此不重疊：</p>
+          <pre class="formula">新時間 = (1 − Σ f<sub>i</sub>) + Σ (f<sub>i</sub> ÷ s<sub>i</sub>)
+speedup = 1 ÷ 新時間</pre>
+          <p>例：A 部分佔 25% 快 5 倍、B 部分佔 35% 快 2 倍。新時間 = 0.4 + 0.05 + 0.175 = 0.625，speedup = <b>1.6</b>。只做 A 是 1 ÷ 0.8 = 1.25，只做 B 是 1 ÷ 0.825 ≈ 1.212，兩者相乘 ≈ 1.515 ≠ 1.6：<b>多項改良不能把各自的 speedup 相乘或相加</b>，要回到時間去加。</p>
+          <h3>二選一</h3>
+          <p>只能選一個方案時，各自代入公式比大小。倍數大的不一定贏，重點是比例。例：某程式浮點佔 50% 的時間，其中五分之一（佔總時間 10%）是開根號。</p>
+          <ul>
+            <li>方案一：所有浮點快 1.3 倍 → 1 ÷ (0.5 + 0.5 ÷ 1.3) ≈ <b>1.130</b>。</li>
+            <li>方案二：開根號快 10 倍 → f = 0.5 × 0.2 = 0.1，1 ÷ (0.9 + 0.01) ≈ <b>1.099</b>。</li>
+          </ul>
+          <p>方案一的倍數小得多，卻因為影響的比例大而勝出。</p>
+          <h3>巢狀比例要相乘</h3>
+          <p>上面的「開根號佔浮點時間的 20%」是<b>浮點時間的比例</b>，要先乘上浮點佔總時間的 50%，得到佔總時間的 10% 才能代入公式。直接把 20% 當 f 是這類題最常見的錯。</p>
+          <details class="code-fold">
+            <summary>看程式碼：amdahlMulti()</summary>
+            <div class="code-block"><div class="code-head">amdahlMulti()：多項不重疊的改良同時做</div><pre class="code">/* 多項改良同時做：f[i] 互不重疊，都是原本總時間的比例 */
+double amdahlMulti(const double f[], const double s[], int k) {
+  double newTime = 1;
+  for (int i = 0; i &lt; k; i++) {
+    newTime -= f[i];                     /* 拿掉這部分原本的時間 */
+    newTime += f[i] / s[i];              /* 換成加速後的時間 */
+  }
+  return 1 / newTime;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="time-fraction">
+        <h2>比例要用時間：和 CPI 表的換算</h2>
+        <div class="panel prose">
+          <p>題目常給「某類指令佔 20%」，這是<b>指令數</b>的比例。不同類指令的 CPI 不同，佔的<b>時間</b>比例也不同，要先換算：</p>
+          <pre class="formula">這類指令的時間比例 f = CPI<sub>k</sub> × 指令比例<sub>k</sub> ÷ 平均 CPI</pre>
+          <p>例：FP 指令佔 20%、CPI = 6；其他指令佔 80%、CPI = 1.5。平均 CPI = 0.2 × 6 + 0.8 × 1.5 = 2.4，FP 佔的時間 = 1.2 ÷ 2.4 = <b>50%</b>。把 FP 的 CPI 從 6 降到 3（FP 快 2 倍）：</p>
+          <ul>
+            <li>用 Amdahl：1 ÷ (0.5 + 0.5 ÷ 2) = <b>1.333</b>。</li>
+            <li>直接算 CPI：新 CPI = 0.2 × 3 + 1.2 = 1.8，2.4 ÷ 1.8 = <b>1.333</b>，兩種算法一致。</li>
+            <li>錯誤做法：拿 20% 當 f，得到 1 ÷ (0.8 + 0.1) ≈ 1.111，低估了。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amdahl-inst-vs-time"></div>
+            <figcaption><b>圖 2</b>：FP 只佔 20% 的指令，但每條要 6 個 cycle，佔了 50% 的時間。Amdahl 定律要用下面那條的比例。</figcaption>
+          </figure>
+          <p>有完整的 CPI 表時，其實不必經過 Amdahl：直接算新舊的總 cycle 數（或平均 CPI）相除最不容易出錯，「只改一類能不能快 n 倍」的判斷步驟在 <a href="cpu-performance.html#improve-one-class">CPU Time and CPI CPU 時間與 CPI</a> 的「只改良一類指令」一節已經整理過。兩個要注意的地方：</p>
+          <ul>
+            <li><b>時脈也變了</b>：Amdahl 公式假設改良不影響其他部分。如果改良讓 clock cycle time 變長 x%，所有部分都變慢，新時間要再乘上 (1 + x%)，見下面的 Make the Common Case Fast 一節。</li>
+            <li><b>改良後才量的比例</b>：如果題目說「在<b>新機器</b>上，加速模式佔執行時間的 40%，加速模式快 5 倍」，這個 40% 是新時間的比例，不能直接當 f。新時間當 1：沒加速的 0.6 原本也是 0.6，加速的 0.4 原本要 0.4 × 5 = 2，舊時間 = 2.6，speedup = <b>2.6</b>；換回原本的比例是 f = 2 ÷ 2.6 ≈ 76.9%。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：timeFraction() 與 fractionFromAfter()</summary>
+            <div class="code-block"><div class="code-head">timeFraction()、fractionFromAfter()：指令比例與改良後比例的換算</div><pre class="code">/* 指令比例換成時間比例：這類指令的 cycle ÷ 全部的 cycle */
+double timeFraction(double cpiK, double fracK, double cpiAvg) {
+  return cpiK * fracK / cpiAvg;
+}
+
+/* 改良後量到「加速模式」佔新時間的 g，加速 s 倍，換算原本的比例 f 與整體加速 */
+double fractionFromAfter(double g, double s, double *speedup) {
+  double oldTime = (1 - g) + g * s;      /* 新時間當 1，加速的部分原本要 g × s */
+  *speedup = oldTime;
+  return g * s / oldTime;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="parallel">
+        <h2>平行化：n 個核心的上限</h2>
+        <div class="panel prose">
+          <p>Amdahl 定律最有名的應用是平行化：程式中可以平行的部分佔 p（單核心上量的時間比例），平均分給 n 個核心，就是「比例 p 快了 n 倍」；只能一個核心做的循序部分 1 − p 不變。</p>
+          <pre class="formula">speedup(n) = 1 ÷ [ (1 − p) + p ÷ n ]
+上限（n → ∞）= 1 ÷ (1 − p)
+efficiency（效率）= speedup ÷ n</pre>
+          <p>例：p = 90%。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>核心數 n</th><th>2</th><th>4</th><th>8</th><th>16</th><th>64</th><th>1024</th></tr></thead>
+              <tbody>
+                <tr><td>speedup</td><td>1.818</td><td>3.077</td><td>4.706</td><td>6.400</td><td>8.767</td><td>9.913</td></tr>
+                <tr><td>效率</td><td>91%</td><td>77%</td><td>59%</td><td>40%</td><td>14%</td><td>1%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>只有 10% 的循序部分，16 核心就只剩 40% 的效率；1024 核心時 99% 的核心時間都在等，speedup 怎樣都超不過 10。要用好很多核心，循序部分必須小到 1% 甚至 0.1% 以下。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amdahl-speedup-n"></div>
+            <figcaption><b>圖 3</b>：三種可平行比例的 speedup–n 曲線（橫軸是對數刻度），灰色虛線是理想的 n 倍。p = 90% 的曲線在 10 附近就平了；p 從 90% 提高到 99%，1024 核心的 speedup 從 9.9 變成 91.2。</figcaption>
+          </figure>
+          <h3>反推核心數與循序比例</h3>
+          <ul>
+            <li><b>要快 S 倍需要幾個核心</b>：n = p ÷ [1 ÷ S − (1 − p)]。p = 0.9 要快 5 倍：n = 0.9 ÷ (0.2 − 0.1) = <b>9</b> 個核心；要快 10 倍：分母是 0，不可能。</li>
+            <li><b>給定 n 要快 S 倍，循序最多多少</b>：p = (1 − 1 ÷ S) ÷ (1 − 1 ÷ n)。直覺上 S 越接近 n，循序部分要求越嚴格。</li>
+            <li><b>比例由運算量算出</b>：題目給「1 次純量加法 + N × N 次矩陣加法」時，每次加法時間相同，循序比例就是 1 ÷ (1 + N<sup>2</sup>)。強擴展、弱擴展與負載不平衡的完整例子在 <a href="../parallel/multiprocessors.html#scaling">Multiprocessors 多處理器</a>。</li>
+          </ul>
+          <h3>加上通訊成本</h3>
+          <p>實際的平行程式還有核心之間交換資料、同步的成本，單核心時沒有。常見的模型是「核心數每加倍，多出原本時間的 c」，新時間 = (1 − p) + p ÷ n + c × log<sub>2</sub> n。例：p = 0.9、c = 0.5%：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>8</th><th>32</th><th>128</th><th>512</th></tr></thead>
+              <tbody>
+                <tr><td>沒有通訊</td><td>4.706</td><td>7.805</td><td>9.343</td><td>9.827</td></tr>
+                <tr><td>c = 0.5%</td><td>4.396</td><td>6.531</td><td>7.041</td><td>6.814</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有通訊成本時 speedup 在 n = 128 附近最高，之後平行省下的時間比通訊增加的少，<b>核心越多反而越慢</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：parallelSpeedup() 與 doublingOverhead()</summary>
+            <div class="code-block"><div class="code-head">parallelSpeedup()、doublingOverhead()：n 核心的 speedup 與加倍型通訊成本</div><pre class="code">/* 平行化：比例 p 可以平均分給 n 個核心，overhead 是額外的通訊時間（原本時間的比例） */
+double parallelSpeedup(double p, int n, double overhead) {
+  double newTime = (1 - p) + p / n + overhead;
+  return 1 / newTime;
+}
+
+/* 每次核心數加倍，通訊成本多 c（原本時間的比例） */
+double doublingOverhead(int n, double c) {
+  int times = 0;
+  while ((1 &lt;&lt; times) &lt; n) times++;      /* 加倍了幾次：log2(n)，不是 2 的冪次就進位 */
+  return times * c;
+}</pre></div>
+          </details>
+          <p>作業系統的角度（concurrency 與 parallelism、執行緒）見 <a href="../../operating-systems/processes/threads.html#parallelism">Threads and Multithreading Models 執行緒與多執行緒模型</a>。</p>
+        </div>
+      </section>
+
+      <section id="gustafson">
+        <h2>Gustafson 定律：問題跟著變大</h2>
+        <div class="panel prose">
+          <p>Amdahl 定律假設<b>問題大小固定</b>，用更多核心去縮短時間（strong scaling）。但實務上買了 64 核心的機器，通常是拿來跑更大的問題（更細的網格、更多資料），讓時間差不多、做的事變多（weak scaling）。<span class="term">Gustafson's Law<small>（Gustafson 定律）</small></span>描述的就是這種情況：</p>
+          <pre class="formula">在 n 核心上實際跑的時間當 1：循序 s、平行 1 − s
+同樣的工作給 1 個核心：s + (1 − s) × n
+scaled speedup = s + (1 − s) × n = n − s × (n − 1)</pre>
+          <p>例：在 64 核心的系統上量到循序部分佔 10%。scaled speedup = 0.1 + 0.9 × 64 = <b>57.7</b>，幾乎是線性成長、沒有上限。如果把同一個 10% 當成「單核心、問題大小固定」的循序比例套 Amdahl，64 核心只有 1 ÷ (0.1 + 0.9 ÷ 64) ≈ <b>8.77</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amdahl-vs-gustafson"></div>
+            <figcaption><b>圖 4</b>：同樣的 10%，Gustafson（橘）是一條直線，Amdahl（藍）被 1 ÷ 0.1 = 10 壓住。差別在 10% 是在哪裡量的、問題大小有沒有跟著變。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Amdahl</th><th>Gustafson</th></tr></thead>
+              <tbody>
+                <tr><td>固定什麼</td><td>總問題大小（strong scaling）</td><td>每個核心的工作量、執行時間（weak scaling）</td></tr>
+                <tr><td>比例在哪裡量</td><td>單核心上的執行時間</td><td>n 核心上的執行時間</td></tr>
+                <tr><td>公式</td><td>1 ÷ [(1 − p) + p ÷ n]</td><td>s + (1 − s) × n</td></tr>
+                <tr><td>n → ∞</td><td>趨近 1 ÷ (1 − p)</td><td>線性成長</td></tr>
+                <tr><td>給人的印象</td><td>平行化很快碰到天花板</td><td>大問題值得用很多核心</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩者並不矛盾：上例放大後的問題，在單核心上要跑 57.7，其中循序部分只佔 0.1 ÷ 57.7 ≈ 0.17%。把這個比例代回 Amdahl，64 核心得到的正好也是 57.7。問題變大時循序部分的佔比變小，Amdahl 的上限也跟著提高。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gustafson()</summary>
+            <div class="code-block"><div class="code-head">gustafson()：scaled speedup</div><pre class="code">/* Gustafson：在 n 核心上量到序列部分佔 s，同樣的工作給 1 個核心做要多久 */
+double gustafson(double s, int n) {
+  return s + (1 - s) * n;                /* 平行系統上的時間當 1 */
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="common-case">
+        <h2>Make the Common Case Fast 與其他應用</h2>
+        <div class="panel prose">
+          <p>Amdahl 定律最重要的設計啟示是 <span class="term">Make the Common Case Fast<small>（讓常見情況變快）</small></span>：把硬體資源花在佔執行時間最多的地方。快取讓 hit（大多數存取）很快、miss 慢一點沒關係；分支預測讓猜中（大多數分支）不用付代價；RISC 把常用的簡單指令做得很快。</p>
+          <h3>為罕見情況拖慢常見情況，整體會變慢</h3>
+          <p>假設某個罕見情況佔 10% 的時間，為了加速它多加的硬體讓 clock cycle time 變長。就算罕見情況完全不花時間：</p>
+          <ul>
+            <li>cycle time 變長 8%：新時間 = 0.9 × 1.08 = 0.972，只快 1.029 倍。</li>
+            <li>cycle time 變長 15%：新時間 = 0.9 × 1.15 = 1.035，<b>整體反而變慢 3.5%</b>。</li>
+          </ul>
+          <p>Amdahl 公式只處理「部分變快、其他不變」；當改良同時影響所有部分（時脈、每條指令的路徑），要把那個因素乘在整個新時間上。</p>
+          <h3>其他常見的包裝</h3>
+          <ul>
+            <li><b>加速器與資料搬移</b>：計算交給加速器快了 100 倍，但資料要先經過匯流排搬過去。搬移時間是「沒被改良的部分」，頻寬加倍只會讓搬移那段減半，整體延遲減少一定<b>小於</b> 50%。</li>
+            <li><b>異質多核心（big.LITTLE）</b>：只把效能關鍵的部分放到大核心加速，算時間時就是 Amdahl；算能量時要用<b>加速後的時間</b>乘上各自的功率，不能用原本的比例加權。功耗與能量的計算在 Power Wall and Multicore 功耗牆與多核心（籌備中）。</li>
+            <li><b>記憶體停頓</b>：處理器核心變快時，等記憶體的時間不變，所佔的比例越來越大，這也是 Amdahl 定律的一種表現，見 <a href="../memory-hierarchy/cache-performance.html">Cache Performance 快取效能</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>代公式求 speedup 與上限</td><td>很常考</td><td>speedup = 1 ÷ [(1 − f) + f ÷ s]；上限 1 ÷ (1 − f)；f 用時間比例</td><td><a class="q-link" href="#q-ncu-111-hardware-1">例題</a> <a class="q-link" href="#q-nsysu-115-hardware-2-2">例題</a> <a class="q-link" href="#q-co-amdahls-law-01">例題</a> <a class="q-link" href="#q-co-amdahls-law-02">例題</a></td></tr>
+                <tr><td>新時間比例、時間減少 %</td><td>常考</td><td>新時間 = (1 − f) + f ÷ s；減少 % = 1 − 新時間；speedup = 1 ÷ 新時間，三者分清楚</td><td><a class="q-link" href="#q-ncu-112-hardware-1">例題</a> <a class="q-link" href="#q-co-amdahls-law-03">例題</a></td></tr>
+                <tr><td>能不能快 S 倍、反推需要的 s 或 f</td><td>很常考</td><td>先算上限，≤ S 就不可能；可以時 s = f ÷ [1 ÷ S − (1 − f)]；有 CPI 表時直接比總 cycle 數</td><td><a class="q-link" href="#q-ntu-111-hardware-15">例題</a> <a class="q-link" href="#q-nycu-112-hardware-17">例題</a> <a class="q-link" href="#q-co-amdahls-law-04">例題</a></td></tr>
+                <tr><td>多項改良、二選一、巢狀比例</td><td>常考</td><td>比例都換成原本總時間的比例（巢狀要相乘）；同時做就把各段新時間相加；二選一各自代公式比大小</td><td><a class="q-link" href="#q-ncu-112-hardware-10">例題</a> <a class="q-link" href="#q-nycu-114-hardware-11">例題</a> <a class="q-link" href="#q-co-amdahls-law-05">例題</a></td></tr>
+                <tr><td>指令比例換成時間比例</td><td>很常考</td><td>f = CPI<sub>k</sub> × 指令比例<sub>k</sub> ÷ 平均 CPI；或直接算新舊 CPI 相除</td><td><a class="q-link" href="#q-ncu-110-hardware-8">例題</a> <a class="q-link" href="#q-co-amdahls-law-06">例題</a></td></tr>
+                <tr><td>平行化：n 核心 speedup、反推 n 或循序比例</td><td>很常考</td><td>speedup = 1 ÷ [(1 − p) + p ÷ n]；上限 1 ÷ (1 − p) 不到目標就無解；比例由運算量算時，每次運算時間相同</td><td><a class="q-link" href="#q-nsysu-110-hardware-2">例題</a> <a class="q-link" href="#q-nsysu-111-hardware-4">例題</a> <a class="q-link" href="#q-ntu-111-hardware-19">例題</a> <a class="q-link" href="#q-ccu-112-hardware-iii-8">例題</a> <a class="q-link" href="#q-co-amdahls-law-09">例題</a></td></tr>
+                <tr><td>平行化加上通訊成本</td><td>常考</td><td>新時間再加上 overhead（例如 c × log<sub>2</sub> n）；逐一算 n 找最大值</td><td><a class="q-link" href="#q-nsysu-113-hardware-1">例題</a> <a class="q-link" href="#q-co-amdahls-law-08">例題</a></td></tr>
+                <tr><td>Gustafson、scaled speedup</td><td>偶爾</td><td>比例在 n 核心上量的：s + (1 − s) × n；單核心上量、問題固定才用 Amdahl</td><td><a class="q-link" href="#q-co-amdahls-law-07">例題</a></td></tr>
+                <tr><td>Make the common case fast、改良拖慢時脈</td><td>偶爾</td><td>罕見情況 f 小，上限接近 1；cycle time 變長要乘在整個新時間上</td><td><a class="q-link" href="#q-nsysu-115-hardware-1-3">例題</a> <a class="q-link" href="#q-co-amdahls-law-10">例題</a></td></tr>
+                <tr><td>改良後量到的比例</td><td>偶爾</td><td>新時間當 1，加速部分乘回 s 得到舊時間；speedup = (1 − g) + g × s</td><td><a class="q-link" href="#q-co-amdahls-law-11">例題</a></td></tr>
+                <tr><td>異質核心、加速器、能量</td><td>偶爾（近年）</td><td>時間用 Amdahl；能量 = 各段加速後的時間 × 功率；平行化題的「指令比例」不等於時間比例</td><td><a class="q-link" href="#q-ccu-115-hardware-4">例題</a> <a class="q-link" href="#q-ntu-115-hardware-10">例題</a> <a class="q-link" href="#q-ntu-115-hardware-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 某類指令佔 25%，所以 f = 0.25</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> f 是執行時間的比例：CPI<sub>k</sub> × 指令比例 ÷ 平均 CPI</span> <a class="q-link" href="#q-ncu-110-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 開根號佔浮點時間的 25%，所以 f = 0.25</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 巢狀比例要相乘，換成佔總時間的比例</span> <a class="q-link" href="#q-ncu-112-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 新時間是 85%，所以快了 15%（或 speedup 0.85）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時間減少 15%，speedup = 1 ÷ 0.85 ≈ 1.176</span> <a class="q-link" href="#q-co-amdahls-law-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 核心或倍數夠多，總能快到目標</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 上限是 1 ÷ (1 − f)，目標超過上限就無解</span> <a class="q-link" href="#q-nsysu-111-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 其中一段快了 2 倍（頻寬加倍），整體時間就減半</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有那一段減半，其他部分不變，整體減少一定小於 50%</span> <a class="q-link" href="#q-ntu-115-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩項改良各快 1.25、1.21 倍，一起做就是相乘</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 把各段新時間加總再取倒數</span> <a class="q-link" href="#q-co-amdahls-law-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 平行化只看 Amdahl 公式，核心越多越快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 加上通訊成本後 speedup 有最大值，之後會下降</span> <a class="q-link" href="#q-nsysu-113-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 25% 的指令是循序的，所以雙核心上 25% 的時間在循序模式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平行部分被分掉了，循序部分佔平行化後時間的比例會變大</span> <a class="q-link" href="#q-ntu-115-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 新機器上加速模式佔 50%，就用 f = 0.5 代公式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是新時間的比例，要先換回原本的比例</span> <a class="q-link" href="#q-co-amdahls-law-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要被改良的部分變快，整體一定變快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 改良若讓 cycle time 變長，所有部分都變慢，可能得不償失</span> <a class="q-link" href="#q-co-amdahls-law-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Gustafson 和 Amdahl 給的比例可以互相代</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Gustafson 的比例是在 n 核心上量的、問題跟著變大；Amdahl 是單核心上量、問題固定</span> <a class="q-link" href="#q-co-amdahls-law-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="amdahls-law"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-18 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz-core.js?v=ef531787"></script>
+  <script src="../../../assets/js/viz/computer-organization/amdahls-law.js?v=ef531787"></script>
+</body>
+</html>

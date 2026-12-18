@@ -10151,6 +10151,218 @@
       "question": "證明 Peterson's solution（兩個 process P0、P1，flag[] 初值 false）滿足 mutual exclusion 與 bounded waiting，並指出 bounded waiting 的上限。<pre class=\"code\">do {\n  flag[i] = true;\n  turn = j;\n  while (flag[j] &amp;&amp; turn == j)\n    ;\n  /* critical section */\n  flag[i] = false;\n  /* remainder section */\n} while (true);</pre>",
       "answer": "mutual exclusion：兩人都在臨界區會推出 turn 同時是 0 和 1 的矛盾；bounded waiting：P_i 在等時，P_j 最多再進入 1 次",
       "explanation": "<p><b>Mutual exclusion。</b>反證：假設 P0、P1 同時在臨界區，則 flag[0] = flag[1] = true（兩人進入前舉手，離開前才放下）。P_i 能離開 while，是因為檢查的那一刻 flag[j] 為 false 或 turn ≠ j；flag[j] 從 P_j 舉手後就是 true，所以若 P_j 先舉手，P_i 通過時必定是 turn = i。</p><p>考慮兩人寫 turn 的先後，設最後寫 turn 的是 P1（它寫 turn = 0）。P1 寫 turn 時已經舉手；P0 也已經寫過 turn（在 P1 之前），所以 P0 也已經舉手。P1 寫完 turn = 0 之後才檢查：flag[0] = true、turn = 0，之後 P0 不會再改 turn（它已在臨界區或正要進去），所以 P1 的條件一直成立，P1 不可能通過 while，與「P1 在臨界區」矛盾。最後寫 turn 的是 P0 時對稱。所以不會兩人同時在臨界區。</p><p><b>Bounded waiting。</b>P_i 在 while 等待，代表 flag[j] = true 且 turn = j。若 P_j 在臨界區，它離開時設 flag[j] = false；若它馬上又想進，必須先執行 <code>flag[j] = true; turn = i;</code>，此後 turn = i，P_j 自己的條件（flag[i] &amp;&amp; turn == i）成立而被擋住，P_i 的條件不再成立而可以進入。所以 P_i 提出要求後，P_j 最多再進入臨界區 <b>1 次</b>。</p><p>用狀態空間搜尋窮舉 42 個可達狀態驗證：沒有兩人同時在臨界區的狀態；P0 舉手之後，P1 進入臨界區的次數最多 1 次。</p>"
+    },
+    {
+      "id": "os-semaphores-01",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "採用「block 版」實作的號誌 S（wait 先減 1，結果小於 0 就進 waiting queue 並 block），某時刻 S 的值是 −3。這代表什麼？",
+      "choices": [
+        "(A) 還有 3 份資源可以用",
+        "(B) 有 3 個 process 在 S 的 waiting queue 裡等待",
+        "(C) 號誌被誤用，系統出錯",
+        "(D) 有 3 個 process 正在臨界區裡"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>block 版的 wait 不管有沒有資源都先把值減 1，減完小於 0 才排隊睡覺，所以值變成負的時候，每多一個負數就多一個人在排隊：<b>|S| = queue 裡等待的 process 數</b>。S = −3 表示資源已經用完，還有 3 個 process 在 S 的 waiting queue 裡等。</p><p>(A) 錯：可用資源數只在 S ≥ 0 時等於 S。(C) 錯：負值是正常狀態，不是錯誤。(D) 錯：S 不記錄誰在臨界區；如果 S 是初值 1 的 mutex，臨界區裡正好 1 人，另外 3 人在等。</p><p>注意：busy waiting 版的 wait 只有在值大於 0 時才減，值永遠不會是負的，所以這個解讀只適用於 block 版。</p>"
+    },
+    {
+      "id": "os-semaphores-02",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列號誌初值的設定，哪些正確？",
+      "choices": [
+        "(A) 保護臨界區的 binary semaphore mutex 初值設 1",
+        "(B) 要保證 P1 的 S1 先於 P2 的 S2 執行，用的號誌初值設 0",
+        "(C) 管理 5 台相同印表機的 counting semaphore 初值設 5",
+        "(D) binary semaphore 當 mutex 用時，初值設 2 可以讓效能更好"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<p>號誌的初值 = 一開始「不用等就能通過的 wait 次數」。</p><p>(A) 對：當 mutex 用時初值 1，第一個 wait 通過、其他人等。(B) 對：S2 前面 wait(s)、S1 後面 signal(s)，初值 0 才會讓 S2 一定等到 S1 做完。如果初值是 1，P2 可以直接通過，順序就保證不了。(C) 對：counting semaphore 的初值 = 資源份數，最多 5 個 process 同時拿到印表機。(D) 錯：binary semaphore 的值只有 0 和 1，初值 2 就不是 binary 了；而且當 mutex 用時，初值 2 會讓兩個人同時進入臨界區。</p>"
+    },
+    {
+      "id": "os-semaphores-03",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）比較號誌的 busy waiting 版和 block 版實作，下列哪些正確？",
+      "choices": [
+        "(A) busy waiting 版的號誌值不會小於 0",
+        "(B) block 版的 wait 拿不到資源時，process 會進入 waiting 狀態，不佔用 CPU",
+        "(C) block 版完全消除了 busy waiting",
+        "(D) 沒有任何 process 在等時呼叫 signal，號誌的值仍然會加 1"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<p>(A) 對：busy waiting 版是 <code>while (S &lt;= 0);</code> 等到大於 0 才減，所以值最低是 0。(B) 對：block 版拿不到時呼叫 block()，process 從 running 變成 waiting，讓出 CPU；被 signal 叫醒後回到 ready。(C) 錯：wait、signal 本身要不可分割，多核心上通常用 spinlock（或單核心關中斷）保護這幾行，所以仍有 busy waiting，只是從「整段臨界區」縮短成「wait／signal 的幾行」，時間很短。(D) 對：兩種版本的 signal 都把值加 1；沒人在等時，這個加上去的 1 會留著，之後的 wait 直接通過。這是號誌和 condition variable 最大的差別。</p>"
+    },
+    {
+      "id": "os-semaphores-12",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 mutex lock 和 binary semaphore，下列哪些正確？",
+      "choices": [
+        "(A) mutex 通常要求由上鎖的 thread 自己解鎖",
+        "(B) binary semaphore 可以由一個 thread wait、另一個 thread signal，適合用來通知事件",
+        "(C) mutex 同一時間只讓一個 thread 持有，其他想拿的 thread 會被 block",
+        "(D) Windows 的 mutex dispatcher object 變成 signaled 時，所有等待它的 thread 都會被移到 ready"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<p>(A) 對：mutex 有擁有者（owner）的概念，誰 acquire 就該由誰 release；pthread 的錯誤檢查型 mutex 由別人解鎖會回傳錯誤。(B) 對：號誌沒有擁有者，wait 和 signal 可以由不同 thread 呼叫，所以「A 做完通知 B」這種排序用號誌（初值 0）很自然。(C) 對：mutex 拿不到時 thread 被 block，等持有者 release 才被叫醒，同時只有一人持有。(D) 錯：Windows 的 mutex 物件變成 signaled 時只叫醒<b>一個</b>等待的 thread（只有一人能拿到鎖）；叫醒全部的是 event 物件。</p>"
+    },
+    {
+      "id": "os-semaphores-04",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "counting semaphore S 採用 block 版實作（FIFO queue），初值 2。依序發生：P1 wait、P2 wait、P3 wait、P4 wait、P1 signal、P5 wait、P2 signal、P3 signal。<br>(1) 過程中 S 的最小值是多少？<br>(2) 全部做完後 S 的值與 queue 內容？<br>(3) P5 是被誰叫醒的？",
+      "answer": "(1) −2；(2) S = 0，queue 為空；(3) 被 P3 的 signal 叫醒",
+      "explanation": "<p>逐步追蹤（wait：先減 1，&lt; 0 就排隊；signal：先加 1，≤ 0 就叫醒排最前面的）：</p><div class=\"table-scroll\"><table><thead><tr><th>操作</th><th>S</th><th>queue</th><th>說明</th></tr></thead><tbody><tr><td>P1 wait</td><td>1</td><td>空</td><td>拿到</td></tr><tr><td>P2 wait</td><td>0</td><td>空</td><td>拿到最後一份</td></tr><tr><td>P3 wait</td><td>−1</td><td>P3</td><td>P3 block</td></tr><tr><td>P4 wait</td><td>−2</td><td>P3, P4</td><td>最小值，2 人在等</td></tr><tr><td>P1 signal</td><td>−1</td><td>P4</td><td>叫醒 P3</td></tr><tr><td>P5 wait</td><td>−2</td><td>P4, P5</td><td>P5 排在 P4 後面</td></tr><tr><td>P2 signal</td><td>−1</td><td>P5</td><td>叫醒 P4</td></tr><tr><td>P3 signal</td><td>0</td><td>空</td><td>叫醒 P5</td></tr></tbody></table></div><p>最後 S = 0 = 初值 2 + signal 3 次 − wait 5 次，表示資源剛好用完、沒有人在等；此時持有資源的是 P4、P5。常見錯誤：以為 signal 一定讓 S 變正；只要加完 ≤ 0，就是叫醒一個人，S 仍是 0 或負的。</p><p>（用程式模擬同樣的操作序列驗算。）</p>"
+    },
+    {
+      "id": "os-semaphores-05",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）號誌 x、y 初值都是 0，兩個 process 並行執行（每條敘述不可分割）：<pre class=\"code\">P0:  print(\"A\"); signal(x); wait(y); print(\"C\");\nP1:  wait(x); print(\"B\"); signal(y); print(\"D\");</pre>下列哪些輸出可能出現？",
+      "choices": [
+        "(A) ABCD",
+        "(B) ABDC",
+        "(C) ACBD",
+        "(D) BACD",
+        "(E) ADBC"
+      ],
+      "answer": "(A)(B)",
+      "explanation": "<p>把號誌當成「邊」：signal(x) 在 A 之後、wait(x) 在 B 之前，所以 <b>A → B</b>；signal(y) 在 B 之後、wait(y) 在 C 之前，所以 <b>B → C</b>。D 在 P1 裡排在 B 之後，所以 <b>B → D</b>。C 和 D 之間沒有任何限制。</p><p>滿足 A → B → {C, D} 的只有 ABCD、ABDC。(C) ACBD：C 在 B 前面，P0 的 wait(y) 不可能通過。(D) BACD：B 在 A 前面，P1 的 wait(x) 不可能通過。(E) ADBC：D 在 B 前面，但 D 在同一個 process 裡排在 B 之後。</p><p>窮舉所有交錯驗算：可能輸出只有 ABCD、ABDC 兩種，而且不會卡死。</p>"
+    },
+    {
+      "id": "os-semaphores-06",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "號誌 S、Q 初值都是 1：<pre class=\"code\">P0:  wait(S); wait(Q); /* 使用兩份資源 */ signal(S); signal(Q);\nP1:  wait(Q); wait(S); /* 使用兩份資源 */ signal(Q); signal(S);</pre>(1) 寫出一個會造成死結的執行順序，並寫出死結時 S、Q 的值。(2) 只改 P1，最簡單的修法是什麼？",
+      "answer": "(1) P0 wait(S) → P1 wait(Q) → P0 wait(Q)（block）→ P1 wait(S)（block），死結時 S = Q = −1；(2) P1 改成先 wait(S) 再 wait(Q)，兩人用相同順序取得",
+      "explanation": "<p>(1) P0 wait(S)：S 1 → 0，拿到 S。P1 wait(Q)：Q 1 → 0，拿到 Q。P0 wait(Q)：Q 0 → −1，P0 進 Q 的 queue。P1 wait(S)：S 0 → −1，P1 進 S 的 queue。要叫醒 P0 得有人 signal(Q)，那個人是 P1，它卻在等 S；要叫醒 P1 得有人 signal(S)，那個人是 P0，它在等 Q，形成循環等待。</p><p>(2) 讓 P1 也先 wait(S) 再 wait(Q)。兩人都先搶 S，搶到 S 的人才會去拿 Q，沒拿到 S 的人手上什麼都沒有，不會出現「各拿一個互等」的局面。這是死結預防裡「對資源編號、依固定順序取得」的做法。</p><p>窮舉驗算：原本的程式可能輸出 AB、BA，也可能卡死；修正後兩種輸出都還在，但任何順序都不會卡死。signal 的順序不影響死結，因為 signal 永遠不會讓人等。</p>"
+    },
+    {
+      "id": "os-semaphores-07",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）某人把保護臨界區的程式寫反了，mutex 初值 1：<pre class=\"code\">signal(mutex);\n/* critical section */\nwait(mutex);</pre>兩個 process 各執行這段程式一次（號誌為 block 版）。下列哪些正確？",
+      "choices": [
+        "(A) 兩個 process 可能同時在臨界區裡",
+        "(B) 兩個 process 都會在最後的 wait 被 block，形成死結",
+        "(C) 兩個 process 都執行完後，mutex 的值回到 1",
+        "(D) 第一個 signal 會因為還沒有 wait 過而被系統拒絕"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<p>(A) 對：P0 signal 讓 mutex 1 → 2 進入臨界區，P1 signal 讓 mutex 2 → 3 也進入，兩人同時在臨界區，違反 mutual exclusion。(B) 錯：wait 在最後，兩人離開時 mutex 3 → 2 → 1，都不小於 0，沒有人被 block，所以不會卡死。(C) 對：一次 signal、一次 wait 互相抵消，最後回到 1，看起來「正常」，所以這種錯很難從號誌值發現。(D) 錯：signal 只把值加 1，不會檢查呼叫的人有沒有先 wait，號誌沒有擁有者的概念。</p><p>對照：如果是把 signal 寫成 wait（wait; CS; wait），第一個人離開時 mutex 0 → −1 被 block，之後所有人都進不去，是永久阻塞。窮舉驗算：寫反版本的輸出中出現兩人交錯在臨界區內的情況（例如 a b A B），且不會卡死，最終 mutex = 1。</p>"
+    },
+    {
+      "id": "os-semaphores-08",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "四段程式 S1～S4 分別在 4 個 process 裡，要求 S1 → S2、S1 → S3、S2 → S4、S3 → S4（箭頭表示「左邊做完右邊才能開始」）。某人只用兩個號誌 a、b（初值都是 0）：<pre class=\"code\">P1:  S1; signal(a); signal(a);\nP2:  wait(a); S2; signal(b);\nP3:  wait(a); S3; signal(b);\nP4:  wait(b); wait(b); S4;</pre>下列敘述何者正確？",
+      "choices": [
+        "(A) 錯誤：每條邊都必須有自己的號誌，至少要 4 個",
+        "(B) 錯誤：P2 可能 signal(b) 兩次，使 S4 在 S3 之前執行",
+        "(C) 正確：四個先後關係都滿足，而且不會卡死",
+        "(D) P4 只要 wait(b) 一次就夠了"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>(C) 對。a 被 signal 兩次，P2、P3 各消耗一次，兩人都要等 S1 做完：滿足 S1 → S2、S1 → S3。P4 要 wait(b) 兩次才能做 S4，而 b 只會在 S2 和 S3 結束後各被 signal 一次，所以 S4 一定在 S2、S3 都做完之後：滿足 S2 → S4、S3 → S4。這裡共用號誌沒問題，因為 P2、P3 等的是同一件事（S1 做完），P4 等的兩件事各貢獻一次 signal，計數剛好對得上。</p><p>(A) 錯：每條邊一個號誌（4 個）最直觀，但不是唯一正確的做法。(B) 錯：如果 P2 很快做完，再 signal(b) 一次的機會也只有一次，b 的兩次 signal 一定來自 S2 和 S3 各一次。(D) 錯：這正是常見錯誤，P4 只 wait(b) 一次的話，S2 或 S3 任一個做完就能做 S4，可能出現 1 2 4 3 或 1 3 4 2。</p><p>窮舉驗算：題目的寫法只可能輸出 1234、1324，都滿足四條邊，且不會卡死；P4 只 wait 一次的版本會多出 1243、1342。</p>"
+    },
+    {
+      "id": "os-semaphores-09",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某伺服器用一個 counting semaphore 管理資料庫連線池，初值 4，採 block 版實作。某時刻觀察到號誌的值是 −2。<br>(1) 這時有幾個 thread 正在使用連線？有幾個在等？<br>(2) 接著依序發生 3 次 signal、1 次 wait，號誌的值、等待的 thread 數、使用中的連線數各是多少？",
+      "answer": "(1) 4 個在用、2 個在等；(2) 號誌值 0、沒有人在等、4 條連線都在用",
+      "explanation": "<p>(1) 值小於 0 表示連線全被拿走：4 條都在用；|−2| = 2 個 thread 在 queue 裡等。</p><p>(2) 逐步看（signal：加 1，≤ 0 就叫醒一人，被叫醒的人接手那條連線）：</p><ul><li>第 1 次 signal：−2 → −1，叫醒一人。用的人一個還、一個拿，仍是 4 條在用、1 人在等。</li><li>第 2 次 signal：−1 → 0，叫醒最後一人。仍是 4 條在用、0 人在等。</li><li>第 3 次 signal：0 → 1，沒人在等，連線放回池子：3 條在用、1 條空著。</li><li>1 次 wait：1 → 0，拿走那條空的：4 條在用、0 人在等。</li></ul><p>檢查：值 ≥ 0 時「值 = 空著的連線數」，0 = 4 − 4；值 &lt; 0 時「使用中 = 初值、等待 = |值|」。常見錯誤：把 −2 當成「用了 6 條」，連線只有 4 條，多出來的 2 是在排隊的人。</p><p>（用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "os-semaphores-10",
+      "topics": [
+        "semaphores"
+      ],
+      "level": "exam",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "號誌 a 初值 1、b 初值 0，三個 process 並行執行（號誌為 block 版）：<pre class=\"code\">P0:  wait(a); print(\"X\"); signal(b);\nP1:  wait(b); print(\"Y\"); signal(a);\nP2:  wait(a); print(\"Z\"); signal(b);</pre>(1) 所有可能的輸出有哪些？(2) 三個 process 都結束後，a、b 的值各是多少？(3) 有沒有可能卡死？",
+      "answer": "(1) XYZ、ZYX；(2) a = 0、b = 1；(3) 不會卡死",
+      "explanation": "<p>(1) a 初值 1，P0、P2 只有一人能先進去，所以第一個輸出是 X 或 Z。印完後 signal(b)，P1 才能印 Y，接著 signal(a) 讓另一個人進去。所以輸出是「X 或 Z、Y、剩下那個」：XYZ 或 ZYX。Y 一定在中間，因為 b 第一次被 signal 之前 P1 不可能通過，而 a 第二次可用要等 P1 signal(a)。</p><p>(2) 最終值 = 初值 + signal 次數 − wait 次數：a = 1 + 1 − 2 = 0；b = 0 + 2 − 1 = 1。b 剩下的 1 是最後那個人的 signal(b)，沒有人再 wait(b)，就留在號誌裡。</p><p>(3) 不會：任何時刻至少有一個人能前進，第一個人做完一定 signal(b) 放行 P1，P1 做完一定 signal(a) 放行最後一人。</p><p>窮舉所有交錯驗算：輸出只有 XYZ、ZYX，最終 (a, b) = (0, 1)，沒有卡死的狀態。</p>"
+    },
+    {
+      "id": "os-semaphores-11",
+      "topics": [
+        "semaphores",
+        "monitors"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Thread A 要通知 thread B「資料準備好了」。考慮兩種寫法：<br>(甲) 用號誌 ready（初值 0）：A 做 <code>signal(ready)</code>，B 做 <code>wait(ready)</code>。<br>(乙) 用 condition variable c 與 mutex m：A 做 <code>lock(m); cond_signal(c); unlock(m);</code>，B 做 <code>lock(m); cond_wait(c, m); unlock(m);</code>（B 不檢查任何共享變數）。<br>如果 A 的通知<b>先於</b> B 開始等待，兩種寫法各會怎樣？乙要怎麼改？",
+      "answer": "甲：B 直接通過（signal 被記在號誌值裡）；乙：B 永遠睡著（signal 沒人等就消失，lost wakeup）。乙要加共享變數 ready_flag，A 設 1 再 signal，B 用 while (!ready_flag) cond_wait(c, m);",
+      "explanation": "<p>(甲) A 先 signal：ready 0 → 1，這個「1」留在號誌裡。B 之後 wait：1 → 0，直接通過。號誌的 signal <b>有記憶</b>。</p><p>(乙) condition variable 沒有值，cond_signal 只叫醒「此刻」正在等的 thread；沒有人在等，這次 signal 就像沒發生過。B 後來 cond_wait 會一直睡下去，這叫 lost wakeup。</p><p>改法：condition variable 一定搭配一個共享的條件變數。A：<code>lock(m); ready_flag = 1; cond_signal(c); unlock(m);</code>；B：<code>lock(m); while (!ready_flag) cond_wait(c, m); unlock(m);</code>。條件已經成立時 B 根本不會去睡；用 while 而不是 if，是因為被叫醒後要重新檢查（可能有其他 thread 先改掉、或發生 spurious wakeup）。檢查條件時要持有 m，cond_wait 會在睡著的同時放開 m、醒來時重新拿回，避免「檢查完、還沒睡著」之間被插隊漏掉 signal。</p>"
     }
   ]
 }
