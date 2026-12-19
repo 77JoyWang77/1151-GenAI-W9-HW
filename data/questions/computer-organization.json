@@ -8667,6 +8667,178 @@
       "question": "單精度中，x = 1.5 × 2⁻¹²⁶、y = 1.25 × 2⁻¹²⁶ 都是 normal 數。(1) x − y 的精確值是多少？能用 normal 表示嗎？照 IEEE 754 存成什麼位元（十六進位）？(2) 若硬體不支援 denormal，結果小於最小 normal 時一律當成 0（flush to zero），x − y 會變成多少？這會破壞什麼性質、造成什麼問題？",
       "answer": "(1) 0.25 × 2⁻¹²⁶ = 2⁻¹²⁸，小於最小 normal 2⁻¹²⁶，用 denormal 存：0.01₂ × 2⁻¹²⁶，0x00200000　(2) 變成 0；破壞「x ≠ y ⇔ x − y ≠ 0」，例如 if (x != y) z = 1 / (x − y) 會得到 ∞",
       "explanation": "<p>(1) x − y = (1.5 − 1.25) × 2⁻¹²⁶ = 0.25 × 2⁻¹²⁶ = 2⁻¹²⁸。最小 normal 是 2⁻¹²⁶，2⁻¹²⁸ 比它小，不能用 normal。用 denormal：值 = 0.fraction × 2⁻¹²⁶，0.25 = 0.01₂，fraction = 0100…0，exponent 全 0：0 00000000 01000000000000000000000 = <b>0x00200000</b>，完全精確（已用程式和硬體驗算）。</p><p>(2) flush to zero 時 2⁻¹²⁸ 直接變成 <b>0</b>。於是 x ≠ y 但 x − y == 0，<b>「兩數不相等則相減不為 0」這個性質被破壞</b>。程式寫 <code>if (x != y) z = 1 / (x - y);</code> 本來以為很安全，卻得到 ∞。denormal 讓 0 附近的數「漸進地」變小（gradual underflow），只要 x、y 都是有限數，x − y 就一定能精確表示成 denormal，這個性質才成立。代價是 denormal 運算在很多硬體上比較慢，有些 GPU、DSP 為了速度提供 flush-to-zero 模式。</p>"
+    },
+    {
+      "id": "co-addressing-modes-01",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "不計取指令本身，下列哪一種定址模式在取得運算元時需要<b>兩次</b>記憶體存取？",
+      "choices": [
+        "(A) Register indirect",
+        "(B) Indirect（memory indirect）",
+        "(C) Displacement",
+        "(D) Immediate"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>Indirect 的指令欄位 A 指向「放位址的地方」：先讀 M[A] 得到 EA（第 1 次），再讀 M[EA] 得到運算元（第 2 次）。</p><ul><li>(A) Register indirect 的位址放在暫存器，讀暫存器不算記憶體存取，只有讀 M[Rk] 這 1 次。它和 (B) 最容易混淆：差別就在位址存在暫存器還是記憶體。</li><li>(C) Displacement：EA = Rk + A，用加法算出，只讀 M[EA] 1 次。</li><li>(D) Immediate：運算元就在指令裡，0 次。</li></ul>"
+    },
+    {
+      "id": "co-addressing-modes-02",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "已知 R3 = 350，記憶體內容 M[200] = 350、M[300] = 200、M[350] = 400（以 word 定址）。指令 <code>LOAD R1, 運算元</code> 在下列四種寫法下，R1 各得到多少？<br>(1) Immediate：#300　(2) Direct：300　(3) Indirect：@300　(4) Register indirect：(R3)",
+      "answer": "(1) 300　(2) 200　(3) 350　(4) 400",
+      "explanation": "<ol><li>Immediate：運算元就是 A 本身 = <b>300</b>，不讀記憶體。</li><li>Direct：EA = A = 300，運算元 = M[300] = <b>200</b>（1 次存取）。</li><li>Indirect：先讀 M[300] = 200 當作 EA，再讀 M[200] = <b>350</b>（2 次存取）。只讀一層就停會寫成 200，那是 direct 的答案。</li><li>Register indirect：EA = R3 = 350，運算元 = M[350] = <b>400</b>（1 次存取）。</li></ol><p>同一個數字 300 在四種模式下分別被當成「運算元」「位址」「放位址的位址」，R3 的 350 則被當成位址。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-03",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列 C 語言的存取和定址模式的配對，何者<b>錯誤</b>？",
+      "choices": [
+        "(A) x = x + 5 中的常數 5 → Immediate",
+        "(B) p->next（p 在暫存器裡，next 是結構中位移 4 的欄位）→ Displacement",
+        "(C) 放在堆疊上 8($sp) 位置的區域變數 sum → Register indirect",
+        "(D) 迴圈中的 a[i]（陣列起點和 i 都在暫存器）→ Indexed"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>8($sp) 是「base 暫存器 $sp + 位移 8」，EA = $sp + 8，屬於 <b>Displacement</b>（MIPS 稱 base addressing）。Register indirect 是位移為 0 的特例 (Rk)，例如 *p。</p><ul><li>(A) 常數直接寫在指令裡：Immediate。</li><li>(B) EA = p + 4：Displacement，位移固定，適合結構欄位。</li><li>(D) EA = 起點 + 索引：Indexed，只要改索引暫存器就能走訪陣列（若元素大於 1 byte，還要把索引乘上元素大小，也就是 scaled index）。</li></ul>"
+    },
+    {
+      "id": "co-addressing-modes-04",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 MIPS 指令所用的定址模式，下列何者正確？",
+      "choices": [
+        "(A) beq 使用 pseudodirect addressing",
+        "(B) lw $t0, 12($s1) 使用 base（displacement）addressing",
+        "(C) j 使用 PC-relative addressing，以 PC + 4 為基準前後跳",
+        "(D) addi $t0, $s1, 4 中的 $s1 是以 immediate addressing 取得"
+      ],
+      "answer": "(B)",
+      "explanation": "<ul><li>(B) 正確：EA = $s1 + 符號延伸(12)，是 base addressing，I-type。</li><li>(A) 錯：beq 是 <b>PC-relative</b>（(PC + 4) + offset × 4），也是 I-type。</li><li>(C) 錯：j 是 <b>pseudodirect</b>：PC + 4 的高 4 位接上 26 位 address 和 00，只能跳到同一個 256 MB 區塊，不是相對位移。</li><li>(D) 錯：addi 裡的常數 4 用 immediate addressing，$s1 是 register addressing。一條指令的不同運算元可以用不同的模式。</li></ul>"
+    },
+    {
+      "id": "co-addressing-modes-05",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一部以 word 定址的機器用 R6 當堆疊指標，堆疊往低位址長。初始 R6 = 20、R1 = 8、R2 = 5。依序執行：<pre class=\"formula\">MOVE -(R6), R1    # 目的運算元用 auto-decrement\nMOVE -(R6), R2\nMOVE R3, (R6)+    # 來源運算元用 auto-increment\nMOVE R4, (R6)+</pre>執行完後 R3、R4、R6 各是多少？M[18]、M[19] 的內容是什麼？四條指令共存取資料記憶體幾次？",
+      "answer": "R3 = 5、R4 = 8、R6 = 20；M[18] = 5、M[19] = 8；共 4 次",
+      "explanation": "<ol><li>MOVE -(R6), R1：auto-decrement <b>先減</b>，R6 = 19，再寫 M[19] ← 8（push）。</li><li>MOVE -(R6), R2：R6 = 18，M[18] ← 5。</li><li>MOVE R3, (R6)+：auto-increment <b>先用</b>，讀 M[18] = 5 給 R3，之後 R6 = 19（pop）。</li><li>MOVE R4, (R6)+：讀 M[19] = 8 給 R4，R6 = 20。</li></ol><p>後進先出：R3 拿到最後放進去的 5。pop 只移動 R6，不會清掉記憶體，所以 M[18] = 5、M[19] = 8 仍在。每條指令只有一個記憶體運算元，各 1 次，共 <b>4 次</b>（不含取指令）。若把 (R6)+ 誤當成先加再用，第 3 條會讀到 M[19] = 8，順序就錯了。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-06",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "以 word 定址，PC = 500（已指向下一條指令）、R2 = 100、R3 = 4，記憶體 M[100] = 600、M[104] = 110、M[110] = 725。對 <code>LOAD R1, 運算元</code>，求下列每種寫法的 EA、R1 得到的值，以及取運算元的記憶體存取次數：<br>(a) 104　(b) @104　(c) (R2)　(d) 4(R2)　(e) (R2+R3)　(f) −396(PC)　(g) #104",
+      "answer": "(a) EA 104、110、1 次　(b) EA 110、725、2 次　(c) EA 100、600、1 次　(d) EA 104、110、1 次　(e) EA 104、110、1 次　(f) EA 104、110、1 次　(g) 無 EA、104、0 次",
+      "explanation": "<div class=\"table-scroll\"><table><tr><th>寫法</th><th>模式</th><th>EA</th><th>R1</th><th>次數</th></tr><tr><td>104</td><td>Direct</td><td>104</td><td>M[104] = 110</td><td>1</td></tr><tr><td>@104</td><td>Indirect</td><td>M[104] = 110</td><td>M[110] = 725</td><td>2</td></tr><tr><td>(R2)</td><td>Register indirect</td><td>100</td><td>M[100] = 600</td><td>1</td></tr><tr><td>4(R2)</td><td>Displacement</td><td>100 + 4 = 104</td><td>110</td><td>1</td></tr><tr><td>(R2+R3)</td><td>Indexed</td><td>100 + 4 = 104</td><td>110</td><td>1</td></tr><tr><td>−396(PC)</td><td>PC-relative</td><td>500 − 396 = 104</td><td>110</td><td>1</td></tr><tr><td>#104</td><td>Immediate</td><td>—</td><td>104</td><td>0</td></tr></table></div><p>(a)(d)(e)(f) 用四種不同的方式算出<b>同一個 EA = 104</b>，運算元當然相同；差別在位址的來源：指令欄位、base + 常數、兩個暫存器、PC + 常數。(b) 要讀兩層；(g) 104 本身就是運算元。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-07",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "三個 C 敘述：<code>y = a[i];</code>（a 的起點在 $s0、i 在 $s1，int 4 bytes）、<code>z = *p;</code>（p 在 $s2）、<code>w = **q;</code>（q 在 $s3）。(1) 在 MIPS 上至少要幾條指令？讀資料記憶體幾次？(2) 在一部有 scaled index（EA = Rb + Rx × 4）和 memory indirect 定址模式的 CISC 上，每個敘述都只要一條指令，總共幾條指令？讀資料記憶體幾次？",
+      "answer": "(1) 6 條指令、4 次　(2) 3 條指令、4 次",
+      "explanation": "<p><b>(1) MIPS</b>：</p><ul><li>y = a[i]：<code>sll $t0, $s1, 2</code>、<code>add $t0, $t0, $s0</code>、<code>lw $t1, 0($t0)</code>，3 條、讀 1 次。</li><li>z = *p：<code>lw $t2, 0($s2)</code>，1 條、讀 1 次。</li><li>w = **q：<code>lw $t3, 0($s3)</code>、<code>lw $t4, 0($t3)</code>，2 條、讀 2 次。</li></ul><p>共 3 + 1 + 2 = <b>6 條</b>，資料存取 1 + 1 + 2 = <b>4 次</b>。</p><p><b>(2) CISC</b>：3 條指令，但 **q 在硬體裡仍要先讀 q 指到的位址、再讀資料，資料存取一樣是 <b>4 次</b>。</p><p>結論：複雜定址模式減少的是「算位址」的指令數（IC），不是記憶體存取次數；每條指令做的事變多，CPI 通常也跟著變大。</p>"
+    },
+    {
+      "id": "co-addressing-modes-08",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "設計一個 32 位元固定長度的指令格式：opcode 6 bits、mode 欄位要能表示 8 種定址模式、一個暫存器欄位（共 32 個暫存器），其餘位元全部當作位址／常數欄位 A。記憶體 1 GB、以 byte 定址。<br>(1) A 有幾 bits？用 direct 定址最多能碰到多大的記憶體？佔 1 GB 的幾分之幾？<br>(2) A 當作有號 immediate 時範圍是多少？<br>(3) 想用 indirect 定址碰到整個 1 GB，記憶體中存放位址的 word 至少要幾 bits？這樣取一個運算元要存取記憶體幾次？",
+      "answer": "(1) 18 bits；2¹⁸ bytes = 256 KB；1/4096　(2) −131072～131071　(3) 至少 30 bits；2 次",
+      "explanation": "<p><b>(1)</b> mode 要表示 8 種 → 3 bits；32 個暫存器 → 5 bits。A = 32 − 6 − 3 − 5 = <b>18 bits</b>。byte 定址下 direct 能碰到 2¹⁸ bytes = <b>256 KB</b>，1 GB = 2³⁰ bytes，比例 2¹⁸ / 2³⁰ = <b>1/4096</b>。</p><p><b>(2)</b> 18 位元 2's complement：−2¹⁷～2¹⁷ − 1 = <b>−131072～131071</b>。</p><p><b>(3)</b> indirect 的 EA = M[A]，位址存在記憶體裡，不受 A 欄位限制；但 M[A] 必須能放下 1 GB 內任一個 byte 位址，⌈log₂ 2³⁰⌉ = <b>30 bits</b>（實務上用一個 32 位元 word）。代價是先讀 M[A]、再讀 M[EA]，共 <b>2 次</b>。另一個辦法是 register indirect／displacement：位址放在 32 位元暫存器裡，只要 1 次存取。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-09",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) MIPS 的 beq 放在 0x00400000，它能不能一條指令跳到 0x00420000？0x00420004 呢？各寫出需要的 offset。<br>(2) 同樣放在 0x00400000 的 RISC-V beq（B-type，12 位元立即值、以 2 bytes 為單位、以分支自己的 PC 為基準），能跳到的位址範圍是？<br>(3) MIPS 程式要從 0x00400000 的 beq 跳到 0x00500000，組譯器會怎麼處理？",
+      "answer": "(1) 0x00420000 可以（offset = 32767）；0x00420004 不行（需要 32768）　(2) 0x003FF000～0x00400FFE　(3) 改成 bne 跳過下一條 + j 0x00500000",
+      "explanation": "<p><b>(1)</b> offset = (目標 − (PC + 4)) ÷ 4。到 0x00420000：(0x00420000 − 0x00400004) ÷ 4 = 0x1FFFC ÷ 4 = <b>32767</b>，剛好是 16 位元有號數的最大值，跳得到。到 0x00420004 需要 32768，超出範圍。常見錯誤：用 0x00400000 當基準會算成 32768 而誤判為跳不到。</p><p><b>(2)</b> 12 位元 × 2 bytes 等於 13 位元的 byte offset：−4096～+4094。範圍 = 0x00400000 − 4096 = <b>0x003FF000</b> 到 0x00400000 + 4094 = <b>0x00400FFE</b>（約 ±4 KB）。RISC-V 的基準是分支自己的位址，不是 PC + 4。</p><p><b>(3)</b> 需要的 offset = (0x00500000 − 0x00400004) ÷ 4 = 262143，遠超過 32767。組譯器把條件反過來：<code>bne rs, rt, L</code>（不相等就跳過下一條）接 <code>j 0x00500000</code>，L 是 j 的下一條。0x00500000 和 PC + 4 的最高 4 位都是 0，在同一個 256 MB 區塊，j 跳得到。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-10",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某處理器執行一個程式：IC = 10⁹、CPI = 1.5、時脈 2 GHz。設計者考慮加入 scaled index 與 auto-increment 兩種定址模式，預估 IC 減少 15%，但平均 CPI 變成 1.6，時脈週期變長 8%。<br>(1) 新設計的加速比是多少？<br>(2) 時脈週期最多可以變長幾 %，新設計才不會比原本慢？",
+      "answer": "(1) 約 1.021（快約 2.1%）　(2) 約 10.3%",
+      "explanation": "<p>CPU time = IC × CPI × 週期。原本週期 0.5 ns：0.75 s。</p><p><b>(1)</b> 新：0.85 × 10⁹ × 1.6 × (0.5 × 1.08) ns = 0.85 × 1.6 × 0.54 = <b>0.7344 s</b>。加速比 = 0.75 / 0.7344 ≈ <b>1.021</b>，只快約 2.1%：IC 少了 15%，但 CPI 增加 6.7%、週期增加 8%，大部分好處被吃掉。</p><p><b>(2)</b> 設週期變成 (1 + x) 倍：0.85 × 1.6 × 0.5 × (1 + x) ≤ 0.75 → 1 + x ≤ 0.75 / 0.68 ≈ 1.1029，x ≈ <b>10.3%</b>。超過就變慢。這正是「複雜定址模式降低 IC，但可能拉長時脈週期」的取捨。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-addressing-modes-11",
+      "topics": [
+        "addressing-modes"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) 記憶體 4 GB、word = 4 bytes。以 byte 定址與以 word 定址時，位址各至少要幾 bits？<br>(2) 一部以 word 定址、word = 8 bytes 的機器，指令裡 direct 定址的位址欄位有 24 bits，最多能直接碰到多大的記憶體？若改成 byte 定址呢？",
+      "answer": "(1) byte 定址 32 bits；word 定址 30 bits　(2) 128 MB；16 MB",
+      "explanation": "<p><b>(1)</b> 4 GB = 2³² bytes：byte 定址有 2³² 個單位，要 <b>32 bits</b>；word 定址有 2³² ÷ 4 = 2³⁰ 個 word，要 <b>30 bits</b>。</p><p><b>(2)</b> 24 bits 可以分辨 2²⁴ 個單位。word 定址時每個單位 8 bytes：2²⁴ × 8 = 2²⁷ bytes = <b>128 MB</b>；byte 定址時每個單位 1 byte：2²⁴ bytes = <b>16 MB</b>。</p><p>關鍵是先確認「一個位址代表多大」：同樣的位元數，可定址單位越大，能碰到的記憶體越大，但就不能直接指定單一 byte。已用程式驗算。</p>"
     }
   ]
 }

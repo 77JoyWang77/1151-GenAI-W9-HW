@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quadratic Forms and Positive Definite Matrices 二次型與正定矩陣 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="二次型與主軸定理、正定的五種判別法、半正定陷阱、Cholesky 分解與 Hessian 極值。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=23a71452">
+  <script src="../../../assets/js/theme.js?v=23a71452"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="eigenvalues" data-chno="6" data-topic="linear-algebra/eigenvalues/positive-definite" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch6 Eigenvalues 特徵值 › Quadratic Forms and Positive Definite Matrices 二次型與正定矩陣</nav>
+      <div class="topic-head">
+        <h1>Quadratic Forms and Positive Definite Matrices 二次型與正定矩陣<small>xᵀAx 交叉項要平分；正定 ⟺ 特徵值全正 ⟺ leading minors 全正 ⟺ pivot 全正 ⟺ A = RᵀR，半正定要看所有 principal minors</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Eigenvalues</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">quadratic form</span>
+          <span class="chip">Sylvester</span>
+          <span class="chip">principal minors</span>
+          <span class="chip">Cholesky</span>
+          <span class="chip">Hessian</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要二次型與正定</h2>
+        <div class="panel prose">
+          <p>一元函數判斷極值時，看二階導數 f″(a) 的正負：f″(a) &gt; 0 是極小、&lt; 0 是極大。到了多變數，二階導數變成一個<b>對稱矩陣</b>（Hessian），在臨界點附近 f 長得像</p>
+          <pre class="formula">f(a + h) ≈ f(a) + (1/2) hᵀ H h          （臨界點：∇f(a) = 0）</pre>
+          <p>要問的是：「對所有方向 h ≠ 0，hᵀHh 都是正的嗎？」這種「向量 x 進去、xᵀAx 一個數出來」的式子叫 <span class="term">Quadratic Form<small>（二次型）</small></span>；對所有 x ≠ 0 都給出正數的對稱矩陣叫 <span class="term">Positive Definite Matrix<small>（正定矩陣）</small></span>，它就是多變數版的「f″ &gt; 0」。</p>
+          <p>正定矩陣在很多地方出現：</p>
+          <ul>
+            <li><b>極值判斷</b>：Hessian 正定 ⇒ 極小、負定 ⇒ 極大、不定 ⇒ 鞍點。</li>
+            <li><b>內積</b>：⟨u, v⟩ = uᵀMv 是內積 ⟺ M 對稱正定（見 <a href="../orthogonality/inner-product-projection.html#inner-product-space">一般內積空間</a>）。</li>
+            <li><b>最小平方法</b>：正規方程的 AᵀA 一定半正定，行獨立時正定，所以誤差函數是一個碗（見 <a href="../orthogonality/least-squares.html#calculus">微積分推導</a>）；加上正則項的 AᵀA + λI 一定正定。</li>
+            <li><b>統計與數值計算</b>：共變異數矩陣是半正定；解正定方程組用 Cholesky 分解，比一般 LU 快一倍又穩定。</li>
+            <li><b>幾何</b>：xᵀAx = 1 是橢圓還是雙曲線，看 A 的定號。</li>
+          </ul>
+          <p>這一頁接在 <a href="symmetric-matrices.html">對稱矩陣與譜定理</a> 之後。譜定理 A = QΛQᵀ、正交對角化的步驟和 Rayleigh 商在那一頁已經講完（<a href="symmetric-matrices.html#spectral-theorem">譜定理</a>、<a href="symmetric-matrices.html#rayleigh">Rayleigh 商</a>），這裡只簡短帶過，重點放在<b>怎麼判斷正定</b>、<b>半正定的陷阱</b>、<b>Cholesky</b> 和<b>極值</b>。考古題的常見型態是性質是非題、證明某個矩陣（AᵀA、AᵀA + λI、e<sup>A</sup>）正定、二次式寫成矩陣再主軸化、多變數二次函數求極值，以及 Cholesky 計算。</p>
+        </div>
+      </section>
+
+      <section id="quadratic-forms">
+        <h2>二次型 xᵀAx 與對稱矩陣</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：n 個變數的二次型是每一項都是二次的多項式 q(x) = Σ<sub>i</sub> Σ<sub>j</sub> a<sub>ij</sub>x<sub>i</sub>x<sub>j</sub>，可以寫成 <b>q(x) = xᵀAx</b>。規定 A 取<b>對稱</b>矩陣，這樣二次型和對稱矩陣一一對應。</p></div>
+          <p>展開 xᵀAx，x<sub>i</sub>x<sub>j</sub>（i ≠ j）這一項會出現兩次：一次來自 a<sub>ij</sub>、一次來自 a<sub>ji</sub>。所以</p>
+          <pre class="formula">xᵀAx = Σᵢ aᵢᵢ xᵢ²  +  Σ_{i&lt;j} (aᵢⱼ + aⱼᵢ) xᵢxⱼ  =  Σᵢ aᵢᵢ xᵢ²  +  Σ_{i&lt;j} 2aᵢⱼ xᵢxⱼ    （A 對稱）</pre>
+          <p>反過來從二次式寫矩陣時：<b>平方項的係數放對角線，交叉項的係數除以 2 放到兩個對稱位置</b>。這是最常見的失分點，例如 q = 6x<sub>1</sub><sup>2</sup> + 24x<sub>1</sub>x<sub>2</sub> − x<sub>2</sub><sup>2</sup>：</p>
+          <pre class="formula">A = [ 6  12 ]      不是 [6 24; 0 −1]，也不是 [6 24; 24 −1]
+    [12  −1 ]      檢查：xᵀAx = 6x₁² + 12x₁x₂ + 12x₂x₁ − x₂²（正確）</pre>
+          <p>三個變數也一樣：q = x<sub>1</sub><sup>2</sup> + 5x<sub>2</sub><sup>2</sup> + 4x<sub>3</sub><sup>2</sup> + 2x<sub>1</sub>x<sub>2</sub> + 2x<sub>2</sub>x<sub>3</sub> 的 A = [1 1 0; 1 5 1; 0 1 4]，沒出現的 x<sub>1</sub>x<sub>3</sub> 對應 0。</p>
+          <h3>為什麼只看對稱矩陣</h3>
+          <p>不對稱的 M 也能寫 xᵀMx，但 xᵀMx 是一個數，轉置不變：xᵀMx = (xᵀMx)ᵀ = xᵀMᵀx，所以</p>
+          <pre class="formula">xᵀMx = xᵀ ( (M + Mᵀ)/2 ) x</pre>
+          <p>二次型只看得到 M 的<b>對稱部分</b>，反對稱部分 (M − Mᵀ)/2 完全消失。例如 M = [1 5; −1 3] 和 A = [1 2; 2 3] 給出同一個二次型 x<sub>1</sub><sup>2</sup> + 4x<sub>1</sub>x<sub>2</sub> + 3x<sub>2</sub><sup>2</sup>。所以談「正定」一律先換成對稱矩陣；後面所有判別法（特徵值、主子式、pivot）也<b>只對對稱矩陣成立</b>，直接用在不對稱矩陣上會得到互相矛盾的結論（<a class="q-link" href="#q-la-positive-definite-11">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：二次型的值、從係數組矩陣、取對稱部分</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="xᵀAx"><div class="code-head">quadForm()：q(x) = xᵀAx</div><pre class="code">Frac quadForm(Frac A[MAXN][MAXN], Frac x[MAXN]) {   /* q(x) = xᵀAx = Σᵢ Σⱼ aᵢⱼ xᵢ xⱼ */
+  Frac s = frac(0, 1);
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) s = fadd(s, fmul(fmul(x[i], A[i][j]), x[j]));
+  return s;
+}</pre></div>
+              <div class="code-block" data-tab="係數 → A"><div class="code-head">formMatrix()：交叉項平分</div><pre class="code">void formMatrix(Frac c[MAXN][MAXN], Frac A[MAXN][MAXN]) {   /* c[i][i]：xᵢ² 的係數；c[i][j]（i &lt; j）：xᵢxⱼ 的係數 */
+  for (int i = 0; i &lt; n; i++) {
+    A[i][i] = c[i][i];                         /* 平方項直接放對角線 */
+    for (int j = i + 1; j &lt; n; j++)
+      A[i][j] = A[j][i] = fdiv(c[i][j], frac(2, 1));   /* 交叉項平分到兩個對稱位置 */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="對稱部分"><div class="code-head">symPart()：A = (M + Mᵀ)/2</div><pre class="code">void symPart(Frac M[MAXN][MAXN], Frac A[MAXN][MAXN]) {   /* A = (M + Mᵀ)/2：xᵀMx = xᵀAx */
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) A[i][j] = fdiv(fadd(M[i][j], M[j][i]), frac(2, 1));
+}</pre></div>
+            </div>
+          </details>
+          <p>程式用分數精確計算，測試確認 6x<sub>1</sub><sup>2</sup> + 24x<sub>1</sub>x<sub>2</sub> − x<sub>2</sub><sup>2</sup> 組出的 a<sub>12</sub> = 12，並對 −3～3 的所有整數向量檢查 xᵀMx = xᵀ((M + Mᵀ)/2)x。</p>
+        </div>
+      </section>
+
+      <section id="principal-axes">
+        <h2>主軸定理與圓錐曲線</h2>
+        <div class="panel prose">
+          <p>A 對稱，由 <a href="symmetric-matrices.html#spectral-theorem">譜定理</a> 可寫成 A = QΛQᵀ（Q 正交、Λ = diag(λ<sub>1</sub>, …, λ<sub>n</sub>)）。令 <b>y = Qᵀx</b>，也就是用特徵向量 q<sub>1</sub>, …, q<sub>n</sub> 當新的座標軸：</p>
+          <pre class="formula">xᵀAx = xᵀQΛQᵀx = yᵀΛy = λ₁y₁² + λ₂y₂² + ⋯ + λₙyₙ²</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Principal Axes Theorem<small>（主軸定理）</small></span>：任何二次型都能用正交變換 x = Qy 化成只有平方項的形式，係數就是 A 的特徵值，新座標軸（主軸）是特徵向量。Q 是旋轉（或鏡射），不改變長度和形狀。</p></div>
+          <p>所以二次型的「形狀」只看特徵值的<b>正負號</b>。兩個變數時，xᵀAx = 1 就是 λ<sub>1</sub>y<sub>1</sub><sup>2</sup> + λ<sub>2</sub>y<sub>2</sub><sup>2</sup> = 1：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>特徵值</th><th>xᵀAx = 1 的圖形</th><th>A 的定號</th><th>z = xᵀAx 的曲面</th></tr></thead>
+              <tbody>
+                <tr><td>λ<sub>1</sub>, λ<sub>2</sub> &gt; 0</td><td>橢圓，沿 q<sub>i</sub> 半軸 1/√λ<sub>i</sub>（相等時是圓）</td><td>正定</td><td>碗（開口向上）</td></tr>
+                <tr><td>一正一負</td><td>雙曲線，開口朝正特徵值的主軸</td><td>不定</td><td>馬鞍面</td></tr>
+                <tr><td>一正一零</td><td>兩條平行線 y<sub>1</sub> = ±1/√λ<sub>1</sub></td><td>半正定</td><td>山谷（谷底是一條線）</td></tr>
+                <tr><td>都 ≤ 0</td><td>空集合（改看 xᵀAx = −1）</td><td>負定／半負定</td><td>倒碗／倒山谷</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個要記的細節：<b>特徵值越大，那個方向的半軸越短</b>（q 長得快，很快就到 1）；<b>2×2 時不用解特徵值就能分類</b>：det A = λ<sub>1</sub>λ<sub>2</sub> &gt; 0 時看 tr：tr &gt; 0 是橢圓、tr &lt; 0 是空集合；det &lt; 0 是雙曲線；det = 0 時 tr &gt; 0 是兩條平行線，否則是空集合。</p>
+          <h3>例子：6x<sub>1</sub><sup>2</sup> + 24x<sub>1</sub>x<sub>2</sub> − x<sub>2</sub><sup>2</sup> = 1</h3>
+          <p>A = [6 12; 12 −1]，tr = 5、det = −150 &lt; 0，已經知道是雙曲線。特徵方程式 λ<sup>2</sup> − 5λ − 150 = (λ − 15)(λ + 10)：λ = 15 的單位特徵向量 (4, 3)/5、λ = −10 的 (−3, 4)/5。令 y = Qᵀx，曲線變成 15y<sub>1</sub><sup>2</sup> − 10y<sub>2</sub><sup>2</sup> = 1，開口朝 (4, 3) 方向，頂點離原點 1/√15。正交對角化的完整步驟見 <a href="symmetric-matrices.html#procedure">正交對角化的步驟</a>（<a class="q-link" href="#q-nycu-114-math-8">例題</a>）。</p>
+          <h3>有一次項時：先配方</h3>
+          <p>q(x) = xᵀAx + bᵀx + c 若 A 可逆，令 x = y + x<sub>0</sub>、x<sub>0</sub> = −(1/2)A<sup>−1</sup>b（中心），一次項消失，剩下 yᵀAy + 常數。所以<b>形狀還是由 A 決定</b>，一次項只把中心搬走。這個想法在後面的極值一節會再用到。</p>
+          <p>下面的動畫輸入三個係數 a b c 代表 ax<sub>1</sub><sup>2</sup> + bx<sub>1</sub>x<sub>2</sub> + cx<sub>2</sub><sup>2</sup>，先看交叉項怎麼平分成矩陣，再畫主軸（綠色）和 xᵀAx = 1（藍色）；雙曲線會再畫漸近線和 xᵀAx = −1，半正定會畫出 q = 0 的方向。</p>
+        </div>
+        <div class="viz" data-viz="pd-contour"></div>
+      </section>
+
+      <section id="definiteness">
+        <h2>定義：正定、半正定、負定、不定</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：A 是 n×n 實對稱矩陣。</p>
+          <ul>
+            <li><b>正定</b>（A ≻ 0）：對所有 x ≠ 0，xᵀAx &gt; 0。</li>
+            <li><span class="term">Positive Semidefinite<small>（半正定）</small></span>（A ⪰ 0）：對所有 x，xᵀAx ≥ 0。</li>
+            <li><b>負定</b>：對所有 x ≠ 0，xᵀAx &lt; 0（⟺ −A 正定）；<b>半負定</b>：xᵀAx ≤ 0。</li>
+            <li><span class="term">Indefinite<small>（不定）</small></span>：xᵀAx 有正也有負。</li>
+          </ul></div>
+          <p>「半正定」包含「正定」：正定矩陣也是半正定。考題說「半正定但不是正定」時，意思是 xᵀAx ≥ 0 而且<b>有某個 x ≠ 0 讓 xᵀAx = 0</b>，這等價於 A 奇異（有 0 特徵值）。零矩陣同時是半正定和半負定。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pd-four-types"></div>
+            <figcaption><b>圖 1</b>：四種定號的等高線 q(x) = c。正定的等高線是一圈圈橢圓，原點是唯一最低點；半正定的 x<sub>1</sub><sup>2</sup> 在整條 x<sub>2</sub> 軸（綠線）上都是 0，是一條山谷；不定的 x<sub>1</sub><sup>2</sup> − x<sub>2</sub><sup>2</sup> 在 q = 1（藍）和 q = −1（紫）各有一組雙曲線，虛線上 q = 0，原點是鞍點；負定和正定相反，原點是最高點。</figcaption>
+          </figure>
+          <h3>直接從定義判斷：配方成平方和</h3>
+          <p>2×2 的 q = ax<sub>1</sub><sup>2</sup> + 2bx<sub>1</sub>x<sub>2</sub> + dx<sub>2</sub><sup>2</sup>，a ≠ 0 時配方：</p>
+          <pre class="formula">q = a (x₁ + (b/a) x₂)²  +  ((ad − b²)/a) x₂²</pre>
+          <p>兩個係數 a 和 (ad − b²)/a 都正 ⟺ 正定。也就是 <b>a &gt; 0 且 det A = ad − b² &gt; 0</b>。這兩個係數正好是等一下的 pivot，而 a、ad − b² 是 leading principal minors：後面的判別法其實都是「配方」的系統化版本。</p>
+          <p>證明題常用的寫法就是把 xᵀMx 寫成平方和：例如 xᵀAᵀAx = ‖Ax‖<sup>2</sup> ≥ 0 ⇒ AᵀA 半正定（<a class="q-link" href="#q-ncku-111-math-9">例題</a>），xᵀ(AᵀA + λI)x = ‖Ax‖<sup>2</sup> + λ‖x‖<sup>2</sup> &gt; 0 ⇒ 正定（<a class="q-link" href="#q-ncku-115-math-7">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="tests">
+        <h2>正定的等價判別法</h2>
+        <div class="panel prose">
+          <p>定義要檢查「所有 x」，沒辦法直接用。下面五個條件<b>互相等價</b>（A 是 n×n 實對稱矩陣），考試時挑最快的那個：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>A 正定 ⟺</th><th>怎麼用</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td><b>所有特徵值 &gt; 0</b></td><td>特徵值好算時最直接；證明題最常用</td></tr>
+                <tr><td>2</td><td><b>所有 leading principal minors &gt; 0</b>（Sylvester 判別）</td><td>手算最快：只要 n 個行列式；含參數的範圍題</td></tr>
+                <tr><td>3</td><td><b>不換列消去的 pivot 全部 &gt; 0</b></td><td>和 2 同一件事：p<sub>k</sub> = D<sub>k</sub>/D<sub>k−1</sub></td></tr>
+                <tr><td>4</td><td>對所有 x ≠ 0，xᵀAx &gt; 0（定義）</td><td>配方成平方和；證明題</td></tr>
+                <tr><td>5</td><td><b>A = RᵀR</b>，R 的行線性獨立（可取 R 為上三角：Cholesky）</td><td>證明某矩陣正定、數值計算</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>1 ⟺ 4：特徵值</h3>
+          <p>用主軸定理，xᵀAx = λ<sub>1</sub>y<sub>1</sub><sup>2</sup> + ⋯ + λ<sub>n</sub>y<sub>n</sub><sup>2</sup>（y = Qᵀx，x ≠ 0 ⟺ y ≠ 0）。λ 全正 ⇒ 每項 ≥ 0 且至少一項 &gt; 0；反過來取 x = q<sub>i</sub>（單位特徵向量）得 q<sub>i</sub>ᵀAq<sub>i</sub> = λ<sub>i</sub>，必須 &gt; 0。同理 <b>半正定 ⟺ 特徵值都 ≥ 0、負定 ⟺ 都 &lt; 0、不定 ⟺ 有正有負</b>。</p>
+          <p>由此立刻得到兩個常考結論：正定 ⇒ det A = Πλ<sub>i</sub> &gt; 0 ⇒ <b>可逆</b>（<a class="q-link" href="#q-ncku-113-math-10">例題</a>）；但反過來 <b>det &gt; 0 不夠</b>，diag(−1, −1) 的 det = 1 卻是負定（<a class="q-link" href="#q-ncku-114-math-9">例題</a>）。</p>
+          <h3>2：Sylvester 判別（leading principal minors）</h3>
+          <p>第 k 個 <span class="term">Leading Principal Minor<small>（領先主子式）</small></span> D<sub>k</sub> 是 A <b>左上角 k×k</b> 子矩陣的行列式：D<sub>1</sub> = a<sub>11</sub>、D<sub>2</sub> = a<sub>11</sub>a<sub>22</sub> − a<sub>12</sub><sup>2</sup>、…、D<sub>n</sub> = det A。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>Sylvester 判別法</b>：A 正定 ⟺ D<sub>1</sub>, D<sub>2</sub>, …, D<sub>n</sub> <b>全部 &gt; 0</b>。A 負定 ⟺ <b>正負交錯</b>：D<sub>1</sub> &lt; 0、D<sub>2</sub> &gt; 0、D<sub>3</sub> &lt; 0、…，即 (−1)<sup>k</sup>D<sub>k</sub> &gt; 0。</p></div>
+          <p>負定<b>不是</b>「D<sub>k</sub> 全負」：−A 正定，而 −A 的 k 階子行列式 = (−1)<sup>k</sup>D<sub>k</sub>，偶數階的符號不變。最穩的做法是直接檢查 −A 是否正定（<a class="q-link" href="#q-nycu-112-math-1-1">例題</a>）。D 都不是 0 但不符合這兩種型態時是不定；特別地，<b>只要某個偶數階 D<sub>2k</sub> &lt; 0 就一定是不定</b>（例如 D<sub>2</sub> &lt; 0：左上 2×2 一正一負）。</p>
+          <p><b>為什麼正定 ⇒ D<sub>k</sub> &gt; 0</b>：把 x 限制成只有前 k 個分量非零，xᵀAx 就是左上 k×k 子矩陣 A<sub>k</sub> 的二次型，所以 A<sub>k</sub> 也正定，它的特徵值全正，D<sub>k</sub> = det A<sub>k</sub> &gt; 0。反方向用下面的 pivot 說明。</p>
+          <h3>3：pivot 與 A = LDLᵀ</h3>
+          <p>對稱矩陣不換列做高斯消去（見 <a href="../linear-systems/gaussian-elimination.html#gaussian">高斯消去法</a>），得到 A = LU；把 U 每一列除以 pivot 提出來，U = DLᵀ，所以 <b>A = LDLᵀ</b>，L 是單位下三角，D = diag(p<sub>1</sub>, …, p<sub>n</sub>)。令 y = Lᵀx（L 可逆，x ≠ 0 ⟺ y ≠ 0）：</p>
+          <pre class="formula">xᵀAx = xᵀ L D Lᵀ x = yᵀ D y = p₁y₁² + p₂y₂² + ⋯ + pₙyₙ²</pre>
+          <p>這就是「配方」：pivot 全正 ⟺ 正定。而且消去不改變左上角子矩陣的行列式，左上 k×k 的行列式 = p<sub>1</sub>p<sub>2</sub>⋯p<sub>k</sub>，所以</p>
+          <pre class="formula">D_k = p₁ p₂ ⋯ p_k      ⟹      p_k = D_k / D_{k−1}      （D₀ = 1）</pre>
+          <p>pivot 全正 ⟺ leading minors 全正，2 和 3 是同一件事。更強的是 <b>pivot 的正、負個數 = 特徵值的正、負個數</b>（Sylvester 慣性定律：A 和 D 是合同的，合同不改變正、負、零特徵值的個數）。例如三對角矩陣 [2 −1 0; −1 2 −1; 0 −1 2] 的 D = 2、3、4，pivot = 2、3/2、4/3，全正 ⇒ 正定（<a class="q-link" href="#q-ncu-111-math-12">例題</a>）。</p>
+          <h3>特徵值的正負個數不必解方程式</h3>
+          <p>特徵多項式的係數就是 principal minors 的和：det(λI − A) = λ<sup>n</sup> − E<sub>1</sub>λ<sup>n−1</sup> + E<sub>2</sub>λ<sup>n−2</sup> − ⋯ + (−1)<sup>n</sup>E<sub>n</sub>，E<sub>k</sub> = 所有 k 階 principal minors 的和（E<sub>1</sub> = tr A、E<sub>n</sub> = det A）。對稱矩陣的特徵值全是實數，這時<b>係數的變號次數恰好等於正特徵值個數</b>。所以 3×3 對稱矩陣：</p>
+          <pre class="formula">正定   ⟺ E₁ &gt; 0、E₂ &gt; 0、E₃ &gt; 0
+半正定 ⟺ E₁ ≥ 0、E₂ ≥ 0、E₃ ≥ 0</pre>
+          <p>2×2 就是 tr &gt; 0 且 det &gt; 0。這個方法在半正定時也成立，可以當作驗算。</p>
+          <details class="code-fold">
+            <summary>看程式碼：leading minors、pivot（LDLᵀ）、特徵值正負</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Sylvester"><div class="code-head">leadingMinors()、sylvester()</div><pre class="code">void leadingMinors(Frac A[MAXN][MAXN], Frac D[MAXN]) {   /* D[k-1] = 左上角 k×k 的行列式 */
+  const int idx[MAXN] = { 0, 1, 2 };
+  for (int k = 1; k &lt;= n; k++) D[k - 1] = minorDet(A, idx, k);
+}
+
+int sylvester(Frac D[MAXN]) {                  /* 只看 leading minors 能下的結論 */
+  int allPos = 1, alternate = 1;
+  for (int k = 0; k &lt; n; k++) {
+    if (isZero(D[k])) return UNKNOWN;          /* 有 0 就不能下結論（可能半定，也可能不定） */
+    if (sgn(D[k]) &lt; 0) allPos = 0;
+    if (sgn(D[k]) != (k % 2 == 0 ? -1 : 1)) alternate = 0;   /* 負定：D₁ &lt; 0、D₂ &gt; 0、D₃ &lt; 0 */
+  }
+  if (allPos) return POS_DEF;
+  if (alternate) return NEG_DEF;
+  return INDEFINITE;                           /* 都不是 0、又不符合兩種型態 ⇒ 不定 */
+}</pre></div>
+              <div class="code-block" data-tab="pivot / LDLᵀ"><div class="code-head">ldlt()：不換列消去</div><pre class="code">int ldlt(Frac A[MAXN][MAXN], Frac L[MAXN][MAXN], Frac p[MAXN]) {   /* 回傳成功的 pivot 個數 */
+  Frac U[MAXN][MAXN];
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) { U[i][j] = A[i][j]; L[i][j] = frac(i == j, 1); }
+  for (int k = 0; k &lt; n; k++) {
+    if (isZero(U[k][k])) return k;             /* 0 pivot：不換列就做不下去，換列會破壞對稱 */
+    p[k] = U[k][k];
+    for (int i = k + 1; i &lt; n; i++) {
+      L[i][k] = fdiv(U[i][k], U[k][k]);        /* 乘數 lᵢₖ，也是 L 的元素 */
+      for (int j = k; j &lt; n; j++) U[i][j] = fsub(U[i][j], fmul(L[i][k], U[k][j]));
+    }
+  }
+  return n;                                    /* p[k] = D_{k+1} / D_k：pivot 全正 ⟺ leading minors 全正 */
+}</pre></div>
+              <div class="code-block" data-tab="特徵值正負"><div class="code-head">eigenSigns()：特徵多項式係數變號</div><pre class="code">void eigenSigns(Frac A[MAXN][MAXN], int *pos, int *neg, int *zero) {
+  Frac E[MAXN + 1];                            /* E[k] = 所有 k 階 principal minors 的和 */
+  for (int k = 0; k &lt;= n; k++) E[k] = frac(k == 0, 1);
+  for (int mask = 1; mask &lt; (1 &lt;&lt; n); mask++) {
+    int idx[MAXN], k = 0;
+    for (int i = 0; i &lt; n; i++)
+      if (mask &gt;&gt; i &amp; 1) idx[k++] = i;
+    E[k] = fadd(E[k], minorDet(A, idx, k));
+  }
+  /* det(λI − A) = λⁿ − E₁λⁿ⁻¹ + E₂λⁿ⁻² − ⋯，根全是實數時，係數變號數 = 正根個數 */
+  int last = 1, lastNeg = 1;
+  *pos = *neg = 0;
+  for (int k = 1; k &lt;= n; k++) {
+    if (isZero(E[k])) continue;
+    int s = sgn(E[k]) * (k % 2 ? -1 : 1);      /* λ^{n−k} 的係數是 (−1)ᵏ E_k */
+    if (s != last) (*pos)++;
+    last = s;
+    if (sgn(E[k]) != lastNeg) (*neg)++;        /* 代 −λ：係數變成 E_k（同號），變號數 = 負根個數 */
+    lastNeg = sgn(E[k]);
+  }
+  *zero = n - *pos - *neg;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式對所有元素在 −2～2 的 3×3 對稱整數矩陣（15625 個）和 −3～3 的 2×2（343 個）交叉驗證：Sylvester、pivot、所有主子式、特徵值正負（和數值特徵值比對）、Cholesky 的結論全部一致，而且 p<sub>k</sub> = D<sub>k</sub>/D<sub>k−1</sub>。</p>
+          <p>下面的動畫依序用 ① leading minors ② pivot ③ 所有 principal minors ④ 特徵值正負 ⑤ Cholesky 判斷同一個矩陣，下方對照表會逐格填滿。可以輸入不對稱的矩陣，動畫會先換成 (M + Mᵀ)/2。</p>
+        </div>
+        <div class="viz" data-viz="pd-test"></div>
+      </section>
+
+      <section id="semidefinite">
+        <h2>半正定：要看所有 principal minors</h2>
+        <div class="panel prose">
+          <p>正定只要檢查 n 個 leading minors，很自然會以為「半正定 ⟺ leading minors 全 ≥ 0」。<b>這是錯的</b>，而且是考研最愛的陷阱之一。最簡單的反例：</p>
+          <pre class="formula">A = [0  0]      D₁ = 0 ≥ 0，D₂ = 0 ≥ 0
+    [0 −1]      但 e₂ᵀAe₂ = −1 &lt; 0，A 是半負定，不是半正定</pre>
+          <p>問題出在 D<sub>1</sub> = 0 時，leading minors 完全看不到後面的資訊（pivot 為 0，消去做不下去）。正確的判別要用 <span class="term">Principal Minor<small>（主子式）</small></span>：列和行取<b>同一組</b> index {i<sub>1</sub>, …, i<sub>k</sub>} 的子矩陣行列式，不限從左上角開始。n×n 矩陣有 2<sup>n</sup> − 1 個（3×3 有 7 個：3 個 1 階、3 個 2 階、1 個 3 階），leading minors 只是其中的 n 個。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> A 對稱。<b>半正定 ⟺ 所有 principal minors ≥ 0</b>。半負定 ⟺ 所有 k 階 principal minors 乘上 (−1)<sup>k</sup> 後 ≥ 0。正定、負定仍然只要看 leading minors。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pd-minors-trap"></div>
+            <figcaption><b>圖 2</b>：A = [1 1 0; 1 1 0; 0 0 −1]。上排三個 leading principal minors（綠色）是 1、0、0，全部 ≥ 0，看起來像半正定；下排其他 principal minors 中，{3} 只取第 3 列第 3 行，值是 −1（也就是 e<sub>3</sub>ᵀAe<sub>3</sub> = −1），{1,3}、{2,3} 也是 −1（紅色），所以 A 不是半正定。它的特徵值是 2、0、−1，是不定。</figcaption>
+          </figure>
+          <p>為什麼「所有」principal minors 是對的：把 x 限制在只有 i<sub>1</sub>, …, i<sub>k</sub> 分量非零，xᵀAx 就是那個 principal 子矩陣的二次型；A 半正定 ⇒ 每個 principal 子矩陣都半正定 ⇒ 它的行列式（特徵值乘積）≥ 0。反方向可以用上一節的係數 E<sub>k</sub>：E<sub>k</sub> 是 k 階 principal minors 的和，全部 ≥ 0 ⇒ E<sub>k</sub> ≥ 0 ⇒ 特徵多項式 det(λI − A) 在 λ &lt; 0 時每一項同號、不可能為 0，所以沒有負特徵值。</p>
+          <h3>實戰：遇到 0 怎麼辦</h3>
+          <ul>
+            <li>leading minors 全 &gt; 0 → 正定，結束。</li>
+            <li>有 D<sub>2k</sub> &lt; 0，或某個對角元素正、另一個負 → 不定，結束。</li>
+            <li>有 D<sub>k</sub> = 0 → 只能說「不是正定也不是負定」，接著看<b>所有</b> principal minors，或算特徵值（或 E<sub>k</sub> 的符號），或直接配方找一個讓 xᵀAx &lt; 0 的 x（<a class="q-link" href="#q-la-positive-definite-05">例題</a>）。</li>
+          </ul>
+          <p>半正定在應用裡很常見：<b>共變異數矩陣</b>對任意 v 有 vᵀCv = Var(vᵀx) ≥ 0，是半正定，但只要某個方向變異數為 0（例如兩個變數完全線性相關）就不是正定（<a class="q-link" href="#q-ncu-110-math-31-35">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：semiTest()：檢查所有 principal minors</summary>
+            <div class="code-block">
+              <div class="code-head">semiTest()：2ⁿ − 1 個 principal minors</div>
+              <pre class="code">int semiTest(Frac A[MAXN][MAXN]) {             /* bit 1：半正定，bit 2：半負定 */
+  int psd = 1, nsd = 1;
+  for (int mask = 1; mask &lt; (1 &lt;&lt; n); mask++) {
+    int idx[MAXN], k = 0;
+    for (int i = 0; i &lt; n; i++)
+      if (mask &gt;&gt; i &amp; 1) idx[k++] = i;         /* 列與行取同一組 index */
+    int s = sgn(minorDet(A, idx, k));
+    if (s &lt; 0) psd = 0;                        /* 半正定：每個 principal minor ≥ 0 */
+    if (s * (k % 2 ? -1 : 1) &lt; 0) nsd = 0;     /* 半負定：k 階的乘上 (−1)ᵏ 後 ≥ 0 */
+  }
+  return psd | nsd &lt;&lt; 1;
+}</pre>
+            </div>
+          </details>
+          <p>程式用位元遮罩 mask = 1 … 2<sup>n</sup> − 1 列舉所有非空的 index 集合，第 i 個位元是 1 就把第 i 列、第 i 行放進子矩陣。</p>
+        </div>
+      </section>
+
+      <section id="cholesky">
+        <h2>Cholesky 分解 A = RᵀR</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> A 對稱正定 ⟺ A = RᵀR，R 是<b>對角線為正的上三角</b>矩陣，而且這樣的 R 唯一。這叫 <span class="term">Cholesky Decomposition<small>（Cholesky 分解）</small></span>，也常寫成 A = LLᵀ（L = Rᵀ 是下三角）。</p></div>
+          <p><b>⟸</b>：RᵀR 對稱，xᵀRᵀRx = ‖Rx‖<sup>2</sup> &gt; 0（R 可逆，x ≠ 0 ⇒ Rx ≠ 0）。更一般地，A = BᵀB 而且 B 的行獨立就是正定，行相依則只是半正定（<a class="q-link" href="#q-la-positive-definite-08">例題</a>）。<b>⟹</b>：由 A = LDLᵀ 且 pivot 全正，令 R = √D Lᵀ（第 i 列乘上 √p<sub>i</sub>），RᵀR = L√D√DLᵀ = A。所以 <b>r<sub>ii</sub> = √p<sub>i</sub></b>，det A = (r<sub>11</sub>⋯r<sub>nn</sub>)<sup>2</sup>。</p>
+          <p>所以 Cholesky 存在的條件是<b>對稱且正定</b>，只有對稱不夠（<a class="q-link" href="#q-ncu-110-math-11-15">例題</a>）。和 LU 分解的關係（LU 分解（籌備中））：對稱正定時不用換列、L 和 U 互為轉置（差一個 √D），只要算一半，運算量約 n<sup>3</sup>/3，是一般 LU 的一半。</p>
+          <h3>逐項比對的算法</h3>
+          <p>RᵀR 的 (j, j) 元素是 R 第 j 行的長度平方、(j, i) 元素是第 j 行和第 i 行的內積，由上往下一列一列解：</p>
+          <pre class="formula">r_jj = √( a_jj − Σ_{k&lt;j} r_kj² )
+r_ji = ( a_ji − Σ_{k&lt;j} r_kj r_ki ) / r_jj        （i &gt; j）</pre>
+          <p>例：A = [4 2 −2; 2 5 −4; −2 −4 6]。</p>
+          <ul>
+            <li>第 1 列：r<sub>11</sub> = √4 = 2，r<sub>12</sub> = 2/2 = 1，r<sub>13</sub> = −2/2 = −1。</li>
+            <li>第 2 列：r<sub>22</sub> = √(5 − 1<sup>2</sup>) = 2，r<sub>23</sub> = (−4 − 1·(−1))/2 = −3/2。</li>
+            <li>第 3 列：r<sub>33</sub> = √(6 − 1 − 9/4) = √(11/4) = √11/2。</li>
+          </ul>
+          <p>R = [2 1 −1; 0 2 −3/2; 0 0 √11/2]。每一步根號裡的 4、4、11/4 就是 pivot（= D<sub>k</sub>/D<sub>k−1</sub> = 4、16/4、44/16），det A = (2·2·√11/2)<sup>2</sup> = 44（<a class="q-link" href="#q-la-positive-definite-06">例題</a>）。<b>根號裡出現負數就代表 A 不是正定</b>，所以 Cholesky 也是電腦上判斷正定最常用的方法：做得完就是正定。</p>
+          <p>根號裡出現 0 時 A 是半正定（奇異）：例如 C = [9 3 −6; 3 4 1; −6 1 7] 依序得到 r<sub>11</sub> = 3、r<sub>22</sub> = √3、r<sub>33</sub> = √(7 − 4 − 3) = 0。這時仍可湊出 C = LLᵀ，但 L 的對角有 0、不可逆，不是標準的 Cholesky（<a class="q-link" href="#q-nycu-113-math-11">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cholesky()：A = RᵀR</summary>
+            <div class="code-block">
+              <div class="code-head">cholesky()：失敗代表不是正定</div>
+              <pre class="code">int cholesky(double A[MAXN][MAXN], double R[MAXN][MAXN]) {   /* 不是正定就回傳 0 */
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) R[i][j] = 0;
+  for (int j = 0; j &lt; n; j++) {
+    double s = A[j][j];
+    for (int k = 0; k &lt; j; k++) s -= R[k][j] * R[k][j];
+    if (s &lt;= 1e-12) return 0;                  /* 要開根號的數必須 &gt; 0，否則 A 不是正定 */
+    R[j][j] = sqrt(s);                         /* r_jj = √(a_jj − Σ r_kj²) */
+    for (int i = j + 1; i &lt; n; i++) {
+      double t = A[j][i];
+      for (int k = 0; k &lt; j; k++) t -= R[k][j] * R[k][i];
+      R[j][i] = t / R[j][j];                   /* r_ji = (a_ji − Σ r_kj r_ki) / r_jj */
+    }
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <p>開根號需要實數，這段程式用 double；測試對每個正定矩陣檢查 RᵀR 和 A 的每個元素差小於 10<sup>−9</sup>，並確認「Cholesky 成功 ⟺ 特徵值全正」。</p>
+        </div>
+      </section>
+
+      <section id="properties">
+        <h2>常考性質</h2>
+        <div class="panel prose">
+          <p>是非題、複選題幾乎都從這張表出來。A、B 是 n×n 實對稱矩陣：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>敘述</th><th>對錯</th><th>理由或反例</th></tr></thead>
+              <tbody>
+                <tr><td>A 正定 ⇒ 可逆，且 A<sup>−1</sup> 正定</td><td>對</td><td>特徵值 λ<sub>i</sub> &gt; 0 ⇒ det &gt; 0；A<sup>−1</sup> 的特徵值 1/λ<sub>i</sub> &gt; 0</td></tr>
+                <tr><td>A 正定 ⇒ 對角元素 a<sub>ii</sub> &gt; 0</td><td>對</td><td>e<sub>i</sub>ᵀAe<sub>i</sub> = a<sub>ii</sub>；也推得 |a<sub>ij</sub>| &lt; √(a<sub>ii</sub>a<sub>jj</sub>)</td></tr>
+                <tr><td>A 正定 ⇒ 每個元素都 &gt; 0</td><td>錯</td><td>[2 −1; −1 2] 正定</td></tr>
+                <tr><td>每個元素都 &gt; 0 ⇒ 正定</td><td>錯</td><td>[1 2; 2 1] 特徵值 3、−1</td></tr>
+                <tr><td>det A &gt; 0 ⇒ 正定</td><td>錯</td><td>diag(−1, −1)；要所有 leading minors 都 &gt; 0</td></tr>
+                <tr><td>A、B 正定 ⇒ A + B、cA（c &gt; 0）、A<sup>k</sup> 正定</td><td>對</td><td>xᵀ(A + B)x = xᵀAx + xᵀBx；A<sup>k</sup> 的特徵值 λ<sup>k</sup> &gt; 0</td></tr>
+                <tr><td>A、B 正定 ⇒ AB 正定</td><td>錯</td><td>AB 一般不對稱；但 AB 的特徵值都是正實數（和 A<sup>1/2</sup>BA<sup>1/2</sup> 相似）</td></tr>
+                <tr><td>任意 A（m×n）：AᵀA 半正定；正定 ⟺ A 的行獨立</td><td>對</td><td>xᵀAᵀAx = ‖Ax‖<sup>2</sup>；= 0 ⟺ Ax = 0</td></tr>
+                <tr><td>AᵀA + λI 正定（λ &gt; 0）</td><td>對</td><td>‖Ax‖<sup>2</sup> + λ‖x‖<sup>2</sup> &gt; 0；特徵值 μ<sub>i</sub> + λ &gt; 0</td></tr>
+                <tr><td>A 正定、B 的行獨立 ⇒ BᵀAB 正定</td><td>對</td><td>(Bx)ᵀA(Bx) &gt; 0；行相依時只有半正定</td></tr>
+                <tr><td>A 對稱 ⇒ e<sup>A</sup> 正定</td><td>對</td><td>e<sup>A</sup> = Qe<sup>Λ</sup>Qᵀ，特徵值 e<sup>λ</sup> &gt; 0，不管 λ 正負</td></tr>
+                <tr><td>A 半正定 ⇒ 有唯一的半正定平方根 A<sup>1/2</sup>，A = BᵀB</td><td>對</td><td>A<sup>1/2</sup> = QΛ<sup>1/2</sup>Qᵀ；正定時 A<sup>1/2</sup> 可逆</td></tr>
+                <tr><td>pivot 全正（或特徵值全正）的<b>不對稱</b>矩陣 ⇒ xᵀMx &gt; 0</td><td>錯</td><td>判別法只對對稱矩陣成立；要看 (M + Mᵀ)/2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>對應的考古題：正定 ⇒ 可逆（<a class="q-link" href="#q-ncku-113-math-10">例題</a>）、det &gt; 0 不夠與對角元素為正（<a class="q-link" href="#q-ncku-114-math-9">例題</a>）、e<sup>A</sup> 正定（<a class="q-link" href="#q-ncku-111-math-8">例題</a>）、正定矩陣有可逆的平方根 A = U<sup>2</sup>（<a class="q-link" href="#q-ntu-112-math-10">例題</a>）、Hermitian 半正定平方根（<a class="q-link" href="#q-nycu-113-math-12">例題</a>）。平方根和共變異數矩陣的最少內容在 <a href="symmetric-matrices.html#properties">對稱矩陣的常考是非整理</a> 也整理過。</p>
+          <h3>合同與慣性定律</h3>
+          <p>B 可逆時，A 和 BᵀAB 稱為 <span class="term">Congruent<small>（合同）</small></span>。<b>Sylvester 慣性定律</b>：合同不改變正、負、零特徵值的個數（特徵值本身會變）。理由：xᵀ(BᵀAB)x = yᵀAy（y = Bx），B 可逆只是換一組座標，「在多大維度的子空間上 q 是正的」不會變。A = LDLᵀ 就是 A 和 D 合同，所以 pivot 的符號 = 特徵值的符號。注意要和「相似」B<sup>−1</sup>AB 分開：相似保持特徵值，合同只保持符號個數。</p>
+          <h3>Hermitian 版本</h3>
+          <p>複數時把 xᵀAx 換成 x<sup>H</sup>Ax（Hermitian 矩陣時一定是實數），定義和所有判別法都照搬：正定 ⟺ 特徵值全正 ⟺ leading minors 全正 ⟺ A = R<sup>H</sup>R。</p>
+        </div>
+      </section>
+
+      <section id="extrema">
+        <h2>極值、Hessian 與 Rayleigh 商</h2>
+        <div class="panel prose">
+          <h3>二階導數判別法</h3>
+          <p>f : ℝ<sup>n</sup> → ℝ 在 a 點 ∇f(a) = 0（臨界點）。<span class="term">Hessian<small>（黑塞矩陣）</small></span> H = [∂<sup>2</sup>f/∂x<sub>i</sub>∂x<sub>j</sub>] 是對稱矩陣，泰勒展開 f(a + h) ≈ f(a) + (1/2)hᵀHh，所以：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>H(a)</th><th>臨界點 a 是</th></tr></thead>
+              <tbody>
+                <tr><td>正定</td><td>局部極小</td></tr>
+                <tr><td>負定</td><td>局部極大</td></tr>
+                <tr><td>不定</td><td>鞍點（某些方向上升、某些方向下降）</td></tr>
+                <tr><td>半定且奇異</td><td><b>無法判斷</b>，要看更高階項（例如 x<sup>4</sup> 和 −x<sup>4</sup> 在 0 的 Hessian 都是 0）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>二次函數：局部就是全域</h3>
+          <p>f(x) = xᵀMx + cᵀx + d（M 對稱）的 Hessian 是常數 2M，判斷就更乾淨：<b>M 正定 ⟺ 有唯一的全域最小值</b>，在 ∇f = 2Mx + c = 0，即 x* = −(1/2)M<sup>−1</sup>c；M 負定時是全域最大；M 不定時沒有最大也沒有最小。在 x* 的值可以用 f(x*) = d + (1/2)cᵀx* 快速算。</p>
+          <p>例：f = 2x<sup>2</sup> + 2y<sup>2</sup> + 3z<sup>2</sup> + 2xy − 2yz − 4x + 2z + 1，M = [2 1 0; 1 2 −1; 0 −1 3]，D = 2、3、7 全正 ⇒ 有最小值。解 Mv = (2, 0, −1) 得 v* = (11/7, −8/7, −5/7)，f<sub>min</sub> = 1 + (1/2)(−4·11/7 + 2·(−5/7)) = −20/7（<a class="q-link" href="#q-la-positive-definite-09">例題</a>）。求最大值的題目把 f 寫成 −vᵀMv + …，檢查 M 正定即可（<a class="q-link" href="#q-nycu-112-math-1-1">例題</a>）。</p>
+          <p>最小平方法和 ridge regression 就是這個模式：‖Ax − b‖<sup>2</sup> + λ‖x‖<sup>2</sup> 的二次部分是 AᵀA + λI，λ &gt; 0 時一定正定，所以解 (AᵀA + λI)x = Aᵀb 唯一而且是最小值（<a class="q-link" href="#q-ncku-115-math-7">例題</a>）。</p>
+          <h3>約束極值：Rayleigh 商</h3>
+          <p>在單位球 ‖x‖ = 1 上，max xᵀAx = λ<sub>max</sub>、min xᵀAx = λ<sub>min</sub>，在對應的單位特徵向量達到（證明和圖見 <a href="symmetric-matrices.html#rayleigh">Rayleigh 商</a>）。換個角度用在本頁：A 正定 ⟺ λ<sub>min</sub> = min<sub>‖x‖=1</sub> xᵀAx &gt; 0。反過來的問法「曲線 xᵀAx = c 上離原點最遠、最近的點」答案是 √(c/λ<sub>min</sub>)、√(c/λ<sub>max</sub>)，就是橢圓的長、短半軸（<a class="q-link" href="#q-la-positive-definite-07">例題</a>）。較進階的考法把 Rayleigh 商用在 trace(AX) 這類矩陣變數上（<a class="q-link" href="#q-ntu-115-math-9">例題</a>）。</p>
+          <h3>Loewner 序</h3>
+          <p>寫 A ⪰ B 代表 A − B 半正定。它是對稱矩陣之間的「大小」：A ⪰ B ⟺ 對所有 x，xᵀAx ≥ xᵀBx。最佳化裡的 L-smooth、凸性條件常寫成 ∇<sup>2</sup>f ⪯ L·I 或 ∇<sup>2</sup>(Lg − f) ⪰ 0，本質上都是「某個二次型 ≥ 0」（<a class="q-link" href="#q-ntu-115-math-10">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>正定性質是非／複選</td><td>很常考</td><td>對照「常考性質」表；正定 ⇒ 可逆、a<sub>ii</sub> &gt; 0、A<sup>−1</sup> 與 A<sup>k</sup> 正定；det &gt; 0、元素全正都不夠；AB 不對稱</td><td><a class="q-link" href="#q-ncku-113-math-10">例題</a> <a class="q-link" href="#q-ncku-114-math-9">例題</a> <a class="q-link" href="#q-ntu-112-math-10">例題</a> <a class="q-link" href="#q-la-positive-definite-03">例題</a> <a class="q-link" href="#q-la-positive-definite-10">例題</a></td></tr>
+                <tr><td>分解存在條件、共變異數矩陣</td><td>常考</td><td>Cholesky ⟺ 對稱正定；QΛQᵀ ⟺ 對稱；共變異數矩陣只保證半正定、可有 0 特徵值、可寫 AAᵀ</td><td><a class="q-link" href="#q-ncu-110-math-11-15">例題</a> <a class="q-link" href="#q-ncu-110-math-31-35">例題</a> <a class="q-link" href="#q-ncu-111-math-12">例題</a></td></tr>
+                <tr><td>證明（半）正定：AᵀA、AᵀA + λI、e<sup>A</sup>、BᵀAB</td><td>常考</td><td>先證對稱；xᵀMx 寫成 ‖·‖<sup>2</sup> 的和，或用譜定理看特徵值；「不是正定」就找 x ≠ 0 使 xᵀMx = 0</td><td><a class="q-link" href="#q-ncku-111-math-9">例題</a> <a class="q-link" href="#q-ncku-115-math-7">例題</a> <a class="q-link" href="#q-ncku-111-math-8">例題</a> <a class="q-link" href="#q-la-positive-definite-08">例題</a></td></tr>
+                <tr><td>二次式 → 對稱矩陣 → 主軸化、判斷曲線</td><td>常考</td><td>交叉項除以 2 → 特徵值、單位特徵向量 → λ<sub>1</sub>y<sub>1</sub><sup>2</sup> + λ<sub>2</sub>y<sub>2</sub><sup>2</sup>；符號決定橢圓／雙曲線／平行線</td><td><a class="q-link" href="#q-nycu-114-math-8">例題</a> <a class="q-link" href="#q-la-positive-definite-02">例題</a> <a class="q-link" href="#q-la-positive-definite-07">例題</a></td></tr>
+                <tr><td>判別法計算、含參數的範圍</td><td>常考</td><td>寫出 D<sub>1</sub>, …, D<sub>n</sub>，每個都 &gt; 0 取交集；2×2 用 a &gt; 0、det &gt; 0；三對角看 pivot</td><td><a class="q-link" href="#q-nycu-112-math-1-1">例題</a> <a class="q-link" href="#q-ncu-111-math-12">例題</a> <a class="q-link" href="#q-la-positive-definite-01">例題</a> <a class="q-link" href="#q-la-positive-definite-04">例題</a></td></tr>
+                <tr><td>多變數二次函數極值、Hessian</td><td>常考</td><td>二次部分寫成 vᵀMv → M 正定（負定）才有最小（最大）→ 解 ∇f = 0 → f(x*) = d + cᵀx*/2</td><td><a class="q-link" href="#q-nycu-112-math-1-1">例題</a> <a class="q-link" href="#q-ncku-115-math-7">例題</a> <a class="q-link" href="#q-la-positive-definite-09">例題</a></td></tr>
+                <tr><td>半正定與奇異：判斷、找使 xᵀAx = 0 或 &lt; 0 的 x</td><td>偶爾</td><td>有 D<sub>k</sub> = 0 就檢查所有 principal minors 或特徵值；半正定不正定 ⟺ 奇異 ⟺ 零空間非零</td><td><a class="q-link" href="#q-ncku-111-math-9">例題</a> <a class="q-link" href="#q-la-positive-definite-05">例題</a></td></tr>
+                <tr><td>Cholesky 計算</td><td>偶爾</td><td>逐列算 r<sub>jj</sub> = √(a<sub>jj</sub> − Σr<sub>kj</sub><sup>2</sup>)、r<sub>ji</sub>；根號裡是 pivot，出現 0 表示半正定</td><td><a class="q-link" href="#q-nycu-113-math-11">例題</a> <a class="q-link" href="#q-la-positive-definite-06">例題</a></td></tr>
+                <tr><td>平方根、Loewner 序、約束極值</td><td>偶爾</td><td>A<sup>1/2</sup> = QΛ<sup>1/2</sup>Qᵀ；A ⪰ B ⟺ xᵀ(A − B)x ≥ 0；單位球上 xᵀAx 的極值是 λ<sub>max</sub>、λ<sub>min</sub></td><td><a class="q-link" href="#q-nycu-113-math-12">例題</a> <a class="q-link" href="#q-ntu-115-math-9">例題</a> <a class="q-link" href="#q-ntu-115-math-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱矩陣 det &gt; 0 就是正定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> det 是特徵值的乘積，兩個負的乘起來也正；diag(−1, −1) 是負定。要所有 leading minors 都 &gt; 0</span> <a class="q-link" href="#q-ncku-114-math-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 6x<sub>1</sub><sup>2</sup> + 24x<sub>1</sub>x<sub>2</sub> − x<sub>2</sub><sup>2</sup> 的矩陣是 [6 24; 24 −1]</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 交叉項 x<sub>i</sub>x<sub>j</sub> 會出現兩次，係數要除以 2：[6 12; 12 −1]</span> <a class="q-link" href="#q-nycu-114-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> leading minors 全部 ≥ 0 ⇒ 半正定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 半正定要檢查<b>所有</b> principal minors（2<sup>n</sup> − 1 個）；[0 0; 0 −1] 的 D<sub>1</sub> = D<sub>2</sub> = 0 卻是半負定</span> <a class="q-link" href="#q-la-positive-definite-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 負定 ⟺ leading minors 全部 &lt; 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 負定是正負交錯 D<sub>1</sub> &lt; 0、D<sub>2</sub> &gt; 0、D<sub>3</sub> &lt; 0；最穩的是改檢查 −A 正定</span> <a class="q-link" href="#q-nycu-112-math-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 元素全是正數的對稱矩陣就是正定（或正定矩陣元素都正）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩個方向都錯：[1 2; 2 1] 不定、[2 −1; −1 2] 正定；正定只保證對角元素正、|a<sub>ij</sub>| &lt; √(a<sub>ii</sub>a<sub>jj</sub>)</span> <a class="q-link" href="#q-la-positive-definite-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 共變異數矩陣、AᵀA 一定正定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只保證半正定；AᵀA 正定 ⟺ A 的行獨立，共變異數矩陣在變數線性相關時有 0 特徵值</span> <a class="q-link" href="#q-ncu-110-math-31-35">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A 奇異時 AᵀA 還是正定，因為 ‖Ax‖<sup>2</sup> ≥ 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 正定要嚴格 &gt; 0；A 奇異 ⇒ 有 x ≠ 0 使 Ax = 0，xᵀAᵀAx = 0，只是半正定</span> <a class="q-link" href="#q-ncku-111-math-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱矩陣都能做 Cholesky</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要對稱<b>正定</b>；根號裡出現負數就失敗，出現 0 代表半正定、L 不可逆</span> <a class="q-link" href="#q-ncu-110-math-11-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> pivot 全正（或特徵值全正）⇒ xᵀMx &gt; 0，不管 M 對不對稱</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 判別法只對對稱矩陣成立；不對稱時先換成 (M + Mᵀ)/2，[1 3; −3 −5] 的 pivot 全正、特徵值全負、二次型卻是不定</span> <a class="q-link" href="#q-la-positive-definite-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ∇f = 0 的點就是最小值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要看 Hessian：正定才是極小，不定是鞍點；二次函數的二次部分正定才有全域最小</span> <a class="q-link" href="#q-la-positive-definite-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A、B 正定 ⇒ AB 正定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> AB 一般不對稱，xᵀABx 也可能為負；能保證的是 AB 的特徵值都是正實數、ABA 正定</span> <a class="q-link" href="#q-la-positive-definite-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="positive-definite"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz-core.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz/linear-algebra/positive-definite.js?v=23a71452"></script>
+</body>
+</html>

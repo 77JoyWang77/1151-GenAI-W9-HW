@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interrupts and Dual-Mode Operation 中斷與雙重模式 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="中斷、trap 與例外的差別、中斷處理流程、mode bit 與特權指令、system call 與開機流程，附逐步動畫。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=23a71452">
+  <script src="../../../assets/js/theme.js?v=23a71452"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="overview" data-chno="1" data-topic="operating-systems/overview/os-basics" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch1 Overview 作業系統概論 › Interrupts and Dual-Mode Operation 中斷與雙重模式</nav>
+      <div class="topic-head">
+        <h1>Interrupts and Dual-Mode Operation 中斷與雙重模式<small>OS 怎麼拿回 CPU、怎麼不讓程式做壞事：中斷、trap、mode bit 與特權指令</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Overview</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">interrupt / trap / exception</span>
+          <span class="chip">dual mode</span>
+          <span class="chip">privileged instruction</span>
+          <span class="chip">system call</span>
+          <span class="chip">boot</span>
+        </div>
+      </div>
+
+      <section id="why-hardware">
+        <h2>OS 為什麼需要硬體幫忙</h2>
+        <div class="panel prose">
+          <p><span class="term">Operating System<small>（作業系統，OS）</small></span>是管理硬體、替應用程式提供服務的程式。但它也只是一段程式：CPU 同一時間只能執行一段程式碼，當 user 程式在跑的時候，OS <b>根本沒有在執行</b>。這帶來兩個問題：</p>
+          <ol>
+            <li><b>保護</b>：user 程式如果什麼指令都能下，就可以關掉中斷、改寫別人的記憶體、直接對磁碟下命令，一個有 bug 或惡意的程式就能拖垮整台機器。</li>
+            <li><b>控制權</b>：OS 要怎麼「拿回」CPU？如果程式寫成無窮迴圈，又不呼叫 OS，OS 就永遠沒機會執行。</li>
+          </ol>
+          <p>光靠軟體解決不了，必須由硬體提供三個機制：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>硬體機制</th><th>解決什麼問題</th><th>本頁段落</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Interrupt<small>（中斷）</small></span>與 trap</td><td>有事發生時強制把 CPU 交給 OS</td><td><a href="#interrupt-kinds">中斷、trap 與例外</a></td></tr>
+                <tr><td><span class="term">Dual-Mode Operation<small>（雙重模式）</small></span>與 mode bit</td><td>危險的指令只有 OS 能執行</td><td><a href="#dual-mode">雙重模式與 mode bit</a></td></tr>
+                <tr><td><span class="term">Timer<small>（計時器）</small></span></td><td>保證 OS 在有限時間內一定拿回 CPU</td><td><a href="#hw-protection">三種硬體保護</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有了這三個機制，現代 OS 是 <b>interrupt-driven（中斷驅動）</b>的：開機完成後，OS 平常什麼都不做，等事件發生。裝置完成 I/O 發中斷、程式呼叫 OS 服務發 trap、程式出錯產生例外、時間片到了 timer 發中斷，每一種都讓 CPU 切進 kernel 執行對應的處理程式，處理完再回去。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話：<b>中斷讓 OS 拿得回 CPU，雙重模式讓 user 程式做不了壞事，timer 保證 OS 一定拿得回來。</b></p></div>
+        </div>
+      </section>
+
+      <section id="interrupt-kinds">
+        <h2>中斷、trap 與例外</h2>
+        <div class="panel prose">
+          <p>會讓 CPU 暫停目前的程式、轉去執行 OS 的事件，依來源分成三種（名稱各家用法不同，考試以下面的分法最常見）：</p>
+          <ul>
+            <li><b>硬體中斷</b>（hardware interrupt）：由 CPU 外部的裝置發出，例如 timer 到期、磁碟讀完、鍵盤被按下、網卡收到封包。發生的時間和 CPU 正在執行哪條指令<b>無關</b>，是<b>非同步</b>（asynchronous）的。</li>
+            <li><span class="term">Trap<small>（陷阱，軟體中斷）</small></span>：程式<b>故意</b>執行一條特殊指令（x86-64 的 <code>syscall</code>、舊 x86 的 <code>int 0x80</code>、MIPS 的 <code>syscall</code>、ARM 的 <code>svc</code>）來呼叫 OS，也就是 system call。</li>
+            <li><span class="term">Exception<small>（例外）</small></span>：指令執行時發生錯誤或需要 OS 介入，例如除以零、存取非法位址、在 user mode 執行特權指令、page fault。</li>
+          </ul>
+          <p>trap 和例外都由「某一條指令」直接引起，同一個程式、同樣的輸入再跑一次，會在同一條指令再發生，所以是<b>同步</b>（synchronous）的。很多書把 trap 和例外合稱為 trap，或把三種合稱為 interrupt；考題問「中斷只能由硬體產生嗎？」答案是否定的，因為 trap 就是軟體產生的中斷。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-basics-event-kinds"></div>
+            <figcaption><b>圖 1</b>：三種事件走同一張 interrupt vector 找到處理程式；差別在於來源（外部或指令本身）與處理完回到哪裡。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>硬體中斷</th><th>Trap（system call）</th><th>Exception（例外）</th></tr></thead>
+              <tbody>
+                <tr><td>來源</td><td>外部裝置、timer</td><td>程式執行 trap 指令</td><td>指令執行出錯</td></tr>
+                <tr><td>同步／非同步</td><td>非同步</td><td>同步、故意的</td><td>同步、非預期的</td></tr>
+                <tr><td>什麼時候處理</td><td>目前指令做完（<b>指令邊界</b>）</td><td>trap 指令執行時</td><td>指令執行途中就偵測到</td></tr>
+                <tr><td>保存的 PC</td><td>下一條指令</td><td>下一條指令</td><td>fault：出錯的那一條</td></tr>
+                <tr><td>處理完</td><td>回到下一條</td><td>回到下一條，回傳值在暫存器</td><td>修好就重做（page fault），修不好就終止（除以零）</td></tr>
+                <tr><td>能不能遮罩</td><td>maskable 可以，NMI 不行</td><td>不能</td><td>不能</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>例外再細分：fault、trap、abort</h3>
+          <p>x86 依「處理完回到哪裡」把例外再分三類，進階題偶爾會考：</p>
+          <ul>
+            <li><b>fault</b>：可以修正的錯誤，保存的 PC 指向<b>出錯的那條指令</b>，處理完重新執行。page fault 是典型例子：OS 把頁面讀進來，重做那條 load 就成功了（細節見 <a href="../virtual-memory/demand-paging.html#page-fault">Demand Paging 需求分頁與有效存取時間</a>）。除以零在 x86 也歸為 fault，只是通常修不好，OS 會送 signal 終止程式。</li>
+            <li><b>trap</b>：指令<b>做完之後</b>才報告，保存的 PC 指向下一條，例如 system call、除錯用的中斷點。</li>
+            <li><b>abort</b>：嚴重錯誤（例如硬體故障），無法回到原程式。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷同步或非同步，只要問：「這件事是不是<b>這條指令</b>造成的？」除以零、page fault、syscall 是；timer、磁碟、網卡不是。</p></div>
+        </div>
+      </section>
+
+      <section id="interrupt-handling">
+        <h2>中斷處理流程與 Interrupt Vector</h2>
+        <div class="panel prose">
+          <p>不管是哪一種事件，CPU 的處理流程都一樣。前半段由<b>硬體自動完成</b>，後半段才是 OS 的程式：</p>
+          <ol>
+            <li><b>偵測</b>：CPU 每執行完一條指令，就由硬體檢查 interrupt-request line（不是 OS 去檢查，這時候 OS 根本沒在跑）。trap 和例外則在指令執行時當場產生。</li>
+            <li><b>保存狀態</b>：硬體把 PC、狀態暫存器（包含 mode bit）存起來，通常存在 kernel stack。</li>
+            <li><b>切到 kernel mode</b>：mode bit 設成 0，並暫時關掉 maskable 中斷。</li>
+            <li><b>查表</b>：用事件的編號當索引查 <span class="term">Interrupt Vector<small>（中斷向量表）</small></span>，表中存的是各個 <span class="term">Interrupt Service Routine<small>（中斷服務常式，ISR）</small></span>的位址，直接跳過去。</li>
+            <li><b>處理</b>：ISR 先保存它會用到的其他暫存器，處理事件（回應裝置、執行 system call、終止出錯的程式）。</li>
+            <li><b>返回</b>：還原暫存器，執行 <code>iret</code>（return from interrupt）一次還原 PC 與 mode bit，回到被打斷的程式。</li>
+          </ol>
+          <p>向量表的好處是<b>速度</b>：用編號直接找到 handler，不用一一詢問每個裝置「是不是你發的？」（那是 polling 的做法）。向量表的位置與內容只有 kernel 能設定，否則 user 程式改掉一格，就能讓自己的程式碼以 kernel 權限執行。下面的模擬程式中，<code>raiseTrap()</code> 就是硬體做的那幾步：</p>
+          <details class="code-fold">
+            <summary>看程式碼：raiseTrap()：硬體的保存、切換、查表、返回</summary>
+            <div class="code-block">
+              <div class="code-head">raiseTrap()、killCurrent()</div>
+              <pre class="code">void raiseTrap(int vec) {
+  kstack[ksp++] = cpu;               /* 1. 保存 PC、mode bit 等狀態到 kernel stack */
+  cpu.mode = KERNEL;                 /* 2. mode bit 設成 0：切到 kernel mode */
+  cpu.ifl = 0;                       /* 3. 暫時關掉 maskable 中斷 */
+  vector[vec]();                     /* 4. 查 interrupt vector，跳到對應的 handler */
+  if (proc[cur].alive) cpu = kstack[--ksp];   /* 5. iret：還原 PC 與 mode bit，回 user */
+  else ksp--;                        /* process 已被終止：不回去，丟掉保存的狀態 */
+}
+
+void killCurrent(const char *why) {
+  printf("  OS 終止 P%d：%s\n", proc[cur].pid, why);
+  proc[cur].alive = 0;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：除以零、保護錯誤、disk 的 handler</summary>
+            <div class="code-block">
+              <div class="code-head">divZeroHandler()、protHandler()、diskHandler()</div>
+              <pre class="code">void divZeroHandler(void) { killCurrent("除以零（例外）"); }
+void protHandler(void) { killCurrent("user mode 執行特權指令或存取非法位址"); }
+
+void diskHandler(void) {
+  diskIrq = 0;                       /* 回應裝置、清掉中斷原因 */
+  printf("  disk ISR：資料讀完，喚醒等待的 process\n");
+}</pre>
+            </div>
+          </details>
+          <p>程式中 <code>vector[]</code> 是函式指標陣列，<code>kstack[]</code> 是 kernel stack。注意第 5 步：handler 若把 process 終止了（除以零、非法的特權指令），就<b>不執行 iret</b>，保存的狀態直接丟掉，排程器改挑別的 process 執行。</p>
+          <h3>保存狀態 ≠ context switch</h3>
+          <p>中斷時保存的是「被打斷的那個 process」的狀態，處理完<b>原封不動還原</b>，程式完全感覺不到自己被打斷過。只有當 OS 決定換人時（例如 timer 中斷時發現時間片用完、process 呼叫了會阻塞的 system call），才會把狀態搬進 PCB、改還原另一個 process 的狀態，這才是 <a href="../processes/process-concept.html#pcb-context-switch">context switch</a>。所以「每次中斷都會 context switch」是錯的。</p>
+          <h3>和 I/O 相關的細節</h3>
+          <p>maskable 與 non-maskable 中斷、中斷優先權、裝置比向量表格子多時的 interrupt chaining、ISR 的 top half 與 bottom half，以及中斷相對於 polling 的好處（CPU 不用空等、事件一發生就能回應，但 driver 要多寫 ISR、處理同步，反而更複雜），都整理在 <a href="../io-systems/io-systems.html#interrupts">I/O Hardware and DMA I/O 硬體與 DMA</a> 的中斷一節，這裡只記結論：</p>
+          <ul>
+            <li><b>maskable</b>：kernel 執行不能被打斷的程式碼時可以暫時遮罩（x86 清 IF 旗標）；<b>NMI</b> 留給記憶體錯誤、電源故障等緊急事件，遮不掉。IF 只遮外部的 maskable 中斷，除以零、page fault 這類例外遮不掉。</li>
+            <li><b>chaining</b>：向量表一格指向一串 handler，依序呼叫直到有一個認領。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="dual-mode">
+        <h2>雙重模式與 Mode Bit</h2>
+        <div class="panel prose">
+          <p>為了讓 user 程式不能做危險的事，CPU 至少要分兩種執行模式，用一個 <span class="term">Mode Bit<small>（模式位元）</small></span>記錄目前在哪一種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>mode bit</th><th>模式</th><th>誰在執行</th><th>能做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td><span class="term">Kernel Mode<small>（核心模式，又稱 supervisor／system／privileged mode）</small></span></td><td>OS</td><td>所有指令，包括特權指令</td></tr>
+                <tr><td>1</td><td><span class="term">User Mode<small>（使用者模式）</small></span></td><td>應用程式</td><td>只能執行非特權指令，存取自己的記憶體</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>mode bit 讓硬體能分辨「目前這條指令是替 OS 執行，還是替使用者執行」，再依此決定要不要放行特權指令。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-basics-mode-switch"></div>
+            <figcaption><b>圖 2</b>：兩個方向的切換方式不對稱：進 kernel 只能靠事件（由硬體設 mode bit = 0），回 user 則由 OS 執行特權指令 iret。</figcaption>
+          </figure>
+          <ul>
+            <li><b>user → kernel</b>：只有中斷、trap、例外三種方式，而且是<b>硬體</b>在進入 handler 的同時把 mode bit 設成 0。user 程式沒辦法自己把 mode bit 改成 0；它能做的只是執行 trap 指令，而 trap 只會跳到 OS 事先在向量表設好的入口，程式無法選擇跳去哪裡。</li>
+            <li><b>kernel → user</b>：OS 處理完，用特權指令（<code>iret</code>、<code>sysret</code>）把 mode bit 改回 1 並跳回 user 程式。</li>
+          </ul>
+          <p>開機時硬體從 kernel mode 開始，OS 載入完成後才切到 user mode 執行第一個 user 程式。之後每一次中斷或 system call，都會經過一次「user → kernel → user」的來回。</p>
+          <h3>超過兩種模式</h3>
+          <ul>
+            <li><b>x86 的 protection ring</b>：Ring 0～Ring 3 共四級，Ring 0 就是 kernel mode，Ring 3 是 user mode，Linux、Windows 實際上只用 Ring 0 與 Ring 3。在 Ring 3 執行 <code>MOV CR0</code>、<code>HLT</code>、<code>LGDT</code>、<code>LIDT</code> 這類指令會觸發 general protection fault。</li>
+            <li><b>虛擬化</b>：支援虛擬化的 CPU 多一種給 <span class="term">Virtual Machine Manager<small>（虛擬機器管理程式，VMM）</small></span>用的模式，權限比 guest OS 的 kernel mode 更高，細節在 Virtual Machines 虛擬機器（籌備中）。</li>
+          </ul>
+          <h3>硬體沒有 dual mode 怎麼辦</h3>
+          <p>早期的 Intel 8088 沒有 mode bit，跑在上面的 MS-DOS 讓 user 程式可以直接寫 I/O 裝置、改寫 OS 本身，一個程式出錯常常整台當機。如果硬體真的沒有特權模式，OS 還想一直保有控制權，只能<b>保證 user 程式根本沒機會直接執行危險指令</b>：</p>
+          <ul>
+            <li><b>軟體直譯</b>（software interpretation）所有 user 程式：每條指令都由 OS 的直譯器先檢查再模擬執行，像模擬器一樣。代價是非常慢。</li>
+            <li><b>只允許受信任的編譯器產生的程式</b>：規定程式都用高階語言寫，由 OS 信任的 compiler 產生 object code，並插入硬體缺少的保護檢查（例如陣列邊界、不產生特權指令）。</li>
+          </ul>
+          <p>把 OS 放在 ROM（只能防止 OS 程式碼被改寫，user 仍能關中斷、直接存取 I/O）、把程式丟到雲端或 co-processor 執行、開放原始碼，都沒有解決「本機的 user 程式能直接下特權指令」這個問題。</p>
+        </div>
+      </section>
+
+      <section id="privileged">
+        <h2>哪些指令必須是特權指令</h2>
+        <div class="panel prose">
+          <p><span class="term">Privileged Instruction<small>（特權指令）</small></span>是只能在 kernel mode 執行的指令。判斷原則只有一句：<b>會影響 OS 的控制權、會影響其他 process 或整個系統的操作，才需要特權</b>；只影響自己的不需要。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>特權？</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>設定 timer</td><td>是</td><td>能改 timer 就能讓自己永遠不被中斷</td></tr>
+                <tr><td>關閉中斷（cli）</td><td>是</td><td>中斷關了，OS 拿不回 CPU</td></tr>
+                <tr><td>修改 interrupt vector（LIDT）</td><td>是</td><td>能把 handler 換成自己的程式</td></tr>
+                <tr><td>直接存取 I/O 裝置（in／out）</td><td>是</td><td>可以繞過檔案權限亂寫磁碟</td></tr>
+                <tr><td>清除（整塊）記憶體</td><td>是</td><td>可能清掉 OS 或別人的資料</td></tr>
+                <tr><td>載入 base／limit、頁表基底暫存器</td><td>是</td><td>能把自己的合法範圍放大到整個記憶體</td></tr>
+                <tr><td>停機（HLT）、寫 CR0、LGDT</td><td>是</td><td>停掉整台機器、關掉記憶體保護</td></tr>
+                <tr><td>從 kernel 回 user（iret）</td><td>是</td><td>會改寫 mode bit 與 PC</td></tr>
+                <tr><td>讀取時鐘</td><td>否</td><td>只是讀時間，無害</td></tr>
+                <tr><td>執行 trap／syscall</td><td>否</td><td>user 進 kernel 的合法入口，必須在 user mode 能執行</td></tr>
+                <tr><td>一般運算、讀寫自己的記憶體</td><td>否</td><td>只影響自己（位址仍會被硬體檢查）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>經典的「從 user mode 切到 kernel mode」這個選項，常見答案是<b>不需要</b>特權：user 程式進 kernel 的方式就是執行 trap，而 trap 是非特權指令；但這不代表 user 能直接把 mode bit 寫成 0，那是做不到的。題目若寫「直接修改 mode bit」，就是特權操作。</p>
+          <h3>user mode 執行特權指令會怎樣</h3>
+          <p>user 程式<b>可以嘗試</b>執行特權指令，CPU 不會阻止它被取出來，而是在執行前檢查 mode bit：mode bit = 1 時硬體<b>不執行</b>這條指令，改成產生一個例外（trap）交給 OS，OS 通常終止這個程式。所以「特權指令不能從 user mode 嘗試執行」這句話是錯的，正確說法是「嘗試了也不會成功」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：isPrivileged() 與 cpuStep()</summary>
+            <div class="code-block">
+              <div class="code-head">isPrivileged()、cpuStep()：執行前先檢查 mode bit</div>
+              <pre class="code">int isPrivileged(enum Op op) {
+  return op == HLT || op == CLI || op == SETTIMER;   /* 停機、關中斷、設定 timer */
+}
+
+void cpuStep(void) {
+  Instr in = proc[cur].prog[cpu.pc];
+  if (isPrivileged(in.op) &amp;&amp; cpu.mode == USER) {    /* 硬體檢查 mode bit */
+    raiseTrap(V_PROT);                              /* 不執行，改成 trap 給 OS */
+    return;
+  }
+  cpu.pc++;                                         /* PC 先指向下一條 */
+  switch (in.op) {
+    case ADD: cpu.rax += in.a; break;
+    case DIV:
+      if (in.a == 0) { cpu.pc--; raiseTrap(V_DIVZERO); return; }   /* fault：PC 留在這條 */
+      cpu.rax /= in.a; break;
+    case SYSCALL: cpu.rax = in.a; raiseTrap(V_SYSCALL); break;     /* trap：回到下一條 */
+    case LOADMEM: if (!addrLegal(in.a)) { cpu.pc--; raiseTrap(V_PROT); return; } break;
+    default: break;
+  }
+  if (!proc[cur].alive) return;
+  if (--timerCount == 0) raiseTrap(V_TIMER);        /* 指令邊界檢查中斷 */
+  else if (diskIrq &amp;&amp; cpu.ifl) raiseTrap(V_DISK);
+}</pre>
+            </div>
+          </details>
+          <p><code>cpuStep()</code> 一開始就檢查：特權指令且 <code>cpu.mode == USER</code> 時直接 <code>raiseTrap(V_PROT)</code>，指令沒有被執行。後面也看得到 system call（PC 先加一再 trap，回來執行下一條）和除以零（PC 減回來，保存出錯那條）的差別，以及在指令邊界檢查 timer 與 disk 中斷。下面的小工具可以逐一判斷指令，切換 mode 看結果有什麼不同。</p>
+        </div>
+        <div class="viz" data-viz="os-basics-priv"></div>
+      </section>
+
+      <section id="hw-protection">
+        <h2>三種硬體保護：I/O、記憶體、CPU</h2>
+        <div class="panel prose">
+          <p>有了 dual mode，OS 還要針對三種資源各自設計保護，原則都是「設定保護機制的指令是特權指令，違規由硬體 trap 給 OS」。</p>
+          <h3>I/O 保護</h3>
+          <p>所有 I/O 指令都是特權指令（MMIO 的位址也不會對映進 user 的位址空間），user 程式要做 I/O 只能呼叫 system call，由 kernel 檢查權限後代勞。I/O 裝置怎麼被操作見 <a href="../io-systems/io-systems.html#port-mmio">I/O 指令與 Memory-Mapped I/O</a>。</p>
+          <h3>記憶體保護</h3>
+          <p>每個 process 只能存取自己的記憶體，也不能碰 interrupt vector 與 OS 本身。最簡單的硬體是兩個暫存器：<b>base</b>（最小的合法位址）和 <b>limit</b>（範圍大小）。CPU 在 user mode 每次存取記憶體，硬體都檢查位址是否落在 [base, base + limit) 之內，不在就<b>立刻 trap</b> 給 OS（UNIX 上通常變成 segmentation fault 終止程式）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-basics-base-limit"></div>
+            <figcaption><b>圖 3</b>：base／limit 檢查。兩個比較都由硬體完成，不需要 OS 介入；只有違規時才 trap，這時 OS 才開始執行。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：addrLegal()</summary>
+            <div class="code-block">
+              <div class="code-head">addrLegal()：base／limit 檢查</div>
+              <pre class="code">int addrLegal(long addr) {
+  return addr &gt;= base &amp;&amp; addr &lt; base + limit;       /* 超出範圍 → trap 給 OS */
+}</pre>
+            </div>
+          </details>
+          <p>重點：存取非法位址的<b>立即</b>結果是硬體發出 trap，不是「程式可能跑錯」（那是沒有記憶體保護的舊系統），也不是「OS call 回傳錯誤」（存取記憶體不是 system call，沒有回傳值），更不是整台當機（只有 kernel 出錯才會）。載入 base／limit 是特權指令，kernel mode 下則不受限制，OS 才能存取所有記憶體。現代系統用分頁取代 base／limit，保護位元的做法見 <a href="../main-memory/paging.html">Paging and TLB 分頁與 TLB</a> 與計組的 <a href="../../computer-organization/memory-hierarchy/virtual-memory.html#protection">Virtual Memory 虛擬記憶體</a>。</p>
+          <h3>CPU 保護：timer</h3>
+          <p>timer 保證 OS 在有限時間內一定拿回 CPU。常見的做法是 <b>variable timer</b>：一個固定頻率的時脈加上一個倒數計數器，OS 載入一個值，每個時脈減一，減到 0 就發出中斷。例如 1 MHz 的時脈搭配 16-bit 計數器，載入 N 就在 N μs 後中斷，最長約 65.5 ms。</p>
+          <ul>
+            <li>OS 在把 CPU 交給 user 程式<b>之前</b>先設定好 timer；就算程式寫成無窮迴圈、不做任何 system call，timer 一到期，硬體照樣切進 kernel。</li>
+            <li>timer handler 可以決定讓程式繼續、換另一個 process（time sharing、<a href="../cpu-scheduling/cpu-scheduling.html">Round Robin 排程</a>的時間片），或是終止跑太久的程式。</li>
+            <li>需要比計數器上限更長的間隔時，OS 讓 timer 固定週期中斷（一個 tick），自己累計次數。</li>
+            <li>設定 timer、關閉中斷都必須是特權指令，否則程式把 timer 延長或關掉，就等於沒有 timer。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：timerHandler() 與 contextSwitch()</summary>
+            <div class="code-block">
+              <div class="code-head">timerHandler()：重新載入計數器，時間片用完就換 process</div>
+              <pre class="code">void contextSwitch(void) {           /* 換另一個 process：改掉 iret 要還原的狀態 */
+  proc[cur].ctx = kstack[ksp - 1];
+  cur = 1 - cur;
+  kstack[ksp - 1] = proc[cur].ctx;
+}
+
+void timerHandler(void) {
+  timerCount = quantum;              /* 重新載入計數器 */
+  if (switchOnTimer &amp;&amp; proc[1 - cur].alive) contextSwitch();
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="system-call">
+        <h2>System Call：進 kernel 的合法入口</h2>
+        <div class="panel prose">
+          <p><span class="term">System Call<small>（系統呼叫）</small></span>是 user 程式請 OS 代勞的介面：開檔、讀寫、建立 process、配置記憶體……凡是需要特權的事都要透過它。程式設計師通常不直接下 trap 指令，而是呼叫 C library 提供的 <span class="term">API<small>（應用程式介面）</small></span>函式（例如 POSIX 的 <code>write()</code>），由 library 包裝成真正的 system call；也有 API 函式不需要進 kernel（例如 <code>strlen()</code>），或一次呼叫好幾個 system call（例如 <code>printf()</code> 緩衝滿了才 <code>write()</code>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-basics-syscall-flow"></div>
+            <figcaption><b>圖 4</b>：一次 <code>write()</code> 的路徑。上排在 user mode，下排在 kernel mode；只有 syscall 指令與 iret 兩個點會切換 mode。</figcaption>
+          </figure>
+          <ol>
+            <li>library 把 <b>system call 編號</b>放進約定的暫存器（x86-64 是 rax），參數放進其他暫存器。</li>
+            <li>執行 trap 指令：硬體保存狀態、mode bit 設成 0、查 interrupt vector 跳到 system call handler。</li>
+            <li>handler 用編號當索引查 <b>system call table</b>，呼叫對應的服務函式。編號不合法就回傳錯誤（Linux 是 −ENOSYS）。</li>
+            <li>服務函式<b>先驗證參數</b>，尤其是 user 傳進來的指標，確認位址屬於這個 process，才去讀寫，否則 user 可以騙 kernel 寫到別人的記憶體。</li>
+            <li>回傳值放進 rax，iret 回到 user 程式的下一條指令。</li>
+          </ol>
+          <p>user 程式只能進入 system call table 登記的入口，<b>不能</b>用 syscall 呼叫 kernel 裡任意的函式，這正是 user／kernel 分離的保護。</p>
+          <h3>參數怎麼傳</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>做法</th><th>特點</th></tr></thead>
+              <tbody>
+                <tr><td>暫存器</td><td>參數依序放進約定的暫存器</td><td>最快；數量受暫存器個數限制</td></tr>
+                <tr><td>記憶體區塊（table）</td><td>參數放在記憶體的一塊 block，只把它的<b>位址</b>放進暫存器</td><td>參數多或是結構時使用，Linux 也這樣做</td></tr>
+                <tr><td>Stack</td><td>程式把參數 push 到 stack，OS 再 pop 出來</td><td>數量不受限</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>後兩種方法都不限參數個數。Linux 在 x86-64 的慣例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>暫存器</th><th>用途</th><th><code>write(1, buf, 5)</code> 時放什麼</th></tr></thead>
+              <tbody>
+                <tr><td>rax</td><td>system call 編號；返回後是回傳值</td><td>1（write 的編號）；返回 5</td></tr>
+                <tr><td>rdi、rsi、rdx</td><td>第 1、2、3 個參數</td><td>fd = 1、buf 的位址、count = 5</td></tr>
+                <tr><td>r10、r8、r9</td><td>第 4、5、6 個參數</td><td>（write 用不到）</td></tr>
+                <tr><td>rcx、r11</td><td>被 syscall 指令拿去存返回位址與旗標</td><td>呼叫後內容會被破壞</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 <code>write()</code> 的回傳值是<b>實際寫出</b>的 byte 數，可能少於 count（磁碟空間不足、超過檔案大小限制、被 signal 打斷），程式要檢查回傳值、必要時繼續寫。</p>
+          <details class="code-fold">
+            <summary>看程式碼：syscallHandler() 與服務函式</summary>
+            <div class="code-block">
+              <div class="code-head">syscallHandler()、sysWrite()、sysGetpid()</div>
+              <pre class="code">void syscallHandler(void) {
+  Regs *u = &amp;kstack[ksp - 1];        /* user 的暫存器保存在 kernel stack 上 */
+  long n = u-&gt;rax;                   /* rax = system call 編號 */
+  if (n &lt; 0 || n &gt;= NSYS || !sysTable[n]) { u-&gt;rax = -ENOSYS; return; }
+  u-&gt;rax = sysTable[n](u-&gt;rdi, u-&gt;rsi, u-&gt;rdx);   /* 回傳值放回 rax */
+}
+
+long sysWrite(long fd, long buf, long count) {
+  if (fd != 1 || !addrLegal(buf) || !addrLegal(buf + count - 1)) return -14;  /* 先檢查 user 給的位址 */
+  int n = (int)count;
+  if (outLen + n &gt; (int)sizeof outBuf - 1) n = (int)sizeof outBuf - 1 - outLen;  /* 可能寫少於 count */
+  for (int i = 0; i &lt; n; i++) outBuf[outLen++] = 'a' + (char)((buf + i) % 26);
+  return n;
+}
+
+long sysGetpid(long a, long b, long c) { (void)a; (void)b; (void)c; return proc[cur].pid; }</pre>
+            </div>
+          </details>
+          <p><code>syscallHandler()</code> 讀寫的是 <b>kernel stack 上保存的</b>暫存器 <code>u</code>，因為 iret 會從那裡還原 rax，回傳值才會出現在 user 程式的 rax 裡。<code>sysWrite()</code> 先用 <code>addrLegal()</code> 檢查 buf 的頭尾，緩衝不夠時只寫一部分並回傳實際數量。</p>
+          <h3>哪些事不需要 system call</h3>
+          <p>只要不需要特權，就不用進 kernel：存取已配置好的 heap、stack、全域變數，都是對自己位址空間的普通 load／store（就算觸發 page fault，也是 OS 透明處理，程式不用主動呼叫）。但要向 OS 要更多記憶體（<code>brk</code>、<code>mmap</code>）、存取檔案或裝置，就一定要 system call。進出 kernel 一次要保存還原狀態、查表、驗證參數，成本比一般函式呼叫高很多，所以 stdio 會先在 user space 緩衝，湊滿一大塊才 <code>write()</code> 一次。</p>
+          <p>system call 的種類（process 控制、檔案、裝置、資訊、通訊、保護），以及 monolithic、layered、microkernel、loadable modules 等 OS 結構，放在 System Calls and OS Structures 系統呼叫與作業系統結構（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="viz-trap">
+        <h2>動手操作：一次 Trap 的完整旅程</h2>
+        <div class="panel prose">
+          <p>輸入一段用空白分隔的序列，每一項是一條 user 指令或一個事件，動畫會逐步顯示 mode bit、PC、kernel stack、interrupt vector 與 handler 的變化：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>意思</th><th>會發生什麼</th></tr></thead>
+              <tbody>
+                <tr><td><code>add</code>、<code>clock</code></td><td>一般指令、讀時鐘</td><td>user mode 直接執行</td></tr>
+                <tr><td><code>write</code>、<code>getpid</code></td><td>system call（編號 1、39）</td><td>trap → 查 system call table → iret 回到下一條</td></tr>
+                <tr><td><code>div0</code></td><td>除以零</td><td>例外 → 終止 process</td></tr>
+                <tr><td><code>hlt</code>、<code>cli</code>、<code>settimer</code></td><td>特權指令</td><td>user mode 下不執行 → trap 13 → 終止</td></tr>
+                <tr><td><code>timer</code>、<code>disk</code></td><td>在這裡發生的硬體中斷</td><td>指令邊界處理 → handler → iret</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「timer 到期」按鈕切換 timer handler 要不要換 process：換的話會看到 iret 回到 P2，比較「中斷」和「context switch」的差別。</p>
+        </div>
+        <div class="viz" data-viz="os-basics-trap"></div>
+      </section>
+
+      <section id="boot">
+        <h2>開機流程：從韌體到第一個 Process</h2>
+        <div class="panel prose">
+          <p>通電的瞬間記憶體（RAM）是空的，OS 還在磁碟上，CPU 要先執行一段<b>不會因斷電消失</b>的程式，才能一步步把 OS 載進來，這個過程叫 <span class="term">Bootstrap<small>（開機載入）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-basics-boot"></div>
+            <figcaption><b>圖 5</b>：開機的接力。每一段程式都只負責把下一段載入並交棒，上方標出各段放在哪裡。</figcaption>
+          </figure>
+          <ol>
+            <li><b>韌體</b>：CPU 一通電就從固定位址開始執行主機板上的 <span class="term">BIOS<small>（基本輸入輸出系統）</small></span>或 <span class="term">UEFI<small>（統一可延伸韌體介面）</small></span>。它放在 <b>nonvolatile</b> 的 ROM／flash（EEPROM）裡，不可能放在 RAM。韌體先做開機自我檢測（POST）、初始化基本硬體，再找開機裝置。</li>
+            <li><b>boot block</b>：傳統 BIOS 讀取磁碟的第一個磁區（MBR，512 byte）。空間很小，裡面的程式通常<b>只知道剩下的 bootstrap 程式放在磁碟哪裡、有多長</b>，負責把它讀進記憶體。</li>
+            <li><b>bootloader</b>（例如 GRUB）：完整的 bootstrap 程式，能讀檔案系統、讓使用者選擇 kernel，把 kernel（與初始 RAM 磁碟）從磁碟載入記憶體，再跳過去執行。它放在磁碟上，所以<b>可能被病毒感染</b>（boot sector virus），而且它是在 OS 載入<b>之前</b>執行的，不屬於 OS。</li>
+            <li><b>kernel 初始化</b>：偵測硬體、初始化各子系統與 driver、設定 interrupt vector 與 timer、掛載 root file system，最後切到 user mode 建立第一個 user process。</li>
+            <li><b>init</b>：PID 1（現代 Linux 是 systemd），所有 user process 的祖先，負責啟動各種系統服務與登入畫面。之後 OS 就進入「等事件」的中斷驅動狀態。</li>
+          </ol>
+          <h3>為什麼要分好幾段</h3>
+          <p>把完整的 bootstrap 放在 ROM 雖然不怕病毒，但更新麻煩（要換晶片或重燒），而且 ROM 小又慢。所以 ROM 裡只放一個很小的載入程式，真正複雜的部分放在磁碟，改 OS 或 bootloader 只要改磁碟上的檔案。</p>
+          <h3>BIOS／MBR 與 UEFI／GPT</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>傳統 BIOS＋MBR</th><th>UEFI＋GPT</th></tr></thead>
+              <tbody>
+                <tr><td>分割表</td><td>MBR：32-bit 記錄磁區位址</td><td>GPT：64-bit LBA</td></tr>
+                <tr><td>開機碟容量上限</td><td>2<sup>32</sup> × 512 byte = <b>2 TiB</b>（約 2.2 TB）</td><td>實際上沒有限制</td></tr>
+                <tr><td>載入方式</td><td>執行 MBR 磁區裡的程式碼</td><td>直接從 EFI 系統分割區讀取 bootloader 檔案</td></tr>
+                <tr><td>安全</td><td>無</td><td><b>Secure Boot</b>：檢查 bootloader 與 kernel 的數位簽章，只執行受信任的程式，防止開機階段被植入惡意程式</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以大於 2 TB 的磁碟要當開機碟，需要 GPT（通常搭配 UEFI），而不是 MBR。手機與嵌入式系統則常把整個 OS 放在 flash 上，由韌體直接載入。</p>
+        </div>
+      </section>
+
+      <section id="design-goals">
+        <h2>不同環境的作業系統設計目標</h2>
+        <div class="panel prose">
+          <p>OS 的機制（中斷、dual mode、system call）大同小異，但設計目標會依使用環境不同而調整。考題常給一個情境，問哪些目標合理：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>環境</th><th>最重要的設計目標</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>手機、行動裝置</td><td>省電、回應快</td><td>靠電池供電；為了省電常用較慢、核心較少的處理器；有 GPS、陀螺儀、加速度計等桌機沒有的感測器；儲存容量通常比筆電、桌機小</td></tr>
+                <tr><td>桌機、筆電</td><td>好用、互動回應快</td><td>使用者在螢幕前等，重視 response time</td></tr>
+                <tr><td>伺服器、資料中心</td><td>throughput、資源使用率、多使用者公平</td><td>同時服務大量請求</td></tr>
+                <tr><td>AI 伺服器</td><td>有效管理 GPU、高記憶體頻寬</td><td>計算主力是 GPU，OS／runtime 要處理 GPU 排程與記憶體配置；訓練與推論常常卡在記憶體頻寬（memory-bound）</td></tr>
+                <tr><td>即時、安全關鍵系統（航電、車用、醫療）</td><td>保證 deadline、可預測</td><td>重視 <b>worst-case</b>（最壞情況執行時間），不是平均效能；偏好<b>確定性</b>（deterministic）的排程，例如固定優先權、時間觸發，才能事先驗證</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>即時排程的細節在 Multiprocessor and Real-Time Scheduling 多處理器與即時排程（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>判斷哪些指令是特權指令</td><td>很常考</td><td>問「會不會影響 OS 控制權或別的 process」；timer、中斷、I/O、記憶體保護暫存器、iret、HLT 是；讀時鐘、trap 不是；user mode 可以嘗試，結果是 trap</td><td><a class="q-link" href="#q-ncu-114-hardware-20">例題</a> <a class="q-link" href="#q-ncku-113-hardware-1-1">例題</a> <a class="q-link" href="#q-nycu-113-hardware-1">例題</a> <a class="q-link" href="#q-os-os-basics-10">例題</a></td></tr>
+                <tr><td>中斷處理流程、interrupt vector</td><td>很常考</td><td>硬體在指令邊界檢查 → 保存 PC／狀態 → mode bit = 0 → 查向量表跳 ISR → 處理 → iret；有優先權；保存 context 才能恢復</td><td><a class="q-link" href="#q-ccu-113-hardware-1-2">例題</a> <a class="q-link" href="#q-nycu-114-hardware-6">例題</a> <a class="q-link" href="#q-nycu-114-hardware-4">例題</a> <a class="q-link" href="#q-os-os-basics-05">例題</a></td></tr>
+                <tr><td>interrupt、trap、exception 的比較</td><td>很常考</td><td>同步（指令引起）或非同步；處理時機（指令邊界或執行途中）；回到下一條或重做；IF 遮不掉例外；system call 就是 trap</td><td><a class="q-link" href="#q-nycu-115-hardware-2">例題</a> <a class="q-link" href="#q-ccu-113-hardware-1-1">例題</a> <a class="q-link" href="#q-os-os-basics-02">例題</a> <a class="q-link" href="#q-os-os-basics-08">例題</a></td></tr>
+                <tr><td>mode bit 與模式切換</td><td>常考</td><td>0 = kernel、1 = user；進 kernel 只靠中斷／trap／例外，由硬體設定；回 user 用特權指令；中斷不等於 context switch</td><td><a class="q-link" href="#q-ncu-112-hardware-14">例題</a> <a class="q-link" href="#q-os-os-basics-01">例題</a> <a class="q-link" href="#q-os-os-basics-12">例題</a></td></tr>
+                <tr><td>system call 機制與參數傳遞</td><td>常考</td><td>編號放暫存器 → trap → 查向量表 → 查 system call table；參數用暫存器、記憶體 table 傳位址、stack；x86-64：rax 編號，rdi、rsi、rdx；只能進表中入口；回傳值可能少於要求</td><td><a class="q-link" href="#q-nycu-110-hardware-6">例題</a> <a class="q-link" href="#q-nycu-113-hardware-5">例題</a> <a class="q-link" href="#q-os-os-basics-03">例題</a> <a class="q-link" href="#q-os-os-basics-07">例題</a></td></tr>
+                <tr><td>沒有硬體 dual mode 時怎麼保護</td><td>常考</td><td>只能讓 user 程式沒機會直接下特權指令：軟體直譯全部程式，或只跑受信任 compiler 產生、插入檢查的高階語言程式</td><td><a class="q-link" href="#q-ncu-112-hardware-20">例題</a> <a class="q-link" href="#q-ncu-113-hardware-11">例題</a></td></tr>
+                <tr><td>maskable／NMI、chaining、中斷的好處</td><td>常考</td><td>NMI 給緊急錯誤、遮不掉；chaining 是一格一串 handler 依序詢問；好處是低延遲、CPU 不空等、非同步，但 driver 更複雜</td><td><a class="q-link" href="#q-nsysu-113-software-5-b">例題</a> <a class="q-link" href="#q-nsysu-114-software-5-b">例題</a> <a class="q-link" href="#q-ccu-114-hardware-ii-4">例題</a></td></tr>
+                <tr><td>開機流程</td><td>常考</td><td>韌體在 ROM／flash → boot block 只知道下一段在哪 → bootloader（在磁碟，可能中毒）載入 kernel → kernel 初始化 → init；MBR 上限 2 TiB，大碟用 GPT；Secure Boot 驗簽章</td><td><a class="q-link" href="#q-ncu-115-hardware-11">例題</a> <a class="q-link" href="#q-ncku-113-hardware-1-4">例題</a> <a class="q-link" href="#q-ncku-115-hardware-2">例題</a> <a class="q-link" href="#q-os-os-basics-11">例題</a></td></tr>
+                <tr><td>timer 與 CPU 保護</td><td>偶爾</td><td>交出 CPU 前先設 timer；設定 timer 是特權指令；計數器範圍 = 上限 ÷ 時脈頻率；更長的間隔用 tick 累計</td><td><a class="q-link" href="#q-os-os-basics-04">例題</a> <a class="q-link" href="#q-os-os-basics-06">例題</a></td></tr>
+                <tr><td>system call 的開銷</td><td>偶爾</td><td>次數 = 總量 ÷ 每次大小；總時間 = 次數 × 固定開銷 + 搬資料時間；緩衝越大次數越少</td><td><a class="q-link" href="#q-os-os-basics-09">例題</a></td></tr>
+                <tr><td>不同環境的設計目標</td><td>偶爾</td><td>手機省電、核心少；AI 伺服器 GPU 與記憶體頻寬；安全關鍵系統重 worst-case、確定性排程</td><td><a class="q-link" href="#q-ntu-115-hardware-1">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-1">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> OS 在每條指令之間檢查有沒有中斷</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 檢查的是 CPU 硬體；那時 OS 沒在執行，有中斷時硬體直接查向量表跳到 handler</span> <a class="q-link" href="#q-ccu-113-hardware-1-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 中斷只能由硬體產生</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> trap（system call）是軟體產生的中斷，除以零等例外也走同一套流程</span> <a class="q-link" href="#q-nycu-114-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> IF 旗標可以遮掉除以零、page fault；system call 不是用 trap 實作的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> IF 只遮 maskable 外部中斷；system call 正是 trap</span> <a class="q-link" href="#q-nycu-115-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 特權指令不能從 user mode 嘗試執行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 可以嘗試，硬體檢查 mode bit 後不執行，改成 trap 給 OS</span> <a class="q-link" href="#q-ncku-113-hardware-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 讀取時鐘也要特權</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 讀時間無害；設定 timer 才是特權指令</span> <a class="q-link" href="#q-ncu-114-hardware-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> trap 指令會進 kernel，所以是特權指令</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> trap 是 user 進 kernel 的唯一合法入口，必須在 user mode 能執行</span> <a class="q-link" href="#q-os-os-basics-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> user 程式先把 mode bit 設成 0，就能執行特權指令</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> mode bit 只能由硬體在中斷／trap／例外時設成 0</span> <a class="q-link" href="#q-os-os-basics-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 存取超出範圍的位址，結果是程式跑錯或 OS call 回傳錯誤</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 硬體立刻 trap 給 OS，通常終止這個 process</span> <a class="q-link" href="#q-ccu-113-hardware-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每次中斷都會 context switch</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 中斷只保存、還原同一個 process；OS 決定換人時才 context switch</span> <a class="q-link" href="#q-os-os-basics-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> page fault 處理完回到下一條指令</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> fault 保存的是出錯那條，處理完要重做；syscall 與硬體中斷才回到下一條</span> <a class="q-link" href="#q-os-os-basics-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 呼叫 write 時 rax 放第一個參數 fd</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> rax 放 system call 編號，fd 放 rdi、buf 放 rsi、count 放 rdx</span> <a class="q-link" href="#q-os-os-basics-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> user 程式可以用 syscall 呼叫 kernel 裡任何函式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只能進 system call table 登記的入口</span> <a class="q-link" href="#q-nycu-113-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> system call 參數太多就無法傳</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 放在記憶體的 table，只把位址放進暫存器；或用 stack</span> <a class="q-link" href="#q-nycu-110-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 讀寫 heap 上的資料也要 system call</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> heap 已在自己的位址空間，直接 load／store；檔案與裝置才要 system call</span> <a class="q-link" href="#q-nycu-114-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 硬體沒有 dual mode 時，把 OS 放 ROM 或丟到雲端執行就安全</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要讓 user 程式沒機會直接下特權指令：軟體直譯，或只跑受信任 compiler 產生的程式</span> <a class="q-link" href="#q-ncu-113-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 使用中斷會讓 driver 變簡單</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> driver 要多寫 ISR、處理同步，反而更複雜；好處是延遲低、CPU 不空等</span> <a class="q-link" href="#q-ccu-114-hardware-ii-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> BIOS／UEFI 放在 RAM 裡，開機第一個執行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 放在 nonvolatile 的 ROM／flash；開機時 RAM 是空的</span> <a class="q-link" href="#q-ncu-115-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> boot block 就能載入整個 OS</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它通常只知道剩下的 bootstrap 程式在哪、多長</span> <a class="q-link" href="#q-ncku-113-hardware-1-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 完整的 bootstrap 程式放在 ROM，不會中毒</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它放在磁碟的 boot block／分割區，可能被感染，而且在 OS 載入前執行</span> <a class="q-link" href="#q-ncku-115-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 安全關鍵系統重視平均效能、偏好非確定性排程</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 重視 worst-case、偏好可預測的確定性排程</span> <a class="q-link" href="#q-ntu-115-hardware-1">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="os-basics"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz-core.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz/operating-systems/os-basics.js?v=23a71452"></script>
+</body>
+</html>

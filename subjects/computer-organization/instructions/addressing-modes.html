@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Addressing Modes 定址模式 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="十種定址模式的有效位址與記憶體存取次數、MIPS 五種模式、分支範圍與設計取捨">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=23a71452">
+  <script src="../../../assets/js/theme.js?v=23a71452"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="instructions" data-chno="2" data-topic="computer-organization/instructions/addressing-modes" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch2 Instructions 指令集 › Addressing Modes 定址模式</nav>
+      <div class="topic-head">
+        <h1>Addressing Modes 定址模式<small>運算元在哪裡：EA 怎麼算、要讀幾次記憶體，以及 MIPS 的五種模式</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Instructions</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">effective address</span>
+          <span class="chip">indirect</span>
+          <span class="chip">displacement</span>
+          <span class="chip">PC-relative</span>
+          <span class="chip">auto-increment</span>
+        </div>
+      </div>
+
+      <section id="why-modes">
+        <h2>運算元在哪裡：為什麼需要定址模式</h2>
+        <div class="panel prose">
+          <p>一條指令除了說「做什麼運算」，還要說「運算元在哪裡」。運算元可能就是一個常數、可能放在暫存器、也可能放在記憶體的某個位址；而那個位址本身，又可能直接寫在指令裡、放在暫存器裡，或要用好幾個值算出來。指令用來描述「去哪裡找運算元」的規則，就叫做 <span class="term">Addressing Mode<small>（定址模式）</small></span>。</p>
+          <p>運算元在記憶體時，最後真正被存取的那個位址叫做 <span class="term">Effective Address<small>（有效位址，EA）</small></span>。定址模式的題目幾乎都在問三件事：</p>
+          <ol>
+            <li><b>EA 是多少</b>：照這個模式的公式，把指令欄位、暫存器、記憶體內容代進去。</li>
+            <li><b>運算元是多少</b>：多數模式是 M[EA]；immediate 和 register 模式沒有 EA。</li>
+            <li><b>要存取記憶體幾次</b>：取得運算元的過程中讀了幾次記憶體（通常不含取指令本身）。</li>
+          </ol>
+          <p>為什麼不只用一種模式就好？因為指令的位元數有限。以 32 位元的指令來說，扣掉 opcode 和暫存器欄位，常常只剩十幾個位元可以放常數或位址，卻要能處理下面這些完全不同的需求：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>程式裡的需求</th><th>C 的例子</th><th>適合的模式</th></tr></thead>
+              <tbody>
+                <tr><td>小常數</td><td><code>x = x + 5</code> 的 5</td><td>Immediate</td></tr>
+                <tr><td>常用變數</td><td>迴圈變數 <code>i</code></td><td>Register</td></tr>
+                <tr><td>固定位址的全域變數</td><td><code>count</code></td><td>Direct</td></tr>
+                <tr><td>透過指標存取</td><td><code>*p</code></td><td>Register indirect</td></tr>
+                <tr><td>結構欄位、堆疊上的區域變數</td><td><code>p-&gt;next</code>、<code>8($sp)</code></td><td>Displacement</td></tr>
+                <tr><td>陣列元素</td><td><code>a[i]</code></td><td>Indexed</td></tr>
+                <tr><td>指標的指標、跳躍表</td><td><code>**pp</code></td><td>Indirect</td></tr>
+                <tr><td>附近的程式碼（分支）</td><td><code>if</code>、迴圈</td><td>PC-relative</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每種模式在「指令要多少位元」「要碰幾次記憶體」「硬體要多複雜」之間做不同的取捨。CISC（例如 x86、VAX）提供很多種模式，讓一條指令做完更多事；RISC（例如 MIPS、RISC-V）只留少數幾種，讓硬體簡單、適合管線化。這個取捨在最後一節整理。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>本頁的記號：<b>A</b> 是指令裡的位址／常數欄位，<b>Rk</b> 是暫存器 k 的內容，<b>M[x]</b> 是記憶體位址 x 的內容，<b>PC</b> 是已經指向下一條指令的程式計數器。為了計算方便，前幾節的記憶體以 word 定址（位址加 1 就是下一個 word）。</p></div>
+        </div>
+      </section>
+
+      <section id="basic-modes">
+        <h2>常見的定址模式與 EA 公式</h2>
+        <div class="panel prose">
+          <p>以一條 <code>LOAD R1, 運算元</code>（把運算元載入 R1）為例，同一個指令換不同的運算元寫法，就是不同的定址模式：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="addr-modes-paths"></div>
+            <figcaption><b>圖 1</b>：五種基本模式怎麼找到運算元。箭頭每經過一次記憶體就是一次存取：Immediate 不碰記憶體；Direct、Register indirect、Displacement 都只碰 1 次；Indirect 要先讀出 EA（紅色箭頭）再讀運算元，共 2 次。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>模式</th><th>寫法</th><th>EA</th><th>運算元</th><th>存取次數</th><th>優點／代價</th></tr></thead>
+              <tbody>
+                <tr><td>Immediate（立即）</td><td>#A</td><td>—</td><td>A</td><td>0</td><td>最快；常數大小受 A 欄位限制</td></tr>
+                <tr><td>Register（暫存器）</td><td>Rk</td><td>—</td><td>Rk</td><td>0</td><td>快、欄位短；暫存器個數有限</td></tr>
+                <tr><td>Direct（直接、absolute）</td><td>A</td><td>A</td><td>M[A]</td><td>1</td><td>簡單；能碰到的範圍受 A 位元數限制</td></tr>
+                <tr><td>Indirect（間接、memory indirect）</td><td>@A</td><td>M[A]</td><td>M[M[A]]</td><td>2</td><td>短欄位可指到大範圍、可做指標；多一次存取</td></tr>
+                <tr><td>Register indirect（暫存器間接）</td><td>(Rk)</td><td>Rk</td><td>M[Rk]</td><td>1</td><td>位址可以是完整 32 位元；欄位只要暫存器編號</td></tr>
+                <tr><td>Displacement（位移、base）</td><td>A(Rk)</td><td>Rk + A</td><td>M[Rk + A]</td><td>1</td><td>最通用：結構欄位、堆疊變數</td></tr>
+                <tr><td>Indexed（索引）</td><td>(Rk+Rx)</td><td>Rk + Rx</td><td>M[Rk + Rx]</td><td>1</td><td>走訪陣列只改索引暫存器</td></tr>
+                <tr><td>PC-relative（相對）</td><td>A(PC)</td><td>PC + A</td><td>M[PC + A]</td><td>1</td><td>位置無關；範圍受 A 限制</td></tr>
+                <tr><td>Auto-increment（自動遞增）</td><td>(Rk)+</td><td>Rk，用完 Rk + d</td><td>M[Rk]</td><td>1</td><td>走訪陣列、pop；會改到暫存器</td></tr>
+                <tr><td>Auto-decrement（自動遞減）</td><td>-(Rk)</td><td>先 Rk − d，EA = 新 Rk</td><td>M[Rk − d]</td><td>1</td><td>push；會改到暫存器</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>表中 d 是運算元的大小：word 定址的記憶體 d = 1；byte 定址的機器存取一個 4-byte word 時 d = 4。</p>
+          <h3>容易混淆的幾組</h3>
+          <ul>
+            <li><b>Immediate 和 Direct</b>：指令裡同樣寫著 A，Immediate 的 A <b>就是運算元</b>，Direct 的 A 是運算元的<b>位址</b>。LOAD R1, #12 得到 12；LOAD R1, 12 得到 M[12]。</li>
+            <li><b>Indirect 和 Register indirect</b>：兩者都是「先拿到位址，再去讀運算元」，差在位址放在哪裡。Indirect 的位址放在<b>記憶體</b> M[A]，所以多一次記憶體存取；Register indirect 的位址放在<b>暫存器</b>，讀暫存器不算記憶體存取，所以只要 1 次。</li>
+            <li><b>Displacement 和 Indexed</b>：都是「一個基準 + 一個偏移」。Displacement 的偏移是指令裡的常數，適合位移固定的結構欄位；Indexed 的偏移在第二個暫存器，適合會變動的陣列索引。有些書把「A + Rx」（A 是陣列起點、Rx 是索引）也叫 indexed，公式和 displacement 一樣，只是角色互換；看到題目時以它給的公式為準。</li>
+            <li><b>Register 和 Register indirect</b>：前者運算元就是 Rk 的值；後者 Rk 是位址，運算元是 M[Rk]。這就是 C 裡 <code>p</code> 和 <code>*p</code> 的差別。</li>
+          </ul>
+          <p>更複雜的 CISC 還有 <b>scaled index</b>（EA = Rb + Rx × s + A，s 是 1、2、4、8，x86 的 <code>[ebx + esi*4 + 8]</code>）和 memory indirect 搭配位移（EA = M[Rk + A]）等組合，原理都一樣：照公式一步一步算，每讀一次記憶體就記一次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：operand()：依模式算 EA、讀運算元、數存取次數</summary>
+            <div class="code-block"><div class="code-head">operand()：十種定址模式</div><pre class="code">typedef enum {
+  M_IMM,        /* Immediate：LOAD R1, #A        運算元 = A           */
+  M_REG,        /* Register：LOAD R1, Rk         運算元 = Rk          */
+  M_DIRECT,     /* Direct：LOAD R1, A            EA = A               */
+  M_INDIRECT,   /* Indirect：LOAD R1, @A         EA = M[A]            */
+  M_REG_IND,    /* Register indirect：(Rk)       EA = Rk              */
+  M_DISP,       /* Displacement：A(Rk)           EA = Rk + A          */
+  M_INDEXED,    /* Indexed：(Rk+Rx)              EA = Rk + Rx         */
+  M_RELATIVE,   /* PC-relative：A(PC)            EA = PC + A          */
+  M_AUTOINC,    /* Auto-increment：(Rk)+         EA = Rk，之後 Rk + 1 */
+  M_AUTODEC     /* Auto-decrement：-(Rk)         Rk − 1，EA = Rk      */
+} Mode;
+
+typedef struct {
+  int R[8];                         /* 通用暫存器 R0～R7 */
+  int pc;                           /* 已經指向下一條指令 */
+  int mem[MEM];
+} Cpu;
+
+typedef struct {
+  Mode mode;
+  int r;                            /* 暫存器欄位（base 或運算元所在的暫存器） */
+  int x;                            /* 第二個暫存器（indexed 的 index） */
+  int a;                            /* 指令裡的位址 / 常數欄位 A */
+} Operand;
+
+int operand(Cpu *c, Operand o, int *val, int *ea, int *acc) {
+  *ea = -1; *acc = 0;
+  switch (o.mode) {
+  case M_IMM:      *val = o.a;          return 1;  /* 運算元就在指令裡 */
+  case M_REG:      *val = c-&gt;R[o.r];    return 1;  /* 運算元在暫存器，不碰記憶體 */
+  case M_DIRECT:   *ea = o.a;                       break;  /* 位址就寫在指令裡 */
+  case M_INDIRECT:
+    if (o.a &lt; 0 || o.a &gt;= MEM) return 0;
+    *ea = c-&gt;mem[o.a]; (*acc)++;                    break;  /* 先讀 M[A] 才拿到 EA */
+  case M_REG_IND:  *ea = c-&gt;R[o.r];                 break;  /* 暫存器裡放的是位址 */
+  case M_DISP:     *ea = c-&gt;R[o.r] + o.a;           break;  /* base + 位移 */
+  case M_INDEXED:  *ea = c-&gt;R[o.r] + c-&gt;R[o.x];     break;  /* base + index */
+  case M_RELATIVE: *ea = c-&gt;pc + o.a;               break;  /* 以 PC 為基準 */
+  case M_AUTOINC:  *ea = c-&gt;R[o.r]; c-&gt;R[o.r] += 1; break;  /* 先用，再加 1 */
+  case M_AUTODEC:  c-&gt;R[o.r] -= 1; *ea = c-&gt;R[o.r]; break;  /* 先減 1，再用 */
+  }
+  if (*ea &lt; 0 || *ea &gt;= MEM) return 0;
+  *val = c-&gt;mem[*ea]; (*acc)++;                    /* 讀出運算元 M[EA] */
+  return 1;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="worked-example">
+        <h2>給暫存器與記憶體，求運算元</h2>
+        <div class="panel prose">
+          <p>這是最經典的題型：題目給一組暫存器、一段記憶體，問同一個欄位值在不同模式下的 EA 和運算元。用下面這組資料把十種模式全部走一遍（下方動畫的預設資料也是這組），指令都是 <code>LOAD R1, 運算元</code>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>暫存器</th><th>R2 = 14</th><th>R3 = 3</th><th>PC = 9（下一條指令）</th></tr></thead>
+            </table>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位址</th><th>內容</th><th>位址</th><th>內容</th><th>位址</th><th>內容</th></tr></thead>
+              <tbody>
+                <tr><td>10</td><td>17</td><td>14</td><td>15</td><td>18</td><td>21</td></tr>
+                <tr><td>11</td><td>13</td><td>15</td><td>11</td><td>19</td><td>10</td></tr>
+                <tr><td>12</td><td>20</td><td>16</td><td>19</td><td>20</td><td>18</td></tr>
+                <tr><td>13</td><td>16</td><td>17</td><td>12</td><td>21</td><td>14</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算元</th><th>模式</th><th>EA</th><th>R1 得到</th><th>存取</th></tr></thead>
+              <tbody>
+                <tr><td>#12</td><td>Immediate</td><td>—</td><td>12</td><td>0</td></tr>
+                <tr><td>R2</td><td>Register</td><td>—</td><td>14</td><td>0</td></tr>
+                <tr><td>12</td><td>Direct</td><td>12</td><td>M[12] = 20</td><td>1</td></tr>
+                <tr><td>@12</td><td>Indirect</td><td>M[12] = 20</td><td>M[20] = 18</td><td>2</td></tr>
+                <tr><td>(R2)</td><td>Register indirect</td><td>R2 = 14</td><td>M[14] = 15</td><td>1</td></tr>
+                <tr><td>2(R2)</td><td>Displacement</td><td>14 + 2 = 16</td><td>M[16] = 19</td><td>1</td></tr>
+                <tr><td>(R2+R3)</td><td>Indexed</td><td>14 + 3 = 17</td><td>M[17] = 12</td><td>1</td></tr>
+                <tr><td>2(PC)</td><td>PC-relative</td><td>9 + 2 = 11</td><td>M[11] = 13</td><td>1</td></tr>
+                <tr><td>(R2)+</td><td>Auto-increment</td><td>14（之後 R2 = 15）</td><td>M[14] = 15</td><td>1</td></tr>
+                <tr><td>-(R2)</td><td>Auto-decrement</td><td>13（R2 先變 13）</td><td>M[13] = 16</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>解題時最常出錯的地方：</p>
+          <ul>
+            <li><b>Indirect 要讀兩層</b>：M[12] = 20 只是 EA，運算元是 M[20] = 18。只讀一層就停會得到 20，這正是 direct 的答案。</li>
+            <li><b>PC 用哪一個值</b>：PC-relative 的基準通常是「已經加過的 PC」（指向下一條指令）。題目若說 PC 是「這條指令的位址」，要先加上這條指令的長度。MIPS 的分支就是以 PC + 4 為基準。</li>
+            <li><b>Auto-increment 用舊值、auto-decrement 用新值</b>：(R2)+ 讀的是 M[14]，R2 之後才變 15；-(R2) 是先把 R2 改成 13 再讀 M[13]。題目問「執行後 R2 是多少」時別忘了它被改過。</li>
+            <li><b>Immediate、Register 的存取次數是 0</b>：運算元在指令或暫存器裡，取得過程完全不用碰記憶體。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="addr-modes"></div>
+      </section>
+
+      <section id="autoinc-stack">
+        <h2>Auto-increment、Auto-decrement 與堆疊</h2>
+        <div class="panel prose">
+          <p>Auto-increment 和 auto-decrement 把「存取記憶體」和「移動指標」合成一條指令。最常見的兩個用途：</p>
+          <ul>
+            <li><b>依序走訪陣列</b>：<code>sum += *p++</code> 在有 (Rk)+ 的機器上，一條 <code>ADD R1, (R2)+</code> 就做完讀取和移動指標。</li>
+            <li><b>堆疊的 push 和 pop</b>：堆疊往低位址長時，push 是「SP 先減、再寫入」，正好是 -(SP)；pop 是「先讀、SP 再加」，正好是 (SP)+。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="addr-modes-stack"></div>
+            <figcaption><b>圖 2</b>：(a) push 用 auto-decrement：SP 從 19 先減成 18，再把 42 寫進 M[18]（紫色）；(b) pop 用 auto-increment：先讀 M[18] = 42，SP 再加回 19。pop 之後 M[18] 的 42 還在，只是已經在堆疊頂端之外，下一次 push 會蓋掉它。</figcaption>
+          </figure>
+          <p>為什麼兩者的順序剛好相反？因為 SP 指的是「目前的堆疊頂端（最後放進去的元素）」。push 要先挪出一個新位置，所以先減；pop 要先拿走頂端的元素，才把 SP 移回去，所以先用後加。如果把順序弄反，push 會蓋掉原本的頂端元素。堆疊本身的操作與應用在資料結構的 <a href="../../data-structures/stack-queue/stack.html">Stack 堆疊</a>頁，函式呼叫時怎麼用堆疊保存暫存器，見 Procedure Calls and the Stack 程序呼叫與堆疊（籌備中）。</p>
+          <p>MIPS 沒有 auto-increment，push 要拆成兩條：<code>addi $sp, $sp, -4</code> 再 <code>sw $t0, 0($sp)</code>。注意 MIPS 是 byte 定址，一個 word 是 4 bytes，所以減的是 4，不是 1。</p>
+          <p>Auto-increment 的代價是「一條指令改了兩個暫存器」（目的暫存器和指標暫存器）：register file 需要多一個寫入埠，指令發生例外要重新執行時，也得先還原已經被加過的指標，這都讓管線化的實作變複雜。</p>
+        </div>
+      </section>
+
+      <section id="access-length">
+        <h2>存取次數、指令長度與欄位設計</h2>
+        <div class="panel prose">
+          <h3>記憶體存取次數</h3>
+          <p>題目問「執行這條指令總共存取幾次記憶體」時，要把三個部分加起來：</p>
+          <pre class="formula">總存取次數 = 取指令的次數 + 取得運算元的次數 + 寫回記憶體的次數</pre>
+          <ul>
+            <li><b>取指令</b>：指令長度 ÷ 每次能讀的寬度。一個 word 的指令讀 1 次；若指令有兩個 word（例如 opcode 一個 word、32 位元的位址欄位另佔一個 word），就要讀 2 次。</li>
+            <li><b>取運算元</b>：照上一節的表，Indirect 2 次、其他記憶體模式 1 次、Immediate 和 Register 0 次。指令有兩個記憶體運算元時要分別算。</li>
+            <li><b>寫回</b>：結果寫到記憶體（例如 <code>ADD M[x], R1</code> 或 STORE）再加 1 次。</li>
+          </ul>
+          <p>例：一部機器的指令都是 2 個 word（第 2 個 word 放位址 A），每次存取一個 word。<code>ADD @A, R1</code>（把 R1 加到間接定址的運算元上，結果寫回同一位置）：取指令 2 次 + 讀 M[A] 得到 EA 1 次 + 讀 M[EA] 1 次 + 寫回 M[EA] 1 次 = <b>5 次</b>。換成 register indirect 的 <code>ADD (R2), R1</code>，指令只要 1 個 word，總共 1 + 1 + 1 = <b>3 次</b>。這就是為什麼常用的指標存取都放在暫存器裡。</p>
+          <h3>位址欄位的寬度決定能碰到多大的記憶體</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="addr-modes-fields"></div>
+            <figcaption><b>圖 3</b>：同樣是 32 位元的指令，(a) direct 把位址整個塞進指令，扣掉其他欄位只剩 18 位元；(b) register indirect 只放 5 位元的暫存器編號，位址在 32 位元的暫存器裡；(c) MIPS 的 lw 用 displacement 兩者兼顧。</figcaption>
+          </figure>
+          <p>欄位寬度的關係和 <a href="mips-instruction-formats.html#field-design">MIPS Instruction Formats 的欄位寬度取捨</a>一樣：一個欄位變寬，其他欄位就要變窄。和定址模式有關的有三條：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>欄位</th><th>寬度與能力</th></tr></thead>
+              <tbody>
+                <tr><td>mode 欄位 m bits</td><td>最多 2ᵐ 種定址模式（例如 8 種要 3 bits）</td></tr>
+                <tr><td>direct 的位址欄位 k bits</td><td>只能碰到 2ᵏ 個可定址單位；byte 定址就是 2ᵏ bytes，word 定址就是 2ᵏ 個 word</td></tr>
+                <tr><td>indirect／register indirect</td><td>位址長度 = 記憶體 word 或暫存器的寬度，和指令欄位無關</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：32 位元指令，opcode 6 bits、mode 3 bits、一個暫存器欄位 5 bits，剩下的 A 是 32 − 6 − 3 − 5 = <b>18 bits</b>。記憶體 1 GB、byte 定址時，direct 只能碰到 2¹⁸ bytes = 256 KB，是 1 GB 的 1/4096；其他位置只能靠 indirect（M[A] 放一個完整的 32 位元位址，代價是多 1 次存取）或 register indirect／displacement（位址放在暫存器）。</p>
+          <h3>需要幾個位元才能指定一個位址</h3>
+          <pre class="formula">位址位元數 = ⌈log₂(可定址單位的個數)⌉ = ⌈log₂(記憶體容量 ÷ 每個單位的大小)⌉</pre>
+          <p>關鍵是先確定「一個位址指的是一個 byte 還是一個 word」。128 MB 的記憶體：以 byte 定址有 2²⁷ 個 byte，要 27 bits；若每個 word 是 8 bytes、以 word 定址，只有 2²⁷ ÷ 2³ = 2²⁴ 個 word，只要 <b>24 bits</b>。反過來，24 位元的 direct 位址欄位在 8-byte word 定址的機器上能碰到 2²⁴ × 8 bytes = 128 MB，在 byte 定址的機器上只有 16 MB。現在的處理器幾乎都是 byte 定址，MIPS 也是，所以 word 的位址一定是 4 的倍數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：addrBits()：位址至少要幾 bits</summary>
+            <div class="code-block"><div class="code-head">addrBits()</div><pre class="code">int addrBits(unsigned long long memBytes, unsigned long long unit) {
+  unsigned long long n = memBytes / unit;  /* 可定址單位的個數 */
+  int b = 0;
+  while ((1ULL &lt;&lt; b) &lt; n) b++;             /* 最小的 b 使 2^b ≥ n */
+  return b;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="mips-modes">
+        <h2>MIPS 的五種定址模式</h2>
+        <div class="panel prose">
+          <p>MIPS 只有五種定址模式，每種都對應到某個指令格式的欄位。各格式的欄位與編碼、branch 和 jump 目標的詳細算法，在 <a href="mips-instruction-formats.html#branch-jump">MIPS Instruction Formats 的 Branch 與 Jump 目標位址</a>已經講過，這裡只整理重點：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>MIPS 模式</th><th>對應的一般模式</th><th>格式</th><th>例子</th><th>運算元或目標</th></tr></thead>
+              <tbody>
+                <tr><td>Register addressing</td><td>Register</td><td>R</td><td>add、sub、jr</td><td>rs、rt</td></tr>
+                <tr><td>Immediate addressing</td><td>Immediate</td><td>I</td><td>addi、andi、ori、lui</td><td>16 位元常數（延伸成 32 位元）</td></tr>
+                <tr><td>Base addressing</td><td>Displacement</td><td>I</td><td>lw、sw、lb、sb</td><td>M[rs + 符號延伸(imm)]</td></tr>
+                <tr><td>PC-relative addressing</td><td>PC-relative</td><td>I</td><td>beq、bne</td><td>(PC + 4) + 符號延伸(imm) × 4</td></tr>
+                <tr><td>Pseudodirect addressing</td><td>（近似 direct）</td><td>J</td><td>j、jal</td><td>(PC + 4)[31:28] ‖ address ‖ 00</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三個常被拿來出陷阱的點：<b>PC-relative 也是 I-type</b>（不是另一種格式）；<b>pseudodirect 的 26 位元是 word 位址</b>，用的時候左移 2 位；<b>pseudodirect 不是真正的 direct</b>，最高 4 位借自 PC + 4，只能跳到同一個 256 MB 區塊。</p>
+          <h3>其他模式在 MIPS 上怎麼做</h3>
+          <p>MIPS 只有 load / store 能碰記憶體（load-store 架構），算術指令不能直接用記憶體運算元。其他 ISA 一條指令的定址模式，在 MIPS 上用幾條指令組合：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>想做的事</th><th>一般模式</th><th>MIPS 寫法</th></tr></thead>
+              <tbody>
+                <tr><td><code>x = *p</code>（p 在 $s0）</td><td>Register indirect</td><td><code>lw $t0, 0($s0)</code>：位移 0 的 base addressing</td></tr>
+                <tr><td><code>x = a[i]</code>（a 在 $s0、i 在 $s1）</td><td>Indexed（scaled）</td><td><code>sll $t1, $s1, 2</code>；<code>add $t1, $t1, $s0</code>；<code>lw $t0, 0($t1)</code></td></tr>
+                <tr><td><code>x = **pp</code>（pp 在 $s0）</td><td>Indirect</td><td><code>lw $t1, 0($s0)</code>；<code>lw $t0, 0($t1)</code></td></tr>
+                <tr><td>讀全域變數</td><td>Direct</td><td>位址在低 32 KB 內可用 <code>lw $t0, addr($zero)</code>；一般用 <code>$gp</code> 當 base，再遠就先 lui 組出位址</td></tr>
+                <tr><td>push</td><td>Auto-decrement</td><td><code>addi $sp, $sp, -4</code>；<code>sw $t0, 0($sp)</code></td></tr>
+                <tr><td>載入 32 位元常數</td><td>32 位元 immediate</td><td><code>lui</code> + <code>ori</code> 兩條（見 <a href="mips-instruction-formats.html#immediates">立即值一節</a>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可以看出：指令數變多了，但<b>資料的記憶體存取次數不變</b>（<code>**pp</code> 不管用哪種 ISA 都要讀兩次記憶體）。少掉的只是「算位址」的那幾條指令。</p>
+          <h3>分支為什麼用 PC-relative</h3>
+          <p>幾乎所有固定長度的 RISC 都讓條件分支用 PC-relative，而不是把絕對位址放進指令，理由有三個：</p>
+          <ul>
+            <li><b>位置無關</b>（position-independent）：目標和分支的距離固定，整段程式被載入到哪個位址都能直接執行（動態連結、共享函式庫、ASLR），不用一條一條修改位址。</li>
+            <li><b>欄位短、程式密度高</b>：分支大多跳到附近（迴圈、if-else），十幾個位元的 offset 就夠，塞得進 32 位元的固定長度指令；完整的 32 或 64 位元絕對位址根本放不下。</li>
+            <li><b>管線可以提早算出目標</b>：目標只需要 PC 和指令裡的 offset，不用讀暫存器或記憶體，可以在 ID 階段就用一個專用加法器算好，縮短分支的 penalty（見 <a href="../processor/control-hazards.html">Control Hazards and Branch Prediction 控制危障與分支預測</a>）。</li>
+          </ul>
+          <h3>分支能跳多遠</h3>
+          <pre class="formula">k 位元有號 offset、單位 u bytes：範圍 = −2^(k−1) × u ～ (2^(k−1) − 1) × u（相對基準）</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>offset</th><th>單位</th><th>基準</th><th>範圍</th></tr></thead>
+              <tbody>
+                <tr><td>MIPS beq / bne</td><td>16 bits</td><td>4 bytes（一條指令）</td><td>PC + 4</td><td>−131072～+131068 bytes（約 ±128 KB）</td></tr>
+                <tr><td>RISC-V beq（SB / B-type）</td><td>12 bits</td><td>2 bytes</td><td>PC（分支自己）</td><td>−4096～+4094 bytes（約 ±4 KB，±2¹⁰ 條 32 位元指令）</td></tr>
+                <tr><td>RISC-V jal（UJ / J-type）</td><td>20 bits</td><td>2 bytes</td><td>PC</td><td>−1048576～+1048574 bytes（約 ±1 MB，±2¹⁸ 條指令）</td></tr>
+                <tr><td>MIPS j / jal</td><td colspan="4">不是相對：同一個 256 MB 區塊內任何位置</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：beq 放在 0x00400000，能不能跳到 0x00420000？offset = (0x00420000 − 0x00400004) ÷ 4 = 0x1FFFC ÷ 4 = 32767，剛好是 16 位元有號數的最大值，<b>跳得到</b>；0x00420004 就需要 32768，跳不到。目標太遠時，組譯器把條件反過來，讓分支只跳過下一條，再由 j（或 RISC-V 的 jal）負責遠跳。</p>
+          <details class="code-fold">
+            <summary>看程式碼：branchTarget()、jumpTarget()、branchReach()</summary>
+            <div class="code-block"><div class="code-head">PC-relative、pseudodirect 與分支範圍</div><pre class="code">uint32_t branchTarget(uint32_t pc, int16_t offset) {
+  return pc + 4 + (uint32_t)((int32_t)offset * 4);
+}
+
+uint32_t jumpTarget(uint32_t pc, uint32_t addr26) {
+  return ((pc + 4) &amp; 0xF0000000u) | ((addr26 &amp; 0x03FFFFFFu) &lt;&lt; 2);
+}
+
+void branchReach(int k, int unit, long long *lo, long long *hi) {
+  *lo = -(1LL &lt;&lt; (k - 1)) * unit;        /* −2^(k−1) 個單位 */
+  *hi = ((1LL &lt;&lt; (k - 1)) - 1) * unit;   /* 2^(k−1) − 1 個單位 */
+}</pre></div>
+          </details>
+          <p>下面的動畫把兩種目標位址的算法並排：beq 是把 offset 符號延伸、乘 4 之後和 PC + 4 <b>相加</b>；j 是把 PC + 4 的高 4 位、26 位 address、00 <b>拼接</b>起來。</p>
+        </div>
+        <div class="viz" data-viz="addr-target"></div>
+      </section>
+
+      <section id="tradeoffs">
+        <h2>定址模式的取捨：CISC 與 RISC</h2>
+        <div class="panel prose">
+          <p>定址模式多，一條指令就能做更多事；但每多一種模式，解碼和位址計算的硬體就更複雜。用 CPU time 公式看最清楚：</p>
+          <pre class="formula">CPU time = 指令數 IC × CPI × 時脈週期</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>加入複雜定址模式（例如 scaled index、auto-increment、memory indirect）</th><th>影響</th></tr></thead>
+              <tbody>
+                <tr><td>IC</td><td>下降：<code>a[i]</code> 從 3 條變 1 條</td></tr>
+                <tr><td>CPI</td><td>可能上升：一條指令要算位址、可能讀好幾次記憶體</td></tr>
+                <tr><td>時脈週期</td><td>可能變長：位址計算或解碼拉長關鍵路徑</td></tr>
+                <tr><td>硬體</td><td>datapath 要更多路徑、控制訊號；改兩個暫存器要多寫入埠；不同模式長度不同，管線難做</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以「定址模式越多越快」不成立，要看 IC 降低的比例能不能抵過 CPI 和週期的增加。例：原本 IC = 10⁹、CPI = 1.5、時脈 2 GHz（週期 0.5 ns），CPU time = 0.75 s。加入複雜模式後 IC 少 15%，但 CPI 變 1.6、週期變長 8%：0.85 × 10⁹ × 1.6 × 0.54 ns = 0.7344 s，只快約 2%。若週期變長超過約 10.3%，反而變慢。這類計算的方法見 <a href="../performance/cpu-performance.html">CPU Time and CPI CPU 時間與 CPI</a>。</p>
+          <h3>RISC 為什麼只留少數幾種</h3>
+          <ul>
+            <li><b>常用的只有少數幾種</b>：實際統計中，displacement、immediate、register indirect（位移 0 的 displacement）就佔了絕大多數的記憶體存取。少用的複雜模式可以由幾條簡單指令組合出來（make the common case fast）。</li>
+            <li><b>硬體簡單、適合管線化</b>：每條指令最多一次記憶體存取、位址計算只要一個加法，每個階段的工作量固定（見 <a href="../processor/pipelining.html">Pipelining 管線化</a>）；模式少，datapath 的控制邏輯也少。</li>
+            <li><b>對編譯器友善</b>：模式規則整齊，編譯器容易選擇指令；搭配更多暫存器，變數多半留在暫存器裡，也就不需要那麼多種記憶體定址。</li>
+          </ul>
+          <p>CISC（x86、VAX）則反其道而行：記憶體運算元可以直接出現在算術指令裡（memory-register 架構），定址模式多、指令長度不固定，換來較少的指令數和較高的程式密度。現代 x86 處理器在內部先把這些複雜指令拆成類似 RISC 的 micro-op 再執行。兩種設計哲學的完整比較留到 ISA Design: RISC vs CISC 指令集架構設計（籌備中）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>判斷敘述題的口訣：<b>複雜定址模式 → IC 下降、硬體變複雜、CPI 或週期可能上升</b>；<b>RISC → 模式少、只有 load / store 碰記憶體、控制簡單</b>。看到「always」「一定比較快」通常是錯的。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>MIPS 五種定址模式、各屬哪種格式</td><td>很常考</td><td>記住 register（R）、immediate／base／PC-relative（I）、pseudodirect（J）；pseudodirect 的欄位是 word 位址</td><td><a class="q-link" href="#q-nycu-113-hardware-11">例題</a> <a class="q-link" href="#q-co-addressing-modes-04">例題</a></td></tr>
+                <tr><td>分支能不能一條跳到、offset 怎麼算、太遠怎麼辦</td><td>很常考</td><td>offset = (目標 − (PC + 4)) ÷ 4，看是否在 −2¹⁵～2¹⁵ − 1；RISC-V 改用 PC 為基準、單位 2 bytes；太遠就反轉條件 + jump</td><td><a class="q-link" href="#q-ncku-111-hardware-1">例題</a> <a class="q-link" href="#q-nycu-111-hardware-33-35">例題</a> <a class="q-link" href="#q-ncku-114-hardware-4">例題</a> <a class="q-link" href="#q-ncku-115-hardware-q-2">例題</a> <a class="q-link" href="#q-co-addressing-modes-09">例題</a></td></tr>
+                <tr><td>j 的可達範圍（pseudodirect）</td><td>常考</td><td>高 4 位取 PC + 4 的，後 28 位任意（最低 2 位為 0）；跨 256 MB 區塊就跳不到</td><td><a class="q-link" href="#q-nycu-110-hardware-13">例題</a> <a class="q-link" href="#q-nycu-113-hardware-15">例題</a></td></tr>
+                <tr><td>給暫存器與記憶體，求 EA、運算元、存取次數</td><td>常考</td><td>照模式公式代入；indirect 讀兩層；auto-increment 用舊值、auto-decrement 用新值；immediate／register 存取 0 次</td><td><a class="q-link" href="#q-ncu-115-hardware-1">例題</a> <a class="q-link" href="#q-co-addressing-modes-02">例題</a> <a class="q-link" href="#q-co-addressing-modes-05">例題</a> <a class="q-link" href="#q-co-addressing-modes-06">例題</a></td></tr>
+                <tr><td>定址模式多寡的取捨（RISC vs CISC、CPU time）</td><td>常考</td><td>複雜模式：IC ↓、CPI／週期 ↑、硬體複雜；RISC 模式少、控制簡單；算 CPU time 比較</td><td><a class="q-link" href="#q-ntu-115-hardware-7">例題</a> <a class="q-link" href="#q-ncu-110-hardware-7">例題</a> <a class="q-link" href="#q-ccu-114-hardware-i-3">例題</a> <a class="q-link" href="#q-co-addressing-modes-10">例題</a></td></tr>
+                <tr><td>為什麼分支用 PC-relative</td><td>偶爾</td><td>位置無關、欄位短程式密度高、可在 ID 提早算目標</td><td><a class="q-link" href="#q-nsysu-115-hardware-3-2">例題</a> <a class="q-link" href="#q-ncku-115-hardware-q-1">例題</a></td></tr>
+                <tr><td>位址位元數、欄位寬度設計</td><td>偶爾</td><td>先確定 byte 或 word 定址，位元數 = ⌈log₂(容量 ÷ 單位)⌉；A 欄位 = 指令長度 − 其他欄位</td><td><a class="q-link" href="#q-nsysu-110-hardware-1-1">例題</a> <a class="q-link" href="#q-co-addressing-modes-08">例題</a> <a class="q-link" href="#q-co-addressing-modes-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Indirect 和 register indirect 一樣都要兩次記憶體存取。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Indirect 的位址放在記憶體，要先讀 M[A] 才有 EA，共 2 次；register indirect 的位址在暫存器，只有讀運算元那 1 次。</span> <a class="q-link" href="#q-co-addressing-modes-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Indirect 定址讀出 M[A] 就是運算元。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> M[A] 只是 EA，還要再讀 M[M[A]]；只讀一層得到的是 direct 的答案。</span> <a class="q-link" href="#q-co-addressing-modes-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> (R)+ 和 -(R) 都是先改暫存器再存取。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Auto-increment 先用舊值、之後才加；auto-decrement 先減、再用新值，所以它們剛好能當 pop 和 push。</span> <a class="q-link" href="#q-co-addressing-modes-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> PC-relative 用的是另一種格式，不是 I-type。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> MIPS 的 beq／bne 是 I-type，16 位元欄位放 offset；只有 j／jal 是 J-type。</span> <a class="q-link" href="#q-nycu-113-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> beq 的 offset 從 beq 自己的位址開始算。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> MIPS 以 PC + 4 為基準、單位是 word；RISC-V 則以分支自己的 PC 為基準、單位 2 bytes，兩者不要混用。</span> <a class="q-link" href="#q-nycu-111-hardware-33-35">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> j 能跳到前後 ±2²⁵ 條指令。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> j 是 pseudodirect：最高 4 位沿用 PC + 4，只能到同一個 256 MB 區塊；跨區塊時距離再近也跳不到。</span> <a class="q-link" href="#q-nycu-113-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MIPS 的 add 可以直接拿記憶體裡的值運算。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> MIPS 是 load-store 架構，只有 load／store 用 base addressing 碰記憶體，算術指令只能用暫存器或立即值。</span> <a class="q-link" href="#q-ncu-115-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 定址模式越多，程式一定跑得越快。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 複雜模式降低 IC，但 CPI 或時脈週期可能上升，要用 CPU time 公式整體比較；RISC 刻意只留少數模式。</span> <a class="q-link" href="#q-co-addressing-modes-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用了複雜的定址模式，記憶體存取次數就會變少。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 少掉的是算位址的指令；資料該讀幾次還是幾次（**pp 一定讀兩次記憶體）。</span> <a class="q-link" href="#q-co-addressing-modes-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 128 MB 的記憶體一定要 27 bits 的位址。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 byte 定址；以 8-byte word 定址只有 2²⁴ 個單位，24 bits 就夠，先確認一個位址代表多大的單位。</span> <a class="q-link" href="#q-nsysu-110-hardware-1-1">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="addressing-modes"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz-core.js?v=23a71452"></script>
+  <script src="../../../assets/js/viz/computer-organization/addressing-modes.js?v=23a71452"></script>
+</body>
+</html>

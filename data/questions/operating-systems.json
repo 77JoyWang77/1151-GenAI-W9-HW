@@ -10730,6 +10730,212 @@
       "question": "一個 1 MB 的檔案存在 7200 RPM 的硬碟上，平均 seek time 6 ms，傳輸率 150 MB/s，區塊大小 4 KB（1 MB = 1024 KB）。(1) 檔案的 256 個區塊連續存放時，讀完整個檔案要多久？(2) 256 個區塊分散在磁碟各處（每塊都要一次平均 seek 與平均旋轉延遲）時要多久？(3) 兩者相差幾倍？如果只把 seek 降成 0.6 ms（例如把區塊集中在相鄰磁柱），分散情況會變成多久？說明哪一項才是瓶頸。",
       "answer": "(1) 約 16.83 ms　(2) 約 2609 ms　(3) 約 155 倍；seek 0.6 ms 時約 1227 ms，旋轉延遲變成瓶頸",
       "explanation": "<p>平均旋轉延遲 = 60,000 ÷ 7200 ÷ 2 ≈ 4.17 ms；一個 4 KB 區塊的傳輸 = 4 ÷ 1024 ÷ 150 × 1000 ≈ 0.026 ms；1 MB 傳輸 = 1 ÷ 150 × 1000 ≈ 6.67 ms。</p><p><b>(1)</b> 連續：6 + 4.17 + 6.67 ≈ <b>16.83 ms</b>。</p><p><b>(2)</b> 分散：256 × (6 + 4.17 + 0.026) ≈ 256 × 10.19 ≈ <b>2609 ms</b>。</p><p><b>(3)</b> 2609 ÷ 16.83 ≈ <b>155 倍</b>。seek 降到 0.6 ms：256 × (0.6 + 4.17 + 0.026) ≈ 1227 ms，只快了約一半，因為每塊仍要等平均半圈 4.17 ms，旋轉延遲成了瓶頸。真正有效的做法是讓區塊<b>連續</b>，連旋轉延遲也只付一次。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-basics-01",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一個事件<b>不會</b>讓 CPU 從 user mode 切換到 kernel mode？",
+      "choices": [
+        "(A) 使用者按下鍵盤，鍵盤控制器發出中斷",
+        "(B) 程式執行 syscall 指令呼叫 write()",
+        "(C) 程式執行整數除法時除數為 0",
+        "(D) 程式用 add 指令把自己陣列裡的兩個元素相加"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>進 kernel mode 只有三條路：<b>硬體中斷</b>（A）、<b>trap</b>（B，system call）、<b>例外</b>（C，除以零）。三者都由硬體自動把 mode bit 設成 0，再查 interrupt vector 跳到 handler。</p><p>(D) 是一般指令，存取的也是自己合法範圍內的記憶體，硬體檢查通過就直接執行，整個過程都留在 user mode。</p>"
+    },
+    {
+      "id": "os-os-basics-02",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列哪些事件屬於<b>同步</b>（synchronous）事件，也就是由目前正在執行的那條指令直接引起？",
+      "choices": [
+        "(A) timer 計數到 0 發出中斷",
+        "(B) 存取的頁面不在記憶體中，發生 page fault",
+        "(C) 程式執行 syscall 指令",
+        "(D) 網路卡收到封包發出中斷",
+        "(E) 整數除以零"
+      ],
+      "answer": "(B)(C)(E)",
+      "explanation": "<p>判斷方法：同一個程式、同樣的輸入再跑一次，事件會不會在<b>同一條指令</b>再發生？</p><ul><li>(B)(C)(E) 會：page fault、syscall、除以零都是某條指令執行時引起的，是同步事件（trap／例外）。</li><li>(A)(D) 不會：timer 何時到期、封包何時抵達，和 CPU 正在跑哪條指令無關，是<b>非同步</b>的硬體中斷，CPU 在指令邊界才處理。</li></ul>"
+    },
+    {
+      "id": "os-os-basics-03",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "system call 的參數不能全部放在暫存器時，下列哪一種<b>不是</b>常見的參數傳遞方式？",
+      "choices": [
+        "(A) 參數依序放進幾個約定好的暫存器",
+        "(B) 參數放在記憶體中的一塊 table（block），只把它的位址放進暫存器",
+        "(C) 程式把參數 push 到 stack 上，由 OS 取出",
+        "(D) 程式把參數寫進 interrupt vector table 的空格，讓 OS 去讀"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>三種標準做法是 (A) 暫存器、(B) 記憶體區塊＋位址、(C) stack。Linux 在 x86-64 上主要用暫存器，參數超過 6 個或是結構時用 (B)。</p><p>(D) 不可能：interrupt vector table 是 kernel 的資料，user 程式根本不能寫（能寫就能把 handler 換成自己的程式），修改它是特權操作。</p>"
+    },
+    {
+      "id": "os-os-basics-04",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "OS 在把 CPU 交給 user 程式之前，一定要先把 timer 設定好。最主要的原因是什麼？",
+      "choices": [
+        "(A) 讓 user 程式跑得比較快",
+        "(B) 保證 OS 一定能在有限時間內拿回 CPU 的控制權",
+        "(C) 讓 user 程式能讀到目前的時間",
+        "(D) 讓 system call 可以用 timer 傳遞參數"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>user 程式在執行時 OS 並沒有在跑，如果程式進入無窮迴圈、又不做 system call，OS 就永遠拿不回 CPU。timer 到期會發出中斷，硬體強制切到 kernel mode 執行 timer handler，OS 因此一定能取回控制權，這也是 time sharing 能輪流切換 process 的基礎。</p><p>所以「設定 timer」必須是特權指令，否則程式可以把 timer 延長或關掉，等於又讓自己霸佔 CPU。</p>"
+    },
+    {
+      "id": "os-os-basics-05",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 user 程式呼叫 <code>write(1, buf, 5)</code> 的步驟依發生順序排好：<br>(a) iret 還原 PC 與 mode bit，回到 user 程式<br>(b) C library 把 system call 編號放進 rax，參數放進 rdi、rsi、rdx<br>(c) 硬體把 PC 等狀態存到 kernel stack，並把 mode bit 設成 0<br>(d) handler 用 rax 當索引查 system call table<br>(e) 執行 syscall 指令<br>(f) sys_write 檢查 buf 位址、寫出資料、回傳值放回 rax<br>(g) 依中斷編號查 interrupt vector，跳到 system call handler",
+      "answer": "(b) → (e) → (c) → (g) → (d) → (f) → (a)",
+      "explanation": "<ol><li>(b) library 在 user mode 準備好編號與參數。</li><li>(e) 執行 trap 指令，這是 user mode 唯一能「主動」進 kernel 的方法。</li><li>(c) 硬體保存狀態、切到 kernel mode（存的 PC 是下一條指令）。</li><li>(g) 查向量表跳到 handler。</li><li>(d) handler 讀保存的 rax，查 system call table 找到 sys_write。</li><li>(f) 真正的服務：先驗證 user 給的位址，再寫出，回傳值放回保存的 rax。</li><li>(a) iret 還原，mode bit 回到 1。</li></ol><p>常見錯誤是把 (c) 放在 (e) 前面：mode bit 是<b>執行 trap 指令之後</b>才由硬體改成 0 的，user 程式不能先自己切到 kernel mode。順序已用頁面上的模擬程式跑過確認。</p>"
+    },
+    {
+      "id": "os-os-basics-06",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統的 timer 由 1 MHz 的時脈驅動，有一個 16-bit 的倒數計數器：OS 載入一個值 N（1 ≤ N ≤ 65535），每個時脈減 1，減到 0 時發出中斷。(1) 一次載入最長能隔多久才中斷？(2) 要讓每個時間片為 10 ms，應載入多少？(3) OS 想要每 100 ms 做一次某項統計，一次載入做不到，該怎麼辦？",
+      "answer": "(1) 65535 μs ≈ 65.5 ms　(2) 10000　(3) 設 10 ms 的 timer，OS 自己數中斷次數，每 10 次做一次統計",
+      "explanation": "<p>1 MHz 表示每個時脈 1 μs，載入 N 就會在 N μs 後中斷。</p><p><b>(1)</b> 最大 N = 2<sup>16</sup> − 1 = 65535，所以最長 65535 μs ≈ <b>65.5 ms</b>。</p><p><b>(2)</b> 10 ms = 10000 μs，載入 <b>10000</b>。</p><p><b>(3)</b> 100 ms 需要 N = 100000，超過 65535。做法是用 <b>fixed-rate clock＋軟體計數</b>：timer 每 10 ms 中斷一次，handler 把一個 kernel 變數加一，數到 10 才做統計（作業系統的「tick」就是這樣來的）。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-basics-07",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "advanced",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "x86-64 Linux 的 system call 慣例：RAX 放系統呼叫編號，參數依序放 RDI、RSI、RDX、R10、R8、R9，回傳值放 RAX。read 的編號是 0，原型是 <code>ssize_t read(int fd, void *buf, size_t count)</code>。程式要執行 <code>read(3, buf, 100)</code>，執行 syscall 前：RAX = ____、RDI = ____、RSI = ____、RDX = ____。syscall 返回後 RAX 可能是哪些值？",
+      "answer": "RAX = 0、RDI = 3、RSI = buf 的位址、RDX = 100；返回後 RAX 為實際讀到的 byte 數（0～100，0 表示 EOF），出錯時為負的錯誤碼",
+      "explanation": "<p>RAX 放的是<b>編號</b>（read = 0），不是第一個參數；參數照順序：fd → RDI = 3，buf → RSI = buf 的<b>位址</b>（kernel 會先檢查這段位址是否屬於這個 process），count → RDX = 100。</p><p>返回值同樣在 RAX：read 可能讀到<b>少於</b> 100 byte（例如檔案只剩 40 byte、或是 pipe／socket 目前只有部分資料），回傳 0 代表 EOF；在 Linux 的原始介面中出錯會回傳 −errno（例如 −14 = −EFAULT，buf 位址不合法），C library 再把它轉成回傳 −1 並設定 errno。</p>"
+    },
+    {
+      "id": "os-os-basics-08",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列三種事件的 handler 處理完畢、而且沒有終止 process 時，CPU 會回到哪一條指令？① system call　② disk 中斷　③ page fault（頁面已從磁碟讀進來）",
+      "choices": [
+        "(A) 三者都回到造成事件那條指令的下一條",
+        "(B) ①② 回到下一條；③ 重新執行原本那條指令",
+        "(C) ① 回到下一條；②③ 重新執行原本那條指令",
+        "(D) 三者都重新執行原本那條指令"
+      ],
+      "answer": "(B)",
+      "explanation": "<ul><li>① system call 是 trap：syscall 指令本身已經「執行完」，回到下一條。</li><li>② 硬體中斷在<b>指令邊界</b>才處理，被打斷的那條已經做完，同樣回到下一條。</li><li>③ page fault 是 fault：指令執行到一半就發現頁面不在，沒有完成，所以保存的 PC 指向<b>原本那條</b>，處理完要重做。</li></ul><p>（除以零也是 fault，但通常無法修復，OS 直接終止 process。）</p>"
+    },
+    {
+      "id": "os-os-basics-09",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一個程式要用 write() 輸出 64 MiB（2<sup>26</sup> byte）的資料。每次 system call 的固定開銷（trap、保存與還原狀態、查表、iret）為 1 μs，kernel 搬資料的速度為 4 GB/s（4×10<sup>9</sup> byte/s）。比較每次 write 64 byte 與每次 write 4 KiB 兩種寫法：各要呼叫幾次、總時間各約多少？差幾倍？",
+      "answer": "64 byte：1048576 次，約 1.065 s；4 KiB：16384 次，約 0.0332 s；約差 32 倍",
+      "explanation": "<p>搬資料的時間兩種寫法相同：2<sup>26</sup> / (4×10<sup>9</sup>) ≈ 0.01678 s。</p><ul><li>每次 64 byte：次數 = 2<sup>26</sup> / 2<sup>6</sup> = 2<sup>20</sup> = <b>1048576</b> 次，固定開銷 1048576 × 1 μs ≈ 1.0486 s，總計 ≈ <b>1.065 s</b>，其中 98% 花在進出 kernel。</li><li>每次 4 KiB：次數 = 2<sup>26</sup> / 2<sup>12</sup> = 2<sup>14</sup> = <b>16384</b> 次，固定開銷 ≈ 0.0164 s，總計 ≈ <b>0.0332 s</b>。</li></ul><p>比值 ≈ 1.065 / 0.0332 ≈ <b>32 倍</b>。結論：mode switch 不是免費的，這就是 stdio 要先在 user space 緩衝（buffered I/O），湊滿一大塊才呼叫一次 write 的原因。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-basics-10",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 CPU 有 dual mode（mode bit），但<b>沒有 timer</b>。(1) 這樣的 OS 會遇到什麼問題？(2) 如果有 timer，但「設定 timer」被設計成非特權指令，又會怎樣？(3) 為什麼「執行 trap 指令」反而<b>不能</b>是特權指令？",
+      "answer": "(1) user 程式不做 system call 就永遠不會回到 OS，無窮迴圈會霸佔 CPU；(2) 程式可以把 timer 延長或一直重設，效果同沒有 timer；(3) trap 是 user 進 kernel 的唯一合法入口，設成特權指令 user 就無法請求任何 OS 服務",
+      "explanation": "<p><b>(1)</b> dual mode 只能保證 user 程式「不能做危險的事」，但不能保證 OS「拿得回 CPU」。OS 只有在中斷、trap、例外發生時才會執行；沒有 timer，一個不做 system call 的無窮迴圈就讓 OS 再也沒機會執行，也無法做 time sharing。</p><p><b>(2)</b> 程式每次在 timer 快到期前把它重設成很大的值（或直接關掉），timer 中斷就永遠不會發生，等於回到 (1)。所以設定 timer、關閉中斷都必須是特權指令。</p><p><b>(3)</b> 特權指令在 user mode 執行會被擋下來變成 trap。trap 指令的用途就是讓 user 程式<b>從 user mode</b> 進 kernel，它若是特權指令，user 永遠執行不了它，也就沒辦法開檔、讀寫、建立 process。trap 安全的原因是：它只能跳到 interrupt vector 指定、由 OS 事先設定好的入口，user 無法選擇跳去哪裡。</p>"
+    },
+    {
+      "id": "os-os-basics-11",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "MBR 分割表用 32-bit 欄位記錄分割區的起始磁區與磁區數（以 LBA 定址）。(1) 磁區大小為 512 byte 時，MBR 最多能定址多大的磁碟？(2) 若磁碟使用 4 KiB 的原生磁區，上限變成多少？(3) GPT 用 64-bit LBA，在 512 byte 磁區下的上限是多少？",
+      "answer": "(1) 2<sup>41</sup> byte = 2 TiB　(2) 2<sup>44</sup> byte = 16 TiB　(3) 2<sup>73</sup> byte = 8 ZiB",
+      "explanation": "<p>可定址的磁區數 = 2<sup>32</sup>，容量 = 磁區數 × 磁區大小：</p><ul><li><b>(1)</b> 2<sup>32</sup> × 2<sup>9</sup> = 2<sup>41</sup> byte = <b>2 TiB</b>（約 2.2 TB）。這就是「大於 2 TB 的開機碟要用 GPT」的由來。</li><li><b>(2)</b> 2<sup>32</sup> × 2<sup>12</sup> = 2<sup>44</sup> byte = <b>16 TiB</b>，但很多舊韌體不支援 4K 原生磁區開機，所以實務上仍改用 GPT。</li><li><b>(3)</b> 2<sup>64</sup> × 2<sup>9</sup> = 2<sup>73</sup> byte = <b>8 ZiB</b>，實際上不會碰到上限。</li></ul><p>數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-basics-12",
+      "topics": [
+        "os-basics"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於中斷處理與 mode 切換，下列敘述哪些正確？",
+      "choices": [
+        "(A) 每次中斷發生，OS 都一定會做 context switch，換另一個 process 執行",
+        "(B) 從 user mode 進來的中斷，被打斷的狀態會保存在 kernel 自己的空間（例如 kernel stack），不依賴 user stack",
+        "(C) 從 kernel 回到 user 的指令（例如 iret）本身是特權指令",
+        "(D) handler 執行時通常會遮罩 maskable 中斷，但 non-maskable interrupt 仍可能打進來",
+        "(E) user 程式只要先把 mode bit 設為 0，就能接著執行特權指令"
+      ],
+      "answer": "(B)(C)(D)",
+      "explanation": "<ul><li>(A) 錯：中斷只保存、還原<b>同一個</b> process 的狀態（context save）；只有在排程器決定換人時（例如時間片用完、process 等 I/O）才會 context switch。disk 中斷處理完常常直接回到原來的 process。</li><li>(B) 對：user stack 可能被程式弄壞或指向非法位址，kernel 不能信任它，所以切到 kernel stack 保存狀態。</li><li>(C) 對：iret 會改寫 mode bit 與 PC，若 user 能隨意使用就能偽造返回狀態。</li><li>(D) 對：maskable 中斷可以被暫時遮罩，NMI 留給記憶體錯誤等緊急事件，遮不掉。</li><li>(E) 錯：mode bit 只能由硬體在中斷、trap、例外時設成 0；改 mode bit 的指令本身是特權指令，user 程式做不到。</li></ul>"
     }
   ]
 }
