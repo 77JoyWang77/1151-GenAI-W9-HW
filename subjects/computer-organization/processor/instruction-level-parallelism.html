@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instruction-Level Parallelism 指令層級平行 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="多重發射、VLIW 與 superscalar、loop unrolling 與 renaming、ROB 與推測執行">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a20dd832">
+  <script src="../../../assets/js/theme.js?v=a20dd832"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="processor" data-chno="4" data-topic="computer-organization/processor/instruction-level-parallelism" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch4 The Processor 處理器 › Instruction-Level Parallelism 指令層級平行</nav>
+      <div class="topic-head">
+        <h1>Instruction-Level Parallelism 指令層級平行<small>一個 cycle 發出好幾條：靜態排程、迴圈展開、亂序執行與推測</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 The Processor</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">multiple issue</span>
+          <span class="chip">loop unrolling</span>
+          <span class="chip">register renaming</span>
+          <span class="chip">superscalar</span>
+          <span class="chip">ROB</span>
+        </div>
+      </div>
+
+      <section id="why-ilp">
+        <h2>為什麼要指令層級平行：一個 cycle 不只做一條</h2>
+        <div class="panel prose">
+          <p><a href="pipelining.html">Pipelining 管線化</a>讓好幾條指令在不同階段重疊，可是每個 cycle 還是只<b>發出</b>一條、只<b>完成</b>一條，就算完全沒有 stall，CPI 最好也只有 1。想再快，有兩條路：</p>
+          <ul>
+            <li><b>把管線切得更深</b>：每一級的工作變少，時脈可以更快。但 stage 越多，pipeline register 的額外延遲、分支猜錯要丟掉的指令都變多，而且時脈越高功耗越大（Power Wall and Multicore 功耗牆與多核心，籌備中）。</li>
+            <li><b>一個 cycle 發出好幾條指令</b>：同時抓、同時解碼、同時執行好幾條沒有相依的指令。這叫 <span class="term">Multiple Issue<small>（多重發射）</small></span>，CPI 可以小於 1。</li>
+          </ul>
+          <p>兩者都在利用 <span class="term">Instruction-Level Parallelism<small>（指令層級平行，ILP）</small></span>：一段程式裡，有多少條指令彼此沒有相依、可以重疊或同時執行。這一頁講的就是怎麼把這些平行性找出來、怎麼排、能快多少。</p>
+          <h3>CPI 小於 1 之後改用 IPC</h3>
+          <p>一次發出 n 條的處理器叫 <b>n-issue</b>（或 n-wide）。理想情況每個 cycle 完成 n 條，CPI = 1 / n：4-issue 的理想 CPI 是 0.25。小於 1 的數字不好比較，所以多半改用倒數 <span class="term">IPC<small>（Instructions Per Clock cycle，每個 cycle 完成幾條）</small></span>：4-issue 理想 IPC = 4，實際上程式常常只有 1～2，代表大部分的發射槽都空著。</p>
+          <h3>誰來找平行：靜態與動態</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Static Multiple Issue<small>（靜態多重發射）</small></span></th><th><span class="term">Dynamic Multiple Issue<small>（動態多重發射）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>誰決定哪些指令一起發出</td><td><b>編譯器</b>，在編譯時排好</td><td><b>硬體</b>，在執行時決定</td></tr>
+                <tr><td>代表</td><td><span class="term">VLIW<small>（Very Long Instruction Word，超長指令字組）</small></span>、Intel IA-64（EPIC）、很多 DSP</td><td><span class="term">Superscalar<small>（超純量）</small></span>：今天的 x86、ARM 高效能核心</td></tr>
+                <tr><td>硬體複雜度</td><td>低：不必檢查同一組指令之間的相依</td><td>高：要比對相依、改名、亂序執行、依序 commit</td></tr>
+                <tr><td>能利用執行時才知道的事</td><td>不能（cache miss、分支結果、兩個指標是否指到同一個位址）</td><td>能</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>不管哪一種，都要處理兩件事：(1) <b>把指令包成一組</b>，決定每個 cycle 發出哪幾條（這組叫 <span class="term">Issue Packet<small>（發射包）</small></span>，或 issue slot 的分配）；(2) <b>處理相依與危障</b>。另外兩種都會用到 <span class="term">Speculation<small>（推測）</small></span>：先猜（例如分支的方向），猜對就賺到，猜錯再收拾。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> ILP 的上限由程式本身決定：相依鏈有多長、分支有多少、記憶體有多慢。硬體與編譯器的工作只是把平行性「挖出來」，挖不出原本就不存在的平行。</p></div>
+        </div>
+      </section>
+
+      <section id="dependences">
+        <h2>相依：誰能一起做、誰一定要等</h2>
+        <div class="panel prose">
+          <p>兩條指令能不能同時發出、能不能調換順序，取決於它們之間有沒有 <span class="term">Dependence<small>（相依）</small></span>。<a href="data-hazards.html#dependences">Data Hazards and Forwarding 資料危障與轉送</a>已經用五階段管線講過 RAW、WAR、WAW 的分類；這裡用排程的角度再整理一次：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>種類</th><th>情況（i 在前、j 在後）</th><th>排程時的限制</th><th>能不能消除</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">True Dependence<small>（真相依，RAW）</small></span></td><td>i 寫 r，j 讀 r</td><td>j 要等 i 的結果出來（延遲過了）才能開始</td><td>不能；只能縮短延遲（forwarding）或在中間塞別的事做</td></tr>
+                <tr><td><span class="term">Anti-dependence<small>（反相依，WAR）</small></span></td><td>i 讀 r，j 寫 r</td><td>j 不能比 i 先寫（同一個 cycle 可以：先讀後寫）</td><td>能：j 改寫別的暫存器</td></tr>
+                <tr><td><span class="term">Output Dependence<small>（輸出相依，WAW）</small></span></td><td>i、j 都寫 r</td><td>j 一定要比 i 晚寫</td><td>能：其中一條改寫別的暫存器</td></tr>
+                <tr><td><span class="term">Control Dependence<small>（控制相依）</small></span></td><td>j 要不要執行取決於前面的分支</td><td>不能搬到分支前面</td><td>靠 speculation 先做，猜錯再取消</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>WAR、WAW 合稱 <span class="term">Name Dependence<small>（名稱相依）</small></span>：兩條指令之間沒有資料流動，只是剛好用了同一個暫存器名字。把名字換掉就沒事了，這叫 <span class="term">Register Renaming<small>（暫存器重新命名）</small></span>。編譯器可以在排程時換（用沒在用的暫存器），硬體也可以自己換（下面的 reservation station 與 reorder buffer）。RAW 就不行了：j 要的<b>就是</b> i 算出來的值，把結果放到哪個暫存器都一樣要等。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ilp-rename"></div>
+            <figcaption><b>圖 1</b>：左邊 I3 寫 $t1，和 I2 讀 $t1 形成 WAR、和 I1 寫 $t1 形成 WAW，所以 I3 只能排在 I1、I2 後面。把 I3（以及之後讀這個值的 I4）的 $t1 改成沒人用的 $s0，紅色虛線消失，I3 可以和 I1 同時執行；綠色的 RAW 一條都沒少。</figcaption>
+          </figure>
+          <h3>還有兩種相依常被忽略</h3>
+          <ul>
+            <li><b>記憶體相依</b>：<code>sw $t0,0($s1)</code> 後面接 <code>lw $t2,0($s2)</code>，如果 $s1 = $s2，lw 要讀的就是 sw 剛寫的值。編譯器常常不知道兩個指標會不會指到同一個位址（aliasing），只好保守地不調換；同一個 base、位移不同（0($s1) 和 4($s1)）才能確定沒有衝突。</li>
+            <li><b>跨圈相依（loop-carried dependence）</b>：這一圈要用上一圈算出來的值，例如 <code>sum += A[i]</code> 的 sum、<code>A[i] = A[i-1] + A[i-2]</code>。不同圈之間不再互相獨立，迴圈展開後這條鏈還是在，平行度有限。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷「這兩條能不能一起做」：先看 RAW（一定要等），再看 WAR、WAW（換名字就能解），最後看記憶體位址和分支。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：Inst 結構與 depKind() 分類相依</summary>
+            <div class="code-block"><div class="code-head">Inst：每條指令讀寫哪些暫存器</div><pre class="code">typedef struct {
+  char op[8];
+  Kind kind;
+  int dst;        /* 寫入的暫存器，NONE 表示不寫 */
+  int src[2];     /* 讀的暫存器；lw/sw 的 base 放 src[0]，sw 要存的資料放 src[1] */
+  int imm;        /* lw/sw 的位移、addi 的立即值 */
+  int lat;        /* 動態排程用：執行要幾個 cycle */
+} Inst;</pre></div>
+            <div class="code-block"><div class="code-head">depKind()：回傳 RAW、WAR、WAW 三個位元</div><pre class="code">int depKind(const Inst *in, int i, int j) {
+  int k = 0;
+  const Inst *a = &amp;in[i], *b = &amp;in[j];
+  if (a-&gt;dst &gt; 0 &amp;&amp; reads(b, a-&gt;dst)) {
+    int newest = 1;                              /* 中間沒有人又寫過同一個暫存器 */
+    for (int m = i + 1; m &lt; j; m++) if (in[m].dst == a-&gt;dst) newest = 0;
+    if (newest) k |= 1;                          /* RAW：true dependence */
+  }
+  if (b-&gt;dst &gt; 0 &amp;&amp; reads(a, b-&gt;dst)) k |= 2;    /* WAR：anti-dependence */
+  if (a-&gt;dst &gt; 0 &amp;&amp; a-&gt;dst == b-&gt;dst) k |= 4;    /* WAW：output dependence */
+  return k;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="static-issue">
+        <h2>靜態多重發射：issue packet 與 MIPS 雙發射</h2>
+        <div class="panel prose">
+          <p>靜態多重發射把好幾條指令包成一個 issue packet，整包一起抓、一起解碼、一起往下走。VLIW 把 packet 直接做成一條很長的指令，裡面每個欄位對應一個功能單元（例如兩個整數運算、一個浮點、一個 load/store），排不出東西的欄位就填 nop。<b>編譯器</b>負責保證同一個 packet 裡的運算互不相依，硬體不檢查。</p>
+          <h3>MIPS 雙發射的規則</h3>
+          <p>考題最常用的模型是在五階段 MIPS 上做雙發射：每個 cycle 抓 64 位元（兩條指令），packet 固定是</p>
+          <pre class="formula">一個槽：ALU 或 branch 指令（add、addi、bne…）
+一個槽：load 或 store 指令（lw、sw）</pre>
+          <p>為了讓兩條同時跑，硬體要多加：暫存器檔從 2 讀 1 寫變成 <b>4 個讀埠、2 個寫埠</b>（ALU 指令讀 2 個、sw 也讀 2 個），以及一個<b>專門算位址的加法器</b>（ALU 被另一條佔走了）。排程規則：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>規則</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>同一個 packet 裡有 RAW</td><td>不行，例如 addi 算出的 $s1 不能給同一包的 lw 當位址</td><td>兩條同時在 ID 讀暫存器、同時在 EX 算，還沒有結果可以轉送</td></tr>
+                <tr><td>ALU 結果給下一個 packet 用</td><td>可以（隔 1 個 cycle）</td><td>和單發射一樣靠 forwarding</td></tr>
+                <tr><td>lw 結果給別人用</td><td>要隔 2 個 cycle，也就是中間空一整個 packet</td><td>load-use 仍要等 1 個 cycle，但在雙發射裡這一等就浪費了 2 個槽</td></tr>
+                <tr><td>同一個 packet 裡有 WAR</td><td>可以</td><td>兩條都先讀暫存器，寫回在後面的 WB</td></tr>
+                <tr><td>分支</td><td>放在迴圈的最後一個 packet</td><td>分支之後的指令屬於下一圈</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ilp-issue-packet"></div>
+            <figcaption><b>圖 2</b>：雙發射的管線時序。每兩列是同一個 packet，ALU 槽（藍）與 load/store 槽（橘）並排往下走，所以每個 cycle 最多有 2 條指令完成。第 2 個 packet 的 ALU 槽找不到可以放的指令，只能放 nop（虛線），實際的 IPC 就低於 2。</figcaption>
+          </figure>
+          <h3>例子：把一個簡單的迴圈排進去</h3>
+          <p>下面的迴圈把陣列每個元素加上 $s2，$s1 從陣列尾端往前走（每圈減 4，走到 0 結束）：</p>
+          <pre class="formula">Loop: lw   $t0, 0($s1)      # $t0 = A[i]
+      addu $t0, $t0, $s2    # 加上純量 s
+      sw   $t0, 0($s1)      # 存回 A[i]
+      addi $s1, $s1, -4     # 指標往前一格
+      bne  $s1, $zero, Loop</pre>
+          <p>逐個 cycle 排：lw 放第 1 個 cycle；addu 要用 lw 的結果，最早第 3 個 cycle；sw 要用 addu 的結果，最早第 4 個 cycle。addi 和 lw、addu 都沒有 RAW，可以提早到第 1 個 cycle 和 lw 同一包（lw 先讀到舊的 $s1）。bne 放最後一包，和 sw 一起：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Cycle</th><th>ALU / branch 槽</th><th>load / store 槽</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>addi $s1,$s1,-4</td><td>lw $t0,0($s1)</td></tr>
+                <tr><td>2</td><td>nop</td><td>nop</td></tr>
+                <tr><td>3</td><td>addu $t0,$t0,$s2</td><td>nop</td></tr>
+                <tr><td>4</td><td>bne $s1,$zero,Loop</td><td>sw $t0,<b>4</b>($s1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 sw 的位移從 0 變成 <b>4</b>：sw 原本在 addi 前面，看到的是舊的 $s1；現在排到 addi 之後，$s1 已經減了 4，要把位移加 4 才會寫到同一個位址。這種「搬過指標更新、修正位移」是排程題最常見的細節。</p>
+          <p>結果：5 條指令用了 4 個 cycle，IPC = 5 / 4 = <b>1.25</b>，8 個槽裡有 3 個是 nop。理想的 2 只達到 62.5%，原因是這 5 條指令幾乎排成一條相依鏈（lw → addu → sw），一圈裡根本找不到能同時做的事。下一節用迴圈展開解決。</p>
+        </div>
+      </section>
+
+      <section id="loop-unrolling">
+        <h2>迴圈展開與暫存器重新命名</h2>
+        <div class="panel prose">
+          <p>一圈裡找不到平行，就去<b>別圈</b>找：不同圈處理的是不同元素，彼此通常獨立。<span class="term">Loop Unrolling<small>（迴圈展開）</small></span>把迴圈本體複製 k 份，一圈做原本的 k 圈，排程器就有更多獨立指令可以挑。</p>
+          <h3>展開的三個步驟</h3>
+          <ol>
+            <li><b>複製本體、合併 overhead</b>：複製 k 份的 lw、addu、sw；k 條 addi 合併成一條 <code>addi $s1,$s1,-4k</code>，分支也只要一條。每 k 個元素省下 2(k − 1) 條 overhead 指令（假設圈數是 k 的倍數，否則要另外補做剩下的幾圈）。</li>
+            <li><b>修正位移</b>：第 t 份（t = 0, 1, …, k − 1）要處理的是往前第 t 個元素，位移改成 0 − 4t：0、−4、−8、−12。</li>
+            <li><b>暫存器重新命名</b>：每一份都用 $t0 當暫存值，份與份之間到處是 WAR、WAW。把第 2、3、4 份的 $t0 換成 $t1、$t2、$t3，name dependence 就全部消失。</li>
+          </ol>
+          <p>展開 4 次、改名後重排（14 條指令）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Cycle</th><th>ALU / branch 槽</th><th>load / store 槽</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>addi $s1,$s1,-16</td><td>lw $t0,0($s1)</td></tr>
+                <tr><td>2</td><td>nop</td><td>lw $t1,12($s1)</td></tr>
+                <tr><td>3</td><td>addu $t0,$t0,$s2</td><td>lw $t2,8($s1)</td></tr>
+                <tr><td>4</td><td>addu $t1,$t1,$s2</td><td>lw $t3,4($s1)</td></tr>
+                <tr><td>5</td><td>addu $t2,$t2,$s2</td><td>sw $t0,16($s1)</td></tr>
+                <tr><td>6</td><td>addu $t3,$t3,$s2</td><td>sw $t1,12($s1)</td></tr>
+                <tr><td>7</td><td>nop</td><td>sw $t2,8($s1)</td></tr>
+                <tr><td>8</td><td>bne $s1,$zero,Loop</td><td>sw $t3,4($s1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 2 個 cycle 之後的 lw、sw 都排在 addi 之後，$s1 已經減了 16，所以位移都加 16（−4 → 12、−8 → 8、−12 → 4、0 → 16）。四個 lw 連續發出，lw 的等待時間被別份的 lw、addu 填掉了。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>版本</th><th>指令數</th><th>cycles</th><th>IPC</th><th>每個元素的 cycles</th></tr></thead>
+              <tbody>
+                <tr><td>原本</td><td>5</td><td>4</td><td>1.25</td><td>4</td></tr>
+                <tr><td>展開 4 次、<b>不</b>改名</td><td>14</td><td>16</td><td>0.88</td><td>4</td></tr>
+                <tr><td>展開 4 次 + renaming</td><td>14</td><td>8</td><td>1.75</td><td><b>2</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較時要看「每個元素花幾個 cycle」：展開又改名後從 4 降到 2，<b>快了一倍</b>；IPC 從 1.25 變 1.75 反而低估了效果，因為 overhead 指令也變少了。不改名的版本一份接一份做，每個元素還是 4 個 cycle，展開只省了 overhead 卻排不出平行——這說明了 <b>renaming 才是讓展開有用的關鍵</b>。</p>
+          <h3>代價與限制</h3>
+          <ul>
+            <li><b>程式變長</b>：指令快取裝得下的程式變少（code size 變大）。</li>
+            <li><b>要更多暫存器</b>：展開 4 次就多用 3 個；暫存器不夠時反而要把值存回記憶體（spill）。</li>
+            <li><b>跨圈相依沒辦法改名</b>：例如 <code>addu $s2,$s2,$t0</code>（sum += A[i]），每一份都要讀上一份的 $s2，展開後仍是一條鏈。要再快，只能用好幾個部分和（$s2、$s3 各加一半，最後再加起來），這已經改變了計算順序。</li>
+            <li>展開也減少了分支執行的次數，branch penalty 跟著變少；但它不會讓分支預測器本身變準，只是要猜的次數少了。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 跨圈的值如果每圈都要從記憶體重新載入（像 A[i-1]），改成留在暫存器裡傳給下一圈，可以把 lw 整個移出迴圈；這也是一種「消除不必要的記憶體相依」的排程技巧。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：雙發射排程 schedule() 與 edge()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="schedule"><div class="code-head">ready() / pickSlot() / schedule()：逐 cycle 填兩個槽</div><pre class="code">int ready(const Inst *in, int n, int j, int c, const int *cyc) {
+  for (int i = 0; i &lt; j; i++) {
+    int w = edge(in, n, i, j);
+    if (w == NONE) continue;
+    if (cyc[i] == 0 || cyc[i] + w &gt; c) return 0;   /* 前面有相依的指令還沒排，或延遲還沒過 */
+  }
+  return 1;
+}
+
+int pickSlot(const Inst *in, int n, int c, const int *cyc, int isMem) {
+  int best = NONE;
+  for (int j = 0; j &lt; n; j++) {
+    int mem = in[j].kind == LOAD || in[j].kind == STORE;
+    if (cyc[j] || mem != isMem || !ready(in, n, j, c, cyc)) continue;
+    if (best == NONE || height[j] &gt; height[best]) best = j;      /* 同高度取原本順序較前的 */
+  }
+  return best;
+}
+
+int schedule(const Inst *in, int n, int slot[][2], int *cyc) {
+  int done = 0, c = 0;
+  computeHeight(in, n);
+  memset(cyc, 0, sizeof(int) * n);
+  while (done &lt; n) {
+    c++;
+    int m = pickSlot(in, n, c, cyc, 1);             /* 先填 load/store 槽 */
+    if (m != NONE) { cyc[m] = c; done++; }
+    int a = pickSlot(in, n, c, cyc, 0);             /* 再填 ALU/branch 槽 */
+    if (a != NONE) { cyc[a] = c; done++; }
+    slot[c][0] = a;
+    slot[c][1] = m;
+  }
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="edge"><div class="code-head">edge()：j 至少要比 i 晚幾個 cycle</div><pre class="code">int ptrUpdate(const Inst *in, int n) {           /* 找出 addi $b,$b,imm（每圈移動指標），沒有回傳 NONE */
+  int p = NONE, cnt = 0;
+  for (int i = 0; i &lt; n; i++)
+    if (in[i].kind == ALU &amp;&amp; in[i].src[1] == NONE &amp;&amp; in[i].dst &gt; 0 &amp;&amp; in[i].dst == in[i].src[0]) { p = i; cnt++; }
+  return cnt == 1 ? p : NONE;
+}
+
+int edge(const Inst *in, int n, int i, int j) {
+  const Inst *a = &amp;in[i], *b = &amp;in[j];
+  int p = ptrUpdate(in, n), w = NONE;
+  if (b-&gt;kind == BRANCH) w = 0;                                /* 分支一定放在最後一個 packet */
+  if (p != NONE &amp;&amp; (i == p || j == p)) {                       /* 指標更新和 lw/sw 的 base：改位移就好 */
+    const Inst *m = (i == p) ? b : a;
+    if ((m-&gt;kind == LOAD || m-&gt;kind == STORE) &amp;&amp; m-&gt;src[0] == in[p].dst
+        &amp;&amp; m-&gt;src[1] != in[p].dst &amp;&amp; m-&gt;dst != in[p].dst) return w;
+  }
+  int k = depKind(in, i, j);
+  if (k &amp; 1) w = a-&gt;kind == LOAD ? 2 : 1;                      /* RAW：ALU 結果隔 1、lw 結果隔 2 */
+  else if (k &amp; 4) w = w &gt; 1 ? w : 1;                           /* WAW：要晚一個 cycle 寫 */
+  else if ((k &amp; 2) &amp;&amp; w &lt; 0) w = 0;                            /* WAR：同一個 packet 可以（先讀後寫） */
+  int memA = a-&gt;kind == LOAD || a-&gt;kind == STORE, memB = b-&gt;kind == LOAD || b-&gt;kind == STORE;
+  if (memA &amp;&amp; memB &amp;&amp; (a-&gt;kind == STORE || b-&gt;kind == STORE)) {
+    int ea = a-&gt;imm, eb = b-&gt;imm;                              /* 同一個 base 才能比位移 */
+    if (p != NONE &amp;&amp; a-&gt;src[0] == in[p].dst) { if (i &gt; p) ea += in[p].imm; if (j &gt; p) eb += in[p].imm; }
+    if (a-&gt;src[0] != b-&gt;src[0] || ea == eb) w = w &gt; 1 ? w : 1; /* 可能是同一個位址：保持順序 */
+  }
+  return w;
+}</pre></div>
+              <div class="code-block" data-tab="位移修正"><div class="code-head">newOffset()：搬過指標更新的 lw/sw 改位移</div><pre class="code">int newOffset(const Inst *in, int n, int j, const int *cyc) {   /* 搬過指標更新後的位移 */
+  int p = ptrUpdate(in, n), off = in[j].imm;
+  if (p == NONE || (in[j].kind != LOAD &amp;&amp; in[j].kind != STORE) || in[j].src[0] != in[p].dst) return off;
+  int before = j &lt; p, after = cyc[j] &gt; cyc[p];      /* 原本看到舊值？排完後看到新值？ */
+  if (before &amp;&amp; after) off -= in[p].imm;
+  if (!before &amp;&amp; !after) off += in[p].imm;
+  return off;
+}</pre></div>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：unroll() 展開與改名</summary>
+            <div class="code-block"><div class="code-head">unroll()：複製 k 份、修正位移、把每份自己的暫存值改名</div><pre class="code">int unroll(const Inst *body, int n, int k, int rename, Inst *out) {
+  int p = ptrUpdate(body, n), m = 0;
+  int used[32] = {0}, local[32] = {0}, seen[32] = {0};
+  for (int i = 0; i &lt; n; i++) {
+    for (int s = 0; s &lt; 2; s++) if (body[i].src[s] &gt; 0) { used[body[i].src[s]] = 1; seen[body[i].src[s]] = 1; }
+    if (body[i].dst &gt; 0) {
+      if (!seen[body[i].dst] &amp;&amp; i != p) local[body[i].dst] = 1;   /* 先寫後讀：這一圈自己的暫存值 */
+      used[body[i].dst] = seen[body[i].dst] = 1;
+    }
+  }
+  int next = T0;
+  for (int t = 0; t &lt; k; t++) {
+    int map[32];
+    for (int r = 0; r &lt; 32; r++) map[r] = r;
+    if (rename &amp;&amp; t &gt; 0)
+      for (int r = 0; r &lt; 32; r++) if (local[r]) {
+        while (next &lt;= T9 &amp;&amp; used[next]) next++;                 /* 從 $t0 往上找沒用過的（到 $t9） */
+        if (next &gt; T9) return NONE;                              /* 暫存器不夠用 */
+        map[r] = next; used[next] = 1;
+      }
+    for (int i = 0; i &lt; n; i++) {
+      if (i == p || body[i].kind == BRANCH) continue;
+      Inst x = body[i];
+      if (x.dst &gt; 0) x.dst = map[x.dst];
+      for (int s = 0; s &lt; 2; s++) if (x.src[s] &gt; 0) x.src[s] = map[x.src[s]];
+      if (p != NONE &amp;&amp; (x.kind == LOAD || x.kind == STORE) &amp;&amp; x.src[0] == body[p].dst)
+        x.imm += (t + (i &gt; p)) * body[p].imm;                    /* 第 t 份要看到指標往前 t 步 */
+      out[m++] = x;
+    }
+  }
+  if (p != NONE) { out[m] = body[p]; out[m].imm = k * body[p].imm; m++; }
+  for (int i = 0; i &lt; n; i++) if (body[i].kind == BRANCH) out[m++] = body[i];
+  return m;
+}</pre></div>
+          </details>
+        </div>
+        <div class="viz" data-viz="dual-issue-schedule"></div>
+      </section>
+
+      <section id="ipc-slots">
+        <h2>IPC、CPI 與 issue slot 怎麼算</h2>
+        <div class="panel prose">
+          <p>多重發射的計算題幾乎都圍繞「槽」：n-issue 的處理器每個 cycle 有 n 個 <span class="term">Issue Slot<small>（發射槽）</small></span>，跑 C 個 cycle 就有 n × C 個槽。</p>
+          <pre class="formula">IPC = 指令數 / cycles          CPI = 1 / IPC
+理想 CPI = 1 / n               浪費的槽 = n × C − 用掉的槽
+CPU time = 指令數 × CPI × clock cycle time</pre>
+          <p>例：4-issue、2 GHz 的處理器，峰值是每秒 4 × 2 × 10<sup>9</sup> = 8 × 10<sup>9</sup> 條。如果某程式平均只填滿 35% 的槽，IPC = 4 × 0.35 = 1.4、CPI ≈ 0.71，執行 10<sup>9</sup> 條要 10<sup>9</sup> / (1.4 × 2 × 10<sup>9</sup>) ≈ 0.36 秒，大約是峰值的三分之一速度。CPU time 公式的細節見 <a href="../performance/cpu-performance.html">CPU Performance CPU 時間與 CPI</a>。</p>
+          <h3>算浪費的槽：幾個要注意的地方</h3>
+          <ul>
+            <li><b>多 cycle 的指令</b>：如果題目說某條指令執行 2 個 cycle、佔住功能單元，它就佔了 2 個槽。</li>
+            <li><b>多核心</b>：每個核心各有自己的槽，總槽數 = 核心數 × 寬度 × cycles。</li>
+            <li><b>依序（in-order）發射</b>：前面那條發不出去，後面的就算沒有相依也不能先發，浪費的槽會比較多；亂序（out-of-order）才能越過被擋住的指令。</li>
+          </ul>
+          <p>例：單一 thread 在 2-wide 的核心上跑六條指令：A1 執行 2 個 cycle；A2 要用 A1 的結果；A3 沒有相依；A4 要用 A2；A5 沒有相依；A6 要用 A3。相依的指令要等生產者執行完的下一個 cycle。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Cycle</th><th>依序發射</th><th>亂序發射</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>A1 ｜ 空（A2 要等 A1，A3 不能越過 A2）</td><td>A1 ｜ A3</td></tr>
+                <tr><td>2</td><td>A1 ｜ 空</td><td>A1 ｜ A5</td></tr>
+                <tr><td>3</td><td>A2 ｜ A3</td><td>A2 ｜ A6</td></tr>
+                <tr><td>4</td><td>A4 ｜ A5</td><td>A4 ｜ 空</td></tr>
+                <tr><td>5</td><td>A6 ｜ 空</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>六條指令一共要用 2 + 5 = 7 個槽（A1 佔 2 個）。依序發射 5 個 cycle、10 個槽，浪費 3 個；亂序 4 個 cycle、8 個槽，只浪費 1 個。亂序也排不到 3 個 cycle 以下，因為 A1 → A2 → A4 是一條 2 + 1 + 1 = 4 個 cycle 的相依鏈。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 時間下限 = max（最長相依鏈的長度，用掉的槽 ÷ 寬度）。前者是相依的限制，後者是資源的限制，兩個都算出來就知道排程還有沒有改善空間。</p></div>
+        </div>
+      </section>
+
+      <section id="dynamic-issue">
+        <h2>動態多重發射：superscalar 與亂序執行</h2>
+        <div class="panel prose">
+          <p>Superscalar 處理器由<b>硬體</b>在執行時決定每個 cycle 發出幾條、哪幾條。最簡單的是依序（in-order）superscalar：每個 cycle 檢查接下來的幾條有沒有相依，沒有就一起發，有就停。更強的是 <span class="term">Dynamic Pipeline Scheduling<small>（動態管線排程）</small></span>，也就是 <span class="term">Out-of-Order Execution<small>（亂序執行）</small></span>：被擋住的指令先放一邊，後面運算元已經到齊的指令先做。</p>
+          <h3>三段式結構：依序發出、亂序執行、依序 commit</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ilp-dynamic-pipeline"></div>
+            <figcaption><b>圖 3</b>：動態排程管線的三個部分。上面依序抓取、解碼、發出到各功能單元前的 reservation station；中間誰的運算元先到齊誰先執行（亂序）；結果透過 CDB 廣播，最後在 reorder buffer 裡依原本的順序 commit。</figcaption>
+          </figure>
+          <ul>
+            <li><span class="term">Reservation Station<small>（保留站，RS）</small></span>：每個功能單元前面的小緩衝區。指令發出時把運算元讀進來；運算元還沒算好，就記下「會產生它的是哪一個項目」（tag），之後在 CDB 上看到那個 tag 就把值抓進來。運算元都到齊才送去執行。</li>
+            <li><span class="term">Common Data Bus<small>（共同資料匯流排，CDB）</small></span>：功能單元算完，把（tag，值）廣播給所有等它的 RS 與 reorder buffer。考題常假設一個 cycle 只能有一個結果上 CDB。</li>
+            <li><span class="term">Reorder Buffer<small>（重排序緩衝區，ROB）</small></span>：按照程式順序記錄每條在飛行中的指令與它的結果。只有 ROB 頭的指令結果好了，才 <span class="term">Commit<small>（提交，又叫 retire）</small></span>：把結果寫進暫存器檔或記憶體。</li>
+          </ul>
+          <p>這裡藏著硬體版的 <b>register renaming</b>：RS 與 ROB 用「ROB 編號」而不是暫存器名字來指認資料，後面寫同一個暫存器的指令拿到的是不同的 ROB 編號，WAR、WAW 自然消失；只有真的要等值的 RAW 會讓指令等待。</p>
+          <h3>一條指令的四個步驟</h3>
+          <ol>
+            <li><b>Issue</b>：依序從指令佇列取出，RS 和 ROB 都有空位才發出；查 register status 表，看每個來源暫存器現在由哪個 ROB 項目負責，把目的暫存器登記成自己的 ROB 編號。</li>
+            <li><b>Execute</b>：運算元都到齊就開始執行，和前後指令的順序無關。</li>
+            <li><b>Write Result</b>：結果上 CDB，等它的 RS 抓走，同時寫進 ROB。</li>
+            <li><b>Commit</b>：輪到 ROB 頭、結果也好了才 commit；store 這時才真的寫記憶體。</li>
+          </ol>
+          <h3>例子（動畫的預設程式）</h3>
+          <p>延遲假設 add/sub 1、lw 2、mul 3 個 cycle，每 cycle 發出一條，CDB 一條：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>ROB</th><th>指令</th><th>Issue</th><th>Execute</th><th>Write</th><th>Commit</th></tr></thead>
+              <tbody>
+                <tr><td>#1</td><td>lw $t0,0($s0)</td><td>1</td><td>2–3</td><td>4</td><td>5</td></tr>
+                <tr><td>#2</td><td>mul $t1,$t0,$s1</td><td>2</td><td>5–7</td><td>8</td><td>9</td></tr>
+                <tr><td>#3</td><td>sub $t0,$s4,$s5</td><td>3</td><td><b>4</b></td><td>5</td><td>10</td></tr>
+                <tr><td>#4</td><td>mul $t2,$t0,$s2</td><td>4</td><td>6–8</td><td>9</td><td>11</td></tr>
+                <tr><td>#5</td><td>add $t3,$t1,$t2</td><td>5</td><td>10</td><td>11</td><td>12</td></tr>
+                <tr><td>#6</td><td>sw $t3,4($s0)</td><td>6</td><td>12</td><td>—</td><td>13</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>#3 sub 寫 $t0，和 #1 是 WAW、和 #2 讀的 $t0 是 WAR，但它被改名成 ROB #3，所以第 4 個 cycle 就執行，比 #2 早了 1 個 cycle；#4 讀的 $t0 是 #3 的新值，#2 讀的還是 #1 的舊值，兩者互不干擾。Execute、Write 欄是亂序的，Commit 欄 5、9、10、11、12、13 一定由小到大：#3 第 5 個 cycle 就有結果，卻要在 ROB 裡等到第 10 個 cycle。若改成依序執行（前一條開始之前不能開始），#3、#4 都要晚一點，總共 14 個 cycle。</p>
+          <h3>編譯器已經會排了，為什麼還要硬體排？</h3>
+          <ul>
+            <li><b>延遲在執行時才知道</b>：lw 命中 cache 要 2 個 cycle、miss 要上百個 cycle，編譯器無法預先排好；亂序執行可以在等 miss 時先做後面無關的指令，把記憶體延遲藏起來。</li>
+            <li><b>相依在執行時才知道</b>：兩個指標是否指到同一個位址、分支往哪走，執行時才確定。</li>
+            <li><b>相容性</b>：同一份執行檔在不同世代、不同寬度的處理器上都能跑，而且都能吃到新硬體的好處，不必重新編譯。</li>
+          </ul>
+          <p>代價是硬體複雜、耗電：每個 cycle 要比對大量的 tag、維護 ROB 與改名表，發射寬度越大，比對的電路大約隨寬度平方成長。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tomasulo() 計算每條指令的四個時間點</summary>
+            <div class="code-block"><div class="code-head">tomasulo()：依序 issue、運算元到齊就執行、CDB 一條、依序 commit</div><pre class="code">typedef struct { int issue, exS, exE, wb, commit; } Times;
+
+int tomasulo(const Inst *in, int n, Times *t) {
+  int busy[32];                    /* register status：哪一個 ROB 項目會寫這個暫存器 */
+  int cdb[256] = {0};              /* 每個 cycle 的 CDB 是否已被佔用（只有一條） */
+  for (int r = 0; r &lt; 32; r++) busy[r] = NONE;
+  int last = 0;
+  for (int j = 0; j &lt; n; j++) {
+    t[j].issue = j + 1;                                   /* 依序發出，一個 cycle 一條 */
+    int start = t[j].issue + 1;
+    for (int s = 0; s &lt; 2; s++) {
+      int r = in[j].src[s], q = r &gt; 0 ? busy[r] : NONE;
+      if (q != NONE &amp;&amp; t[q].wb + 1 &gt; start) start = t[q].wb + 1;   /* 等 CDB 廣播後下一個 cycle */
+    }
+    t[j].exS = start;
+    t[j].exE = start + in[j].lat - 1;
+    if (in[j].kind == STORE) t[j].wb = NONE;              /* sw 不寫暫存器，不用 CDB */
+    else {
+      int w = t[j].exE + 1;
+      while (cdb[w]) w++;                                 /* CDB 被較早的指令用了：等下一個 cycle */
+      cdb[w] = 1;
+      t[j].wb = w;
+    }
+    if (in[j].dst &gt; 0) busy[in[j].dst] = j;               /* rename：之後讀這個暫存器的都等 ROB j */
+    int ok = (t[j].wb == NONE ? t[j].exE : t[j].wb) + 1;
+    t[j].commit = ok &gt; last + 1 ? ok : last + 1;          /* 依序 commit，一個 cycle 一條 */
+    last = t[j].commit;
+  }
+  return last;
+}</pre></div>
+          </details>
+        </div>
+        <div class="viz" data-viz="tomasulo-rob"></div>
+      </section>
+
+      <section id="speculation">
+        <h2>推測執行與精確例外</h2>
+        <div class="panel prose">
+          <p>每 5～7 條指令就有一條分支，一次發 4 條的處理器每一兩個 cycle 就會碰到分支。如果每次都停下來等結果，前面挖出來的平行性全部浪費掉。<span class="term">Speculation<small>（推測）</small></span>就是先猜、先做：</p>
+          <ul>
+            <li><b>編譯器推測</b>：把指令搬過分支（例如把 lw 提早到 if 之前）。要另外處理猜錯的情況：搬過去的指令不能破壞原本的結果，而且原本根本不會執行的 lw 如果發生例外（例如位址無效），不能真的讓程式出錯，要有指令或機制把這個例外忽略或延後。</li>
+            <li><b>硬體推測</b>：用 <a href="control-hazards.html#dynamic-prediction">Control Hazards 控制危障與分支預測</a>介紹的動態預測猜分支方向，照猜的路徑繼續發出、執行，但結果都先留在 ROB，<b>不 commit</b>。分支算出來猜對，就照順序 commit；猜錯，把分支後面所有還沒 commit 的指令清掉，從正確的位址重新抓。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ilp-speculation"></div>
+            <figcaption><b>圖 4</b>：#2 的分支猜 not taken，#3～#5 已經推測執行。因為它們還沒 commit，暫存器檔與記憶體都沒被改過；分支一旦發現猜錯，只要把 ROB 裡 #3 之後的項目清空就恢復原狀。</figcaption>
+          </figure>
+          <h3>ROB 讓例外變「精確」</h3>
+          <p>亂序執行時，後面的指令可能比前面的先算完。如果某條指令發生例外（溢位、page fault），作業系統希望看到的是 <span class="term">Precise Exception<small>（精確例外）</small></span>：它之前的指令都做完了、它和之後的都沒有改變任何狀態，處理完才能從它重新開始。ROB 剛好做到這件事：例外只記在 ROB 項目上，等這條指令走到 ROB 頭要 commit 時才真正處理，這時前面的都已經 commit、後面的全部清掉。例外的處理流程本身在 Exceptions 例外處理（籌備中）介紹。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 記憶口訣：<b>依序發出、亂序執行、依序 commit</b>。中間亂序換來速度，兩頭依序保證結果和照順序執行一模一樣，所以推測猜錯、發生例外都能乾淨地退回。</p></div>
+        </div>
+      </section>
+
+      <section id="limits">
+        <h2>ILP 的極限與其他平行方式</h2>
+        <div class="panel prose">
+          <h3>三種「一次做很多運算」的設計</h3>
+          <p>VLIW、superscalar 和 array processor（SIMD）都是在同一個 cycle 執行多個運算，差別在誰決定、能不能做不同的事：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>VLIW</th><th>Superscalar</th><th>Array processor（SIMD）</th></tr></thead>
+              <tbody>
+                <tr><td>一個 cycle 做的事</td><td>一條長指令裡的多個<b>不同</b>運算</td><td>多條一般指令（可以不同）</td><td>一條指令，多組資料做<b>同一種</b>運算</td></tr>
+                <tr><td>誰找平行</td><td>編譯器</td><td>硬體</td><td>程式設計師／編譯器（向量化）</td></tr>
+                <tr><td>硬體</td><td>簡單：不檢查相依、每個欄位固定對應功能單元</td><td>複雜：相依比對、改名、ROB</td><td>最簡單：只解碼一條指令，所有單元共用控制</td></tr>
+                <tr><td>優點</td><td>比 SIMD 彈性：每個欄位可以做不同運算</td><td>能利用執行時的資訊（cache miss、分支）；不必重新編譯</td><td>資料平行的程式效率最高</td></tr>
+                <tr><td>缺點</td><td>程式碼變大（nop 很多）、換一代寬度常要重新編譯、遇到 cache miss 整包停</td><td>耗電、面積大</td><td>只適合規律的資料平行</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>SIMD 與向量指令利用的是 <b>data-level parallelism</b>，詳見 <a href="../parallel/multiprocessors.html#vector-simd">Multiprocessors and GPUs 多處理器與 GPU</a>的向量處理器一節。</p>
+          <h3>為什麼 ILP 挖不完</h3>
+          <ul>
+            <li><b>真相依</b>：相依鏈多長，時間就至少多長，再寬的處理器也沒用。</li>
+            <li><b>分支</b>：預測錯一次就要丟掉一整個 ROB 的工作，發射越寬、管線越深，代價越大。</li>
+            <li><b>記憶體延遲</b>：一次 cache miss 上百個 cycle，ROB 再大也填不滿。</li>
+            <li><b>指標與 aliasing</b>：不知道兩個位址會不會一樣，只能保守地照順序做。</li>
+            <li><b>功耗與複雜度</b>：從 4-wide 變 8-wide，比對電路與改名表大很多，效能卻只多一點點。</li>
+          </ul>
+          <p>2000 年代中期之後，單一核心的 issue 寬度大致停在 4～8，時脈也不再大幅提高。業界改走 thread-level parallelism：一顆晶片放很多核心（<a href="../parallel/multiprocessors.html#why-multiprocessor">Multiprocessors and GPUs 多處理器與 GPU</a>），或在同一顆核心裡同時跑好幾個 thread 的 SMT，把一個 thread 用不完的發射槽分給別的 thread（Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒，籌備中）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 多重發射、SIMD／向量、多核心是三種不同層級的平行：ILP 靠硬體或編譯器在指令間找，DLP 靠一條指令處理多筆資料，TLP 靠作業系統把 thread 分給不同核心。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>相依分類、renaming 能消除哪些</td><td>很常考</td><td>逐對問「誰寫、誰讀」：前寫後讀 RAW（真相依）、前讀後寫 WAR、都寫 WAW；renaming 只消除 WAR、WAW</td><td><a class="q-link" href="#q-ncu-111-hardware-14">例題</a> <a class="q-link" href="#q-ccu-112-hardware-ii-5">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-01">例題</a></td></tr>
+                <tr><td>loop unrolling 的目的、條件、改寫</td><td>很常考</td><td>減少分支與 overhead、增加可以排的獨立指令；位移要修正、暫存器要改名；跨圈相依仍在；代價是程式變長、暫存器變多</td><td><a class="q-link" href="#q-ncu-110-hardware-9">例題</a> <a class="q-link" href="#q-ncku-113-hardware-6">例題</a> <a class="q-link" href="#q-ccu-114-hardware-ii-1">例題</a></td></tr>
+                <tr><td>給延遲排程、算 cycle 數（單發射或雙發射）</td><td>常考</td><td>逐條找最早可以開始的 cycle：RAW 要過延遲；雙發射每個 cycle 一個 ALU 槽、一個 load/store 槽，同包不能 RAW；搬過 addi 的 lw/sw 改位移；比較時算「每個元素幾個 cycle」</td><td><a class="q-link" href="#q-ntu-114-hardware-16">例題</a> <a class="q-link" href="#q-ntu-114-hardware-17">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-04">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-05">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-09">例題</a></td></tr>
+                <tr><td>issue slot、IPC、CPI 計算</td><td>常考</td><td>槽數 = 核心數 × 寬度 × cycles；多 cycle 指令佔多個槽；依序發射不能越過被擋住的指令；理想 CPI = 1 / 寬度</td><td><a class="q-link" href="#q-ntu-114-hardware-18">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-03">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-08">例題</a></td></tr>
+                <tr><td>靜態 vs 動態（VLIW vs superscalar）、誰負責找平行</td><td>常考</td><td>VLIW：編譯器排、硬體簡單、不知道執行時的事；superscalar：硬體排、可隱藏 cache miss、相容性好但複雜；SIMD 單元全做同一種運算</td><td><a class="q-link" href="#q-nsysu-114-hardware-6">例題</a> <a class="q-link" href="#q-nycu-111-hardware-15">例題</a> <a class="q-link" href="#q-ncu-111-hardware-13">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-02">例題</a></td></tr>
+                <tr><td>依序 issue / commit、ROB、Tomasulo 時間表、推測執行</td><td>偶爾</td><td>每條指令寫出 Issue、Execute、Write、Commit；運算元到齊才執行、CDB 一次一條、commit 依序；猜錯或例外時清掉 ROB 裡沒 commit 的</td><td><a class="q-link" href="#q-nycu-110-hardware-18">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-06">例題</a> <a class="q-link" href="#q-co-instruction-level-parallelism-07">例題</a></td></tr>
+                <tr><td>時脈為何不再提高、ILP 的極限、DLP／TLP</td><td>偶爾</td><td>功耗牆、記憶體牆、相依與分支的限制 → 轉向多核心、SMT、SIMD；分清楚 ILP、DLP、TLP 各靠誰</td><td><a class="q-link" href="#q-nsysu-115-hardware-1-1">例題</a> <a class="q-link" href="#q-ntu-110-hardware-8">例題</a> <a class="q-link" href="#q-ncku-110-hardware-1-5">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> register renaming 可以消除 RAW</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RAW 是真相依，後面的指令要的就是那個值；renaming 只能消除 WAR、WAW</span> <a class="q-link" href="#q-ncu-111-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一個 cycle 最多完成一條，CPI 不會小於 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> multiple issue 每個 cycle 可以完成多條，n-issue 的理想 CPI = 1 / n</span> <a class="q-link" href="#q-ncu-110-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> loop unrolling 讓分支預測器猜得更準</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它減少的是分支執行的次數與迴圈 overhead，預測器本身的準確率沒變</span> <a class="q-link" href="#q-ccu-114-hardware-ii-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 展開迴圈就能排出平行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不改名的話份與份之間有 WAR、WAW，還是一份接一份做；跨圈相依則改名也沒用</span> <a class="q-link" href="#q-co-instruction-level-parallelism-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把 lw、sw 搬過 addi 之後位移不用改</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 搬到指標更新之後，base 已經變了，位移要扣回 addi 加的量（減 4 就加 4）</span> <a class="q-link" href="#q-co-instruction-level-parallelism-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 雙發射時 lw 的下一個 cycle 就能用它的結果</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> load-use 仍要隔一個 cycle，而且一次浪費整個 packet（2 個槽）</span> <a class="q-link" href="#q-co-instruction-level-parallelism-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> latency = 4 代表下一條在第 4 個 cycle 可以用</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 照題目定義：「要經過幾個 cycle 才能用」就是中間要空幾格，先確認再算</span> <a class="q-link" href="#q-ntu-114-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 算浪費的槽時，多 cycle 的指令只算一個槽</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 執行幾個 cycle 就佔幾個槽；多核心要把每個核心的槽都算進去</span> <a class="q-link" href="#q-ntu-114-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> VLIW 的硬體要檢查同一包指令的相依</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由編譯器保證，硬體不檢查，所以比同寬度的 superscalar 簡單</span> <a class="q-link" href="#q-nsysu-114-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 亂序執行的處理器也亂序 commit</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 執行亂序，commit 依序，才做得到推測執行與精確例外</span> <a class="q-link" href="#q-co-instruction-level-parallelism-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 單一管線、依序發射也會碰到 WAR 危障</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 依序時前面的指令一定先讀完暫存器，WAR 不會出錯；亂序或重排時才要處理</span> <a class="q-link" href="#q-nycu-110-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 推測執行的指令算完就寫進暫存器檔</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 結果先放在 ROB，確定猜對、輪到它 commit 才寫；猜錯直接丟掉</span> <a class="q-link" href="#q-co-instruction-level-parallelism-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="instruction-level-parallelism"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz-core.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz/computer-organization/instruction-level-parallelism.js?v=a20dd832"></script>
+</body>
+</html>

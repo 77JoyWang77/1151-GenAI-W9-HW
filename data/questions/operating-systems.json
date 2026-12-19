@@ -10936,6 +10936,220 @@
       ],
       "answer": "(B)(C)(D)",
       "explanation": "<ul><li>(A) 錯：中斷只保存、還原<b>同一個</b> process 的狀態（context save）；只有在排程器決定換人時（例如時間片用完、process 等 I/O）才會 context switch。disk 中斷處理完常常直接回到原來的 process。</li><li>(B) 對：user stack 可能被程式弄壞或指向非法位址，kernel 不能信任它，所以切到 kernel stack 保存狀態。</li><li>(C) 對：iret 會改寫 mode bit 與 PC，若 user 能隨意使用就能偽造返回狀態。</li><li>(D) 對：maskable 中斷可以被暫時遮罩，NMI 留給記憶體錯誤等緊急事件，遮不掉。</li><li>(E) 錯：mode bit 只能由硬體在中斷、trap、例外時設成 0；改 mode bit 的指令本身是特權指令，user 程式做不到。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-01",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一種配置方法，存取檔案的任意第 k 塊都只要讀 1 個磁碟 block，但會有 external fragmentation？",
+      "choices": [
+        "(A) Contiguous allocation",
+        "(B) Linked allocation",
+        "(C) Indexed allocation",
+        "(D) FAT"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>contiguous 配置的第 k 塊位置 = start + k，直接算出，只讀目標那一塊；但每個檔案都要一段連續空間，檔案來來去去後空閒空間被切成小洞，就是外部碎片。</p><ul><li>(B) linked 要讀 k + 1 塊，沒有外部碎片。</li><li>(C) indexed 要讀 index block 和 data block 共 2 塊，沒有外部碎片。</li><li>(D) FAT 在記憶體時也只要讀 1 塊，但它是 linked 的變形，任何空閒 block 都能用，沒有外部碎片。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-02",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 FAT（File Allocation Table），下列敘述何者<b>錯誤</b>？",
+      "choices": [
+        "(A) FAT 有一格對應磁碟上的每一個 block，以 block 編號當索引",
+        "(B) 第 b 格存的是 block b 在同一檔案中的下一塊",
+        "(C) FAT 把每個檔案所有 block 的位置集中在一起，所以是 indexed allocation 的一種",
+        "(D) 磁碟越大，FAT 越大"
+      ],
+      "answer": "(C)",
+      "explanation": "<ul><li>(A) 對：FAT 每個 block 一格，格子的位置就是 block 編號。</li><li>(B) 對：內容是同一檔案的下一塊，檔尾放 EOF，空閒放 0，所以 FAT 同時也是空閒空間紀錄。</li><li>(C) <b>錯</b>：FAT 存的是「下一塊」，要找第 k 塊仍得從第一塊開始沿表走 k 格，本質是 <b>linked allocation</b> 的變形，不是 indexed。它的好處是這 k 步都在記憶體裡走，磁碟只讀 1 次。</li><li>(D) 對：FAT 大小 = block 數 × 每格大小，磁碟越大表越大，常駐記憶體越吃空間。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-03",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "basic",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆 1 TB 的磁碟，block 大小 4 KB，用 bit vector 管理空閒空間（每個 block 1 個 bit）。bit vector 要多大？如果磁碟目前只用掉一半，bit vector 會變小嗎？",
+      "answer": "32 MB；不會變小",
+      "explanation": "<p>block 數 = 2<sup>40</sup> ÷ 2<sup>12</sup> = 2<sup>28</sup> 個，每個 1 bit → 2<sup>28</sup> bits = 2<sup>25</sup> bytes = <b>32 MB</b>。</p><p>bit vector 對<b>每一個</b> block 都有 1 個 bit，不管它空著還是被用，所以大小只由總 block 數決定，用掉多少都是 32 MB。32 MB 要放在記憶體才快，這也是大磁碟改用 cluster 或 counting 的原因。</p>"
+    },
+    {
+      "id": "os-file-allocation-04",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "檔案系統大多以一整段連續 block 為單位配置與釋放（例如 extent-based），想用最少的紀錄描述空閒空間，最適合哪一種做法？",
+      "choices": [
+        "(A) Bit vector",
+        "(B) Linked list",
+        "(C) Grouping",
+        "(D) Counting"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>空閒空間是一段一段連續的時候，<b>counting</b> 只要記 (第一塊, 連續幾塊)，一整段幾千塊也只要一筆。</p><ul><li>(A) bit vector 每塊一個 bit，大小固定，和連續與否無關。</li><li>(B) linked list 每個空閒 block 一個節點，紀錄數 = 空閒 block 數。</li><li>(C) grouping 一塊記 n 個位址，紀錄數約是空閒 block 數 ÷ n，仍和空閒數成正比。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-05",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "UNIX inode 有 12 個 direct 指標，以及 single、double、triple indirect 各一個。block 大小 4 KB，指標 4 bytes，inode 已在記憶體。要讀取檔案中 byte offset = 10,000,000 的那個 byte：<br>(a) 它在檔案的第幾個邏輯 block（從 0 起算）？<br>(b) 落在哪一層？各層 index block 要取第幾項？<br>(c) 共要讀幾次磁碟？",
+      "answer": "(a) 第 2,441 塊；(b) double indirect，第 1 層 [1]、第 2 層 [381]；(c) 3 次",
+      "explanation": "<p>N = 4096 ÷ 4 = 1024。</p><p><b>(a)</b> 10,000,000 ÷ 4,096 = 2,441 餘 1,664 → 第 <b>2,441</b> 塊的第 1,664 個 byte。</p><p><b>(b)</b> 2,441 ≥ 12，扣掉 direct 得 2,429；2,429 ≥ 1,024，扣掉 single 得 1,405；1,405 &lt; 1,024<sup>2</sup> → <b>double indirect</b>。1,405 = 1 × 1,024 + 381，所以第 1 層取 [1]、第 2 層取 [381]。</p><p>常見錯誤：沒扣掉 direct 和 single，直接用 2,441 ÷ 1,024 = 2 當第 1 層索引，就錯了。</p><p><b>(c)</b> 第 1 層 index block、第 2 層 index block、data block 各 1 次，共 <b>3</b> 次（若 inode 也要讀則 4 次）。</p>"
+    },
+    {
+      "id": "os-file-allocation-06",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某檔案系統用 linked allocation，block 大小 512 bytes，每個 block 的最後 4 bytes 存下一塊的編號。要讀取檔案的第 2,000 個 byte（從 0 起算）：<br>(a) 它在檔案的第幾塊（從 0 起算）？<br>(b) 從目錄項拿到第一塊的位置後，總共要讀幾個磁碟 block？",
+      "answer": "(a) 第 3 塊；(b) 4 個",
+      "explanation": "<p>每塊只有 512 − 4 = <b>508</b> bytes 放資料。</p><p><b>(a)</b> 2,000 ÷ 508 = 3 餘 476 → 第 <b>3</b> 塊的第 476 個 byte。若誤用 512 去除，會得到 2,000 ÷ 512 = 3 餘 464，塊號剛好相同但塊內位置錯了；offset 再大一點連塊號都會錯（例如第 2,040 個 byte：÷ 508 是第 4 塊，÷ 512 是第 3 塊）。</p><p><b>(b)</b> 第 3 塊的位置寫在第 2 塊裡、第 2 塊的位置寫在第 1 塊裡……要讀第 0、1、2 塊拿指標，再讀第 3 塊，共 k + 1 = <b>4</b> 個 block。</p>"
+    },
+    {
+      "id": "os-file-allocation-07",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆 64 GB 的磁碟用 FAT 管理，block 大小 4 KB，FAT 每一格 4 bytes。<br>(a) FAT 有多大？<br>(b) 若整張 FAT 已讀進記憶體，存取某檔案的第 100 塊要讀幾次磁碟？<br>(c) 若 FAT 不在記憶體、每查一格都要讀一次磁碟（假設每次查表都落在不同的 FAT block），又要讀幾次？",
+      "answer": "(a) 64 MB；(b) 1 次；(c) 101 次",
+      "explanation": "<p><b>(a)</b> block 數 = 2<sup>36</sup> ÷ 2<sup>12</sup> = 2<sup>24</sup>，每格 4 bytes → 2<sup>26</sup> bytes = <b>64 MB</b>。</p><p><b>(b)</b> 從目錄拿到第一塊，在記憶體裡沿 FAT 走 100 格找到第 100 塊的位置，磁碟只讀 data block <b>1</b> 次。</p><p><b>(c)</b> 每一格都要讀磁碟：100 次查表 + 1 次讀資料 = <b>101</b> 次，退化得和 linked 的 k + 1 一樣。這就是 FAT 一定要快取在記憶體的原因；實際上一個 FAT block 有 1,024 格，連續查表常常落在同一塊，題目的假設是最差情況。</p>"
+    },
+    {
+      "id": "os-file-allocation-08",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "bit vector 以 32-bit word 存放，word 0 的 bit 0（最低位元）代表 block 0，1 代表空閒。前四個 word（十六進位）依序是 <code>0x00000000</code>、<code>0x00000000</code>、<code>0x00000400</code>、<code>0x80000001</code>。用「整個 word 為 0 就跳過，否則找最低的 1」的方法找第一個空閒 block：<br>(a) 第一個空閒 block 是幾號？<br>(b) 要檢查幾個 word？",
+      "answer": "(a) 74 號；(b) 3 個",
+      "explanation": "<p>word 0、1 都是 0，代表 block 0～63 全被使用，各用一次比較就跳過 32 塊。word 2 = 0x00000400 = 2<sup>10</sup>，最低的 1 在 bit 10。</p><p><b>(a)</b> 區塊編號 = 2 × 32 + 10 = <b>74</b>。</p><p><b>(b)</b> 檢查了 word 0、1、2，共 <b>3</b> 個。word 3 雖然有 block 96 和 127 空著，但前面已經找到，不用看。</p><p>這就是 bit vector 找空 block 快的原因：一次比較跳過一整個 word，找到後用「找最低位 1」的硬體指令定位。</p>"
+    },
+    {
+      "id": "os-file-allocation-09",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 inode 有 10 個 direct 指標，以及 single、double、triple indirect 各一個。block 大小 1 KB，指標 4 bytes。<br>(a) 最大檔案大小是多少 bytes？<br>(b) 讀取 byte offset = 300,000 的資料，落在哪一層、各層取第幾項？<br>(c) 承 (b)，inode 不在記憶體時共要讀幾次磁碟？inode 已在記憶體時呢？",
+      "answer": "(a) 17,247,250,432 bytes（約 16 GB）；(b) double indirect，[0][26]；(c) 4 次；3 次",
+      "explanation": "<p>N = 1024 ÷ 4 = 256 = 2<sup>8</sup>。</p><p><b>(a)</b> (10 + 2<sup>8</sup> + 2<sup>16</sup> + 2<sup>24</sup>) × 2<sup>10</sup> = (10 + 256 + 65,536 + 16,777,216) × 1,024 = 16,843,018 × 1,024 = <b>17,247,250,432 bytes</b>，約 16 GB，其中 triple 那層就佔 16 GB。</p><p><b>(b)</b> 300,000 ÷ 1,024 = 292 餘 992 → 第 292 塊。292 ≥ 10，扣掉得 282；282 ≥ 256，扣掉得 26；26 &lt; 65,536 → <b>double indirect</b>，26 = 0 × 256 + 26，第 1 層 [0]、第 2 層 [26]。</p><p><b>(c)</b> inode 不在記憶體：inode 1 + index 2 + data 1 = <b>4</b> 次；inode 已在記憶體：<b>3</b> 次。題目沒有說明時兩種都要寫出來並註明假設。</p>"
+    },
+    {
+      "id": "os-file-allocation-10",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）某檔案系統的 inode 有 12 個 direct 指標與 single、double、triple indirect 各一個，block 4 KB，指標 4 bytes。下列敘述哪些正確？",
+      "choices": [
+        "(A) 48 KB 以內的檔案，讀 inode 之後只要再讀 1 次磁碟就能拿到任一 byte",
+        "(B) 最大檔案大小幾乎全部來自 triple indirect",
+        "(C) inode 已在記憶體時，讀取 triple indirect 範圍內的 byte 要 4 次磁碟 I/O",
+        "(D) block 大小改為 8 KB（指標不變），最大檔案大小約變成 2 倍",
+        "(E) 指標改為 8 bytes（block 不變），最大檔案大小約變成一半"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<p>N = 1024，最大檔案 = (12 + 2<sup>10</sup> + 2<sup>20</sup> + 2<sup>30</sup>) × 4 KB ≈ 4 TB。</p><ul><li>(A) 對：前 12 × 4 KB = 48 KB 只用 direct，讀 inode 後 1 次就拿到資料，大多數小檔案都在這裡。</li><li>(B) 對：triple 那層是 2<sup>30</sup> × 4 KB = 4 TB，其他層加起來約 4 GB，約佔 0.1%。</li><li>(C) 對：triple 要讀 3 個 index block + 1 個 data block = 4 次。</li><li>(D) 錯：block 變成 8 KB 時 N 也變成 2048，最大檔案 ≈ 2048<sup>3</sup> × 8 KB = 64 TB，約為原來的 <b>16 倍</b>，不是 2 倍。</li><li>(E) 錯：指標變 8 bytes 時 N 變成 512，最大檔案 ≈ 512<sup>3</sup> × 4 KB = 512 GB，約為原來的 1/8，不是一半。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-11",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "block 大小 1 KB，指標 4 bytes。某檔案用 indexed allocation，但檔案太大，一個 index block 放不下所有指標。比較兩種擴充方法存取檔案第 600 塊（從 0 起算）要讀幾次磁碟（目錄項已在記憶體，index block 都不在記憶體）：<br>(a) Linked scheme：每個 index block 的最後一項指向下一個 index block，其餘項指向 data block。<br>(b) Two-level index：第一層 index block 的每一項指向一個第二層 index block。",
+      "answer": "(a) 4 次；(b) 3 次",
+      "explanation": "<p>一個 index block 有 1024 ÷ 4 = 256 項。</p><p><b>(a)</b> 每個 index block 只有 255 項指向資料（最後一項指向下一個 index block）。第 600 塊在第 ⌊600 ÷ 255⌋ = 2 個 index block（從 0 起算，負責第 510～764 塊），第 600 − 510 = 90 項。要讀第 0、1、2 個 index block（前兩個只為了拿「下一個 index block」的指標），再讀 data block，共 3 + 1 = <b>4</b> 次。越後面的 block，要走過的 index block 越多。</p><p><b>(b)</b> 600 = 2 × 256 + 88：讀第一層 index block 取 [2]，讀第二層 index block 取 [88]，再讀 data block，共 <b>3</b> 次，而且檔案裡任何一塊都是 3 次。</p><p>結論：linked scheme 的存取次數隨 k 增加，multilevel 固定，大檔案隨機存取選 multilevel。</p>"
+    },
+    {
+      "id": "os-file-allocation-12",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 free-space management，下列敘述哪些正確？",
+      "choices": [
+        "(A) bit vector 的大小只和磁碟的總 block 數有關",
+        "(B) linked list 需要額外的磁碟空間來存放每個空閒 block 的指標，大小與空閒 block 數成正比",
+        "(C) 空閒空間大多是長的連續段時，counting 需要的紀錄最少",
+        "(D) 一次需要很多個空閒 block 時，grouping 比 linked list 需要的磁碟讀取少",
+        "(E) 在 SSD 上刪除檔案時，只要在 free list 把 block 標成空閒即可"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：bit vector 每個 block 1 個 bit，大小 = 總 block 數 bits。</li><li>(B) 錯：linked list 的「下一個」指標就存在空閒 block 本身裡面，不佔額外的磁碟空間；它的缺點是走訪慢。</li><li>(C) 對：連續段越長，counting 的紀錄越少；一整段只要一筆 (起點, 長度)。</li><li>(D) 對：grouping 讀一個 block 就拿到 n 個空閒位址，linked list 每讀一塊只知道下一塊。</li><li>(E) 錯：flash 不能原地覆寫，OS 還要用 TRIM／unallocate 告訴裝置哪些頁已無用，否則裝置的垃圾回收會繼續搬這些資料。</li></ul>"
+    },
+    {
+      "id": "os-file-allocation-13",
+      "topics": [
+        "file-allocation"
+      ],
+      "level": "basic",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "block 大小 4 KB。一個 10,000 bytes 的檔案要配置幾個 block？internal fragmentation 浪費多少 bytes？若改用 linked allocation（每塊 8 bytes 指標），要幾個 block？",
+      "answer": "3 個，浪費 2,288 bytes；linked 也是 3 個",
+      "explanation": "<p>⌈10,000 ÷ 4,096⌉ = 3 個 block，共 12,288 bytes，最後一塊只用了 10,000 − 8,192 = 1,808 bytes，浪費 12,288 − 10,000 = <b>2,288 bytes</b>，這就是內部碎片：配置粒度（block）和檔案大小不吻合。</p><p>linked 每塊放 4,096 − 8 = 4,088 bytes，⌈10,000 ÷ 4,088⌉ = ⌈2.45⌉ = <b>3</b> 個，仍是 3 塊。linked 沒有外部碎片，但內部碎片照樣存在。</p>"
     }
   ]
 }

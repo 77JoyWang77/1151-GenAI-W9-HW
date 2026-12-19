@@ -8839,6 +8839,153 @@
       "question": "(1) 記憶體 4 GB、word = 4 bytes。以 byte 定址與以 word 定址時，位址各至少要幾 bits？<br>(2) 一部以 word 定址、word = 8 bytes 的機器，指令裡 direct 定址的位址欄位有 24 bits，最多能直接碰到多大的記憶體？若改成 byte 定址呢？",
       "answer": "(1) byte 定址 32 bits；word 定址 30 bits　(2) 128 MB；16 MB",
       "explanation": "<p><b>(1)</b> 4 GB = 2³² bytes：byte 定址有 2³² 個單位，要 <b>32 bits</b>；word 定址有 2³² ÷ 4 = 2³⁰ 個 word，要 <b>30 bits</b>。</p><p><b>(2)</b> 24 bits 可以分辨 2²⁴ 個單位。word 定址時每個單位 8 bytes：2²⁴ × 8 = 2²⁷ bytes = <b>128 MB</b>；byte 定址時每個單位 1 byte：2²⁴ bytes = <b>16 MB</b>。</p><p>關鍵是先確認「一個位址代表多大」：同樣的位元數，可定址單位越大，能碰到的記憶體越大，但就不能直接指定單一 byte。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-01",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "basic",
+      "type": "選擇",
+      "question": "（複選）下面的程式：<pre class=\"formula\">I1: lw  $t1, 0($s0)\nI2: add $t2, $t1, $s1\nI3: sub $t1, $s2, $s3\nI4: or  $t3, $t1, $t2</pre>哪些敘述正確？",
+      "choices": [
+        "(A) I1 → I2 是 RAW（$t1），屬於 true dependence",
+        "(B) I2 → I3 是 WAR（$t1），把 I3 與 I4 的 $t1 改成 $t4 就消失",
+        "(C) I1 → I3 是 WAW（$t1），也可以靠 renaming 消除",
+        "(D) I3 → I4 的 RAW（$t1）也可以靠 renaming 消除",
+        "(E) 做完 (B) 的改名後，I3 可以比 I1 先執行"
+      ],
+      "answer": "(A)(B)(C)(E)",
+      "explanation": "<ul><li>(A) 對：I1 寫 $t1、I2 讀 $t1，I2 真的要 I1 載入的值。</li><li>(B) 對：I2 讀 $t1、I3 寫 $t1，是 WAR（name dependence）。I3 改寫 $t4（I4 跟著讀 $t4），I2 讀到的仍是 I1 的值。</li><li>(C) 對：I1、I3 都寫 $t1，是 WAW，同樣改名就消失。</li><li>(D) 錯：I4 要的就是 I3 算出來的值，改名只是換個地方放，I4 還是要等 I3，這是 true dependence。</li><li>(E) 對：改名後 I3 只讀 $s2、$s3，和 I1、I2 沒有任何相依，可以最先執行。</li></ul><p>常見錯誤：以為 renaming 能解決所有相依。它只能處理「名字撞到」的 WAR、WAW。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-02",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "basic",
+      "type": "選擇",
+      "question": "（複選）關於 static multiple issue（VLIW）與 dynamic multiple issue（superscalar），哪些敘述正確？",
+      "choices": [
+        "(A) VLIW 的 issue packet 由編譯器排好，硬體不檢查同一個 packet 內的相依",
+        "(B) superscalar 由硬體在執行時決定每個 cycle 發出哪些指令",
+        "(C) out-of-order 的處理器，指令也會依完成的先後亂序 commit",
+        "(D) 為某一代 VLIW 編好的程式，換到發射寬度不同的下一代，通常要重新編譯才能發揮效能",
+        "(E) 有了動態排程，編譯器做的指令排程就完全沒有幫助"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對：這正是 VLIW 硬體比較簡單的原因。</li><li>(B) 對：硬體在執行時檢查相依、挑選可以發出的指令。</li><li>(C) 錯：執行是亂序的，commit 一定依照程式順序（靠 reorder buffer），才能做到推測執行與精確例外。</li><li>(D) 對：VLIW 的 packet 格式和功能單元數量綁在一起，寬度、延遲一變，原本的排程就不再合適，甚至不能正確執行；superscalar 則不必重新編譯。</li><li>(E) 錯：硬體一次只看得到有限的指令（ROB、RS 的大小），編譯器先把相依的指令拉開、做 loop unrolling，仍然能讓動態排程更有效。</li></ul>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-03",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "basic",
+      "type": "填空",
+      "question": "一個 4-issue、時脈 2 GHz 的處理器。(1) 理想 CPI 是多少？每秒最多完成幾條指令？(2) 某程式平均只填滿 35% 的 issue slot，它的 IPC、CPI 各是多少？執行 10<sup>9</sup> 條指令要多久？",
+      "answer": "(1) 理想 CPI = 0.25，每秒 8 × 10<sup>9</sup> 條　(2) IPC = 1.4、CPI ≈ 0.714，約 0.357 秒",
+      "explanation": "<p><b>(1)</b> 每個 cycle 最多完成 4 條，理想 CPI = 1 / 4 = <b>0.25</b>；每秒 2 × 10<sup>9</sup> 個 cycle × 4 = <b>8 × 10<sup>9</sup></b> 條。</p><p><b>(2)</b> 平均每個 cycle 用掉 4 × 0.35 = <b>1.4</b> 個槽，也就是 IPC = 1.4，CPI = 1 / 1.4 ≈ <b>0.714</b>。CPU time = 10<sup>9</sup> × 0.714 / (2 × 10<sup>9</sup>) ≈ <b>0.357 秒</b>，是峰值速度（0.125 秒）的大約三分之一。</p><p>常見錯誤：把 CPI 寫成 0.35 或 4 × 0.35 = 1.4。1.4 是 IPC，CPI 要取倒數。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-04",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "advanced",
+      "type": "計算",
+      "question": "雙發射 MIPS：每個 cycle 一個 ALU/branch 槽、一個 load/store 槽；同一個 packet 內不能有 RAW；ALU 結果下一個 cycle 可用（forwarding），lw 的結果要隔一個 cycle（lw 在第 c cycle，使用者最早第 c + 2 cycle）；分支放在最後一個 packet；不考慮跨圈的延遲。<br>把下面的迴圈排進雙發射管線（可以調換順序、修改 lw/sw 的位移）：<pre class=\"formula\">Loop: lw   $t0, 0($s1)\n      addu $t1, $t0, $s2\n      subu $t2, $t1, $s3\n      sw   $t2, 0($s1)\n      addi $s1, $s1, -4\n      bne  $s1, $zero, Loop</pre>(1) 一圈最少要幾個 cycle？IPC 是多少？(2) 排完後 sw 的位移是多少？為什麼？",
+      "answer": "(1) 5 個 cycle，IPC = 6 / 5 = 1.2　(2) 4",
+      "explanation": "<p>lw → addu → subu → sw 是一條相依鏈：lw 在第 1 cycle，addu 最早第 3 cycle，subu 第 4 cycle，sw 第 5 cycle。addi 沒有 RAW 擋住，可以放進第 1 cycle 的 ALU 槽；bne 和 sw 一起放最後一包。</p><div class=\"table-scroll\"><table><thead><tr><th>Cycle</th><th>ALU / branch</th><th>load / store</th></tr></thead><tbody><tr><td>1</td><td>addi $s1,$s1,-4</td><td>lw $t0,0($s1)</td></tr><tr><td>2</td><td>nop</td><td>nop</td></tr><tr><td>3</td><td>addu $t1,$t0,$s2</td><td>nop</td></tr><tr><td>4</td><td>subu $t2,$t1,$s3</td><td>nop</td></tr><tr><td>5</td><td>bne $s1,$zero,Loop</td><td>sw $t2,4($s1)</td></tr></tbody></table></div><p><b>(1)</b> 6 條指令 5 個 cycle，IPC = <b>1.2</b>；10 個槽有 4 個是 nop。相依鏈本身就要 5 個 cycle（1 → 3 → 4 → 5），不展開迴圈不可能更少。</p><p><b>(2)</b> sw 原本在 addi 前面，用的是舊的 $s1；現在排到 addi（第 1 cycle）之後，$s1 已經減 4，位移要加回 4：0 + 4 = <b>4</b>。lw 和 addi 在同一個 packet，讀到的是舊值，位移不用改。已用程式排程驗算。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-05",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "advanced",
+      "type": "計算",
+      "question": "（承上題的迴圈與雙發射規則）雙發射 MIPS：每個 cycle 一個 ALU/branch 槽、一個 load/store 槽；同一個 packet 內不能有 RAW；ALU 結果下一個 cycle 可用（forwarding），lw 的結果要隔一個 cycle（lw 在第 c cycle，使用者最早第 c + 2 cycle）；分支放在最後一個 packet；不考慮跨圈的延遲。<br>把迴圈展開 2 次（假設圈數是偶數）。(1) 寫出展開並做 register renaming 後的程式（第二份的暫存值改用 $t3、$t4、$t5）。(2) 重新排程後一圈（處理 2 個元素）要幾個 cycle？IPC 是多少？每個元素平均幾個 cycle？(3) 若展開但<b>不</b>改名，要幾個 cycle？",
+      "answer": "(2) 7 個 cycle，IPC = 10 / 7 ≈ 1.43，每個元素 3.5 個 cycle　(3) 8 個 cycle",
+      "explanation": "<p><b>(1)</b> 複製兩份，第二份位移 −4，addi 合併成 −8：</p><pre class=\"formula\">lw   $t0, 0($s1)\naddu $t1, $t0, $s2\nsubu $t2, $t1, $s3\nsw   $t2, 0($s1)\nlw   $t3, -4($s1)\naddu $t4, $t3, $s2\nsubu $t5, $t4, $s3\nsw   $t5, -4($s1)\naddi $s1, $s1, -8\nbne  $s1, $zero, Loop</pre><p><b>(2)</b> 排程（位移已修正：排在 addi 之後的 lw/sw 加 8）：</p><div class=\"table-scroll\"><table><thead><tr><th>Cycle</th><th>ALU / branch</th><th>load / store</th></tr></thead><tbody><tr><td>1</td><td>addi $s1,$s1,-8</td><td>lw $t0,0($s1)</td></tr><tr><td>2</td><td>nop</td><td>lw $t3,4($s1)</td></tr><tr><td>3</td><td>addu $t1,$t0,$s2</td><td>nop</td></tr><tr><td>4</td><td>addu $t4,$t3,$s2</td><td>nop</td></tr><tr><td>5</td><td>subu $t2,$t1,$s3</td><td>nop</td></tr><tr><td>6</td><td>subu $t5,$t4,$s3</td><td>sw $t2,8($s1)</td></tr><tr><td>7</td><td>bne $s1,$zero,Loop</td><td>sw $t5,4($s1)</td></tr></tbody></table></div><p>10 條 7 個 cycle，IPC ≈ <b>1.43</b>；每個元素 7 / 2 = <b>3.5</b> 個 cycle，比原本的 5 快了 5 / 3.5 ≈ 1.43 倍。兩份的相依鏈錯開一個 cycle 交錯執行。</p><p><b>(3)</b> 不改名時兩份都用 $t0、$t1、$t2：第二份的 lw $t0 要等第一份的 addu 讀完 $t0（WAR），addu $t1 要比第一份的 addu $t1 晚寫（WAW）……只能大致一份接一份做，需要 <b>8</b> 個 cycle（每個元素 4 個）。已用程式排程驗算。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-06",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "advanced",
+      "type": "追蹤",
+      "question": "用頁面上的簡化 Tomasulo + ROB 模型：每個 cycle 依序發出一條；運算元到齊（生產者寫上 CDB 的下一個 cycle）才開始執行；執行完的下一個 cycle 上 CDB，CDB 一個 cycle 只能一條（較早的指令優先）；commit 依序、一個 cycle 一條，最早在 Write 的下一個 cycle。延遲：add/sub 1、lw 2、mul 3 個 cycle；RS 與功能單元都夠用。<pre class=\"formula\">#1 mul $t0, $s0, $s1\n#2 lw  $t1, 0($s2)\n#3 add $t2, $t0, $t1\n#4 sub $t0, $s3, $s4\n#5 add $t3, $t0, $s5</pre>(1) #4 sub 在第幾個 cycle 執行、第幾個 cycle 寫上 CDB？它需要等 #3 嗎？(2) #3 讀到的 $t0 是哪一條指令的結果？#5 呢？(3) 全部 commit 完是第幾個 cycle？",
+      "answer": "(1) 第 5 cycle 執行、第 7 cycle 上 CDB；不用等 #3　(2) #3 讀 #1 的 $t0，#5 讀 #4 的 $t0　(3) 第 11 cycle",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>ROB</th><th>指令</th><th>Issue</th><th>Execute</th><th>Write</th><th>Commit</th></tr></thead><tbody><tr><td>#1</td><td>mul $t0,$s0,$s1</td><td>1</td><td>2–4</td><td>5</td><td>6</td></tr><tr><td>#2</td><td>lw $t1,0($s2)</td><td>2</td><td>3–4</td><td>6</td><td>7</td></tr><tr><td>#3</td><td>add $t2,$t0,$t1</td><td>3</td><td>7</td><td>8</td><td>9</td></tr><tr><td>#4</td><td>sub $t0,$s3,$s4</td><td>4</td><td>5</td><td>7</td><td>10</td></tr><tr><td>#5</td><td>add $t3,$t0,$s5</td><td>5</td><td>8</td><td>9</td><td>11</td></tr></tbody></table></div><p><b>(1)</b> #4 的運算元 $s3、$s4 一發出就有了，第 5 cycle 執行。執行完本來可以在第 6 cycle 上 CDB，但 #2 lw 也在第 4 cycle 執行完、比較早，第 5 cycle 的 CDB 給 #1、第 6 cycle 給 #2，所以 #4 延到第 <b>7</b> cycle。#4 寫 $t0，和 #3 讀 $t0 是 WAR、和 #1 寫 $t0 是 WAW，但硬體把 #4 的目的地改名成 ROB #4，所以<b>不用等</b> #3，比 #3 更早執行（亂序）。</p><p><b>(2)</b> #3 發出時，register status 記錄 $t0 由 ROB #1 負責，所以讀 #1 的結果；#4 發出後 $t0 改由 ROB #4 負責，#5 讀的是 <b>#4</b> 的結果。</p><p><b>(3)</b> commit 依序：6、7、9、10、11，全部 commit 完是第 <b>11</b> cycle。#4 第 7 cycle 就有結果，卻要等 #3 commit 之後才能在第 10 cycle commit。若改成依序執行要 12 個 cycle。已用程式模擬驗算。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-07",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "exam",
+      "type": "選擇",
+      "question": "（複選）關於 speculation、reorder buffer 與 loop unrolling，哪些敘述正確？",
+      "choices": [
+        "(A) 硬體推測執行的指令，在確定猜對之前結果只放在 reorder buffer，不寫進暫存器檔與記憶體",
+        "(B) 有 reorder buffer 的亂序處理器可以做到精確例外：例外指令之前的都已完成，它和之後的都沒有改變狀態",
+        "(C) loop unrolling 展開越多次越好，沒有額外代價",
+        "(D) 編譯器把 lw 推測性地搬到分支之前時，如果這個 lw 原本不會執行卻發生例外，必須有機制忽略或延後這個例外",
+        "(E) 硬體做 register renaming 之後，RAW、WAR、WAW 都不會讓指令等待"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對：推測的結果先暫存在 ROB，猜錯就整批丟掉。</li><li>(B) 對：例外只記在 ROB 項目上，輪到它 commit 時才處理，這時前面的都 commit 了、後面的全部清掉。</li><li>(C) 錯：程式變長（指令快取裝不下）、需要更多暫存器（不夠時要 spill 到記憶體），圈數也要是展開次數的倍數或另外處理剩下的圈；展開到一定程度後，資源（例如只有一個 load/store 槽）會成為瓶頸，再展開也沒有幫助。</li><li>(D) 對：原本的程式根本不會執行那個 lw，不能因為推測而讓程式出錯。</li><li>(E) 錯：renaming 只消除 WAR、WAW；RAW 仍要等生產者的結果。</li></ul>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-08",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "exam",
+      "type": "計算",
+      "question": "單一 thread 在一個 2-wide superscalar 核心上執行下面六條指令。除非特別說明，每條指令執行 1 個 cycle；執行期間每個 cycle 佔一個 issue slot；相依的指令要等生產者執行完的下一個 cycle 才能開始。<ul><li>A1：執行 2 個 cycle</li><li>A2：要用 A1 的結果</li><li>A3：沒有相依</li><li>A4：要用 A2 的結果</li><li>A5：沒有相依</li><li>A6：要用 A3 的結果</li></ul>(1) 若為 in-order issue（前面的指令還沒發出，後面的不能發），需要幾個 cycle？浪費幾個 slot？(2) 若為 out-of-order issue，需要幾個 cycle？浪費幾個 slot？(3) 不管怎麼排，最少需要幾個 cycle？為什麼？",
+      "answer": "(1) 5 個 cycle，浪費 3 個 slot　(2) 4 個 cycle，浪費 1 個 slot　(3) 4 個 cycle",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>Cycle</th><th>in-order</th><th>out-of-order</th></tr></thead><tbody><tr><td>1</td><td>A1 ｜ 空</td><td>A1 ｜ A3</td></tr><tr><td>2</td><td>A1 ｜ 空</td><td>A1 ｜ A5</td></tr><tr><td>3</td><td>A2 ｜ A3</td><td>A2 ｜ A6</td></tr><tr><td>4</td><td>A4 ｜ A5</td><td>A4 ｜ 空</td></tr><tr><td>5</td><td>A6 ｜ 空</td><td></td></tr></tbody></table></div><p>六條指令共用掉 2 + 5 = 7 個 slot（A1 佔 2 個）。</p><p><b>(1)</b> in-order：第 1 cycle A2 要等 A1，A3 雖然沒有相依，也不能越過 A2；第 2 cycle 一樣。第 3 cycle A2、A3 一起發，第 4 cycle A4、A5，第 5 cycle 剩 A6。共 <b>5</b> 個 cycle、10 個 slot，浪費 10 − 7 = <b>3</b> 個。</p><p><b>(2)</b> out-of-order：第 1 cycle 就讓 A3 越過被擋住的 A2；第 2 cycle A5（比 A6 早、也已就緒）；第 3 cycle A2 與 A6；第 4 cycle A4。共 <b>4</b> 個 cycle、8 個 slot，浪費 <b>1</b> 個。</p><p><b>(3)</b> A1（2 cycles）→ A2 → A4 是長度 4 的相依鏈，至少 <b>4</b> 個 cycle；資源下限是 ⌈7 / 2⌉ = 4，也一樣。所以亂序的排法已經最佳。已用程式模擬兩種發射方式驗算。</p>"
+    },
+    {
+      "id": "co-instruction-level-parallelism-09",
+      "topics": [
+        "instruction-level-parallelism"
+      ],
+      "source": {
+        "kind": "original"
+      },
+      "level": "exam",
+      "type": "計算",
+      "question": "雙發射 MIPS：每個 cycle 一個 ALU/branch 槽、一個 load/store 槽；同一個 packet 內不能有 RAW；ALU 結果下一個 cycle 可用（forwarding），lw 的結果要隔一個 cycle（lw 在第 c cycle，使用者最早第 c + 2 cycle）；分支放在最後一個 packet；不考慮跨圈的延遲。<br>下面的迴圈計算 A[i] = A[i] + B[i]，B 剛好放在 A 後面 400 個 byte：<pre class=\"formula\">Loop: lw   $t0, 0($s1)\n      lw   $t1, 400($s1)\n      addu $t0, $t0, $t1\n      sw   $t0, 0($s1)\n      addi $s1, $s1, -4\n      bne  $s1, $zero, Loop</pre>(1) 不展開，一圈最少幾個 cycle？(2) 展開 2 次並 renaming，一圈幾個 cycle？每個元素幾個 cycle？(3) 展開 4 次並 renaming，每個元素幾個 cycle？(4) 不管展開多少次，每個元素至少要幾個 cycle？瓶頸在哪裡？",
+      "answer": "(1) 5 個 cycle　(2) 7 個 cycle，每個元素 3.5　(3) 12 個 cycle，每個元素 3　(4) 3 個 cycle，load/store 槽",
+      "explanation": "<p><b>(1)</b> 兩個 lw 只能一個 cycle 一個（只有一個 load/store 槽）：lw $t0 第 1 cycle、lw $t1 第 2 cycle（位移改成 404，因為 addi 在第 1 cycle）；addu 要等第 2 cycle 的 lw，最早第 4 cycle；sw 與 bne 第 5 cycle。共 <b>5</b> 個 cycle，IPC = 1.2。</p><p><b>(2)</b> 展開 2 次（10 條）：</p><div class=\"table-scroll\"><table><thead><tr><th>Cycle</th><th>ALU / branch</th><th>load / store</th></tr></thead><tbody><tr><td>1</td><td>addi $s1,$s1,-8</td><td>lw $t0,0($s1)</td></tr><tr><td>2</td><td>nop</td><td>lw $t1,408($s1)</td></tr><tr><td>3</td><td>nop</td><td>lw $t2,4($s1)</td></tr><tr><td>4</td><td>addu $t0,$t0,$t1</td><td>lw $t3,404($s1)</td></tr><tr><td>5</td><td>nop</td><td>sw $t0,8($s1)</td></tr><tr><td>6</td><td>addu $t2,$t2,$t3</td><td>nop</td></tr><tr><td>7</td><td>bne $s1,$zero,Loop</td><td>sw $t2,4($s1)</td></tr></tbody></table></div><p><b>7</b> 個 cycle，每個元素 <b>3.5</b> 個。</p><p><b>(3)</b> 展開 4 次（18 條）：8 個 lw 佔第 1～8 cycle 的 load/store 槽，4 個 sw 佔第 9～12 cycle，共 <b>12</b> 個 cycle，每個元素 12 / 4 = <b>3</b> 個；load/store 槽 12 個 cycle 全滿。</p><p><b>(4)</b> 每個元素有 2 個 lw ＋ 1 個 sw = 3 條記憶體指令，雙發射每個 cycle 只能做一條，所以每個元素至少 <b>3</b> 個 cycle；ALU 槽每個元素只要 1 條 addu（加上分攤的 addi、bne），一直有空。瓶頸是<b>資源（load/store 槽）</b>而不是相依，再展開也不會低於 3。已用程式排程驗算。</p>"
     }
   ]
 }

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quick Sort 快速排序 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="分治法排序：partition 讓 pivot 歸位；考研必考第一回合追蹤、最差 O(n²) 與 pivot 選擇。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a20dd832">
+  <script src="../../../assets/js/theme.js?v=a20dd832"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/quick-sort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Quick Sort 快速排序</nav>
+      <div class="topic-head">
+        <h1>Quick Sort 快速排序<small>挑一個 pivot，小的放左邊、大的放右邊，再各自遞迴</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">partition</span>
+          <span class="chip">pivot</span>
+          <span class="chip">分治</span>
+          <span class="chip">worst case O(n²)</span>
+        </div>
+      </div>
+
+      <section id="why-quick-sort">
+        <h2>為什麼需要 Quick Sort</h2>
+        <div class="panel prose">
+          <p>Insertion sort、selection sort 這類基本排序（細節在 Insertion / Selection / Bubble / Shell Sort 基本排序與謝爾排序（籌備中））都是一次只把一個元素放到定位，最差要比較約 n²/2 次。n = 10,000 時，n²/2 是五千萬次；換成 n log₂n 只要約 13 萬次，差了將近 400 倍。要突破 n² 就得換思路：<b>一次處理一大批元素</b>。</p>
+          <p><span class="term">Quick Sort<small>（快速排序）</small></span>用的是 <span class="term">Divide and Conquer<small>（分治法）</small></span>：挑一個元素當 <span class="term">Pivot<small>（基準）</small></span>，把比它小的都丟到左邊、比它大的都丟到右邊，這一步叫 <span class="term">Partition<small>（分割）</small></span>。分完之後 pivot 已經在它最終該在的位置，左右兩邊各自再遞迴做同一件事，不需要合併。</p>
+          <ul>
+            <li><b>平均 O(n log n)</b>，而且常數小，實務上通常比其他 O(n log n) 排序快，C 的 <code>qsort</code>、許多語言的內建排序都以它為基礎。</li>
+            <li><b>In-place</b>：只在原陣列裡交換，不需要另開一個大小 n 的陣列（Merge Sort 合併排序（籌備中）就需要）。</li>
+            <li>代價是<b>最差 O(n²)</b>、<b>不穩定</b>。這兩點正是考試最愛問的地方。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：Quick sort 的工作都在「切」（partition），切完就排好了；Merge sort 的工作都在「合」，切只是對半分。</p></div>
+        </div>
+      </section>
+
+      <section id="idea">
+        <h2>核心想法：partition 讓 pivot 歸位</h2>
+        <div class="panel prose">
+          <p>假設 pivot 是 45。partition 結束後陣列分成三段：</p>
+          <pre class="formula">[ 全部 ≤ 45 ]　45　[ 全部 ≥ 45 ]</pre>
+          <p>這時候 45 左邊有幾個數、右邊有幾個數都已經確定了，所以 <b>45 所在的位置就是它排好之後的位置</b>，之後再也不用動。左段和右段彼此之間也不用再比較（左段每個數都不大於右段每個數），只要各自排好，整個陣列就排好了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="quick-sort-partition-idea"></div>
+            <figcaption><b>圖 1</b>：以第一個元素 45 當 pivot 做一次 partition。之後 45 停在索引 5，左邊 5 個數都 ≤ 45（青色），右邊 4 個數都 ≥ 45（藍色）；兩段內部還沒排好，交給遞迴。</figcaption>
+          </figure>
+          <p>整個演算法就三行：區間至少有 2 個元素才做；partition 得到 pivot 的位置 p；遞迴排 a[left..p − 1] 和 a[p + 1..right]。兩段都<b>不含 p</b>，pivot 已經歸位了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：quickSort() 主程式</summary>
+            <div class="code-block">
+              <div class="code-head">quickSort() 主程式</div>
+              <pre class="code">void quickSort(int a[], int left, int right) {
+  if (left &lt; right) {                          /* 至少 2 個元素才要分割 */
+    int p = partition(a, left, right);
+    quickSort(a, left, p - 1);                 /* 左右兩段都不含 pivot */
+    quickSort(a, p + 1, right);
+  }
+}</pre>
+            </div>
+          </details>
+          <p>呼叫方式是 <code>quickSort(a, 0, n - 1)</code>：left、right 都是<b>包含</b>在區間內的索引，最後一個元素是 a[n − 1]，不是 a[n]。</p>
+        </div>
+      </section>
+
+      <section id="two-pointer">
+        <h2>雙指標 partition：i 找大的、j 找小的</h2>
+        <div class="panel prose">
+          <p>台灣考題最常用的 partition 是這種<b>雙指標版</b>（題目常寫 two-pointer version）：pivot 取區間的<b>第一個元素</b> a[left]，兩個指標從兩端往中間掃。</p>
+          <ol>
+            <li>i 從 left 往右走，停在第一個 <b>≥ pivot</b> 的元素（它應該在右邊，卻在左邊）。</li>
+            <li>j 從 right + 1 往左走，停在第一個 <b>≤ pivot</b> 的元素（它應該在左邊，卻在右邊）。</li>
+            <li>如果 i &lt; j，兩個都放錯邊，交換它們，回到第 1 步繼續掃。</li>
+            <li>如果 i ≥ j，兩個指標交錯了，掃描結束。這時 a[left + 1..j] 都 ≤ pivot、a[j + 1..right] 都 ≥ pivot，把 pivot 和 a[j] 交換，pivot 就歸位在 j。</li>
+          </ol>
+          <p>為什麼最後是和 <b>a[j]</b> 換、而不是 a[i]？因為 j 停下的元素一定 ≤ pivot，換到最左邊沒問題；i 停下的元素 ≥ pivot，換到最左邊就錯了。</p>
+          <h3>例子：45 20 70 15 60 35 90 50 10 30</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>i 停在</th><th>j 停在</th><th>動作</th><th>陣列 a[0..9]</th></tr></thead>
+              <tbody>
+                <tr><td>開始</td><td>0</td><td>10</td><td>pivot = 45</td><td>45 20 70 15 60 35 90 50 10 30</td></tr>
+                <tr><td>1</td><td>a[2] = 70</td><td>a[9] = 30</td><td>i &lt; j，交換</td><td>45 20 <b>30</b> 15 60 35 90 50 10 <b>70</b></td></tr>
+                <tr><td>2</td><td>a[4] = 60</td><td>a[8] = 10</td><td>i &lt; j，交換</td><td>45 20 30 15 <b>10</b> 35 90 50 <b>60</b> 70</td></tr>
+                <tr><td>3</td><td>a[6] = 90</td><td>a[5] = 35</td><td>i ≥ j，交錯，停止</td><td>（不變）</td></tr>
+                <tr><td>歸位</td><td></td><td>5</td><td>pivot 和 a[5] 交換</td><td><b>35</b> 20 30 15 10 <b>45</b> 90 50 60 70</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這一回合 i 比較了 6 次、j 比較了 5 次，共 11 次（n = 10 個元素，比 n 多一點，因為交錯時兩個指標會各多看一格）。結果和圖 1 一樣：45 歸位在索引 5。考題問「first pass 之後的陣列」，答案就是最後一列。</p>
+          <h3>哨兵：i 為什麼不會跑出陣列</h3>
+          <p>注意 <code>do i++; while (a[i] &lt; pivot);</code> 沒有檢查 i ≤ right。如果 pivot 是區間裡最大的數，i 會一路走到 right + 1。這個寫法的前提是 <b>a[right + 1] ≥ pivot</b>：</p>
+          <ul>
+            <li>最外層呼叫時，在 a[n] 放一個比所有資料都大的<b>哨兵</b>（例如 <code>INT_MAX</code>），所以陣列要多開一格。</li>
+            <li>遞迴到左段 a[left..p − 1] 時，a[p] 是剛歸位的 pivot，比左段全部都大；遞迴到右段時，a[right + 1] 和上一層相同。所以每一層都成立。</li>
+          </ul>
+          <p>j 就不用擔心：它往左最遠停在 a[left]，因為 pivot 本身不會大於 pivot。</p>
+          <details class="code-fold">
+            <summary>看程式碼：partition()（雙指標版）</summary>
+            <div class="code-block">
+              <div class="code-head">partition()：雙指標版，回傳 pivot 最後的位置</div>
+              <pre class="code">int partition(int a[], int left, int right) {
+  int pivot = a[left];                         /* 第一個元素當 pivot */
+  int i = left, j = right + 1;
+  do {
+    do i++; while (a[i] &lt; pivot);              /* i 往右找 ≥ pivot 的 */
+    do j--; while (a[j] &gt; pivot);              /* j 往左找 ≤ pivot 的 */
+    if (i &lt; j) swap(&amp;a[i], &amp;a[j]);             /* 還沒交錯：兩個放錯邊的互換 */
+  } while (i &lt; j);
+  swap(&amp;a[left], &amp;a[j]);                       /* 交錯了：pivot 和 a[j] 交換，歸位 */
+  return j;                                    /* pivot 最後的位置 */
+}</pre>
+            </div>
+          </details>
+          <p>遇到和 pivot <b>相等</b>的元素時，i、j 都會停下來交換。看起來多此一舉，其實很重要：全部元素都相同時，i、j 每走一步就停、就交換，最後在中間交錯，切得很平均；如果改成遇到相等不停，i 會一路衝到底，每次只切掉一個，退化成 O(n²)。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>長條的高度代表數值，底下是索引，i、j 箭頭是兩個指標。按「第一回合」會逐次比較地跑一次 partition（考題最常問的就是這一步）；按「完整排序」會跑完所有回合，只在指標停下、交換、歸位時停一步，下方會記下每回合結束的陣列與比較次數。切換「partition」可以比較雙指標版、Hoare 原版、Lomuto 版；切換「pivot」可以改成取第一個、最後一個或三數中位數。試試「例：已排序」和「例：全部相同」，看比較次數怎麼暴增。</p>
+        </div>
+        <div class="viz" data-viz="quick-sort"></div>
+      </section>
+
+      <section id="lomuto-hoare">
+        <h2>另外兩種 partition：Lomuto 與 Hoare 原版</h2>
+        <div class="panel prose">
+          <p>partition 的寫法不只一種，不同學校、不同教材用的不一樣，<b>同一個輸入，第一回合的結果會不同</b>。考題通常會附程式碼或描述（「pivot 取最後一個」「兩個指標從兩端開始」），一定要照題目的寫法追蹤。</p>
+          <h3>Lomuto 版：pivot 取最後一個，一個指標往右掃</h3>
+          <p>pivot = a[hi]。i 標記「≤ pivot 區」a[lo..i] 的最後一格，一開始 i = lo − 1 表示這區是空的。j 從 lo 掃到 hi − 1：遇到 a[j] ≤ pivot，i 先加 1，再把 a[i] 和 a[j] 交換，小的就併進左區。掃完後 a[i + 1] 是第一個 &gt; pivot 的元素，把 pivot 和它交換，pivot 歸位在 i + 1。</p>
+          <p>Lomuto 很好寫、好證明，比較次數固定是區間長度減 1；缺點是交換次數多，而且遇到<b>全部相同</b>的元素時，每個都 ≤ pivot，pivot 被放在最右邊，切成 n − 1 和 0，退化成 O(n²)。</p>
+          <h3>Hoare 原版：回傳分界，pivot 不一定歸位</h3>
+          <p>Hoare 最早提出的版本也是兩個指標從兩端往內掃，但有三個地方和雙指標版不同：i、j 從 lo − 1、hi + 1 出發；交錯時<b>直接回傳 j</b>，不做「pivot 和 a[j] 交換」；所以 pivot 本身可能在交換中被換到別處，回傳時只保證 a[lo..j] ≤ pivot ≤ a[j + 1..hi]。遞迴要寫成 <code>(lo, j)</code> 和 <code>(j + 1, hi)</code>，左段<b>含 j</b>，寫成 j − 1 會漏掉元素。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="quick-sort-three-schemes"></div>
+            <figcaption><b>圖 2</b>：同一個陣列用三種寫法做第一回合。雙指標版和 Lomuto 版的 pivot（綠色）都已歸位，但 Lomuto 取的 pivot 是最後一個 30；Hoare 原版只切出 [0..4] 和 [5..9] 兩段，pivot 45（橘色）被換到最右邊，還沒歸位。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>雙指標版</th><th>Lomuto 版</th><th>Hoare 原版</th></tr></thead>
+              <tbody>
+                <tr><td>pivot</td><td>a[left]</td><td>a[hi]</td><td>a[lo] 的值</td></tr>
+                <tr><td>指標</td><td>i、j 由兩端往內</td><td>i 記小區尾端、j 往右掃</td><td>i、j 由兩端往內</td></tr>
+                <tr><td>回合結束 pivot 歸位？</td><td>是，在 j</td><td>是，在 i + 1</td><td><b>不一定</b></td></tr>
+                <tr><td>遞迴區間</td><td>(left, p − 1)、(p + 1, right)</td><td>(lo, p − 1)、(p + 1, hi)</td><td>(lo, j)、(j + 1, hi)</td></tr>
+                <tr><td>每回合比較次數</td><td>約 m + 1（m 是區間長度）</td><td>剛好 m − 1</td><td>約 m + 2</td></tr>
+                <tr><td>全部相同的元素</td><td>切在中間，O(n log n)</td><td>每次切 n − 1 和 0，O(n²)</td><td>切在中間，O(n log n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：Lomuto 版／Hoare 原版</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Lomuto 版"><div class="code-head">lomutoPartition() 與 quickSortLomuto()</div><pre class="code">int lomutoPartition(int a[], int lo, int hi) {
+  int pivot = a[hi];                           /* 最後一個元素當 pivot */
+  int i = lo - 1;                              /* a[lo..i] 是「≤ pivot 區」 */
+  for (int j = lo; j &lt; hi; j++)
+    if (a[j] &lt;= pivot) {                       /* 找到小的：小於區多一格 */
+      i++;
+      swap(&amp;a[i], &amp;a[j]);
+    }
+  swap(&amp;a[i + 1], &amp;a[hi]);                     /* pivot 放到小於區後面 */
+  return i + 1;
+}
+
+void quickSortLomuto(int a[], int lo, int hi) {
+  if (lo &lt; hi) {
+    int p = lomutoPartition(a, lo, hi);
+    quickSortLomuto(a, lo, p - 1);
+    quickSortLomuto(a, p + 1, hi);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="Hoare 原版"><div class="code-head">hoarePartition() 與 quickSortHoare()</div><pre class="code">int hoarePartition(int a[], int lo, int hi) {
+  int pivot = a[lo];
+  int i = lo - 1, j = hi + 1;
+  while (1) {
+    do j--; while (a[j] &gt; pivot);
+    do i++; while (a[i] &lt; pivot);
+    if (i &lt; j) swap(&amp;a[i], &amp;a[j]);
+    else return j;                             /* a[lo..j] ≤ pivot ≤ a[j+1..hi] */
+  }
+}
+
+void quickSortHoare(int a[], int lo, int hi) {
+  if (lo &lt; hi) {
+    int p = hoarePartition(a, lo, hi);
+    quickSortHoare(a, lo, p);                  /* 左段要含 p */
+    quickSortHoare(a, p + 1, hi);
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>Lomuto 的條件寫 <code>a[j] &lt;= pivot</code> 或 <code>a[j] &lt; pivot</code> 都對，差別只在和 pivot 相等的元素被分到哪一邊，第一回合的結果可能不同；考題給的程式碼寫哪個就照哪個追。</p>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>時間複雜度：切得均不均勻決定一切</h2>
+        <div class="panel prose">
+          <p>每一層遞迴中，所有區間的 partition 加起來會把每個元素都看過一次左右，成本是 cn。總時間 = 每層成本 × 層數，而層數取決於 pivot 切得平不平均。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="quick-sort-recursion-tree"></div>
+            <figcaption><b>圖 3</b>：遞迴樹。(a) pivot 每次剛好是中位數，樹高 log₂n；(b) pivot 每次都是最小或最大值，一層只少一個元素，樹變成一條長 n 的鏈。</figcaption>
+          </figure>
+          <pre class="formula">最好：T(n) = 2T(n/2) + cn　　　→ Θ(n log n)
+最差：T(n) = T(n − 1) + cn　　　→ cn + c(n − 1) + … + c = Θ(n²)
+平均：T(n) = cn + (1/n) Σ [T(k) + T(n − 1 − k)]，k = 0..n − 1　→ Θ(n log n)</pre>
+          <ul>
+            <li><b>最好</b>：主定理 case 2（見 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>）。</li>
+            <li><b>最差</b>：發生在 pivot 每次都是區間的最小或最大值。用「取第一個」或「取最後一個」當 pivot 時，<b>已排序</b>和<b>反向排序</b>的輸入都會觸發；Lomuto 版連<b>全部相同</b>都會。以雙指標版排已排序的 1..n 為例，大小 m 的區間比較 m + 1 次，總共 Σ(m + 1)（m = 2..n）= (n + 1)(n + 2)/2 − 3 次，n = 8 時是 42 次；Lomuto 版是 n(n − 1)/2 = 28 次。</li>
+            <li><b>平均</b>：假設每個元素當 pivot 的機會相同，平均比較次數約 2n ln n ≈ 1.39 n log₂n，只比最好情況多 39%。</li>
+            <li><b>不用剛好對半也很快</b>：就算每次都切成 1 : 9，T(n) = T(n/10) + T(9n/10) + cn 仍是 Θ(n log n)，只是樹高變成 log<sub>10/9</sub> n（約 6.6 倍的 log₂n）。這種不對稱的遞迴式要畫遞迴樹，做法見 <a href="../../algorithms/divide-and-conquer/recurrence-methods.html">Substitution and Recursion-Tree Methods 代入法與遞迴樹</a>的「不平衡的遞迴樹」。只要每次都切掉固定比例，就是 n log n；只有每次只切掉常數個，才會變成 n²。</li>
+          </ul>
+          <p>遞迴呼叫次數也常考：每次 partition 會產生 2 個遞迴呼叫，最外層也算 1 次，所以「呼叫次數 = 2 × partition 次數 + 1」。partition 次數最多 n − 1 次（已排序時，每次只歸位 1 個 pivot）。</p>
+        </div>
+      </section>
+
+      <section id="pivot-choice">
+        <h2>pivot 怎麼選：第一個、隨機、三數中位數</h2>
+        <div class="panel prose">
+          <p>固定取第一個或最後一個最簡單，但實際資料常常是「幾乎排好」的，剛好踩到最差情況。常見的改良：</p>
+          <ul>
+            <li><b>隨機選</b>：在區間內隨機挑一個當 pivot。這樣沒有任何一種「輸入長相」固定會害它變慢，對任何輸入的<b>期望</b>時間都是 O(n log n)；最差 O(n²) 仍然可能，只是機率極低。期望值的證明屬於演算法的 Probabilistic Analysis and Randomized Algorithms 機率分析與隨機化演算法（籌備中）。</li>
+            <li><b><span class="term">Median-of-Three<small>（三數中位數）</small></span></b>：看區間的第一個 a[lo]、中間 a[(lo + hi) / 2]、最後一個 a[hi]，取三個<b>值</b>中排在中間的那個當 pivot。已排序的輸入會挑到真正的中位數，反而切得最平均；只要三個值都不同，它也保證 pivot 不會是區間的最大或最小值。</li>
+          </ul>
+          <p>不管用哪種規則，實作上都是<b>先把選到的 pivot 換到該寫法要的位置</b>（雙指標版、Hoare 版換到 a[left]，Lomuto 版換到 a[hi]），partition 本身一個字都不用改。考題說「取第二個元素當 pivot」也是這樣做：先把第二個和第一個交換，再照常 partition。</p>
+          <p>例：62 17 85 40 51 28 74 93 9，三個候選是 a[0] = 62、a[4] = 51、a[8] = 9，中位數是 51，先和 a[0] 交換再做雙指標 partition，第一回合得到 28 17 9 40 <b>51</b> 62 74 93 85，51 歸位在正中間。已排序的 1..8 用三數中位數只要 4 回合、21 次比較；取第一個要 7 回合、42 次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：三數中位數與 pivot 規則</summary>
+            <div class="code-block">
+              <div class="code-head">medianIndex()、pickPivot() 與 quickSortRule()</div>
+              <pre class="code">int medianIndex(int a[], int x, int y, int z) {   /* 三個位置中，值排在中間的那個 */
+  if ((a[x] &lt;= a[y] &amp;&amp; a[y] &lt;= a[z]) || (a[z] &lt;= a[y] &amp;&amp; a[y] &lt;= a[x])) return y;
+  if ((a[y] &lt;= a[x] &amp;&amp; a[x] &lt;= a[z]) || (a[z] &lt;= a[x] &amp;&amp; a[x] &lt;= a[y])) return x;
+  return z;
+}
+
+int pickPivot(int a[], int lo, int hi, int rule) {  /* rule：0 第一個、1 最後一個、2 三數中位數 */
+  if (rule == 0) return lo;
+  if (rule == 1) return hi;
+  return medianIndex(a, lo, (lo + hi) / 2, hi);
+}
+
+void quickSortRule(int a[], int left, int right, int rule) {
+  if (left &lt; right) {
+    swap(&amp;a[left], &amp;a[pickPivot(a, left, right, rule)]);   /* 換到 a[left] */
+    int p = partition(a, left, right);
+    quickSortRule(a, left, p - 1, rule);
+    quickSortRule(a, p + 1, right, rule);
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="stability-space">
+        <h2>不穩定、空間與遞迴深度</h2>
+        <div class="panel prose">
+          <h3>Quick sort 不穩定</h3>
+          <p><span class="term">Stable<small>（穩定）</small></span>的意思是：key 相同的元素，排序後仍維持原本的先後順序。partition 會做「跳很遠」的交換，把相同的 key 換過頭。最小的例子是 5, 3<sub>a</sub>, 3<sub>b</sub>（兩個 3 用下標區分）：pivot = 5，i 一路走到哨兵，j 停在 3<sub>b</sub>，交錯後 5 和 3<sub>b</sub> 交換，得到 3<sub>b</sub>, 3<sub>a</sub>, 5，兩個 3 的順序反了。</p>
+          <h3>空間：遞迴堆疊</h3>
+          <p>Quick sort 雖然 in-place，但遞迴本身要用堆疊。最差情況遞迴樹是一條長 n 的鏈，深度 n，額外空間 O(n)；平均深度 O(log n)。</p>
+          <p>改良方法是<b>先遞迴小的那一段，大的那段用迴圈接著做</b>（把第二個遞迴呼叫改成迴圈，就是尾遞迴消除）。每次真正遞迴下去的區間大小都不到上一層的一半，所以深度最多 ⌊log₂n⌋ + 1，<b>就算最差情況堆疊也只要 O(log n)</b>。注意它只省空間，時間最差仍是 O(n²)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：quickSortSmallFirst()：先遞迴小的一邊</summary>
+            <div class="code-block">
+              <div class="code-head">quickSortSmallFirst()：堆疊深度 O(log n)</div>
+              <pre class="code">void quickSortSmallFirst(int a[], int left, int right) {
+  while (left &lt; right) {
+    int p = partition(a, left, right);
+    if (p - left &lt; right - p) {                /* 左段比較小 */
+      quickSortSmallFirst(a, left, p - 1);     /* 小的遞迴 */
+      left = p + 1;                            /* 大的用迴圈接著做 */
+    } else {
+      quickSortSmallFirst(a, p + 1, right);
+      right = p - 1;
+    }
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="improvements">
+        <h2>實務改良：小陣列改用 insertion sort</h2>
+        <div class="panel prose">
+          <p>遞迴到很小的區間時，partition 和函式呼叫的額外成本反而比排序本身大。常見做法是區間小於某個門檻（例如 10 個）時，改用 insertion sort：它在 n 很小、或資料幾乎排好時非常快，常數也小。門檻多少要實測，常見落在 5～20。</p>
+          <details class="code-fold">
+            <summary>看程式碼：hybridSort()：小區間改用 insertion sort</summary>
+            <div class="code-block">
+              <div class="code-head">hybridSort() 與 insertionSort()</div>
+              <pre class="code">#define CUTOFF 10
+void insertionSort(int a[], int left, int right) {
+  for (int i = left + 1; i &lt;= right; i++) {
+    int x = a[i], j = i - 1;
+    while (j &gt;= left &amp;&amp; a[j] &gt; x) { a[j + 1] = a[j]; j--; }
+    a[j + 1] = x;
+  }
+}
+
+void hybridSort(int a[], int left, int right) {
+  if (right - left + 1 &lt;= CUTOFF) {            /* 10 個以下：insertion sort 比較快 */
+    insertionSort(a, left, right);
+    return;
+  }
+  int p = partition(a, left, right);
+  hybridSort(a, left, p - 1);
+  hybridSort(a, p + 1, right);
+}</pre>
+            </div>
+          </details>
+          <p>另一種變形是把小區間先留著不排，整個 quick sort 結束後再對整個陣列做一次 insertion sort；這時每個元素離最終位置都不遠，insertion sort 只要接近線性的時間。很多重複 key 的資料還可以用三向分割（分成 &lt;、=、&gt; 三段），相等的整段直接歸位，不用再遞迴。</p>
+        </div>
+      </section>
+
+      <section id="quickselect">
+        <h2>延伸：Quickselect 找第 k 小</h2>
+        <div class="panel prose">
+          <p>partition 完 pivot 在位置 p，它就是這段的第 (p − left + 1) 小。要找第 k 小的元素時，不必把兩邊都排好：k 剛好等於這個名次就找到了；k 比較小只往左段找，比較大只往右段找（k 要扣掉左邊的個數）。每次只走一邊，平均時間 T(n) = T(n/2) + cn = O(n)，最差仍是 O(n²)。保證 O(n) 的 median-of-medians 做法在 Order Statistics 順序統計量與選擇演算法（籌備中）。</p>
+          <p>例：在 38 81 22 48 13 69 93 14 45 58 找第 7 小。第一次 partition 後 38 在位置 3，是第 4 小，往右找第 7 − 4 = 3 小；之後依序以 48、93、58 為 pivot，第 4 次 partition 就找到 <b>58</b>，總共只做 4 次 partition。</p>
+          <details class="code-fold">
+            <summary>看程式碼：quickSelect()</summary>
+            <div class="code-block">
+              <div class="code-head">quickSelect()：第 k 小（k 從 1 開始）</div>
+              <pre class="code">int quickSelect(int a[], int left, int right, int k) {   /* k 從 1 開始 */
+  while (left &lt; right) {
+    int p = partition(a, left, right);
+    int rank = p - left + 1;                   /* pivot 是這一段的第 rank 小 */
+    if (k == rank) return a[p];
+    if (k &lt; rank) right = p - 1;               /* 答案在左段 */
+    else { k -= rank; left = p + 1; }          /* 答案在右段，k 要扣掉左邊的個數 */
+  }
+  return a[left];
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和其他排序比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>最好</th><th>平均</th><th>最差</th><th>額外空間</th><th>穩定</th></tr></thead>
+              <tbody>
+                <tr><td><b>Quick sort</b></td><td>O(n log n)</td><td>O(n log n)</td><td>O(n²)</td><td>O(log n)～O(n)（遞迴）</td><td>否</td></tr>
+                <tr><td>Merge sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n)</td><td>是</td></tr>
+                <tr><td>Heap sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(1)</td><td>否</td></tr>
+                <tr><td>Insertion sort</td><td>O(n)</td><td>O(n²)</td><td>O(n²)</td><td>O(1)</td><td>是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>要<b>保證</b> O(n log n)：選 merge sort 或 heap sort（heap 的操作見 <a href="../tree/heap.html">Heap 堆積</a>；排序本身在 Heap Sort 堆積排序（籌備中））。</li>
+            <li>要<b>穩定</b>：選 merge sort，quick sort 和 heap sort 都不穩定。</li>
+            <li>一般情況要<b>最快</b>、記憶體有限：quick sort，搭配隨機或三數中位數選 pivot、小區間改用 insertion sort。</li>
+          </ul>
+          <p>完整的比較與「比較式排序至少要 Ω(n log n)」的下界證明，會整理在 Sorting Summary and Lower Bound 排序總整理與下界（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>第一回合 partition 後的陣列（雙指標版）</td><td>很常考</td><td>i 找 ≥ pivot、j 找 ≤ pivot，i &lt; j 就交換；交錯後 pivot 和 a[j] 換。列表格逐步記錄</td><td><a class="q-link" href="#q-ccu-114-software-5">例題</a> <a class="q-link" href="#q-ncu-115-software-14">例題</a></td></tr>
+                <tr><td>換 pivot 或換寫法的第一回合</td><td>常考</td><td>選到的 pivot 先換到 a[left]（Lomuto 換到 a[hi]）；先用「左 ≤ pivot ≤ 右」刪掉不合法選項</td><td><a class="q-link" href="#q-ncu-112-software-2">例題</a> <a class="q-link" href="#q-ds-quick-sort-05">例題</a></td></tr>
+                <tr><td>由 partition 結果反推 pivot</td><td>常考</td><td>逐一檢查：左邊全部比它小、右邊全部比它大的才可能是 pivot</td><td><a class="q-link" href="#q-ntu-111-software-9">例題</a></td></tr>
+                <tr><td>最好／最差／平均複雜度與遞迴式</td><td>很常考</td><td>最好 2T(n/2) + cn；最差 T(n − 1) + cn = Θ(n²)；平均 Θ(n log n)</td><td><a class="q-link" href="#q-ntu-111-software-4">例題</a> <a class="q-link" href="#q-ncu-110-software-8">例題</a></td></tr>
+                <tr><td>最差輸入、partition 與呼叫次數</td><td>常考</td><td>取第一個／最後一個時，已排序、反序最差；呼叫次數 = 2 × partition 次數 + 1</td><td><a class="q-link" href="#q-nycu-111-software-25">例題</a> <a class="q-link" href="#q-nycu-113-software-2-6">例題</a></td></tr>
+                <tr><td>計算比較次數</td><td>偶爾</td><td>雙指標版大小 m 的區間約 m + 1 次；Lomuto 剛好 m − 1 次</td><td><a class="q-link" href="#q-ds-quick-sort-07">例題</a> <a class="q-link" href="#q-nycu-113-software-2-5">例題</a></td></tr>
+                <tr><td>程式填空、讀程式</td><td>常考</td><td>認出是哪一種 partition；遞迴區間不含 pivot（Hoare 原版例外）；right 是最後一個索引</td><td><a class="q-link" href="#q-ncku-111-software-9">例題</a> <a class="q-link" href="#q-nycu-113-software-2-4">例題</a></td></tr>
+                <tr><td>pivot 選擇策略、三數中位數</td><td>偶爾</td><td>隨機 pivot 讓期望 O(n log n) 與輸入無關；三數中位數取三個值的中間值</td><td><a class="q-link" href="#q-ntu-115-software-11">例題</a> <a class="q-link" href="#q-ds-quick-sort-06">例題</a></td></tr>
+                <tr><td>穩定性、分治分類等觀念</td><td>偶爾</td><td>不穩定（遠距離交換）；屬於分治，工作在「切」</td><td><a class="q-link" href="#q-ccu-115-software-16">例題</a> <a class="q-link" href="#q-nycu-110-software-10">例題</a></td></tr>
+                <tr><td>遞迴深度與空間</td><td>偶爾</td><td>最差深度 n；先遞迴小的一邊，深度 ≤ ⌊log₂n⌋ + 1</td><td><a class="q-link" href="#q-ds-quick-sort-08">例題</a></td></tr>
+                <tr><td>重複元素與不平衡切割</td><td>偶爾</td><td>Lomuto 遇到全相同退化；固定比例切割仍是 n log n</td><td><a class="q-link" href="#q-ds-quick-sort-09">例題</a> <a class="q-link" href="#q-ds-quick-sort-11">例題</a></td></tr>
+                <tr><td>Quickselect 第 k 小</td><td>偶爾</td><td>pivot 名次 = p − left + 1，只往一邊走，往右時 k 扣掉左邊個數</td><td><a class="q-link" href="#q-ds-quick-sort-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一個 pivot，第一回合的結果只有一種</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 雙指標版、Lomuto、Hoare 的結果都不同，要照題目給的程式或描述追蹤；不確定時先用「左 ≤ pivot ≤ 右」刪選項</span> <a class="q-link" href="#q-ncu-112-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Quick sort 叫「快速」，所以一定是 O(n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均才是 O(n log n)，最差 O(n²)；問 worst case 要答 n²</span> <a class="q-link" href="#q-ntu-111-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有已排序的輸入才會最差</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反向排序也是；Lomuto 版遇到全部相同的元素也會每次切成 n − 1 和 0</span> <a class="q-link" href="#q-nycu-111-software-25">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞迴寫成 quickSort(a, left, p) 和 quickSort(a, p, right)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> pivot 已歸位，兩段都不含 p：(left, p − 1)、(p + 1, right)；只有 Hoare 原版是 (lo, j)、(j + 1, hi)</span> <a class="q-link" href="#q-ncku-111-software-9">例題</a> <a class="q-link" href="#q-ds-quick-sort-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 陣列有 n 個元素，就呼叫 quickSort(a, 0, n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> right 是最後一個元素的索引，要傳 n − 1；a[n] 是哨兵的位置</span> <a class="q-link" href="#q-nycu-113-software-2-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 相同的 key 不會被交換，所以 quick sort 是穩定的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> partition 會遠距離交換，5, 3a, 3b 排完變 3b, 3a, 5，不穩定</span> <a class="q-link" href="#q-ccu-115-software-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Quick sort 是 in-place，所以額外空間 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 遞迴堆疊最差深度 n；先遞迴小的一邊才能壓到 O(log n)</span> <a class="q-link" href="#q-ds-quick-sort-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三數中位數就是取中間位置 a[(lo + hi) / 2]</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是看 a[lo]、a[mid]、a[hi] 三個值，取大小排在中間的那個</span> <a class="q-link" href="#q-ds-quick-sort-06">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="quick-sort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz-core.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz/data-structures/quick-sort.js?v=a20dd832"></script>
+</body>
+</html>

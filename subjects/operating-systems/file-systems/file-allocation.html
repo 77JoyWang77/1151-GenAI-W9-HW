@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Allocation Methods 檔案配置方法與 inode · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="四種檔案配置方法、inode 最大檔案與 offset 的 I/O 次數、bit vector 等空閒空間管理">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a20dd832">
+  <script src="../../../assets/js/theme.js?v=a20dd832"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="file-systems" data-chno="9" data-topic="operating-systems/file-systems/file-allocation" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch9 File Systems 檔案系統 › Allocation Methods 檔案配置方法與 inode</nav>
+      <div class="topic-head">
+        <h1>Allocation Methods 檔案配置方法與 inode<small>檔案的 block 放在磁碟哪裡：contiguous、linked、FAT、indexed 的取捨，inode 的多層間接指標與 I/O 次數計算，以及空閒空間怎麼記</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 File Systems</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">contiguous / linked / indexed</span>
+          <span class="chip">FAT</span>
+          <span class="chip">inode</span>
+          <span class="chip">free-space management</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要配置方法</h2>
+        <div class="panel prose">
+          <p>磁碟（或 SSD）對作業系統來說只是一長串編了號的 <span class="term">Block<small>（區塊）</small></span>，每塊固定大小，例如 4 KB。使用者看到的檔案卻是一段連續的位元組：「報告.docx 的第 10,000 個 byte」。檔案系統要負責把「檔案的第幾塊」對到「磁碟的第幾號 block」，這件事就是 <span class="term">Allocation Method<small>（配置方法）</small></span>：檔案的資料要放在磁碟的哪些 block、位置要記在哪裡。</p>
+          <p>好的配置方法要同時顧到三件事，而它們會互相拉扯：</p>
+          <ul>
+            <li><b>空間利用</b>：零散的空閒 block 能不能用上，會不會出現「空間夠卻放不下」的碎片。</li>
+            <li><b>存取速度</b>：循序讀整個檔案快不快；隨機跳到第 k 塊要讀幾次磁碟。磁碟一次 I/O 是毫秒等級，比記憶體慢十萬倍，所以考題最愛問「要讀幾個 block」。</li>
+            <li><b>檔案能不能長大</b>：建立時不知道最後會多大，之後追加資料方不方便。</li>
+          </ul>
+          <p>本頁依序講三種基本做法：<b>contiguous（連續）</b>、<b>linked（鏈結，含 FAT）</b>、<b>indexed（索引）</b>，再看 UNIX 怎麼把 indexed 做成 <b>inode 的多層間接指標</b>，最後是「哪些 block 是空的」要怎麼記，也就是 free-space management。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 檔案的屬性、目錄怎麼把名字對到 inode、inode table 放在哪裡怎麼算，見 <a href="file-system-interface.html#file-concept">File-System Interface 的檔案屬性與 FCB</a>；本頁只講 inode 裡「資料 block 的位置」那一部分。磁碟一次存取要花多少時間（seek、旋轉延遲），見 <a href="../storage/disk-scheduling.html#access-time">Disk Scheduling 的存取時間</a>。</p></div>
+        </div>
+      </section>
+
+      <section id="contiguous">
+        <h2>Contiguous Allocation：連續配置</h2>
+        <div class="panel prose">
+          <p><span class="term">Contiguous Allocation<small>（連續配置）</small></span>讓每個檔案佔用磁碟上一段<b>連續</b>的 block。目錄項只要記兩個數字：起點 <code>start</code> 和長度 <code>length</code>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="file-allocation-contiguous"></div>
+            <figcaption><b>圖 1</b>：四個檔案連續排放，目錄只記 (start, length)。C 的第 2 塊直接算出是 9 + 2 = 11；但空閒的 7 塊被切成 2、2、2、1 的小洞，要 3 塊的新檔案放不進去。</figcaption>
+          </figure>
+          <h3>優點：最快，循序和隨機都快</h3>
+          <ul>
+            <li><b>隨機存取第 k 塊</b>：位置 = start + k，算一下就知道，只讀 <b>1</b> 個 block。</li>
+            <li><b>循序讀整個檔案</b>：block 一個接一個，讀寫頭幾乎不用 seek，速度最接近磁碟的極限。</li>
+          </ul>
+          <h3>缺點：碎片、檔案難長大</h3>
+          <ul>
+            <li><span class="term">External Fragmentation<small>（外部碎片）</small></span>：檔案來來去去之後，空閒空間被切成很多小洞，<b>加起來夠、卻沒有一段連續夠長</b>。找洞的策略和記憶體一樣有 first fit、best fit、worst fit，問題的本質也相同，見 Contiguous Allocation, Fragmentation and Segmentation 連續配置、碎片與分段（籌備中）。解法是 <b>compaction</b>（把檔案搬緊，空出一大段），但很花時間。</li>
+            <li><b>要事先知道檔案大小</b>：建立時就得決定要幾塊。估太小，之後長大時後面若被別的檔案佔住，只能整個搬走；估太大，預留的空間一直空著也是浪費。</li>
+          </ul>
+          <p>折衷版是 <span class="term">Extent-Based<small>（以 extent 為單位）</small></span>配置：先給一段連續空間（一個 extent），不夠時再加一段，檔案由好幾個 extent 組成，目錄或 inode 記每個 extent 的 (start, length)。ext4、NTFS、XFS 都用 extent。</p>
+          <p>不管哪種配置，空間都以 block 為單位給，檔案的最後一塊通常用不滿，這叫 <span class="term">Internal Fragmentation<small>（內部碎片）</small></span>：<b>配置的粒度和要求的大小不吻合</b>。例如 10,000 bytes 的檔案用 4 KB block 要 3 塊（12,288 bytes），浪費 2,288 bytes；平均每個檔案浪費半個 block。linked 和 indexed 沒有外部碎片，但內部碎片照樣有。</p>
+          <details class="code-fold">
+            <summary>看程式碼：contigBlock()：第 k 塊的位置</summary>
+            <div class="code-block">
+              <div class="code-head">contigBlock()：start + k</div>
+              <pre class="code">int contigBlock(int start, int length, int k) {
+  if (k &lt; 0 || k &gt;= length) return NIL;   /* 超出檔案範圍 */
+  diskReads++;                            /* 只讀目標那一塊 */
+  return start + k;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="linked">
+        <h2>Linked Allocation 與 FAT</h2>
+        <div class="panel prose">
+          <p><span class="term">Linked Allocation<small>（鏈結配置）</small></span>把檔案的 block 串成一條 linked list：每個 block 的尾端留幾個 byte 存「下一塊的編號」，最後一塊存 −1（NIL）。目錄項記第一塊和最後一塊。block 可以散在磁碟任何地方，所以：</p>
+          <ul>
+            <li><b>沒有外部碎片</b>：任何一個空閒 block 都能用。</li>
+            <li><b>檔案隨時能長大</b>：從空閒串列拿一塊，接到尾端即可，不必事先宣告大小。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="file-allocation-linked-fat"></div>
+            <figcaption><b>圖 2</b>：同一個檔案 9 → 16 → 1 → 10 → 25。(a) linked 把指標寫在每個 block 裡，要找第 3 塊得先讀 #9、#16、#1；(b) FAT 把指標集中成表，第 b 格存 block b 的下一塊，放在記憶體裡查。</figcaption>
+          </figure>
+          <h3>代價：只適合循序存取</h3>
+          <ul>
+            <li><b>隨機存取第 k 塊要讀 k + 1 塊</b>：第 k 塊的位置寫在第 k − 1 塊裡，第 k − 1 塊的位置又寫在第 k − 2 塊裡……只能從頭一塊一塊讀。512 塊的檔案要讀第 239 塊，得讀 240 個 block。</li>
+            <li><b>指標佔空間</b>：block 512 bytes、指標 4 bytes 時，每塊只剩 508 bytes 放資料，約 0.8% 是指標。所以「檔案的第 2,000 個 byte」在第 ⌊2000 ÷ 508⌋ = 3 塊，不是 ⌊2000 ÷ 512⌋。把幾個 block 綁成一個 <span class="term">Cluster<small>（叢集）</small></span>一起配置，每個 cluster 只要一個指標，指標比例和走串列的步數都變小，代價是最後一個 cluster 用不滿的內部碎片變大。</li>
+            <li><b>可靠度差</b>：中間某一塊的指標壞掉，後面整串都找不到了。</li>
+          </ul>
+          <h3>FAT：把指標集中成一張表</h3>
+          <p><span class="term">File Allocation Table<small>（檔案配置表，FAT）</small></span>是 linked allocation 的變形，MS-DOS 與 USB 隨身碟常用。磁碟開頭放一張表，<b>每個 block 一格、用 block 編號當索引</b>，第 b 格存「block b 的下一塊」，檔尾存 EOF 記號，空閒 block 存 0。目錄項只記第一塊。</p>
+          <ul>
+            <li>FAT 小到可以整張讀進記憶體（快取）。找第 k 塊時沿著表走 k 格都在記憶體裡，<b>磁碟只讀 1 次</b>，隨機存取變快很多。</li>
+            <li>FAT 沒快取時，每查一格可能就要讀一次磁碟上的 FAT，而且 FAT 在磁碟開頭，讀寫頭得在 FAT 和資料之間來回跑。</li>
+            <li>表的大小 = block 數 × 每格大小。64 GB 的磁碟、4 KB block 有 2<sup>24</sup> 個 block，每格 4 bytes 就要 64 MB，磁碟越大表越大，這是 FAT 不適合大磁碟的原因。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：存取第 k 塊（linked／FAT）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Linked"><div class="code-head">linkedBlock()：沿著 block 裡的指標走</div><pre class="code">int linkedBlock(int start, int k) {
+  int b = start;
+  for (int i = 0; i &lt; k; i++) {
+    if (b == NIL) return NIL;
+    diskReads++;                          /* 讀進 block b 才知道下一塊在哪 */
+    b = nextPtr[b];
+  }
+  if (b != NIL) diskReads++;              /* 讀目標那一塊 */
+  return b;
+}</pre></div>
+              <div class="code-block" data-tab="FAT"><div class="code-head">fatBlock()：在記憶體裡查 FAT</div><pre class="code">int fatBlock(int start, int k) {
+  int b = start;
+  for (int i = 0; i &lt; k &amp;&amp; b != NIL; i++)
+    b = fat[b];                           /* 查表在記憶體，不用讀磁碟 */
+  if (b != NIL) diskReads++;              /* 只讀目標那一塊 */
+  return b;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="indexed">
+        <h2>Indexed Allocation：索引配置</h2>
+        <div class="panel prose">
+          <p>linked 慢在「位置分散在每個 block 裡」。<span class="term">Indexed Allocation<small>（索引配置）</small></span>把一個檔案所有 data block 的位置集中到一個專屬的 <span class="term">Index Block<small>（索引區塊）</small></span>：第 i 項就是檔案第 i 塊的磁碟位置。目錄項只記 index block 在哪。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="file-allocation-indexed"></div>
+            <figcaption><b>圖 3</b>：index block #19 依序存著 5 個 data block 的位置；存取第 3 塊時讀 index block、看第 [3] 項 = 10，再讀 #10，共 2 次。</figcaption>
+          </figure>
+          <ul>
+            <li><b>隨機存取第 k 塊：2 次</b>（讀 index block、讀 data block），和 k 無關；index block 已經快取在記憶體時只要 1 次。這就是它適合<b>隨機存取的大檔案</b>的原因。</li>
+            <li><b>沒有外部碎片</b>，檔案長大時只要多拿一塊、在 index block 加一項。</li>
+            <li><b>代價是 index block 本身</b>：就算檔案只有 1 塊，也要一整個 index block，多數項是空的。小檔案很多時，這個浪費比 linked 的指標大得多。</li>
+          </ul>
+          <h3>一個 index block 不夠時</h3>
+          <p>一個 index block 能放的指標數是 <b>N = block 大小 ÷ 指標大小</b>。block 1 KB、指標 4 bytes 時 N = 256，單層 index 最大只能放 256 × 1 KB = 256 KB 的檔案。要放更大的檔案有三種做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>怎麼做</th><th>最大檔案（block 1 KB、指標 4 B，N = 256）</th><th>存取第 k 塊</th></tr></thead>
+              <tbody>
+                <tr><td>Linked scheme</td><td>index block 串起來：每個 index block 的最後一項指向下一個 index block</td><td>不限（每個 index block 只剩 255 項給資料）</td><td>要先走過 ⌊k ÷ 255⌋ 個 index block，越後面越慢</td></tr>
+                <tr><td>Multilevel index</td><td>第一層 index block 的每一項指向第二層 index block，第二層才指向資料</td><td>兩層：256<sup>2</sup> × 1 KB = 64 MB，每多一層再乘 256</td><td>幾層就讀幾個 index block，再加 1 個 data block</td></tr>
+                <tr><td>Combined scheme</td><td>小檔案用直接指標，大檔案才用多層間接，UNIX inode 的做法（下一節）</td><td>見下一節</td><td>依 k 落在哪一層而定</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：indexedBlock()：查 index block 的第 k 項</summary>
+            <div class="code-block">
+              <div class="code-head">indexedBlock()：2 次磁碟讀取</div>
+              <pre class="code">int indexedBlock(const int index[], int nEntries, int k) {
+  if (k &lt; 0 || k &gt;= nEntries) return NIL;
+  diskReads++;                            /* 第 1 次：讀 index block */
+  int b = index[k];                       /* 第 k 項就是第 k 塊的位置 */
+  diskReads++;                            /* 第 2 次：讀 data block */
+  return b;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="inode">
+        <h2>UNIX inode：direct 與多層 indirect</h2>
+        <div class="panel prose">
+          <p>實際上大多數檔案都很小，少數檔案很大。UNIX 的 <span class="term">inode<small>（索引節點）</small></span>針對這個現象用 combined scheme：inode 裡放一小排指標，分成四種：</p>
+          <ul>
+            <li><span class="term">Direct Block<small>（直接指標）</small></span>：例如 12 個，每個直接指向 data block。小檔案只用到這裡，讀 inode 之後一次就拿到資料。</li>
+            <li><span class="term">Single Indirect<small>（單層間接）</small></span>：指向一個 index block，裡面 N 個指標各指向 data block，多涵蓋 N 塊。</li>
+            <li><span class="term">Double Indirect<small>（雙層間接）</small></span>：指向一個 index block，它的 N 項各指向一個 index block，再各指向 N 個 data block，多涵蓋 N<sup>2</sup> 塊。</li>
+            <li><span class="term">Triple Indirect<small>（三層間接）</small></span>：再多一層，多涵蓋 N<sup>3</sup> 塊。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="file-allocation-inode-tree"></div>
+            <figcaption><b>圖 4</b>：inode 的指標結構。綠色是 data block，藍色是 index block；越下面的指標要經過越多層 index block，但涵蓋的 block 數每層乘 N。</figcaption>
+          </figure>
+          <h3>最大檔案大小</h3>
+          <pre class="formula">N = block 大小 ÷ 指標大小
+最大檔案 = (direct 數 + N + N² + N³) × block 大小</pre>
+          <p>例：block 4 KB、指標 4 bytes、12 個 direct。N = 4096 ÷ 4 = 1024 = 2<sup>10</sup>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指標</th><th>data block 數</th><th>容量</th><th>邏輯 block 範圍</th></tr></thead>
+              <tbody>
+                <tr><td>12 個 direct</td><td>12</td><td>48 KB</td><td>0 ～ 11</td></tr>
+                <tr><td>single</td><td>2<sup>10</sup> = 1,024</td><td>4 MB</td><td>12 ～ 1,035</td></tr>
+                <tr><td>double</td><td>2<sup>20</sup> = 1,048,576</td><td>4 GB</td><td>1,036 ～ 1,049,611</td></tr>
+                <tr><td>triple</td><td>2<sup>30</sup></td><td>4 TB</td><td>1,049,612 ～ 1,074,791,435</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>合計 4 TB + 4 GB + 4 MB + 48 KB ≈ 4 TB，<b>99.9% 的容量來自最後一層</b>，所以估算「大約多大」時只看最後一層就好。也因此 block 大小加倍時，最大檔案不是加倍：N 也跟著加倍，N<sup>3</sup> × B 變成 2<sup>3</sup> × 2 = 16 倍。</p>
+          <p>兩個常見的陷阱問法：<b>最小的檔案</b>是 0 bytes（空檔案只有 inode，不配置任何 data block）；問「最大檔案需要幾個 block」時，要寫清楚只算 data block，還是連 index block 也算（single 1 個、double 1 + N 個、triple 1 + N + N<sup>2</sup> 個）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：maxFileSize()：最大檔案大小</summary>
+            <div class="code-block">
+              <div class="code-head">maxFileSize()：(D + N + N² + N³) × B</div>
+              <pre class="code">typedef struct {
+  long long B;     /* block 大小（bytes） */
+  long long p;     /* 指標大小（bytes） */
+  long long D;     /* direct 指標個數 */
+} Inode;
+
+long long maxFileSize(Inode f) {
+  long long N = f.B / f.p;                /* 一個 index block 放幾個指標 */
+  long long blocks = f.D + N + N * N + N * N * N;
+  return blocks * f.B;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="offset-io">
+        <h2>存取某個 byte 要幾次磁碟 I/O</h2>
+        <div class="panel prose">
+          <p>考題最常見的計算：給 block 大小、指標大小、direct 個數和一個 byte offset，問它落在哪一層、要讀幾次磁碟。步驟固定：</p>
+          <ol>
+            <li><b>算邏輯 block 編號</b>：n = ⌊offset ÷ B⌋（從 0 起算），餘數是塊內位置。</li>
+            <li><b>由小到大判斷落在哪一層</b>：n &lt; D 是 direct；否則 n 扣掉 D，再和 N 比，小於 N 就在 single；否則扣掉 N，和 N<sup>2</sup> 比……<b>每換一層都要先扣掉前面各層涵蓋的 block 數</b>。</li>
+            <li><b>算每層 index block 裡的第幾項</b>：扣完之後的 n 寫成 N 進位，每一位就是每一層要查的項。</li>
+            <li><b>數 I/O</b>：direct 是 1 次（data），single 2 次，double 3 次，triple 4 次；inode 不在記憶體時再加 1 次。</li>
+          </ol>
+          <p>例：block 4 KB、指標 4 B、12 個 direct（N = 1024），offset = 8 MB = 8,388,608：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>計算</th><th>結論</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>n = 8,388,608 ÷ 4,096 = 2,048，餘 0</td><td>第 2,048 塊的第 0 個 byte</td></tr>
+                <tr><td>2</td><td>2,048 ≥ 12 → 扣掉得 2,036；2,036 ≥ 1,024 → 扣掉得 1,012；1,012 &lt; 1,024<sup>2</sup></td><td>落在 double indirect</td></tr>
+                <tr><td>3</td><td>1,012 = 0 × 1,024 + 1,012</td><td>第 1 層取 [0]，第 2 層取 [1012]</td></tr>
+                <tr><td>4</td><td>2 個 index block + 1 個 data block</td><td>3 次（inode 要讀時 4 次）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較一下其他位置：offset 40,000 在第 9 塊，direct，1 次；offset 48 KB（= 49,152）剛好是第 12 塊，也就是 single 的第一塊，2 次；offset 5 GB 在第 1,310,720 塊，triple 的 [0][254][1012]，4 次。同一個檔案，越後面的資料要讀越多次，但前 48 KB 永遠只要 1 次，這正是 inode 偏袒小檔案的設計。</p>
+          <details class="code-fold">
+            <summary>看程式碼：inodeLookup()：offset 落在哪一層、要幾次 I/O</summary>
+            <div class="code-block">
+              <div class="code-head">inodeLookup()：inode 已在記憶體</div>
+              <pre class="code">int inodeLookup(Inode f, long long offset, int path[3]) {
+  long long N = f.B / f.p;
+  long long n = offset / f.B;             /* 第幾個邏輯 block */
+  if (n &lt; f.D) return 1;                  /* direct：直接讀 data block */
+  n -= f.D;
+  long long span = N;                     /* 這一層能涵蓋幾個 block */
+  for (int level = 1; level &lt;= 3; level++) {
+    if (n &lt; span) {
+      for (int i = level - 1; i &gt;= 0; i--) {
+        path[i] = (int)(n % N);           /* 每層 index block 裡的第幾項 */
+        n /= N;
+      }
+      return level + 1;                   /* level 個 index block + 1 個 data block */
+    }
+    n -= span;                            /* 跳過這一層，換下一層 */
+    span *= N;
+  }
+  return -1;                              /* 超過最大檔案大小 */
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="file-allocation-inode"></div>
+        <div class="panel prose">
+          <p>操作方式：輸入 block 大小、指標大小（bytes）、direct 個數和 offset（可寫 49152、48K、8M、5G），按「計算」。上方是 inode，右邊依序出現每一層讀到的 index block 和最後的 data block，藍色是正在讀、青色是讀過；下方的範圍條顯示 n 正在和哪一段比較、哪些段被跳過。最下面一行累計 I/O 次數。「inode：已在記憶體／要先讀」切換要不要把讀 inode 那一次算進去。「例：超過上限」用 1 KB block、10 個 direct，offset 20 GB 超過最大的約 16 GB，看三層都裝不下時的結果。</p>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>四種方法比較：存取第 k 塊要讀幾次</h2>
+        <div class="panel prose">
+          <p>把同一個檔案用四種方法放在同一顆磁碟上，存取第 k 塊（從 0 起算）要讀的 block 數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>目錄項記什麼</th><th>第 k 塊讀幾次</th><th>外部碎片</th><th>檔案長大</th><th>適合</th></tr></thead>
+              <tbody>
+                <tr><td>Contiguous</td><td>start、length</td><td>1</td><td>有</td><td>困難</td><td>循序、隨機都快；唯讀媒體（光碟）</td></tr>
+                <tr><td>Linked</td><td>start、end</td><td>k + 1</td><td>無</td><td>容易</td><td>只做循序存取的檔案</td></tr>
+                <tr><td>FAT</td><td>start</td><td>1（FAT 在記憶體）</td><td>無</td><td>容易</td><td>小容量裝置（隨身碟、記憶卡）</td></tr>
+                <tr><td>Indexed</td><td>index block</td><td>2（index 在記憶體時 1）</td><td>無</td><td>容易</td><td>隨機存取的大檔案</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有些系統依用途混用：宣告為循序存取的檔案用 linked，宣告為直接存取的用 contiguous（事先給最大長度），或小檔案用 contiguous、長大後改成 indexed。另外，不管用哪種方法，同一個檔案的 block 散得越開，讀整個檔案時每塊都要多付一次 seek 和旋轉延遲；這種時間計算見 <a href="../storage/disk-scheduling.html#access-time">Disk Scheduling 的存取時間</a>。</p>
+        </div>
+        <div class="viz" data-viz="file-allocation-methods"></div>
+        <div class="panel prose">
+          <p>操作方式：磁碟有 32 個 block，灰色是其他檔案、虛線框是空閒。選一種方法，輸入檔案長度（1～12 塊）和要存取的第 k 塊。第一步先顯示配置結果（紫色），接著一步一步讀 block，下方「讀取順序」列出真的讀了哪些 block。FAT 模式下面會多一張 FAT，查表時亮的是 FAT 格子而不是磁碟。「例：連續放不下」要放 7 塊，空閒共 18 塊，最長的空洞卻只有 5 塊，看外部碎片怎麼讓 contiguous 失敗。</p>
+        </div>
+      </section>
+
+      <section id="free-space">
+        <h2>Free-Space Management：空閒空間管理</h2>
+        <div class="panel prose">
+          <p>配置新 block 前，要先知道哪些 block 是空的。檔案系統維護一份 <span class="term">Free-Space List<small>（空閒空間串列）</small></span>，名字叫串列，實作卻不一定是串列，常見四種：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="file-allocation-free-space"></div>
+            <figcaption><b>圖 5</b>：同一組空閒 block 用四種方式記錄。(a) 每塊一個 bit；(b) 空閒 block 自己串起來；(c) 一塊記 n 個位址；(d) 只記每段連續空間的起點與長度。</figcaption>
+          </figure>
+          <h3>Bit vector（bitmap）</h3>
+          <p>每個 block 用 1 個 bit 表示，常見慣例是 1 = 空閒、0 = 已用（題目會說明，照題目）。找第一個空 block 時，以 word 為單位掃描：整個 word 是 0 就代表這 32 塊全滿，一次跳過；遇到不是 0 的 word，再找第一個 1 的位置，區塊編號 = 前面的 word 數 × 每個 word 的位元數 + 位元位置。現代 CPU 有「找第一個 1」的指令，所以很快。</p>
+          <pre class="formula">bit vector 大小 = 磁碟 block 總數 bits = (磁碟大小 ÷ block 大小) ÷ 8 bytes</pre>
+          <p>例：1 TB 磁碟、4 KB block 有 2<sup>40</sup> ÷ 2<sup>12</sup> = 2<sup>28</sup> 個 block，bit vector 是 2<sup>28</sup> bits = 32 MB。<b>大小只看總 block 數，和目前空了多少無關</b>。它要放在記憶體裡才快，磁碟越大越吃記憶體；把 block 綁成 cluster 可以按比例縮小。</p>
+          <h3>Linked list</h3>
+          <p>把所有空閒 block 串起來，每個空閒 block 存下一個空閒 block 的編號，記憶體只要記第一個。不浪費額外空間（指標就存在空閒 block 裡），配置時拿開頭那一塊即可；缺點是要走訪整條串列得一塊一塊讀磁碟，很慢，好在這件事不常做。FAT 系統不需要另外的串列：FAT 裡值為 0 的格子就是空閒 block。</p>
+          <h3>Grouping</h3>
+          <p>第一個空閒 block 存 n 個空閒 block 的位址，前 n − 1 個真的空著，第 n 個存著下一組的 n 個位址。讀一個 block 就拿到一大批空閒位址，要一次找很多個空 block 時比 linked list 快得多。</p>
+          <h3>Counting</h3>
+          <p>空間常常是一整段連續被配置、被釋放（尤其是 contiguous 或 extent），所以只記 (第一塊, 連續幾塊)。連續的段越長，紀錄越少；這些紀錄可以用平衡樹組織，快速找到夠大的一段。ZFS 的 <span class="term">Space Map<small>（空間對映）</small></span>把配置與釋放的動作以 counting 格式記成 log，用到時才整理進記憶體裡的樹。</p>
+          <h3>SSD 與 NVM：釋放 block 還要告訴裝置</h3>
+          <p>flash 不能原地覆寫，要先抹除才能再寫（見 <a href="../storage/disk-scheduling.html#ssd">Disk Scheduling 的 SSD 與 NVM</a>）。檔案系統只在自己的 free list 標記「空閒」，裝置並不知道那些資料已經沒用，垃圾回收時還會白白搬動它們。所以刪除檔案後，OS 要用 <b>TRIM</b>（ATA）或 unallocate（NVMe）通知裝置哪些頁可以抹除；只有 free list 不夠。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bit vector：找第一個空 block、算大小</summary>
+            <div class="code-block">
+              <div class="code-head">firstFree()、bitmapBytes()</div>
+              <pre class="code">int firstFree(const unsigned int map[], int words) {
+  for (int w = 0; w &lt; words; w++) {
+    if (map[w] == 0) continue;            /* 整個 word 都被用掉，跳過 32 塊 */
+    for (int bit = 0; bit &lt; 32; bit++)
+      if (map[w] &amp; (1u &lt;&lt; bit))
+        return w * 32 + bit;              /* 區塊編號 = word 數 × 32 + 位移 */
+  }
+  return NIL;                             /* 沒有空 block */
+}
+
+long long bitmapBytes(long long diskBytes, long long blockBytes) {
+  long long nBlocks = diskBytes / blockBytes;   /* 每個 block 一個 bit */
+  return nBlocks / 8;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="directory-performance">
+        <h2>目錄實作、快取與一致性</h2>
+        <div class="panel prose">
+          <p>配置方法決定資料怎麼放；檔案系統整體的速度和可靠度還和下面幾件事有關，考題常和配置方法混在一起出，這裡簡短整理，細節連到相關頁面。</p>
+          <ul>
+            <li><b>目錄的實作</b>：最簡單是 <b>linear list</b>，每項是 (檔名, inode 編號)，找檔案要線性搜尋，建立前也得先搜一遍確認沒有同名，目錄大時很慢。改用 <b>hash table</b> 以檔名雜湊直接找到項目，搜尋近乎 O(1)，但要處理碰撞，表大小固定時目錄長大要重新雜湊；也可以用 B+ tree（NTFS、ext4 的 htree）兼顧排序列出。</li>
+            <li><b>快取</b>：讀過的 block 留在記憶體。早期的 buffer cache（以 block 為單位）和虛擬記憶體的 page cache 各存一份，叫 double caching；把兩者合併成同一個 page cache 就是 unified virtual memory，見 <a href="file-system-interface.html#memory-mapped">File-System Interface 的 Memory-Mapped File 與 Page Cache</a>。</li>
+            <li><b>當機一致性</b>：建立檔案要改 bitmap、inode、目錄好幾處，寫到一半當機會不一致。原則是先寫被指向的東西（data → inode → 目錄項）；<b>journaling（log-based）file system</b> 把一次 metadata 修改當成 transaction 先寫進 log，當機後重播或放棄，不必用 fsck 掃整顆磁碟，見 <a href="file-system-interface.html#write-order">File-System Interface 的寫入順序與當機一致性</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>三種配置的優缺點判斷</td><td>很常考</td><td>contiguous：快但有外部碎片、難長大；linked：無外部碎片、只適合循序；indexed：適合隨機大檔、浪費 index block</td><td><a class="q-link" href="#q-ntu-112-hardware-12">例題</a> <a class="q-link" href="#q-nycu-110-hardware-3">例題</a> <a class="q-link" href="#q-os-file-allocation-01">例題</a></td></tr>
+              <tr><td>最大檔案大小（多層 index、inode）</td><td>很常考</td><td>N = B ÷ p → (D + N + N² + N³) × B；寫成 2 的次方再相加；問「幾個 block」時註明是否含 index block</td><td><a class="q-link" href="#q-nycu-111-hardware-9">例題</a> <a class="q-link" href="#q-ccu-110-hardware-5">例題</a> <a class="q-link" href="#q-nsysu-110-software-4">例題</a> <a class="q-link" href="#q-nsysu-111-software-5">例題</a> <a class="q-link" href="#q-os-file-allocation-09">例題</a></td></tr>
+              <tr><td>存取第 k 塊要讀幾個 block</td><td>常考</td><td>contiguous 1、linked k + 1、indexed 2、FAT 在記憶體時 1；index block 串接時要先走過前面的 index block</td><td><a class="q-link" href="#q-nycu-111-hardware-8">例題</a> <a class="q-link" href="#q-os-file-allocation-11">例題</a></td></tr>
+              <tr><td>byte offset 落在哪一層、幾次 I/O</td><td>常考</td><td>n = ⌊offset ÷ B⌋ → 依序扣掉 D、N、N² 判斷層 → 寫成 N 進位得各層索引 → 層數 + 1（inode 要讀再 + 1）</td><td><a class="q-link" href="#q-os-file-allocation-05">例題</a> <a class="q-link" href="#q-os-file-allocation-09">例題</a></td></tr>
+              <tr><td>指標開銷、每塊有效資料量</td><td>偶爾</td><td>linked 每塊放 B − p bytes；cluster 讓指標比例除以 cluster 大小；indexed 每 N 個 data block 多 1 個 index block</td><td><a class="q-link" href="#q-ntu-115-hardware-13">例題</a> <a class="q-link" href="#q-os-file-allocation-06">例題</a></td></tr>
+              <tr><td>FAT 的結構與大小</td><td>常考</td><td>每個 block 一格、以 block 編號為索引、內容是下一塊；大小 = block 數 × 每格大小</td><td><a class="q-link" href="#q-ncku-112-hardware-1-3">例題</a> <a class="q-link" href="#q-os-file-allocation-02">例題</a> <a class="q-link" href="#q-os-file-allocation-07">例題</a></td></tr>
+              <tr><td>Free-space 管理</td><td>常考</td><td>bit vector 大小 = 總 block 數 bits；找第一個 1；grouping 一次拿 n 個；counting 適合連續段；flash 要 TRIM</td><td><a class="q-link" href="#q-ntu-112-hardware-12">例題</a> <a class="q-link" href="#q-os-file-allocation-03">例題</a> <a class="q-link" href="#q-os-file-allocation-04">例題</a> <a class="q-link" href="#q-os-file-allocation-08">例題</a> <a class="q-link" href="#q-os-file-allocation-12">例題</a></td></tr>
+              <tr><td>內部碎片、外部碎片的定義與成因</td><td>偶爾</td><td>內部 = 配置粒度和要求不吻合（最後一塊用不滿）；外部 = 空閒被切成小洞；不連續要靠「配置新 block」產生</td><td><a class="q-link" href="#q-ccu-113-hardware-1-13">例題</a> <a class="q-link" href="#q-nycu-112-hardware-5">例題</a> <a class="q-link" href="#q-os-file-allocation-13">例題</a></td></tr>
+              <tr><td>inode table 位置、檔案數上限</td><td>偶爾</td><td>每 block 的 inode 數 = B ÷ inode 大小；檔案數上限 = inode 總數；位址 ÷ sector 大小得 sector 編號</td><td><a class="q-link" href="#q-nycu-115-hardware-26-28">例題</a></td></tr>
+              <tr><td>寫入順序、journaling、page cache</td><td>常考</td><td>先寫被指向的（data → inode → 目錄）；journal 記 metadata transaction；unified VM 用 page cache</td><td><a class="q-link" href="#q-ncku-115-hardware-7">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-9">例題</a> <a class="q-link" href="#q-ccu-114-hardware-ii-3">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-3">例題</a> <a class="q-link" href="#q-ccu-112-hardware-i-2">例題</a></td></tr>
+              <tr><td>block 分散與集中放置的讀檔時間</td><td>偶爾</td><td>每個 block 付 seek + 旋轉 + 傳輸；集中放置只縮短 seek</td><td><a class="q-link" href="#q-nsysu-111-software-7">例題</a></td></tr>
+              <tr><td>儲存系統設計開放題</td><td>偶爾</td><td>依題目列的技術逐點寫：索引、快取、批次寫、block layout、compaction，每點附一句理由</td><td><a class="q-link" href="#q-ncku-110-hardware-2">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> linked allocation 不用連續空間，所以大檔案的隨機存取也很方便</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 k 塊要從頭讀 k + 1 塊，只適合循序；隨機存取的大檔案用 indexed</span> <a class="q-link" href="#q-ntu-112-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> indexed 存取任一塊只要讀 1 次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> index block 和 data block 各 1 次，共 2 次；index 已在記憶體才是 1 次</span> <a class="q-link" href="#q-nycu-111-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> FAT 把位置集中成表，所以是 indexed allocation</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> FAT 存的是「下一塊」，仍要一格一格走，是 linked 的變形；一個 block 一格、以 block 編號為索引</span> <a class="q-link" href="#q-ncku-112-hardware-1-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一個 index block 有 block 大小那麼多個指標</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要除以指標大小：4 KB ÷ 8 B = 512 個，不是 4096 個</span> <a class="q-link" href="#q-ccu-110-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> block 大小加倍，最大檔案就加倍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> N 也加倍，最後一層 N³ × B 變成 16 倍</span> <a class="q-link" href="#q-os-file-allocation-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 判斷 offset 落在 double 之後，直接用 n ÷ N 當第一層索引</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先扣掉 direct 和 single 涵蓋的 D + N 塊，再寫成 N 進位</span> <a class="q-link" href="#q-os-file-allocation-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 存取 double indirect 的資料要 3 次 I/O，不必討論</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 inode 已在記憶體的情況；inode 還要讀就是 4 次，題目沒說時兩種都寫</span> <a class="q-link" href="#q-os-file-allocation-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小的檔案也要佔 1 個 data block</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 空檔案只有 inode，不配置 data block，大小 0</span> <a class="q-link" href="#q-nsysu-110-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「最大檔案需要幾個 block」只有一種答案</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只算 data block 和連 index block 一起算差了約 N² 個，作答要寫清楚</span> <a class="q-link" href="#q-nsysu-111-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> linked 的每個 block 都能放滿 B bytes 資料</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要扣掉指標，只剩 B − p；算 offset 在第幾塊時也要除以 B − p</span> <a class="q-link" href="#q-os-file-allocation-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> linked 和 indexed 沒有任何碎片</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有外部碎片，但最後一塊用不滿的內部碎片照樣有</span> <a class="q-link" href="#q-ccu-113-hardware-1-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 要找 n 個空 block，linked list 和 grouping 一樣快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> linked list 要讀 n 塊；grouping 讀 1 塊就拿到 n 個位址</span> <a class="q-link" href="#q-ncku-112-hardware-1-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 空閒 block 越少，bit vector 越小</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個 block 都有 1 個 bit，大小只看總 block 數</span> <a class="q-link" href="#q-os-file-allocation-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SSD 刪除檔案只要在 free list 標記空閒</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要用 TRIM／unallocate 告訴裝置，否則 GC 會繼續搬沒用的資料</span> <a class="q-link" href="#q-os-file-allocation-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="file-allocation"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-19 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz-core.js?v=a20dd832"></script>
+  <script src="../../../assets/js/viz/operating-systems/file-allocation.js?v=a20dd832"></script>
+</body>
+</html>
