@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Insertion / Selection / Bubble / Shell Sort 基本排序與謝爾排序 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Insertion、Selection、Bubble、Shell Sort 的流程、回合追蹤、比較與交換次數、逆序數與穩定性。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2e49086e">
+  <script src="../../../assets/js/theme.js?v=2e49086e"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/elementary-sorts" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Insertion / Selection / Bubble / Shell Sort 基本排序與謝爾排序</nav>
+      <div class="topic-head">
+        <h1>Insertion / Selection / Bubble / Shell Sort 基本排序與謝爾排序<small>插入、選擇、氣泡、謝爾四種基本排序：每回合怎麼走、比較與交換各幾次</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">insertion</span>
+          <span class="chip">selection</span>
+          <span class="chip">bubble</span>
+          <span class="chip">shell</span>
+          <span class="chip">逆序數</span>
+        </div>
+      </div>
+
+      <section id="why-elementary">
+        <h2>為什麼先學這四種排序</h2>
+        <div class="panel prose">
+          <p>排序幾乎是每個程式都會用到的基本動作：資料排好之後，才能做二分搜尋、找重複、合併兩份名單。這一頁的四種排序是最直覺的做法，程式只有十行左右，都是 <span class="term">In-place<small>（原地排序）</small></span>：只用幾個暫存變數，額外空間 O(1)。</p>
+          <ul>
+            <li><span class="term">Insertion Sort<small>（插入排序）</small></span>：像整理手上的撲克牌，每拿一張就插到前面已排好的牌中間。</li>
+            <li><span class="term">Selection Sort<small>（選擇排序）</small></span>：每回合從剩下的資料<b>選出最小的</b>，放到最前面。</li>
+            <li><span class="term">Bubble Sort<small>（氣泡排序）</small></span>：一直比較<b>相鄰</b>兩個，順序反了就交換，大的像氣泡一樣往後冒。</li>
+            <li><span class="term">Shell Sort<small>（謝爾排序）</small></span>：insertion sort 的改良版，先讓相隔很遠的元素互相比較、交換，再慢慢縮小間隔。</li>
+          </ul>
+          <p>前三種最差、平均都是 O(n²)：n = 10,000 時大約要做 n²/2 = 五千萬次比較，所以大量資料會改用 O(n log n) 的 <a href="quick-sort.html">Quick Sort 快速排序</a>、<a href="merge-sort.html">Merge Sort（合併排序）</a>、Heap Sort 堆積排序（籌備中）。但它們沒有被淘汰：資料很少、或幾乎已經排好時，insertion sort 反而最快，quick sort 的實務版本就是把小區間交給它處理。考試最愛問的也正是這些「細節」：每回合後的陣列、比較與交換次數、哪一個穩定、哪一個對已排序的資料最快。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：insertion 是「拿一個插進去」，selection 是「選最小的放前面」，bubble 是「相鄰比較往後冒」，shell 是「先遠後近的 insertion」。</p></div>
+        </div>
+      </section>
+
+      <section id="terms">
+        <h2>先講清楚：比較、交換、回合與逆序數</h2>
+        <div class="panel prose">
+          <p>考題會精確地問「比較幾次」「交換幾次」「第幾回合後」，所以先把這些詞定義清楚。以下都是由小到大排序，n 是元素個數。</p>
+          <ul>
+            <li><b>比較</b>：兩個元素之間的大小比較（例如 <code>a[j] &gt; key</code>）。迴圈變數的比較（<code>j &gt;= 0</code>）不算。</li>
+            <li><b>交換（swap）</b>：兩個元素互換位置，要 3 次指定。<b>搬移（move）</b>：insertion sort 的 <code>a[j + 1] = a[j]</code>，只有 1 次指定。題目說「data movement」時要看清楚它指的是哪一種。</li>
+            <li><b>回合（pass）</b>：外層迴圈跑一次。insertion sort 的第 k 回合處理 a[k]；selection、bubble 的第 k 回合讓一個元素歸位。</li>
+            <li><span class="term">Inversion<small>（逆序對）</small></span>：位置在前、值卻比較大的一對 (a[i], a[j])，i &lt; j 且 a[i] &gt; a[j]。所有逆序對的個數叫<b>逆序數</b>，它衡量「離排好還有多遠」：已排序是 0，完全反序是 C(n, 2) = n(n − 1)/2。</li>
+            <li><span class="term">Stable<small>（穩定）</small></span>：key 相同的元素，排完之後仍維持原本的先後順序。例如先依姓名排、再依成績做穩定排序，同分的人仍照姓名排列。</li>
+          </ul>
+          <h3>例子：45 20 70 15 60 35 90 50 的逆序數</h3>
+          <p>對每個元素數「後面有幾個比它小」，加起來就是逆序數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元素</th><th>後面比它小的</th><th>個數</th></tr></thead>
+              <tbody>
+                <tr><td>45</td><td>20, 15, 35</td><td>3</td></tr>
+                <tr><td>20</td><td>15</td><td>1</td></tr>
+                <tr><td>70</td><td>15, 60, 35, 50</td><td>4</td></tr>
+                <tr><td>15</td><td>—</td><td>0</td></tr>
+                <tr><td>60</td><td>35, 50</td><td>2</td></tr>
+                <tr><td>35</td><td>—</td><td>0</td></tr>
+                <tr><td>90</td><td>50</td><td>1</td></tr>
+                <tr><td>50</td><td>—</td><td>0</td></tr>
+                <tr><td>合計</td><td></td><td><b>11</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>逆序數 11 代表這 8 個數之間，C(8, 2) = 28 對裡有 11 對順序是反的，大約四成。等一下會看到：insertion sort 的搬移次數、bubble sort 的交換次數都<b>剛好等於 11</b>。這個例子之後四種排序都會用到。</p>
+        </div>
+      </section>
+
+      <section id="insertion">
+        <h2>Insertion Sort：把每個元素插進前面排好的部分</h2>
+        <div class="panel prose">
+          <p>想像左手拿著已經排好的牌，右手每次拿一張新牌，從右往左找它的位置，比它大的牌都往右挪一格，空出來的地方就放新牌。寫成陣列：</p>
+          <ol>
+            <li>a[0] 自己一個人，可以看成已經排好。</li>
+            <li>第 i 回合（i = 1, 2, …, n − 1）：把 a[i] 存到 key，空出一格。</li>
+            <li>j 從 i − 1 往左看：只要 a[j] &gt; key，就把 a[j] 往右搬一格（<code>a[j + 1] = a[j]</code>），j 減 1。</li>
+            <li>遇到 a[j] ≤ key（或 j 跑到 −1）就停，把 key 放進 a[j + 1]。這時 a[0..i] 是排好的。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="elementary-sorts-insertion-idea"></div>
+            <figcaption><b>圖 1</b>：第 4 回合。青色是已排好的前段 a[0..3]，橘色是 key = 60。70 比 60 大，往右搬一格（紫色）；45 ≤ 60 停下，60 放進空出來的 a[3]。</figcaption>
+          </figure>
+          <p>注意「已排好的前段」只是<b>相對順序</b>排好，不是最終位置：第 3 回合的 15 會把 20、45、70 全部往右擠。這是 insertion sort 和 selection、bubble 最大的不同，追蹤題常拿來出陷阱選項。</p>
+          <h3>例子：45 20 70 15 60 35 90 50</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>回合</th><th>key</th><th>結束後的陣列</th><th>比較</th><th>搬移</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>20</td><td><b>20 45</b> 70 15 60 35 90 50</td><td>1</td><td>1</td></tr>
+                <tr><td>2</td><td>70</td><td><b>20 45 70</b> 15 60 35 90 50</td><td>1</td><td>0</td></tr>
+                <tr><td>3</td><td>15</td><td><b>15 20 45 70</b> 60 35 90 50</td><td>3</td><td>3</td></tr>
+                <tr><td>4</td><td>60</td><td><b>15 20 45 60 70</b> 35 90 50</td><td>2</td><td>1</td></tr>
+                <tr><td>5</td><td>35</td><td><b>15 20 35 45 60 70</b> 90 50</td><td>4</td><td>3</td></tr>
+                <tr><td>6</td><td>90</td><td><b>15 20 35 45 60 70 90</b> 50</td><td>1</td><td>0</td></tr>
+                <tr><td>7</td><td>50</td><td><b>15 20 35 45 50 60 70 90</b></td><td>4</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>粗體是排好的前段。搬移合計 1 + 0 + 3 + 1 + 3 + 0 + 3 = 11，等於逆序數；比較合計 16 次。第 2、6 回合陣列沒變，但仍各算一回合、各比較一次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insertionSort()</summary>
+            <div class="code-block">
+              <div class="code-head">insertionSort()</div>
+              <pre class="code">void insertionSort(int a[], int n) {
+  for (int i = 1; i &lt; n; i++) {                /* 第 i 回合：處理 a[i] */
+    int key = a[i];                            /* 先拿起來，空出一格 */
+    int j = i - 1;
+    while (j &gt;= 0 &amp;&amp; a[j] &gt; key) {             /* 比 key 大的往右搬一格 */
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;                            /* 放進空出來的位置 */
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>次數分析：搬移次數 = 逆序數</h3>
+          <p>key 每往左越過一個元素，那個元素一定比 key 大、位置又在 key 前面，正好是一個逆序對；越過之後這一對就不再是逆序。key 停下時，前面已經沒有比它大的元素。所以：</p>
+          <pre class="formula">搬移次數 = 逆序數 I
+比較次數 = I + (n − 1) − （key 一路搬到 a[0] 的回合數）</pre>
+          <p>比較次數多出來的 n − 1，是每回合「停下來那一次」的比較；但如果 key 是目前最小的，它會搬到 a[0]，迴圈是被 <code>j &gt;= 0</code> 擋下，少比一次。上例中 20、15 搬到了最前面，所以比較 11 + 7 − 2 = 16 次。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>輸入長相</th><th>逆序數</th><th>比較次數</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td>最好</td><td>已排序</td><td>0</td><td>n − 1</td><td>O(n)</td></tr>
+                <tr><td>最差</td><td>完全反序</td><td>n(n − 1)/2</td><td>n(n − 1)/2</td><td>O(n²)</td></tr>
+                <tr><td>平均</td><td>隨機排列</td><td>n(n − 1)/4</td><td>約 n²/4</td><td>O(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>平均情況的 n(n − 1)/4 怎麼來：隨機排列中任一對位置是逆序的機率是 1/2，共有 n(n − 1)/2 對，期望值就是一半。這個性質讓 insertion sort 成為<b>適應性</b>（adaptive）的排序：資料越接近排好，跑得越快，每個元素只差幾格時是 O(n)。</p>
+          <h3>寫法的細節：條件決定方向與穩定性</h3>
+          <ul>
+            <li>條件用嚴格的 <code>a[j] &gt; key</code>：相等就停下，key 不會越過和它相同的元素，所以<b>穩定</b>。改成 <code>a[j] &gt;= key</code> 一樣排得對，但相等的元素會被越過，變成不穩定。</li>
+            <li>條件改成 <code>a[j] &lt; key</code>：比 key 小的往右搬，結果是<b>由大到小</b>。讀程式題要從條件判斷方向，不能看到 insertion sort 就假設是遞增。</li>
+            <li>有些題目用「相鄰交換」的寫法：<code>while (j &gt; 0 &amp;&amp; a[j] &lt; a[j − 1]) { swap(a[j], a[j − 1]); j−−; }</code>。效果一樣，每次交換消掉一個逆序對，所以<b>交換次數 = 逆序數</b>，只是每次交換要 3 次指定，比搬移慢。</li>
+          </ul>
+          <p>正確性可以用「每回合開始時 a[0..i − 1] 是原本前 i 個元素排好的結果」這個迴圈不變量證明，做法見演算法的 Loop Invariants and Correctness 迴圈不變量與正確性（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="selection">
+        <h2>Selection Sort：每回合選出最小的</h2>
+        <div class="panel prose">
+          <p>第 1 回合在全部 n 個元素中找最小值，和 a[0] 交換；第 2 回合在 a[1..n − 1] 找最小值，和 a[1] 交換……第 i + 1 回合結束時，a[0..i] 就是整份資料中最小的 i + 1 個數，而且<b>已經在最終位置</b>，之後再也不會動。n − 1 回合後最後一個自然歸位。</p>
+          <h3>例子：45 20 70 15 60 35 90 50</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>回合</th><th>掃描範圍</th><th>最小值</th><th>動作</th><th>結束後的陣列</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>a[0..7]</td><td>15（a[3]）</td><td>和 a[0] = 45 交換</td><td><b>15</b> 20 70 45 60 35 90 50</td></tr>
+                <tr><td>2</td><td>a[1..7]</td><td>20（a[1]）</td><td>已在 a[1]，不換</td><td><b>15 20</b> 70 45 60 35 90 50</td></tr>
+                <tr><td>3</td><td>a[2..7]</td><td>35（a[5]）</td><td>和 70 交換</td><td><b>15 20 35</b> 45 60 70 90 50</td></tr>
+                <tr><td>4</td><td>a[3..7]</td><td>45（a[3]）</td><td>不換</td><td><b>15 20 35 45</b> 60 70 90 50</td></tr>
+                <tr><td>5</td><td>a[4..7]</td><td>50（a[7]）</td><td>和 60 交換</td><td><b>15 20 35 45 50</b> 70 90 60</td></tr>
+                <tr><td>6</td><td>a[5..7]</td><td>60（a[7]）</td><td>和 70 交換</td><td><b>15 20 35 45 50 60</b> 90 70</td></tr>
+                <tr><td>7</td><td>a[6..7]</td><td>70（a[7]）</td><td>和 90 交換</td><td><b>15 20 35 45 50 60 70 90</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較次數 7 + 6 + 5 + 4 + 3 + 2 + 1 = 28，交換 5 次。和 insertion sort 對照：比較多了 12 次，交換卻少很多。</p>
+          <details class="code-fold">
+            <summary>看程式碼：selectionSort()</summary>
+            <div class="code-block">
+              <div class="code-head">selectionSort()</div>
+              <pre class="code">void selectionSort(int a[], int n) {
+  for (int i = 0; i &lt; n - 1; i++) {            /* 第 i+1 回合：決定 a[i] */
+    int min = i;
+    for (int j = i + 1; j &lt; n; j++)            /* 在 a[i..n-1] 找最小值的位置 */
+      if (a[j] &lt; a[min]) min = j;
+    if (min != i) swap(&amp;a[i], &amp;a[min]);        /* 一回合最多交換一次 */
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>次數分析：比較固定、交換很少</h3>
+          <ul>
+            <li><b>比較次數固定是 n(n − 1)/2</b>：不管輸入長什麼樣子，每回合都要掃完剩下的元素才能確定誰最小。所以最好、平均、最差都是 Θ(n²)，已排序的輸入也一樣慢，它<b>不是</b>適應性排序。</li>
+            <li><b>交換最多 n − 1 次</b>：每回合最多換一次。這是四種裡交換最少的，資料很大（例如一整筆紀錄）、搬動成本很高時有優勢。注意完全反序的 8 個數只要交換 4 次（第 1 回合把最大最小對調，之後中間也是兩兩對調）；真正要 n − 1 次的是像 2 3 4 5 6 7 8 1 這種，每回合最小值都不在 a[i]。</li>
+          </ul>
+          <h3>為什麼 selection sort 不穩定</h3>
+          <p>最小值和 a[i] 交換時，a[i] 會被丟到很遠的地方，可能越過和它相等的元素。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="elementary-sorts-selection-unstable"></div>
+            <figcaption><b>圖 2</b>：兩個 5 用 a、b 標記原本的先後。第 1 回合最小值 2 和 5a 交換，5a 被丟到 a[3]，跑到 5b 後面（紅色）；之後再也換不回來，排完是 5b 在前，所以 selection sort 不穩定。</figcaption>
+          </figure>
+          <p>要讓它穩定，可以改成「把最小值拿出來，中間的元素整段往右移一格，再放到 a[i]」，但這樣搬移次數變成 O(n²)，失去了交換少的優點。</p>
+        </div>
+      </section>
+
+      <section id="bubble">
+        <h2>Bubble Sort：相鄰比較，大的往後冒</h2>
+        <div class="panel prose">
+          <p>每一回合從頭開始，比較 a[0] 和 a[1]、a[1] 和 a[2]……順序反了就交換。一路比到未排好區段的尾端時，目前最大的元素會被一路換到最後面，像氣泡浮到水面一樣。第 k 回合結束時，最後 k 個元素都在最終位置，下一回合可以少比一對。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="elementary-sorts-bubble-passes"></div>
+            <figcaption><b>圖 3</b>：45 20 70 15 60 35 90 50 每一回合結束後的陣列，綠色是已在最終位置的元素。第 3 回合後其實已經排好，但要等第 4 回合「整回合沒有交換」才能確定，有 flag 的版本在這裡提早結束。</figcaption>
+          </figure>
+          <h3>提早結束的 flag</h3>
+          <p>如果某一回合完全沒有交換，代表每一對相鄰元素都是小在前、大在後，整個陣列已經排好，可以直接結束。加一個 <code>swapped</code> 變數就能做到，這讓已排序的輸入只要 1 回合、n − 1 次比較，O(n)。沒有 flag 的版本則一定跑滿 n − 1 回合、n(n − 1)/2 次比較。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bubbleSort()（有 flag／沒有 flag）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="有 flag"><div class="code-head">bubbleSort()：整回合沒交換就提早結束</div><pre class="code">void bubbleSort(int a[], int n) {
+  for (int i = n - 1; i &gt; 0; i--) {            /* 這回合把最大的冒到 a[i] */
+    int swapped = 0;
+    for (int j = 0; j &lt; i; j++)
+      if (a[j] &gt; a[j + 1]) {                   /* 相鄰兩個順序反了：交換 */
+        swap(&amp;a[j], &amp;a[j + 1]);
+        swapped = 1;
+      }
+    if (!swapped) break;                       /* 整回合沒交換：已經排好 */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="沒有 flag"><div class="code-head">bubbleSortPlain()：固定跑 n − 1 回合</div><pre class="code">void bubbleSortPlain(int a[], int n) {         /* 沒有 flag：固定跑 n-1 回合 */
+  for (int i = n - 1; i &gt; 0; i--)
+    for (int j = 0; j &lt; i; j++)
+      if (a[j] &gt; a[j + 1]) swap(&amp;a[j], &amp;a[j + 1]);
+}</pre></div>
+            </div>
+          </details>
+          <h3>次數分析</h3>
+          <ul>
+            <li><b>交換次數 = 逆序數</b>：每次交換的是相鄰且順序相反的兩個，剛好消掉一個逆序對，不影響其他配對。上例交換 11 次。</li>
+            <li><b>比較次數</b>：第 k 回合比較 n − k 次。有 flag 時跑 r 回合，就是 (n − 1) + (n − 2) + … + (n − r)。上例跑 4 回合：7 + 6 + 5 + 4 = 22 次。</li>
+            <li><b>回合數</b>（有 flag）：大的元素一回合可以往右走很多格，但小的元素<b>一回合只能往左移一格</b>。所以回合數 = 1 +（每個元素左邊比它大的個數的最大值），最多 n − 1。上例中 15 和 35 左邊各有 3 個比它大的，所以 3 回合排好、第 4 回合確認。</li>
+          </ul>
+          <p>最後一點常被拿來出題：2 3 4 5 6 7 8 1 和 8 1 2 3 4 5 6 7 的逆序數都是 7，但前者的 1 在最後面，要 7 回合才能一格一格移到最前面；後者的 8 第 1 回合就冒到最後，2 回合結束。</p>
+          <p>相等的元素不交換（條件是嚴格的 &gt;），所以 bubble sort 是<b>穩定</b>的。整體來說它的交換次數和 insertion sort 一樣多（都是逆序數），但每次交換要 3 次指定、比較次數也不會比較少，所以實務上幾乎總是輸給 insertion sort，主要出現在教學與考題中。</p>
+        </div>
+      </section>
+
+      <section id="shell">
+        <h2>Shell Sort：先遠後近的 insertion sort</h2>
+        <div class="panel prose">
+          <p>Insertion sort 慢的原因是元素一次只能往前移一格：如果最小的數在最後面，它要被比較、搬移 n − 1 次才到得了前面。Shell sort 的想法是<b>先讓元素大步跳</b>：</p>
+          <ol>
+            <li>選一個間隔 gap，把陣列分成 gap 組：索引除以 gap 餘數相同的在同一組，例如 gap = 5 時 a[0], a[5], a[10]… 是一組。</li>
+            <li>每一組各自做 insertion sort（程式寫起來就是把 insertion sort 的「1」全部改成「gap」）。做完稱為 <b>gap-sorted</b>：每個 a[i] ≤ a[i + gap]。</li>
+            <li>縮小 gap 重做，最後一個 gap 一定是 <b>1</b>，也就是一次普通的 insertion sort，保證結果排好。</li>
+          </ol>
+          <p>大 gap 讓遠距離的逆序對一次被消掉很多個（元素一次跳 gap 格），到了 gap = 1 時陣列已經接近排好，insertion sort 正好最擅長這種情況。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="elementary-sorts-shell-groups"></div>
+            <figcaption><b>圖 4</b>：10 個元素、gap = 5。底下標同一個組別的兩個是同一組（a[k] 和 a[k + 5]），各自排序：{45, 35} 對調成 {35, 45}、{70, 50} 對調、{15, 10} 對調、{60, 30} 對調，{20, 90} 本來就是小在前，不動。</figcaption>
+          </figure>
+          <h3>例子：45 20 70 15 60 35 90 50 10 30，gap = 5, 2, 1</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>gap</th><th>分組</th><th>結束後的陣列</th><th>比較</th><th>搬移</th></tr></thead>
+              <tbody>
+                <tr><td>5</td><td>5 組，每組 2 個</td><td>35 20 50 10 30 45 90 70 15 60</td><td>5</td><td>4</td></tr>
+                <tr><td>2</td><td>偶數索引、奇數索引兩組</td><td>15 10 30 20 35 45 50 60 90 70</td><td>13</td><td>8</td></tr>
+                <tr><td>1</td><td>整個陣列</td><td>10 15 20 30 35 45 50 60 70 90</td><td>11</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>原始逆序數是 25，直接用 insertion sort 要搬移 25 次；shell sort 三回合總共搬移 15 次、比較 29 次。gap = 1 那回合只剩 3 次搬移，前面的大 gap 已經把大部分逆序對處理掉了。n 很小時差距不明顯，n 越大越划算。</p>
+          <details class="code-fold">
+            <summary>看程式碼：shellSort()（gap 減半／Knuth 序列）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="gap 減半"><div class="code-head">shellSort()：gap = n/2, n/4, …, 1</div><pre class="code">void shellSort(int a[], int n) {
+  for (int gap = n / 2; gap &gt; 0; gap /= 2)     /* gap：n/2, n/4, …, 1 */
+    for (int i = gap; i &lt; n; i++) {            /* a[i] 插進自己那一組 */
+      int key = a[i];
+      int j = i - gap;
+      while (j &gt;= 0 &amp;&amp; a[j] &gt; key) {           /* 同組、比 key 大的往後搬 gap 格 */
+        a[j + gap] = a[j];
+        j -= gap;
+      }
+      a[j + gap] = key;
+    }
+}</pre></div>
+              <div class="code-block" data-tab="Knuth 序列"><div class="code-head">shellSortKnuth()：gap = …, 13, 4, 1</div><pre class="code">void shellSortKnuth(int a[], int n) {
+  int h = 1;
+  while (h &lt; n / 3) h = 3 * h + 1;             /* 1, 4, 13, 40, …：長到 n/3 左右為止 */
+  for (; h &gt; 0; h /= 3)                        /* 例如 13 → 4 → 1（整數除法） */
+    for (int i = h; i &lt; n; i++) {
+      int key = a[i];
+      int j = i - h;
+      while (j &gt;= 0 &amp;&amp; a[j] &gt; key) {
+        a[j + h] = a[j];
+        j -= h;
+      }
+      a[j + h] = key;
+    }
+}</pre></div>
+            </div>
+          </details>
+          <h3>gap 序列與時間複雜度（簡短了解）</h3>
+          <ul>
+            <li><b>n/2, n/4, …, 1</b>（最早提出的序列）：最好寫、考題最常用。gap 大多是偶數，奇數位置和偶數位置的元素可能直到 gap = 1 才第一次互相比較，最差仍是 <b>O(n²)</b>。</li>
+            <li><b>Knuth 序列 1, 4, 13, 40, 121, …</b>（h = 3h + 1）：從不超過約 n/3 的那一個開始往回用。最差 <b>O(n<sup>3/2</sup>)</b>，實務表現好很多。</li>
+            <li>平均時間和 gap 序列有關，沒有簡單的公式；考試通常只要知道「比 O(n²) 好、比 O(n log n) 差，取決於 gap 序列」。</li>
+            <li>已排序的輸入每個 gap 只比較 n − gap 次，用 n/2 序列時共約 n log₂n 次。</li>
+          </ul>
+          <p>兩個常考的性質：一是<b>不穩定</b>，組內的 insertion sort 雖然穩定，但不同組之間跳著搬，相等的元素會被不同組的元素帶著越過彼此；二是做完 gap = h 再做 gap = k 之後，陣列<b>仍然是 h-sorted</b>，前面的成果不會被破壞，這是它有效率的關鍵。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：四種排序比一比</h2>
+        <div class="panel prose">
+          <p>長條的高度代表數值，底下是索引。按「演算法」在 Insertion、Selection、Bubble、Shell 之間切換；Bubble 可以開關「提早結束」的 flag，Shell 可以選 gap 序列（n/2 或 Knuth）。「顯示」可以切換每次比較停一步，或只看每回合的結果。上方隨時顯示累計的比較與交換（搬移）次數、輸入的逆序數，下方記錄每回合結束時的陣列；最後一步會列出四種演算法在同一份輸入上的次數對照。輸入有重複的數值時會自動標上 a、b，可以按「例：穩定性」看 selection sort 怎麼把它們的順序打亂。</p>
+        </div>
+        <div class="viz" data-viz="elementary-sorts"></div>
+      </section>
+
+      <section id="compare">
+        <h2>四種排序總比較與怎麼選</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>比較：最好</th><th>比較：最差</th><th>平均時間</th><th>交換／搬移</th><th>穩定</th><th>In-place</th><th>適應性</th></tr></thead>
+              <tbody>
+                <tr><td><b>Insertion</b></td><td>n − 1</td><td>n(n − 1)/2</td><td>O(n²)</td><td>搬移 = 逆序數（0～n(n − 1)/2）</td><td>是</td><td>是</td><td>是</td></tr>
+                <tr><td><b>Selection</b></td><td>n(n − 1)/2</td><td>n(n − 1)/2</td><td>O(n²)</td><td>交換 ≤ n − 1</td><td>否</td><td>是</td><td>否</td></tr>
+                <tr><td><b>Bubble</b>（有 flag）</td><td>n − 1</td><td>n(n − 1)/2</td><td>O(n²)</td><td>交換 = 逆序數</td><td>是</td><td>是</td><td>是</td></tr>
+                <tr><td><b>Bubble</b>（沒有 flag）</td><td>n(n − 1)/2</td><td>n(n − 1)/2</td><td>O(n²)</td><td>交換 = 逆序數</td><td>是</td><td>是</td><td>否</td></tr>
+                <tr><td><b>Shell</b></td><td>約 n log n（n/2 序列）</td><td>O(n²)（n/2）、O(n<sup>3/2</sup>)（Knuth）</td><td>依 gap 序列</td><td>依 gap 序列</td><td>否</td><td>是</td><td>是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>同一份輸入 45 20 70 15 60 35 90 50（n = 8、逆序數 11）實際跑出來的次數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>比較</th><th>交換／搬移</th><th>回合</th></tr></thead>
+              <tbody>
+                <tr><td>Insertion</td><td>16</td><td>搬移 11</td><td>7</td></tr>
+                <tr><td>Selection</td><td>28</td><td>交換 5</td><td>7</td></tr>
+                <tr><td>Bubble（有 flag）</td><td>22</td><td>交換 11</td><td>4</td></tr>
+                <tr><td>Shell（gap 4, 2, 1）</td><td>26</td><td>搬移 11</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較次數 selection 最多（28 = n(n − 1)/2，怎樣都一樣），insertion 最少；交換次數 selection 最少。n = 8 太小，shell sort 的優勢還看不出來。</p>
+          <h3>情境題怎麼選</h3>
+          <ul>
+            <li><b>資料幾乎排好</b>（只有少數元素放錯）：insertion sort，接近 O(n)。有 flag 的 bubble sort 也會快，但要看放錯的是大的還是小的。</li>
+            <li><b>交換（搬資料）很貴</b>：selection sort，交換最多 n − 1 次。</li>
+            <li><b>需要穩定</b>：insertion 或 bubble，不能用 selection、shell。</li>
+            <li><b>n 很小</b>（大約十幾個以內）：insertion sort 常數最小，所以 quick sort 遞迴到小區間會改用它（見 <a href="quick-sort.html#improvements">Quick Sort 快速排序</a>的「實務改良」）。</li>
+            <li><b>n 很大、只能 O(1) 額外空間、不想寫遞迴</b>：shell sort 是不錯的折衷；要保證 O(n log n) 就用 Heap Sort 堆積排序（籌備中）。</li>
+          </ul>
+          <p>所有排序演算法的完整比較，以及「只靠比較的排序至少要 Ω(n log n) 次比較」的證明，會整理在 <a href="sorting-summary.html">Sorting Summary and Lower Bound（排序總整理與下界）</a>。只交換相鄰元素的排序（insertion、bubble）還有更強的限制：每步最多消掉一個逆序對，平均有 n(n − 1)/4 個逆序對，所以平均一定是 Ω(n²)。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>搬移／交換次數 = 逆序數</td><td>很常考</td><td>對每個元素數「後面比它小的個數」加總；遞減排序就數「後面比它大的」；最好 0、最差 n(n − 1)/2</td><td><a class="q-link" href="#q-nsysu-112-software-2">例題</a> <a class="q-link" href="#q-nycu-112-software-16">例題</a></td></tr>
+                <tr><td>最好／平均／最差時間</td><td>很常考</td><td>insertion、bubble（flag）最好 O(n)；selection 固定 Θ(n²)；都看「比較次數會不會因輸入變少」</td><td><a class="q-link" href="#q-ntu-111-software-1">例題</a> <a class="q-link" href="#q-ds-elementary-sorts-02">例題</a></td></tr>
+                <tr><td>讀程式、程式填空</td><td>常考</td><td>key = a[i]；從比較條件判斷遞增或遞減；&lt; 和 &lt;= 決定穩不穩定</td><td><a class="q-link" href="#q-nycu-111-software-23">例題</a></td></tr>
+                <tr><td>情境選擇：幾乎排好、交換很貴</td><td>常考</td><td>幾乎排好 → insertion；交換貴 → selection（≤ n − 1 次）</td><td><a class="q-link" href="#q-ncu-113-software-2">例題</a> <a class="q-link" href="#q-ds-elementary-sorts-03">例題</a></td></tr>
+                <tr><td>第 k 回合後的陣列</td><td>常考</td><td>insertion 前段只是相對有序；selection、bubble 每回合有一個元素到最終位置；回合從 1 數起</td><td><a class="q-link" href="#q-ds-elementary-sorts-04">例題</a> <a class="q-link" href="#q-ds-elementary-sorts-07">例題</a></td></tr>
+                <tr><td>穩定性判斷與反例</td><td>常考</td><td>只做相鄰交換或嚴格比較的穩定；selection 遠距離交換、shell 跨組搬移不穩定</td><td><a class="q-link" href="#q-ds-elementary-sorts-01">例題</a> <a class="q-link" href="#q-ncu-113-software-2">例題</a></td></tr>
+                <tr><td>Bubble 的回合數與比較次數</td><td>偶爾</td><td>有 flag：排好後還要多一回合確認；回合數 = 1 + 最大「左邊比它大的個數」</td><td><a class="q-link" href="#q-ds-elementary-sorts-05">例題</a> <a class="q-link" href="#q-ds-elementary-sorts-09">例題</a></td></tr>
+                <tr><td>Shell sort 追蹤</td><td>偶爾</td><td>依 gap 分組（索引 mod gap），各組在自己的位置內排序，再放回</td><td><a class="q-link" href="#q-ds-elementary-sorts-06">例題</a></td></tr>
+                <tr><td>Shell sort 性質與 gap 序列</td><td>偶爾</td><td>最後 gap 必為 1；不穩定；n/2 序列最差 O(n²)；Knuth 3h + 1</td><td><a class="q-link" href="#q-ds-elementary-sorts-10">例題</a></td></tr>
+                <tr><td>平均情況與次數公式</td><td>偶爾</td><td>平均逆序數 n(n − 1)/4；比較 = 逆序數 + (n − 1) − 搬到最前面的回合數</td><td><a class="q-link" href="#q-ds-elementary-sorts-08">例題</a> <a class="q-link" href="#q-ds-elementary-sorts-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 資料已經排好，selection sort 也會比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每回合都要掃完剩下的元素，比較次數固定 n(n − 1)/2，最好、平均、最差都是 Θ(n²)</span> <a class="q-link" href="#q-ntu-111-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> insertion sort 的條件寫 &gt; 或 &gt;= 都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 結果都排好，但 &gt;= 會讓 key 越過相等的元素，變成不穩定；寫成 &lt; 或 &lt;= 則是由大到小</span> <a class="q-link" href="#q-nycu-111-software-23">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> insertion sort 的比較次數等於逆序數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 搬移次數才等於逆序數；比較次數還要加上每回合停下來的那一次（搬到 a[0] 的回合除外）</span> <a class="q-link" href="#q-ds-elementary-sorts-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞減排序的搬移次數也是數「後面比它小的」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 方向反過來，逆序對變成「前面比後面小」的配對；相等的不算（條件是嚴格不等）</span> <a class="q-link" href="#q-nycu-112-software-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bubble sort 在陣列排好的那一回合就結束</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要再跑一回合「完全沒交換」才知道排好；沒有 flag 的版本最好情況也是 n(n − 1)/2 次比較</span> <a class="q-link" href="#q-ds-elementary-sorts-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 逆序數一樣，bubble sort 跑的回合數就一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 小的元素一回合只能往左移一格，小元素在最後面要跑很多回合；回合數看「左邊比它大的個數」的最大值</span> <a class="q-link" href="#q-ds-elementary-sorts-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每回合只交換一次，所以 selection sort 是穩定的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那一次交換會跳過中間的元素：5a 8 5b 2 9 排完變成 5b 在 5a 前面</span> <a class="q-link" href="#q-ds-elementary-sorts-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 完全反序時 selection sort 交換最多次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反序只要 ⌊n/2⌋ 次（兩兩對調）；最多 n − 1 次發生在每回合最小值都不在 a[i] 時，例如 2 3 … n 1</span> <a class="q-link" href="#q-ds-elementary-sorts-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> shell sort 每組用穩定的 insertion sort，所以整體穩定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不同組之間跳著搬，相等的元素會互相越過，shell sort 不穩定；最後一個 gap 也一定要是 1</span> <a class="q-link" href="#q-ds-elementary-sorts-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="elementary-sorts"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2e49086e"></script>
+  <script src="../../../assets/js/viz-core.js?v=2e49086e"></script>
+  <script src="../../../assets/js/viz/data-structures/elementary-sorts.js?v=2e49086e"></script>
+</body>
+</html>

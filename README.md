@@ -8,7 +8,7 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 14 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 17 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 13 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 15 個 | Silberschatz《Operating System Concepts》 |
@@ -28,7 +28,10 @@
 | Binary Search Tree（二元搜尋樹） | insert / search / delete（三種情況，可切換左子樹最大 / 右子樹最小）、中序走訪 |
 | BFS & DFS（廣度與深度優先搜尋） | 自己輸入邊與起點，切換 BFS／DFS（遞迴、stack），看 queue／stack、visited、走訪順序與生成樹 |
 | Minimum Cost Spanning Tree（最小成本生成樹） | 輸入帶權邊，切換 Kruskal／Prim，看邊被考慮、收下或因成環略過，顯示 union-find 集合或 cut 與 key |
+| Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序） | 輸入陣列，切換 insertion／selection／bubble（提早結束可開關）／shell（gap n/2 或 Knuth），用長條逐步顯示比較、交換或搬移，記錄每回合結束的陣列與累計比較、交換次數及逆序數，最後對照四種演算法在同一輸入上的次數與穩定性 |
 | Quick Sort（快速排序） | 輸入陣列，切換雙指標版／Hoare 原版／Lomuto 三種 partition 與 pivot 選法（第一個／最後一個／三數中位數），用長條逐步顯示 i、j 指標、交換、pivot 歸位與遞迴區間，列出每回合結束的陣列與累計比較次數 |
+| Merge Sort（合併排序） | 輸入陣列，切換 top-down／bottom-up／natural，畫出分割樹，用 a[ ] 與 tmp[ ] 的 i、j、k 指標逐步比較與寫入，記錄每次合併或每一輪後的陣列與累計比較次數，並列出這次切法的比較次數上下界 |
+| Sorting Summary and Lower Bound（排序總整理與下界） | 兩個動畫：輸入 3～4 個數，畫出 insertion sort 或 merge sort 的完整決策樹並高亮實際路徑，對照樹高與 ⌈log₂ n!⌉；勾選情境（需要穩定、記憶體有限、幾乎排好…），每種排序標出推薦、可用或排除及原因 |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |

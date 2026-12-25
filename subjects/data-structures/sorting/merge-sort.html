@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Merge Sort 合併排序 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="分治法排序：merge 合併兩段排好的序列；保證 O(n log n)、穩定、需 O(n) 額外空間。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2e49086e">
+  <script src="../../../assets/js/theme.js?v=2e49086e"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/merge-sort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Merge Sort 合併排序</nav>
+      <div class="topic-head">
+        <h1>Merge Sort 合併排序<small>對半切開、遞迴排好，再用兩個指標把兩段合併</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">merge</span>
+          <span class="chip">分治</span>
+          <span class="chip">穩定</span>
+          <span class="chip">bottom-up</span>
+          <span class="chip">O(n) 額外空間</span>
+        </div>
+      </div>
+
+      <section id="why-merge-sort">
+        <h2>為什麼需要 Merge Sort</h2>
+        <div class="panel prose">
+          <p>Insertion sort、selection sort 這類基本排序（<a href="elementary-sorts.html">Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序）</a>）一次只把一個元素放到定位，最差要比較約 n²/2 次。<a href="quick-sort.html">Quick Sort 快速排序</a>平均只要 O(n log n)，但 pivot 選得不好時會退化成 O(n²)。如果要<b>不管輸入長怎樣都保證 O(n log n)</b>，最直接的做法就是 merge sort。</p>
+          <p><span class="term">Merge Sort<small>（合併排序）</small></span>一樣是 <span class="term">Divide and Conquer<small>（分治法）</small></span>，但和 quick sort 剛好相反：</p>
+          <ol>
+            <li><b>切</b>：直接從中間切成兩半，不看資料內容，只要算一個 mid。</li>
+            <li><b>遞迴</b>：把兩半各自排好。</li>
+            <li><b>合</b>：把兩段已排好的序列 <span class="term">Merge<small>（合併）</small></span>成一段，所有的比較都發生在這一步。</li>
+          </ol>
+          <p>因為每次都剛好對半切，遞迴樹的高度固定是 ⌈log₂n⌉，最好、平均、最差都是 Θ(n log n)。它還是<b>穩定</b>的排序；代價是陣列版需要一個和原陣列一樣大的暫存陣列，<b>不是 in-place</b>。這三個性質（保證 n log n、穩定、要 O(n) 額外空間）就是考題最常問的地方。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：quick sort 的工作在「切」，切完就排好；merge sort 的工作在「合」，切只是對半分。</p></div>
+        </div>
+      </section>
+
+      <section id="merge">
+        <h2>合併：兩個指標輪流比較</h2>
+        <div class="panel prose">
+          <p>整個演算法的核心是 merge：給兩段<b>各自已排好</b>的序列，把它們合成一段排好的序列。做法像兩疊已經由小到大排好的考卷，每次只要看兩疊最上面那張，拿比較小的放到新的一疊：</p>
+          <ol>
+            <li>i 指向左段開頭、j 指向右段開頭，k 指向暫存陣列 tmp 的開頭。</li>
+            <li>比較 a[i] 和 a[j]，小的那個寫進 tmp[k]，被拿走的那一邊指標往右一格，k 也往右一格。</li>
+            <li>其中一邊用完時，另一邊剩下的元素<b>本來就排好、也都比 tmp 裡的大</b>，不用再比較，直接依序搬過去。</li>
+            <li>最後把 tmp[lo..hi] 搬回 a[lo..hi]。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="merge-sort-merge-step"></div>
+            <figcaption><b>圖 1</b>：合併 12 25 40 58 和 8 30 33 61 70 到一半的狀態。已經比較 4 次，tmp 裡依序是 8 12 25 30（紫色是剛寫入的 30）；i 停在 40、j 停在 33（藍色），兩個開頭中比較小的就是剩下所有元素中最小的。</figcaption>
+          </figure>
+          <h3>例子：12 25 40 58 和 8 30 33 61 70</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>a[i]</th><th>a[j]</th><th>寫進 tmp</th><th>tmp 目前內容</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>12</td><td>8</td><td>8（右）</td><td>8</td></tr>
+                <tr><td>2</td><td>12</td><td>30</td><td>12（左）</td><td>8 12</td></tr>
+                <tr><td>3</td><td>25</td><td>30</td><td>25（左）</td><td>8 12 25</td></tr>
+                <tr><td>4</td><td>40</td><td>30</td><td>30（右）</td><td>8 12 25 30</td></tr>
+                <tr><td>5</td><td>40</td><td>33</td><td>33（右）</td><td>8 12 25 30 33</td></tr>
+                <tr><td>6</td><td>40</td><td>61</td><td>40（左）</td><td>8 12 25 30 33 40</td></tr>
+                <tr><td>7</td><td>58</td><td>61</td><td>58（左）</td><td>8 12 25 30 33 40 58</td></tr>
+                <tr><td>—</td><td>（用完）</td><td>61</td><td>61 70 直接搬</td><td>8 12 25 30 33 40 58 61 70</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>一次 merge 要比較幾次</h3>
+          <p>每比較一次就有一個元素寫進 tmp，所以「比較次數 = 在某一邊用完之前寫進 tmp 的元素個數」。設兩段長度是 m 和 n：</p>
+          <ul>
+            <li><b>最少 min(m, n) 次</b>：短的那一段全部都比另一段小（例如 3 7 9 和 10 11 12 13 14），短段的每個元素各比一次就用完了，長段直接整段搬。</li>
+            <li><b>最多 m + n − 1 次</b>：兩段交錯，一直比到只剩最後 1 個元素（例如 1 4 6 8 10 和 2 3 9）。最後那個元素一定不用比，所以不可能到 m + n 次。</li>
+          </ul>
+          <p>上面的例子 m = 4、n = 5，比較 7 次，落在 4～8 之間。不管幾次，搬移的元素數都是 m + n，所以 merge 的時間是 <b>Θ(m + n)</b>，線性時間。</p>
+          <details class="code-fold">
+            <summary>看程式碼：merge()</summary>
+            <div class="code-block">
+              <div class="code-head">merge()：合併 a[lo..mid] 和 a[mid+1..hi]</div>
+              <pre class="code">void merge(int a[], int tmp[], int lo, int mid, int hi) {
+  int i = lo, j = mid + 1, k = lo;
+  while (i &lt;= mid &amp;&amp; j &lt;= hi) {                /* 兩邊都還有元素才要比較 */
+    cmpCount++;
+    if (a[i] &lt;= a[j]) tmp[k++] = a[i++];       /* 相等先拿左邊：穩定 */
+    else tmp[k++] = a[j++];
+  }
+  while (i &lt;= mid) tmp[k++] = a[i++];          /* 左邊剩下的直接搬 */
+  while (j &lt;= hi) tmp[k++] = a[j++];           /* 右邊剩下的直接搬 */
+  for (k = lo; k &lt;= hi; k++) a[k] = tmp[k];    /* 搬回原陣列 */
+}</pre>
+            </div>
+          </details>
+          <p>cmpCount 是全域的比較次數計數器，只是為了驗算用。注意 while 迴圈的條件是<b>兩邊都還有元素</b>，所以第一個 while 結束時，兩個「剩下的直接搬」迴圈只有一個會真的執行。</p>
+        </div>
+      </section>
+
+      <section id="top-down">
+        <h2>Top-down：遞迴對半切</h2>
+        <div class="panel prose">
+          <p>有了 merge，<span class="term">Top-down<small>（由上而下）</small></span>的 merge sort 只要三行：區間至少 2 個元素才做；遞迴排左半 a[lo..mid]、右半 a[mid+1..hi]；把兩半合併。mid = ⌊(lo + hi) / 2⌋，n 是奇數時<b>左半多一個</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mergeSort()（top-down）</summary>
+            <div class="code-block">
+              <div class="code-head">mergeSort()：top-down 遞迴版</div>
+              <pre class="code">void mergeSort(int a[], int tmp[], int lo, int hi) {
+  if (lo &gt;= hi) return;                        /* 0 或 1 個元素：已排好 */
+  int mid = (lo + hi) / 2;                     /* 左半多一個（或一樣多） */
+  mergeSort(a, tmp, lo, mid);
+  mergeSort(a, tmp, mid + 1, hi);
+  merge(a, tmp, lo, mid, hi);
+}</pre>
+            </div>
+          </details>
+          <p>呼叫方式是 <code>mergeSort(a, tmp, 0, n - 1)</code>，tmp 是事先開好、長度 n 的暫存陣列，所有遞迴共用一個（每次 merge 都自己 malloc 也對，但慢很多）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="merge-sort-split-tree"></div>
+            <figcaption><b>圖 2</b>：38 16 72 45 9 63 27 54 的 top-down merge sort。上半部是切分（灰色，只算 mid、不比較），中間是 8 個長度 1 的 run（青色），下半部是合併（綠色），「#k」是合併發生的順序：先把左半整個排完（#1～#3），才開始處理右半（#4～#6）。</figcaption>
+          </figure>
+          <h3>合併的順序：遞迴的後序</h3>
+          <p>遞迴是「左半做完 → 右半做完 → 合併自己」，等於遞迴樹的<b>後序走訪</b>。所以第一次合併是 a[0..1]，第二次是 a[2..3]，接著馬上合併 a[0..3]，而<b>不是</b>先把所有長度 2 的配對都合併完。考題問「第 k 次 merge 之後的陣列」時，要照這個順序追：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾次</th><th>合併</th><th>比較</th><th>合併後的陣列</th></tr></thead>
+              <tbody>
+                <tr><td>#1</td><td>a[0..0] + a[1..1]</td><td>1</td><td><b>16 38</b> 72 45 9 63 27 54</td></tr>
+                <tr><td>#2</td><td>a[2..2] + a[3..3]</td><td>1</td><td>16 38 <b>45 72</b> 9 63 27 54</td></tr>
+                <tr><td>#3</td><td>a[0..1] + a[2..3]</td><td>2</td><td><b>16 38 45 72</b> 9 63 27 54</td></tr>
+                <tr><td>#4</td><td>a[4..4] + a[5..5]</td><td>1</td><td>16 38 45 72 <b>9 63</b> 27 54</td></tr>
+                <tr><td>#5</td><td>a[6..6] + a[7..7]</td><td>1</td><td>16 38 45 72 9 63 <b>27 54</b></td></tr>
+                <tr><td>#6</td><td>a[4..5] + a[6..7]</td><td>3</td><td>16 38 45 72 <b>9 27 54 63</b></td></tr>
+                <tr><td>#7</td><td>a[0..3] + a[4..7]</td><td>7</td><td><b>9 16 27 38 45 54 63 72</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>合併 #3 只比較 2 次：16 38 和 45 72 的左段全部比右段小，比完 16、38 左段就用完了（剛好是 min(2, 2) = 2）。總共比較 1 + 1 + 2 + 1 + 1 + 3 + 7 = 16 次。</p>
+        </div>
+      </section>
+
+      <section id="bottom-up">
+        <h2>Bottom-up：每一輪 run 長度加倍</h2>
+        <div class="panel prose">
+          <p><span class="term">Bottom-up<small>（由下而上）</small></span>的 merge sort 不用遞迴，改用迴圈。已排好的一段連續元素叫做一個 <span class="term">Run<small>（順串）</small></span>，一開始把每個元素看成長度 1 的 run：</p>
+          <ul>
+            <li>第 1 輪：相鄰兩個長度 1 的 run 合併成長度 2：a[0..1]、a[2..3]、……</li>
+            <li>第 2 輪：相鄰兩個長度 2 的 run 合併成長度 4。</li>
+            <li>依此類推，每一輪 run 長度<b>加倍</b>，共 <b>⌈log₂n⌉ 輪</b>。</li>
+          </ul>
+          <p>n 不是 2 的冪時，最後一個 run 可能比較短，或<b>根本沒有配對</b>（左邊那個 run 已經到陣列尾端）。沒有配對的 run 這一輪不動，原封不動留到下一輪。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mergeSortBU()（bottom-up）</summary>
+            <div class="code-block">
+              <div class="code-head">mergeSortBU() 與 min()</div>
+              <pre class="code">int min(int x, int y) { return x &lt; y ? x : y; }
+
+void mergeSortBU(int a[], int tmp[], int n) {
+  for (int len = 1; len &lt; n; len *= 2)         /* 每一輪 run 長度加倍 */
+    for (int lo = 0; lo + len &lt; n; lo += 2 * len)   /* 右邊那個 run 存在才合併 */
+      merge(a, tmp, lo, lo + len - 1, min(lo + 2 * len - 1, n - 1));
+}</pre>
+            </div>
+          </details>
+          <p>內層迴圈的條件 <code>lo + len &lt; n</code> 是「右邊那個 run 至少有 1 個元素」，不成立就代表剩下的只是一個沒有配對的 run；右邊 run 的結尾取 min(lo + 2·len − 1, n − 1)，避免超出陣列。</p>
+          <h3>例子：64 25 12 22 11 90 37 48 8 73（n = 10）</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>run 長度</th><th>這一輪結束的陣列（| 是 run 的分界）</th><th>比較</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1 → 2</td><td>25 64 | 12 22 | 11 90 | 37 48 | 8 73</td><td>5</td></tr>
+                <tr><td>2</td><td>2 → 4</td><td>12 22 25 64 | 11 37 48 90 | 8 73</td><td>5</td></tr>
+                <tr><td>3</td><td>4 → 8</td><td>11 12 22 25 37 48 64 90 | 8 73</td><td>7</td></tr>
+                <tr><td>4</td><td>8 → 10</td><td>8 11 12 22 25 37 48 64 73 90</td><td>9</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 2、3 輪的 8 73 都沒有配對，一路留到第 4 輪才和前面 8 個合併。總共 ⌈log₂10⌉ = 4 輪、比較 26 次。</p>
+          <h3>top-down 和 bottom-up 的結果不一定一樣</h3>
+          <p>n 是 2 的冪時，兩種做法切出來的段落完全相同，合併的內容也一樣（只是順序不同）。<b>n 不是 2 的冪時就不同了</b>：top-down 每次切成 ⌈n/2⌉ 和 ⌊n/2⌋，兩邊幾乎一樣大；bottom-up 從左邊開始湊 2 的冪，尾巴會剩一段短的。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="merge-sort-td-vs-bu"></div>
+            <figcaption><b>圖 3</b>：同一個 n = 10 的陣列，每個方框是一次遞迴呼叫（或一個 run）排好之後的內容。top-down 最後是 5 + 5 合併；bottom-up 最後是 8 + 2 合併。分組不同，中間的陣列不同，總比較次數也不同（22 次 vs 26 次）。</figcaption>
+          </figure>
+          <p>所以考題問「每一輪（pass）之後的陣列」時，通常是指 bottom-up（一輪 = run 長度加倍一次）；如果題目給的是遞迴的程式，就要照 top-down 的後序一次一次合併追蹤，兩者答案不同。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>上方是分割樹：每個方框是一段區間（寬度對齊下方的索引），綠色代表已排好的 run，橘色是正在合併的區段。下方 a[ ] 是原陣列、tmp[ ] 是暫存陣列，i、j、k 是 merge 的三個指標。按「逐步比較」每次比較都停一步；按「完整排序」只在每次切分、合併時停一步。「做法」可以切換 Top-down、Bottom-up、Natural；最下方記錄每次合併（或每一輪）結束時的陣列和累計比較次數。試試「例：10 個」切換做法看分組怎麼變，「例：已排序」看比較次數最少的情況。</p>
+        </div>
+        <div class="viz" data-viz="merge-sort"></div>
+      </section>
+
+      <section id="complexity">
+        <h2>時間複雜度與比較次數</h2>
+        <div class="panel prose">
+          <p>遞迴樹每一層的 merge 合起來剛好處理全部 n 個元素，每層成本 Θ(n)；因為每次都對半切，層數是 ⌈log₂n⌉。</p>
+          <pre class="formula">T(n) = 2T(n/2) + Θ(n)　→　T(n) = Θ(n log n)</pre>
+          <p>這是 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>的 case 2 招牌例子（a = 2、b = 2、f(n) = n）；用遞迴樹或代入法解的過程在 <a href="../../algorithms/divide-and-conquer/recurrence-methods.html">Substitution and Recursion-Tree Methods 代入法與遞迴樹</a>。和 quick sort 不同的是，切的位置<b>不看資料</b>，所以<b>最好、平均、最差都是 Θ(n log n)</b>，沒有退化的輸入。</p>
+          <p>切成 4 份再做線性時間的 4 路合併也一樣：T(n) = 4T(n/4) + Θ(n) 仍是 Θ(n log n)，只是 log 的底不同。</p>
+          <h3>總比較次數的上下界</h3>
+          <p>每次 merge 的比較次數介於 min(m, n) 和 m + n − 1 之間，把遞迴樹上所有 merge 加起來就是總比較次數的範圍。n = 2<sup>k</sup> 時算起來很整齊：</p>
+          <ul>
+            <li><b>最少</b>：每次 merge 都只比 min(m, n) = 一半的長度，每層比較 n/2 次，共 log₂n 層：<b>(n/2) log₂n</b>。已排好的輸入就會發生（每次左段都整段比右段小）。</li>
+            <li><b>最多</b>：每次 merge 都比 m + n − 1 次。第 i 層（由下往上，i = 1..log₂n）有 n/2<sup>i</sup> 次 merge，每次比 2<sup>i</sup> − 1 次，該層共 n − n/2<sup>i</sup> 次，加起來 <b>n log₂n − n + 1</b>。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>最少比較</th><th>最多比較</th><th>對照 n log₂n</th></tr></thead>
+              <tbody>
+                <tr><td>8</td><td>(8/2)·3 = 12</td><td>8·3 − 8 + 1 = 17</td><td>24</td></tr>
+                <tr><td>16</td><td>(16/2)·4 = 32</td><td>16·4 − 16 + 1 = 49</td><td>64</td></tr>
+                <tr><td>1024</td><td>5120</td><td>9217</td><td>10240</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>n = 8 時最多 17 次的輸入例如 1 5 3 7 2 6 4 8：每次合併的兩段都完全交錯。最好和最差只差不到 2 倍，這就是「merge sort 沒有壞輸入」的意思。n 不是 2 的冪時，top-down 的最多比較次數是 n⌈log₂n⌉ − 2<sup>⌈log₂n⌉</sup> + 1，例如 n = 10 是 10·4 − 16 + 1 = 25 次（程式窮舉 n ≤ 7、遞迴式驗算到 n = 32 都相符）。</p>
+          <h3>其他常考的數字</h3>
+          <ul>
+            <li><b>merge 的次數</b>：每次 merge 把兩個 run 變成一個，從 n 個 run 變成 1 個，一定剛好 <b>n − 1 次</b>（top-down、bottom-up 都一樣）。</li>
+            <li><b>輪數／遞迴深度</b>：⌈log₂n⌉。例如 n = 1000 要 10 輪，因為 2<sup>9</sup> = 512 &lt; 1000 ≤ 1024 = 2<sup>10</sup>。</li>
+            <li><b>資料搬移</b>：每一層每個元素寫進 tmp 一次、搬回一次，共約 2n⌈log₂n⌉ 次。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="stability-space">
+        <h2>穩定性與額外空間</h2>
+        <div class="panel prose">
+          <h3>穩定的關鍵：相等時先拿左邊</h3>
+          <p><span class="term">Stable<small>（穩定）</small></span>的意思是 key 相同的元素，排序後仍維持原本的先後順序。merge 時左段的元素原本就排在右段前面，所以只要 a[i] == a[j] 時<b>拿左邊的</b>，相同 key 的相對順序就不會變。程式裡的 <code>a[i] &lt;= a[j]</code> 就是在做這件事。</p>
+          <p>如果寫成 <code>a[i] &lt; a[j]</code>，相等時會先拿右邊，就變得不穩定。例：3<sub>a</sub> 1 3<sub>b</sub> 2（下標區分兩個 3），左右兩半排好是 1 3<sub>a</sub> 和 2 3<sub>b</sub>，最後比 3<sub>a</sub> 和 3<sub>b</sub>：用 &lt;= 得到 1 2 3<sub>a</sub> 3<sub>b</sub>；用 &lt; 得到 1 2 3<sub>b</sub> 3<sub>a</sub>，兩個 3 順序反了。數值結果一樣，但穩定性被破壞，考題常用程式填空考這個。</p>
+          <p>另一個程式填空的陷阱是<b>剩下元素的處理</b>：如果題目的程式只寫了「右邊剩下的直接搬」，那比較時就必須保證左邊先用完。左右兩邊最大值相等時，只有 &lt;= 會先拿左邊的最大值、讓左邊先用完；用 &lt; 會讓左邊剩一個卻沒有迴圈搬，結果少一個元素。</p>
+          <h3>額外空間：O(n)，不是 in-place</h3>
+          <ul>
+            <li><b>暫存陣列 tmp</b>：merge 不能直接在原陣列上做（左段的元素還沒拿走，位置就會被右段的元素蓋掉），所以要一個長度 n 的 tmp，額外空間 <b>Θ(n)</b>。</li>
+            <li><b>遞迴堆疊</b>：top-down 的深度是 ⌈log₂n⌉，O(log n)；bottom-up 用迴圈，O(1)。</li>
+          </ul>
+          <p>合起來陣列版 merge sort 的額外空間是 O(n)，所以它<b>不是 <span class="term">In-place<small>（原地）</small></span>排序</b>；bubble、insertion、selection、heap sort 才是。不用 tmp 的原地合併做法存在，但程式複雜、常數大，考試和實務上都很少用。需要 O(1) 額外空間又要保證 O(n log n) 時，改用 heap sort（Heap Sort 堆積排序（籌備中））。</p>
+        </div>
+      </section>
+
+      <section id="natural">
+        <h2>Natural Merge Sort：利用現成的 run</h2>
+        <div class="panel prose">
+          <p>Bottom-up 從長度 1 的 run 開始，完全不管輸入原本有多「整齊」。<span class="term">Natural Merge Sort<small>（自然合併排序）</small></span>先掃一遍，把輸入中<b>本來就遞增</b>的連續段當成初始 run（遇到 a[k − 1] &gt; a[k] 就切開），之後一樣每一輪兩兩合併。</p>
+          <p>例：3 8 12 5 7 1 4 9 2 6，12 &gt; 5、7 &gt; 1、9 &gt; 2 三個地方切開，得到 4 個 run：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>階段</th><th>run</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>[3 8 12] [5 7] [1 4 9] [2 6]</td></tr>
+                <tr><td>第 1 輪</td><td>[3 5 7 8 12] [1 2 4 6 9]</td></tr>
+                <tr><td>第 2 輪</td><td>[1 2 3 4 5 6 7 8 9 12]</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>4 個 run 只要 ⌈log₂4⌉ = 2 輪；從長度 1 開始的 bottom-up 要 ⌈log₂10⌉ = 4 輪。一般來說初始有 r 個 run 就要 ⌈log₂r⌉ 輪，總時間 O(n log r)：已排好的輸入只有 1 個 run，掃一遍 O(n) 就結束；完全反序時每個元素自成一個 run，退回和 bottom-up 一樣。</p>
+          <details class="code-fold">
+            <summary>看程式碼：naturalMergeSort()</summary>
+            <div class="code-block">
+              <div class="code-head">naturalMergeSort()：start[] 記錄每個 run 的起點</div>
+              <pre class="code">void naturalMergeSort(int a[], int tmp[], int n) {
+  int *start = malloc((n + 1) * sizeof(int));  /* run 的起點，最後放 n 當結尾 */
+  int runs = 0;
+  for (int k = 0; k &lt; n; k++)
+    if (k == 0 || a[k - 1] &gt; a[k]) start[runs++] = k;   /* 變小了：新 run 開始 */
+  start[runs] = n;
+  while (runs &gt; 1) {                           /* 每一輪 run 數約減半 */
+    int m = 0;
+    for (int r = 0; r &lt; runs; r += 2) {
+      if (r + 1 &lt; runs) merge(a, tmp, start[r], start[r + 1] - 1, start[r + 2] - 1);
+      start[m++] = start[r];                   /* 合併後的 run 從 start[r] 開始 */
+    }
+    start[m] = n;
+    runs = m;
+  }
+  free(start);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="linked-list">
+        <h2>Linked List 版：不需要額外陣列</h2>
+        <div class="panel prose">
+          <p>Merge sort 很適合排序 <a href="../lists/singly-linked-list.html">Singly Linked List 單向鏈結串列</a>。合併兩條排好的串列時，只要<b>改 next 指標</b>把節點一個一個接到結果串列的尾端，不用搬資料，也不需要 tmp 陣列；其中一條用完時，另一條剩下的部分整串接上去，O(1)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mergeLists()：合併兩條排好的串列</summary>
+            <div class="code-block">
+              <div class="code-head">Node 結構與 mergeLists()</div>
+              <pre class="code">typedef struct Node {
+  int key;
+  struct Node *next;
+} Node;
+
+Node *mergeLists(Node *x, Node *y) {
+  Node head, *tail = &amp;head;                    /* 假的頭節點，省去特判 */
+  while (x &amp;&amp; y) {
+    cmpCount++;
+    if (x-&gt;key &lt;= y-&gt;key) { tail-&gt;next = x; x = x-&gt;next; }
+    else { tail-&gt;next = y; y = y-&gt;next; }
+    tail = tail-&gt;next;
+  }
+  tail-&gt;next = x ? x : y;                      /* 剩下的整串直接接上 */
+  return head.next;
+}</pre>
+            </div>
+          </details>
+          <p>head 是一個放在堆疊上的假節點（dummy head），讓「第一個節點接在哪」不用特判。合併長度 m 和 n 的兩條串列一樣是 O(m + n) 時間，但額外空間只有幾個指標。</p>
+          <p>串列不能隨機存取，找中點要用<b>快慢指標</b>：slow 一次走一步、fast 一次走兩步，fast 走到尾時 slow 剛好在中間，O(n)。每一層找中點 O(n)、合併 O(n)，總時間仍是 <b>Θ(n log n)</b>；最差情況也一樣，不會變成 O(n²)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：listMergeSort()</summary>
+            <div class="code-block">
+              <div class="code-head">listMergeSort()：快慢指標切半再合併</div>
+              <pre class="code">Node *listMergeSort(Node *h) {
+  if (!h || !h-&gt;next) return h;
+  Node *slow = h, *fast = h-&gt;next;             /* 快慢指標找中點 */
+  while (fast &amp;&amp; fast-&gt;next) { slow = slow-&gt;next; fast = fast-&gt;next-&gt;next; }
+  Node *right = slow-&gt;next;
+  slow-&gt;next = NULL;                           /* 從中間切斷 */
+  return mergeLists(listMergeSort(h), listMergeSort(right));
+}</pre>
+            </div>
+          </details>
+          <p>額外空間只剩遞迴堆疊 O(log n)；改寫成 bottom-up（一輪一輪把相鄰的子串列合併）就是 O(1)。這也是為什麼串列排序最常用 merge sort：quick sort 需要從兩端往內掃，heap sort 需要隨機存取，在串列上都不好做。</p>
+        </div>
+      </section>
+
+      <section id="inversions">
+        <h2>延伸：計算逆序數</h2>
+        <div class="panel prose">
+          <p><span class="term">Inversion<small>（逆序對）</small></span>是一對位置 x &lt; y 但 a[x] &gt; a[y] 的元素。逆序數衡量陣列「有多亂」：已排序是 0，完全反序是 n(n − 1)/2。暴力檢查所有配對要 O(n²)，用 merge sort 可以在 O(n log n) 內順便算出來。</p>
+          <p>把逆序對分成三種：兩個都在左半、兩個都在右半、一個在左一個在右。前兩種交給遞迴；第三種在 merge 時數：當右邊的 a[j] 比左邊的 a[i] 小而先被拿走時，左半<b>剩下的</b> a[i..mid] 全都比 a[j] 大（左半已排好），所以一次就多了 <b>mid − i + 1</b> 個逆序對。</p>
+          <p>例：5 2 8 1 9 3 7 4。合併 [5] 和 [2] 得 1 個；[8] 和 [1] 得 1 個；[2 5] 和 [1 8] 時 1 先被拿走，左半剩 2、5 兩個，得 2 個；右半同理得 1 + 1 + 2；最後合併 [1 2 5 8] 和 [3 4 7 9]：3 被拿走時左半剩 5、8（2 個），4 被拿走時也剩 2 個，7 被拿走時剩 8（1 個），共 5 個。總計 1 + 1 + 2 + 1 + 1 + 2 + 5 = <b>13</b>（程式和暴力法都算出 13）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countInv()</summary>
+            <div class="code-block">
+              <div class="code-head">countInv()：merge sort 順便數逆序對</div>
+              <pre class="code">long countInv(int a[], int tmp[], int lo, int hi) {
+  if (lo &gt;= hi) return 0;
+  int mid = (lo + hi) / 2;
+  long inv = countInv(a, tmp, lo, mid) + countInv(a, tmp, mid + 1, hi);
+  int i = lo, j = mid + 1, k = lo;
+  while (i &lt;= mid &amp;&amp; j &lt;= hi) {
+    if (a[i] &lt;= a[j]) tmp[k++] = a[i++];
+    else { inv += mid - i + 1; tmp[k++] = a[j++]; }   /* a[j] 比左邊剩下的都小 */
+  }
+  while (i &lt;= mid) tmp[k++] = a[i++];
+  while (j &lt;= hi) tmp[k++] = a[j++];
+  for (k = lo; k &lt;= hi; k++) a[k] = tmp[k];
+  return inv;
+}</pre>
+            </div>
+          </details>
+          <p>逆序數也剛好等於 insertion sort 或 bubble sort 要做的交換（搬移）次數，所以常和基本排序一起考。</p>
+        </div>
+      </section>
+
+      <section id="k-way">
+        <h2>延伸：k-way merge</h2>
+        <div class="panel prose">
+          <p>把 2 路合併推廣成同時合併 k 個排好的序列（總共 N 個元素），這是外部排序（External Sorting and Selection Trees 外部排序與選擇樹（籌備中））和「合併 k 條排好的串列」考題的核心。常見的四種做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>每輸出一個元素</th><th>總時間</th></tr></thead>
+              <tbody>
+                <tr><td>每次掃 k 個開頭找最小</td><td>O(k)</td><td>O(Nk)</td></tr>
+                <tr><td>依序累加：先合併第 1、2 條，結果再和第 3 條合併……</td><td>—</td><td>O(Nk)</td></tr>
+                <tr><td>k 個開頭放進大小 k 的 min-heap</td><td>O(log k)</td><td><b>O(N log k)</b></td></tr>
+                <tr><td>分組對半：兩兩合併、合併 ⌈log₂k⌉ 輪</td><td>—</td><td><b>O(N log k)</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>heap 版</b>：heap 裡永遠最多 k 個元素，每次取出最小值輸出，再把它所屬序列的下一個元素放進去，各 O(log k)（heap 操作見 <a href="../tree/heap.html">Heap 堆積</a>）。</li>
+            <li><b>依序累加為什麼慢</b>：k 條長度 n 的串列，第 i 次合併要處理約 (i + 1)n 個元素，加起來 n(2 + 3 + … + k) ≈ nk²/2，也就是 O(Nk)。前面合併好的元素一直被重複搬。</li>
+            <li><b>分組對半</b>就是把 merge sort 的遞迴套在「k 條序列」上：每一輪處理全部 N 個元素，共 ⌈log₂k⌉ 輪。</li>
+          </ul>
+          <p>重點是 <b>log 裡面是路數 k</b>，不是每條序列的長度：N 個陣列各 M 個數做 N-way merge，是 O(NM log N)，不是 O(NM log M)。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和其他排序比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>最好</th><th>平均</th><th>最差</th><th>額外空間</th><th>穩定</th></tr></thead>
+              <tbody>
+                <tr><td><b>Merge sort</b></td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n)（串列版 O(log n)）</td><td>是</td></tr>
+                <tr><td>Quick sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n²)</td><td>O(log n)～O(n)（遞迴）</td><td>否</td></tr>
+                <tr><td>Heap sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(1)</td><td>否</td></tr>
+                <tr><td>Insertion sort</td><td>O(n)</td><td>O(n²)</td><td>O(n²)</td><td>O(1)</td><td>是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>要<b>保證 O(n log n) 又要穩定</b>：只有 merge sort 同時做到。</li>
+            <li>排序<b>串列</b>、或資料大到放不進記憶體（外部排序）：merge sort，因為它只需要循序讀取。</li>
+            <li>一般陣列、記憶體有限：quick sort 平均最快；要保證最差又要 O(1) 空間選 heap sort。</li>
+            <li>實務上的混合做法：小區段（例如 ≤ 10 個）改用 insertion sort，再用 merge 合併，許多語言內建的穩定排序就是這種思路，並且會利用輸入中現成的 run（natural merge sort 的想法）。</li>
+          </ul>
+          <p>所有排序的完整比較與「比較式排序至少要 Ω(n log n) 次比較」的下界，會整理在 <a href="sorting-summary.html">Sorting Summary and Lower Bound（排序總整理與下界）</a>。merge sort 最差 n log₂n − n + 1 次比較，已經非常接近這個下界（log₂(n!) ≈ n log₂n − 1.44n），所以它是漸近最佳的比較式排序。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>時間複雜度、遞迴式與變形</td><td>很常考</td><td>2T(n/2) + Θ(n) = Θ(n log n)，最好最差都一樣；切 k 份、子問題換排序法時重寫遞迴式</td><td><a class="q-link" href="#q-ntu-111-software-2">例題</a> <a class="q-link" href="#q-nycu-110-software-18">例題</a> <a class="q-link" href="#q-ds-merge-sort-01">例題</a></td></tr>
+                <tr><td>in-place、穩定、分治等性質</td><td>常考</td><td>陣列版要 Θ(n) tmp，不是 in-place；&lt;= 讓它穩定；分治，工作在「合」</td><td><a class="q-link" href="#q-ntu-111-software-6">例題</a> <a class="q-link" href="#q-nycu-110-software-10">例題</a> <a class="q-link" href="#q-ds-merge-sort-03">例題</a></td></tr>
+                <tr><td>merge 程式填空</td><td>常考</td><td>看清楚程式補了哪一邊的剩餘元素；相等時拿哪邊決定穩定性；索引從 lo、mid + 1 開始</td><td><a class="q-link" href="#q-nycu-112-software-9">例題</a> <a class="q-link" href="#q-ds-merge-sort-08">例題</a></td></tr>
+                <tr><td>每一輪（pass）或每次 merge 後的陣列</td><td>常考</td><td>bottom-up：run 長度 1 → 2 → 4，沒配對的 run 不動；top-down：依後序一次一次合併</td><td><a class="q-link" href="#q-ds-merge-sort-04">例題</a> <a class="q-link" href="#q-ds-merge-sort-05">例題</a></td></tr>
+                <tr><td>比較次數：一次 merge 與總數</td><td>常考</td><td>一次 merge 介於 min(m, n) 和 m + n − 1；n = 2<sup>k</sup> 總數介於 (n/2)log₂n 和 n log₂n − n + 1</td><td><a class="q-link" href="#q-ds-merge-sort-02">例題</a> <a class="q-link" href="#q-ds-merge-sort-06">例題</a> <a class="q-link" href="#q-ds-merge-sort-09">例題</a></td></tr>
+                <tr><td>k-way merge、合併 k 條序列</td><td>常考</td><td>heap 或分組對半 O(N log k)；逐一掃或依序累加 O(Nk)；log 裡是路數</td><td><a class="q-link" href="#q-ntu-112-software-5">例題</a> <a class="q-link" href="#q-ntu-112-software-15">例題</a> <a class="q-link" href="#q-ds-merge-sort-11">例題</a></td></tr>
+                <tr><td>linked list 的合併與排序</td><td>偶爾</td><td>合併兩條排好的串列 O(m + n)；串列 merge sort 仍 Θ(n log n)，不用額外陣列</td><td><a class="q-link" href="#q-nycu-111-software-14">例題</a> <a class="q-link" href="#q-nycu-111-software-15">例題</a> <a class="q-link" href="#q-ds-merge-sort-12">例題</a></td></tr>
+                <tr><td>natural merge sort</td><td>偶爾</td><td>遇到 a[k − 1] &gt; a[k] 就切出新 run；r 個 run 要 ⌈log₂r⌉ 輪</td><td><a class="q-link" href="#q-ds-merge-sort-07">例題</a></td></tr>
+                <tr><td>用 merge sort 計算逆序數</td><td>偶爾</td><td>右邊的 a[j] 先被拿走時，加上左半剩下的個數 mid − i + 1</td><td><a class="q-link" href="#q-ds-merge-sort-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> merge sort 和 quick sort 一樣，最差會到 O(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次都對半切，不看資料，最好、平均、最差都是 Θ(n log n)；串列版也一樣</span> <a class="q-link" href="#q-ntu-111-software-2">例題</a> <a class="q-link" href="#q-nycu-111-software-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> merge sort 是 in-place 排序</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 陣列版合併需要長度 n 的 tmp，額外空間 Θ(n)；只有串列版不用額外陣列</span> <a class="q-link" href="#q-ntu-111-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> merge 裡寫 &lt; 或 &lt;= 都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> &lt;= 相等先拿左邊才穩定；題目程式只補一邊的剩餘元素時，寫錯還會少元素</span> <a class="q-link" href="#q-nycu-112-software-9">例題</a> <a class="q-link" href="#q-ds-merge-sort-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 合併長度 m 和 n 的兩段要比較 m + n 次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最多 m + n − 1 次（最後一個不用比），最少 min(m, n) 次</span> <a class="q-link" href="#q-ds-merge-sort-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> top-down 和 bottom-up 每一步的陣列都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n 不是 2 的冪時分組不同（10 個：5 + 5 vs 8 + 2），中間結果和比較次數都不同；top-down 的合併順序是後序</span> <a class="q-link" href="#q-ds-merge-sort-05">例題</a> <a class="q-link" href="#q-ds-merge-sort-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k-way merge 的時間是 O(N log M)（M 是每條的長度）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> log 來自同時比較的路數 k：O(N log k)</span> <a class="q-link" href="#q-ntu-112-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把 k 條序列一條一條累加合併，也是 O(N log k)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 依序累加會重複搬前面的結果，是 O(Nk)；要分組對半合併才是 O(N log k)</span> <a class="q-link" href="#q-ntu-112-software-15">例題</a> <a class="q-link" href="#q-ds-merge-sort-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 切兩半各自排好，整個陣列就排好了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定要再合併：[3 4 | 1 2] 兩半都排好，整體卻沒有</span> <a class="q-link" href="#q-nycu-110-software-18">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="merge-sort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2e49086e"></script>
+  <script src="../../../assets/js/viz-core.js?v=2e49086e"></script>
+  <script src="../../../assets/js/viz/data-structures/merge-sort.js?v=2e49086e"></script>
+</body>
+</html>
