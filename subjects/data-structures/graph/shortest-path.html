@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shortest Path 最短路徑 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Dijkstra、Floyd、BFS、DAG 怎麼選；dist 逐回合表、A^k 矩陣、pred 還原路徑、遞移閉包。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=96b20a8c">
+  <script src="../../../assets/js/theme.js?v=96b20a8c"></script>
+</head>
+<body data-subject="data-structures" data-chapter="graph" data-chno="6" data-topic="data-structures/graph/shortest-path" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch6 Graphs 圖 › Shortest Path 最短路徑</nav>
+      <div class="topic-head">
+        <h1>Shortest Path 最短路徑<small>單一來源、所有點對怎麼選，dist 表、A^k 矩陣、pred 還原路徑一次學會</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">Dijkstra</span>
+          <span class="chip">Floyd</span>
+          <span class="chip">transitive closure</span>
+          <span class="chip">pred[]</span>
+          <span class="chip">BFS</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>最短路徑問題：單一來源與所有點對</h2>
+        <div class="panel prose">
+          <p>導航 App 要回答「從家裡到學校最快怎麼走」：把路口當頂點、路段當有向邊（單行道只有一個方向）、通過時間當邊的權重，就是一張 <span class="term">Weighted Directed Graph<small>（加權有向圖）</small></span>。一條路徑的<b>長度</b>是路上所有邊權的總和，長度最小的路徑叫 <span class="term">Shortest Path<small>（最短路徑）</small></span>，它的長度叫最短距離。BFS 也能找「最少走幾條邊」，但它把每條邊都當成 1；邊有了不同的權重之後，邊數最少的路不一定最短，就需要這一頁的演算法。</p>
+          <p>考題問的最短路徑分成兩大類，先分清楚再選演算法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>要求的答案</th><th>資料結構</th><th>常用演算法</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Single-Source Shortest Path<small>（單一來源最短路徑）</small></span></td><td>起點 s 到<b>每一個</b>頂點的距離</td><td>一維陣列 <code>dist[]</code>、<code>pred[]</code></td><td>Dijkstra、Bellman-Ford、BFS、DAG 拓撲順序</td></tr>
+                <tr><td>Single-Pair（單一起點、單一終點）</td><td>s 到某一個 t 的距離</td><td>同上</td><td>跑單一來源，t 被確定時就可以停；最差情況沒有比較快</td></tr>
+                <tr><td><span class="term">All-Pairs Shortest Path<small>（所有點對最短路徑）</small></span></td><td>每一對 (i, j) 的距離</td><td>n × n 矩陣 <code>A[i][j]</code></td><td>Floyd（Floyd-Warshall），或對每個頂點跑一次單一來源</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>單一終點的版本聽起來比較簡單，但目前已知的方法在最差情況下都沒有比單一來源快：要確定 s 到 t 最短，就得排除所有可能繞過去的路，而 t 可能剛好是最後一個被確定的頂點。所以考題說 single source single destination 也是 O(n²)（<a class="q-link" href="#q-ncu-112-software-8">例題</a>）。</p>
+          <p>下面整頁都用這張 6 個頂點、10 條邊的有向圖當範例（圖 1）。從頂點 0 出發，到 1 直接走是 7，但繞 0 → 2 → 1 只要 2 + 3 = 5，多走一條邊反而比較短，這正是「不能只看邊數」的原因。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sp-example"></div>
+            <figcaption><b>圖 1</b>：(a) 本頁範例圖，邊上的數字是權重；(b) 從 0 出發的最短路徑樹（青色），頂點旁是最短距離 dist。每個頂點只保留「最後一步從哪裡來」的那條邊，所以 n 個頂點的最短路徑樹剛好 n − 1 條邊，0 到 5 的最短路徑是 0 → 2 → 1 → 3 → 5，長度 10。</figcaption>
+          </figure>
+          <h3>兩個前提：負邊與負環</h3>
+          <ul>
+            <li><b>負邊</b>（權重 &lt; 0 的邊）：最短路徑仍然有定義，但 Dijkstra 會算錯，要改用 Bellman-Ford 或 Floyd。</li>
+            <li><b>負環</b>（總權重 &lt; 0 的環）：繞一圈就變短，繞無限多圈就無限短，<b>從起點走得到這個環的頂點</b>沒有最短路徑。走不到負環的頂點仍然有正常的最短路徑，所以「圖上有負環，所有最短路徑都不存在」是錯的（<a class="q-link" href="#q-ncu-114-software-15">例題</a>）。</li>
+          </ul>
+          <p>為什麼負邊會讓 Dijkstra 出錯、負環怎麼偵測，證明細節在演算法科的 <a href="../../algorithms/graph-algorithms/dijkstra.html#negative-edges">Dijkstra</a> 與 <a href="../../algorithms/graph-algorithms/bellman-ford.html#why">Bellman-Ford</a> 頁，這裡只記結論。</p>
+        </div>
+      </section>
+
+      <section id="choose">
+        <h2>三種演算法怎麼選</h2>
+        <div class="panel prose">
+          <p>資料結構考卷上的最短路徑題，第一步幾乎都是「這張圖該用哪個演算法、複雜度多少」。判斷只看三件事：<b>要單一來源還是所有點對</b>、<b>邊權是否全部相同或非負</b>、<b>圖有沒有環</b>。照圖 2 由上往下問，就不會選錯。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sp-choose"></div>
+            <figcaption><b>圖 2</b>：選演算法的判斷流程。藍框是問題，綠框是答案與複雜度（n 個頂點、e 條邊）。越上面的條件越特殊、演算法越快；條件都不符合時才退到最一般、最慢的 Bellman-Ford。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>解決</th><th>邊權限制</th><th>相鄰矩陣</th><th>相鄰串列</th><th>核心想法</th></tr></thead>
+              <tbody>
+                <tr><td>BFS</td><td>單一來源</td><td>無權（或全部相同）</td><td>O(n²)</td><td>O(n + e)</td><td>一層一層擴，第一次碰到就是最少邊數</td></tr>
+                <tr><td>DAG 拓撲順序</td><td>單一來源</td><td>可以負，但圖不能有環</td><td>O(n²)</td><td>O(n + e)</td><td>依拓撲順序，每個頂點的出邊只 relax 一次</td></tr>
+                <tr><td>Dijkstra</td><td>單一來源</td><td>不能有負邊</td><td>O(n²)</td><td>O((n + e) log n)（binary heap）</td><td>貪婪：每回合確定 S 外 dist 最小的頂點</td></tr>
+                <tr><td>Bellman-Ford</td><td>單一來源</td><td>可以負，可偵測負環</td><td>O(n³)</td><td>O(ne)</td><td>n − 1 輪，每輪 relax 所有邊</td></tr>
+                <tr><td>Floyd</td><td>所有點對</td><td>可以負，不能有負環</td><td>Θ(n³)</td><td>Θ(n³)</td><td>DP：第 k 輪允許經過頂點 0～k</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>所有點對：Floyd 還是跑 n 次 Dijkstra？</h3>
+          <p>所有點對也可以「每個頂點當起點各跑一次單一來源」。邊權非負時，n 次相鄰矩陣版 Dijkstra 是 n · O(n²) = O(n³)，和 Floyd 同級，但 Floyd 只有三層迴圈、常數小、程式短，稠密圖首選 Floyd。<b>稀疏圖</b>（e 約和 n 同級）就不一樣：n 次 heap 版 Dijkstra 是 O(n(n + e) log n)，n = 1000、e = 5000 時約 6 × 10<sup>7</sup> 次，Floyd 要 10<sup>9</sup> 次，差了十幾倍（<a class="q-link" href="#q-ds-shortest-path-09">例題</a>）。有負邊又要所有點對時，跑 n 次 Bellman-Ford 太慢，用 Floyd，或演算法科的 Johnson 演算法（籌備中）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記憶法：<b>沒權重 BFS、沒環照拓撲、沒負邊 Dijkstra、有負邊 Bellman-Ford、全部點對 Floyd。</b></p></div>
+        </div>
+      </section>
+
+      <section id="dijkstra">
+        <h2>Dijkstra：S 集合與 dist[] 逐回合表</h2>
+        <div class="panel prose">
+          <p><span class="term">Dijkstra's Algorithm<small>（Dijkstra 演算法）</small></span>維護一個集合 S：<b>S 裡的頂點最短距離已經確定</b>，S 外的頂點只有暫定距離 <code>dist[w]</code>，意思是「只經過 S 裡的頂點、最後一步走到 w，目前找到的最短長度」。資料結構課最常見的寫法用相鄰矩陣 <code>cost[][]</code>（<code>cost[i][i] = 0</code>，沒有邊放一個很大的 INF）：</p>
+          <ol>
+            <li><b>初始化</b>：<code>dist[i] = cost[s][i]</code>，也就是只能直接走一條邊；起點 s 放進 S。</li>
+            <li><b>選點</b>：在 S 外找 <code>dist</code> 最小的頂點 u（同分時題目通常規定取編號或字母小的），把 u 放進 S，dist[u] 從此不再改變。</li>
+            <li><b>更新</b>：對每個 S 外的 w，如果 <code>dist[u] + cost[u][w] &lt; dist[w]</code>，表示「先走到 u 再走一步到 w」比較短，就更新 dist[w]，並記 <code>pred[w] = u</code>。這個動作叫 <span class="term">Relax<small>（鬆弛）</small></span>。</li>
+            <li>重複 2、3 共 n − 1 回合，所有頂點都進入 S。</li>
+          </ol>
+          <p>為什麼被選中的 u 已經是最短？因為邊權非負，任何繞到 S 外其他頂點再回到 u 的路，光是走到那個頂點就已經 ≥ dist[u]，後面再加非負的邊不會變短。只要有一條負邊，這個推論就斷了，完整證明見<a href="../../algorithms/graph-algorithms/dijkstra.html#correctness">演算法科 Dijkstra 頁</a>。注意證明只需要「邊權非負」，<b>圖上有環完全沒關係</b>（<a class="q-link" href="#q-ncu-114-software-20">例題</a>）。</p>
+          <h3>例子：範例圖從 0 出發的 dist[] 表</h3>
+          <p>考卷最常見的作答格式就是下面這張表：每一列是一回合，寫出選了哪個頂點、選完並更新後的 dist[]。粗體是這一回合被更新的值，灰色「—」代表已經在 S 裡、不會再變。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>回合</th><th>選 u</th><th>S</th><th>dist[0]</th><th>dist[1]</th><th>dist[2]</th><th>dist[3]</th><th>dist[4]</th><th>dist[5]</th><th>這回合做了什麼</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>0</td><td>{0}</td><td>0</td><td>7</td><td>2</td><td>∞</td><td>∞</td><td>∞</td><td>dist = cost[0][·]，只能直接走一條邊</td></tr>
+                <tr><td>1</td><td>2</td><td>{0,2}</td><td>—</td><td><b>5</b></td><td>2</td><td><b>10</b></td><td><b>8</b></td><td>∞</td><td>S 外最小是 dist[2] = 2；經過 2：到 1 是 2+3 = 5 &lt; 7，到 3 是 10，到 4 是 8</td></tr>
+                <tr><td>2</td><td>1</td><td>{0,2,1}</td><td>—</td><td>5</td><td>—</td><td><b>7</b></td><td>8</td><td>∞</td><td>最小 dist[1] = 5；5+2 = 7 &lt; 10，dist[3] 第二次變小</td></tr>
+                <tr><td>3</td><td>3</td><td>{0,2,1,3}</td><td>—</td><td>—</td><td>—</td><td>7</td><td>8</td><td><b>10</b></td><td>最小 dist[3] = 7；到 5 是 7+3 = 10</td></tr>
+                <tr><td>4</td><td>4</td><td>{0,2,1,3,4}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>8</td><td>10</td><td>4 → 3：3 已在 S，不看；4 → 5：8+7 = 15 ≥ 10，不更新</td></tr>
+                <tr><td>5</td><td>5</td><td>全部</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>10</td><td>5 → 1：1 已在 S，不看</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>選點順序是 <b>0, 2, 1, 3, 4, 5</b>，最後 dist = [0, 5, 2, 7, 8, 10]（已用程式驗算）。三個常考細節：</p>
+          <ul>
+            <li><b>dist 只會變小</b>，而且同一個頂點可以被更新好幾次（dist[3]：∞ → 10 → 7）。</li>
+            <li><b>選點順序就是 dist 由小到大的順序</b>：0, 2, 5, 7, 8, 10 一路非遞減。考選擇題時可以先把最終距離算出來，再依大小排，馬上刪掉不可能的選項（<a class="q-link" href="#q-ccu-113-software-8">例題</a>）。</li>
+            <li><b>已在 S 裡的頂點不再更新</b>：4 → 3、5 → 1 都直接略過。如果有負邊，正是這裡出錯：較晚才發現的更短路徑改不到已確定的點（<a class="q-link" href="#q-nycu-114-software-14">例題</a>）。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：dijkstra()（相鄰矩陣版，含 choose()）</summary>
+            <div class="code-block">
+              <div class="code-head">choose() 與 dijkstra()：O(n²)</div>
+              <pre class="code">#define INF 1000000000                   /* 代表沒有邊；比較前先檢查，避免相加溢位 */
+int cost[MAXV][MAXV];                    /* 相鄰矩陣：cost[i][i] = 0，沒有邊是 INF */
+int dist[MAXV], pred[MAXV], found[MAXV];
+
+/* 在 S 外（found[] == 0）找 dist 最小的頂點；同分取編號小的；都到不了回傳 -1 */
+int choose(void) {
+  int u = -1;
+  for (int w = 0; w &lt; n; w++)
+    if (!found[w] &amp;&amp; dist[w] &lt; INF &amp;&amp; (u == -1 || dist[w] &lt; dist[u])) u = w;
+  return u;
+}
+
+void dijkstra(int s) {
+  for (int i = 0; i &lt; n; i++) {
+    dist[i] = cost[s][i];                /* 一開始只能直接走一條邊 */
+    pred[i] = (i != s &amp;&amp; cost[s][i] &lt; INF) ? s : -1;
+    found[i] = 0;
+  }
+  found[s] = 1;                          /* 起點先放進 S */
+  for (int i = 0; i &lt; n - 1; i++) {
+    int u = choose();                    /* S 外 dist 最小的頂點：O(n) */
+    if (u == -1) break;                  /* 剩下的頂點都到不了 */
+    found[u] = 1;                        /* dist[u] 確定，u 加入 S */
+    for (int w = 0; w &lt; n; w++)          /* 掃 u 那一列，relax u 的出邊：O(n) */
+      if (!found[w] &amp;&amp; cost[u][w] &lt; INF &amp;&amp; dist[u] + cost[u][w] &lt; dist[w]) {
+        dist[w] = dist[u] + cost[u][w];
+        pred[w] = u;                     /* 記下是從 u 走過來的 */
+      }
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>相鄰矩陣 O(n²) 與 heap O((n + e) log n)</h3>
+          <p>上面的程式每回合做兩件事：<code>choose()</code> 掃 n 個頂點找最小，O(n)；更新時掃 u 那一列的 n 格，O(n)。共 n − 1 回合，所以是 <b>O(n²)</b>，而且和邊數無關，<code>cost[][]</code> 本身也要 O(n²) 空間。</p>
+          <p>改用相鄰串列加 min-heap：找最小變成 extract-min，O(log n)；更新時只看 u 真正的出邊，每條邊最多觸發一次 decrease-key（或重新 push），O(log n)。總共 n 次 extract-min 加 e 次更新，<b>O((n + e) log n)</b>。用 Fibonacci heap 時 decrease-key 均攤 O(1)，降到 O(e + n log n)。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>實作</th><th>找最小</th><th>每次更新</th><th>總時間</th><th>稀疏圖 e ≈ n</th><th>稠密圖 e ≈ n²</th></tr></thead>
+              <tbody>
+                <tr><td>相鄰矩陣＋陣列</td><td>O(n)</td><td>O(1)</td><td>O(n²)</td><td>O(n²)</td><td><b>O(n²)</b>（最好）</td></tr>
+                <tr><td>相鄰串列＋binary heap</td><td>O(log n)</td><td>O(log n)</td><td>O((n + e) log n)</td><td><b>O(n log n)</b>（最好）</td><td>O(n² log n)（比陣列慢）</td></tr>
+                <tr><td>Fibonacci heap</td><td>O(log n) 均攤</td><td>O(1) 均攤</td><td>O(e + n log n)</td><td>O(n log n)</td><td>O(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結論：<b>稠密圖用陣列版、稀疏圖用 heap 版</b>。「稠密圖用 binary heap 也是 O(n²)」是常見陷阱，實際是 O(n² log n)（<a class="q-link" href="#q-ntu-111-software-18">例題</a>）；「binary heap 版是 O(e + n log n)」也是錯的，那是 Fibonacci heap（<a class="q-link" href="#q-ncu-114-software-15">例題</a>）。heap 版的程式和兩種 heap 寫法比較，請看<a href="../../algorithms/graph-algorithms/dijkstra.html#complexity">演算法科 Dijkstra 頁的實作與複雜度</a>。</p>
+          <p>Dijkstra 和 MST 的 Prim 程式幾乎一模一樣，差別只在更新式：Dijkstra 比 <code>dist[u] + cost[u][w]</code>，Prim 只比 <code>cost[u][w]</code>（<a href="minimum-spanning-tree.html#prim">Prim 那一節</a>有對照；<a class="q-link" href="#q-ntu-114-software-13">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="path">
+        <h2>用 pred[] 還原路徑</h2>
+        <div class="panel prose">
+          <p>dist[] 只告訴我們「多長」，題目常常還要「怎麼走」。做法是在每次 relax 成功時記下 <code>pred[w] = u</code>：w 目前的最短路徑，最後一步是從 u 走過來的。演算法結束後，每個頂點的 pred 都指向它在最短路徑上的前一站，這些 (pred[v], v) 邊合起來就是圖 1 (b) 的 <span class="term">Shortest Path Tree<small>（最短路徑樹）</small></span>。</p>
+          <p>範例圖跑完後：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>v</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>
+              <tbody>
+                <tr><th>dist[v]</th><td>0</td><td>5</td><td>2</td><td>7</td><td>8</td><td>10</td></tr>
+                <tr><th>pred[v]</th><td>−1</td><td>2</td><td>0</td><td>1</td><td>2</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>要還原 0 到 5 的路徑，<b>從終點往回倒推</b>：5 的前一站是 pred[5] = 3，3 的前一站是 1，1 的前一站是 2，2 的前一站是 0，碰到起點停。倒推得到 5 ← 3 ← 1 ← 2 ← 0，反過來就是 <b>0 → 2 → 1 → 3 → 5</b>，共 4 條邊，長度 2 + 3 + 2 + 3 = 10，和 dist[5] 一致。倒推出來的順序是反的，所以程式用遞迴（或先推進 stack 再 pop）：先遞迴印出到 pred[t] 的路徑，回來再印 t。</p>
+          <p>pred 會跟著 dist 一起改：dist[3] 從 10 變成 7 時，pred[3] 也從 2 改成 1。如果只記第一次的值，路徑就錯了。追蹤題要求「最短路徑經過幾條邊」「哪幾個點的最短路徑經過 v」時，都是在問這棵 pred 樹（<a class="q-link" href="#q-nycu-111-software-8">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：printPath()（沿 pred[] 遞迴印出路徑）</summary>
+            <div class="code-block">
+              <div class="code-head">printPath()</div>
+              <pre class="code">/* 沿 pred[] 從終點倒推回起點，遞迴到底再印，順序就是正的 */
+void printPath(int s, int t) {
+  if (t == s) { printf("%d", s); return; }
+  if (pred[t] == -1) { printf("（到不了）"); return; }
+  printPath(s, pred[t]);
+  printf(" -&gt; %d", t);
+}</pre>
+            </div>
+          </details>
+          <h3>dist[] 對不對？用最短路徑的兩個性質檢查</h3>
+          <p>pred 樹上每一條邊都滿足 <code>dist[v] = dist[pred[v]] + cost[pred[v]][v]</code>，叫做 tight 邊；而<b>所有</b>邊 (u, v) 都滿足三角不等式 <code>dist[v] ≤ dist[u] + cost[u][v]</code>（不然還能再 relax）。反過來，給一個宣稱的 dist[]，檢查「dist[s] = 0、每條邊都不能再 relax、從 s 沿 tight 邊走得到每個 dist 有限的頂點」就能在 O(n + e) 內驗證它對不對，不用重跑 Dijkstra（<a class="q-link" href="#q-ncu-110-software-qa-2">例題</a>、<a class="q-link" href="#q-nycu-110-software-13">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="floyd">
+        <h2>Floyd：Aᵏ 矩陣逐步表</h2>
+        <div class="panel prose">
+          <p>所有點對的答案是一張 n × n 的表。<span class="term">Floyd's Algorithm<small>（Floyd 演算法，又稱 Floyd-Warshall）</small></span>用動態規劃一張一張填：定義 <code>A<sup>k</sup>[i][j]</code> 是「從 i 到 j、<b>中間只准經過編號 0～k 的頂點</b>」的最短長度。</p>
+          <ul>
+            <li><code>A<sup>−1</sup> = cost</code>：中間不准經過任何頂點，只能直接走一條邊（對角線是 0）。</li>
+            <li>從 A<sup>k−1</sup> 推到 A<sup>k</sup>：i 到 j 的最佳路徑要嘛<b>不經過 k</b>（答案還是 A<sup>k−1</sup>[i][j]），要嘛<b>經過 k 一次</b>（拆成 i ⇝ k 和 k ⇝ j 兩段，各自只用 0～k−1 當中繼）。</li>
+            <li><code>A<sup>n−1</sup></code> 允許經過所有頂點，就是答案。</li>
+          </ul>
+          <pre class="formula">A^k[i][j] = min( A^(k-1)[i][j],  A^(k-1)[i][k] + A^(k-1)[k][j] )</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sp-floyd-idea"></div>
+            <figcaption><b>圖 3</b>：第 k 輪對每一格 (i, j) 做的比較：原本的 A<sup>k−1</sup>[i][j]（灰色虛線）和「先到 k 再到 j」的兩段和（藍色）取小的。第 k 列（從 k 出發）和第 k 行（走到 k）是這一輪用來相加的材料，它們本身這一輪不會變。</figcaption>
+          </figure>
+          <h3>例子：4 個頂點，從 A<sup>−1</sup> 填到 A<sup>3</sup></h3>
+          <p>圖：0 → 2 (8)、0 → 3 (7)、1 → 0 (1)、1 → 2 (5)、2 → 0 (4)、2 → 3 (1)、3 → 1 (5)。表裡粗體是這一輪變小的格子。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>矩陣</th><th>第 0 列</th><th>第 1 列</th><th>第 2 列</th><th>第 3 列</th><th>這輪的更新</th></tr></thead>
+              <tbody>
+                <tr><td>A<sup>−1</sup></td><td>0 ∞ 8 7</td><td>1 0 5 ∞</td><td>4 ∞ 0 1</td><td>∞ 5 ∞ 0</td><td>直接邊</td></tr>
+                <tr><td>A<sup>0</sup></td><td>0 ∞ 8 7</td><td>1 0 5 <b>8</b></td><td>4 ∞ 0 1</td><td>∞ 5 ∞ 0</td><td>[1][3]：∞ → 1 + 7 = 8（1 → 0 → 3）</td></tr>
+                <tr><td>A<sup>1</sup></td><td>0 ∞ 8 7</td><td>1 0 5 8</td><td>4 ∞ 0 1</td><td><b>6</b> 5 <b>10</b> 0</td><td>[3][0]：5 + 1 = 6；[3][2]：5 + 5 = 10（都經過 1）</td></tr>
+                <tr><td>A<sup>2</sup></td><td>0 ∞ 8 7</td><td>1 0 5 <b>6</b></td><td>4 ∞ 0 1</td><td>6 5 10 0</td><td>[1][3]：8 → 5 + 1 = 6（1 → 2 → 3 比 1 → 0 → 3 短）</td></tr>
+                <tr><td>A<sup>3</sup></td><td>0 <b>12</b> 8 7</td><td>1 0 5 6</td><td>4 <b>6</b> 0 1</td><td>6 5 10 0</td><td>[0][1]：7 + 5 = 12；[2][1]：1 + 5 = 6（都經過 3）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A<sup>3</sup> 就是所有點對的最短距離（已用程式驗算）。觀察三件事，考計算題時可以省很多力氣：</p>
+          <ul>
+            <li><b>第 k 列、第 k 行、對角線這一輪都不會變</b>：例如 A<sup>k</sup>[i][k] = min(A[i][k], A[i][k] + A[k][k]) = A[i][k]，因為 A[k][k] = 0。所以第 k 輪只需要看其餘 (n − 1)² 格。</li>
+            <li><b>A[i][k] 或 A[k][j] 是 ∞ 的格子不可能被更新</b>：先圈出第 k 行、第 k 列的有限值，只有這些組合要算。</li>
+            <li>同一格可以被更新好幾次（[1][3]：∞ → 8 → 6），所以不能只算一次就填死。</li>
+          </ul>
+          <p>程式只有三層迴圈，<b>k 一定在最外層</b>：k 放內層就變成「每格只看一次中繼點」，答案會錯。可以直接在同一個矩陣上就地更新，因為第 k 輪要讀的第 k 列、第 k 行本來就不會變。時間 Θ(n³)、空間 Θ(n²)，與邊數無關。</p>
+          <details class="code-fold">
+            <summary>看程式碼：floyd() 與 printPathFW()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="floyd()"><div class="code-head">floyd()：A^k 就地更新，同時記前一站 p[i][j]</div><pre class="code">int a[MAXV][MAXV], p[MAXV][MAXV];        /* a：距離矩陣 A^k；p[i][j]：i 到 j 路徑上 j 的前一站 */
+
+void floyd(void) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) {
+      a[i][j] = cost[i][j];              /* A^-1：只能直接走一條邊 */
+      p[i][j] = (i != j &amp;&amp; cost[i][j] &lt; INF) ? i : -1;
+    }
+  for (int k = 0; k &lt; n; k++)            /* 第 k 輪：允許經過 0..k 當中繼點 */
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++)
+        if (a[i][k] &lt; INF &amp;&amp; a[k][j] &lt; INF &amp;&amp; a[i][k] + a[k][j] &lt; a[i][j]) {
+          a[i][j] = a[i][k] + a[k][j];   /* 經過 k 比較短 */
+          p[i][j] = p[k][j];             /* j 的前一站改成 k 到 j 那段的前一站 */
+        }
+}</pre></div>
+              <div class="code-block" data-tab="還原路徑"><div class="code-head">printPathFW()：沿 p[i][·] 倒推</div><pre class="code">void printPathFW(int i, int j) {
+  if (i == j) { printf("%d", i); return; }
+  if (p[i][j] == -1) { printf("（到不了）"); return; }
+  printPathFW(i, p[i][j]);
+  printf(" -&gt; %d", j);
+}</pre></div>
+            </div>
+          </details>
+          <p>路徑還原和 Dijkstra 同一個想法：<code>p[i][j]</code> 記「i 到 j 的最短路徑上，j 的前一站」，經過 k 變短時改成 <code>p[k][j]</code>（後半段 k ⇝ j 的前一站）。上例 p[0][1] = 3、p[0][3] = 0，倒推得 0 → 3 → 1，長度 7 + 5 = 12。</p>
+          <p>Floyd 可以有負邊，但<b>不能有負環</b>；跑完後如果某個 A[i][i] &lt; 0，代表 i 在負環上（<a class="q-link" href="#q-ntu-112-software-12">例題</a>）。另外實作時要先檢查 INF 再相加：把 INF 設成 int 最大值又直接相加會溢位變成負數，這正是考古題裡 foo3 的陷阱（<a class="q-link" href="#q-nycu-114-software-14">例題</a>）。DP 推導、負環偵測與前驅矩陣的完整說明在<a href="../../algorithms/graph-algorithms/floyd-warshall.html#dp">演算法科 Floyd-Warshall 頁</a>。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>第一個輸入框用空白隔開每條邊：<code>u&gt;v:w</code> 是有向邊 u → v，<code>u-v:w</code> 是無向邊（兩個方向都有）；頂點 0～6、最多 16 條、權重 −99～99。第二個輸入框是起點，第三個是要還原路徑的終點。</p>
+          <ul>
+            <li><b>Dijkstra</b>：右側的表一回合長一列，和考卷上的作答格式一樣。藍色是這回合的候選、綠色是被選進 S 的頂點，紫色是剛被更新的 dist，灰色代表已經在 S 裡、不再改變；表下方是 pred[]。</li>
+            <li><b>Floyd</b>：右側是目前的 A<sup>k</sup>，每一輪先用藍色標出第 k 列與第 k 行（這輪相加的材料），下一步把變小的格子標成紫色。</li>
+            <li><b>還原路徑</b>：在最後一次跑的演算法結果上，從終點沿 pred[]（Floyd 是 p[起點][·]）倒推回起點。也可以直接<b>點左側圖上的頂點</b>當終點。</li>
+          </ul>
+          <p>「Floyd 範例」是上一節的 4 個頂點；「有負邊」可以看到 Dijkstra 算錯的地方（最後一步會列出正確值）；「到不了」有一個從起點走不到的頂點。</p>
+        </div>
+        <div class="viz" data-viz="sp-trace"></div>
+      </section>
+
+      <section id="closure">
+        <h2>遞移閉包：A⁺ 與 A*</h2>
+        <div class="panel prose">
+          <p>有時候只關心「i 到不到得了 j」，不在乎多遠。把 Floyd 的數字換成真假值，就得到 <span class="term">Transitive Closure<small>（遞移閉包）</small></span>。設 A 是 0/1 相鄰矩陣（對角線為 0）：</p>
+          <ul>
+            <li><b>A⁺</b>（transitive closure matrix）：A⁺[i][j] = 1 若且唯若 i 到 j 有一條<b>長度 &gt; 0</b> 的路徑（至少走一條邊）。</li>
+            <li><b>A*</b>（reflexive transitive closure matrix）：A*[i][j] = 1 若且唯若 i 到 j 有一條<b>長度 ≥ 0</b> 的路徑。長度 0 的路徑就是「待在原地」，所以 A* 的對角線<b>全部是 1</b>。</li>
+          </ul>
+          <p>兩者只差在對角線：非對角線的格子完全一樣；對角線上，A*[i][i] 一定是 1，A⁺[i][i] 只有在 <b>i 位在某個環上</b>（能走出去再繞回自己）時才是 1。</p>
+          <p>計算方法是把 Floyd 的 min / + 換成 OR / AND，叫 <span class="term">Warshall's Algorithm<small>（Warshall 演算法）</small></span>：</p>
+          <pre class="formula">t^k[i][j] = t^(k-1)[i][j]  OR  ( t^(k-1)[i][k]  AND  t^(k-1)[k][j] )</pre>
+          <p>意思是：i 已經到得了 j，或者 i 到得了 k、k 又到得了 j。一樣三層迴圈、k 在最外層，Θ(n³)。求 A* 時，跑完 A⁺ 再把對角線設成 1 即可。另一個做法是對每個頂點各跑一次 BFS / DFS，O(n(n + e))，稀疏圖比較快。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sp-closure"></div>
+            <figcaption><b>圖 4</b>：有向圖 0 → 1、1 → 2、2 → 3、3 → 1、3 → 4。1、2、3 形成一個環（橘色），所以 A⁺ 的對角線只有 [1][1]、[2][2]、[3][3] 是 1；0 和 4 不在環上，A⁺[0][0] = A⁺[4][4] = 0，但 A* 的對角線全是 1。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th colspan="5">A⁺（列 i、行 j）</th><th></th><th colspan="5">A*</th></tr></thead>
+              <tbody>
+                <tr><th>i \ j</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td></td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td></tr>
+                <tr><th>0</th><td><b>0</b></td><td>1</td><td>1</td><td>1</td><td>1</td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+                <tr><th>1</th><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td></td><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td></tr>
+                <tr><th>2</th><td>0</td><td>1</td><td><b>1</b></td><td>1</td><td>1</td><td></td><td>0</td><td>1</td><td><b>1</b></td><td>1</td><td>1</td></tr>
+                <tr><th>3</th><td>0</td><td>1</td><td>1</td><td><b>1</b></td><td>1</td><td></td><td>0</td><td>1</td><td>1</td><td><b>1</b></td><td>1</td></tr>
+                <tr><th>4</th><td>0</td><td>0</td><td>0</td><td>0</td><td><b>0</b></td><td></td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>1</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>粗體是對角線（已用程式驗算）。A⁺ 的第 0 行全是 0：沒有任何邊指向 0，誰都到不了 0（A* 只多了長度 0 的 [0][0] = 1）；第 4 列也全是 0：4 沒有出邊，哪裡都去不了（A* 一樣只多了 [4][4]）。對<b>無向</b>圖來說，A⁺ 和 A* 的非對角線部分就是「同一個連通元件」的關係；只要 i 有任何一條邊，就能走過去再走回來，A⁺[i][i] = 1，只有孤立點的 A⁺[i][i] = 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：closure()（Warshall，A⁺ 與 A*）</summary>
+            <div class="code-block">
+              <div class="code-head">closure()：star = 0 求 A⁺，star = 1 求 A*</div>
+              <pre class="code">int adj[MAXV][MAXV], t[MAXV][MAXV];      /* adj：0/1 相鄰矩陣（對角線 0）；t：閉包 */
+
+/* star = 0 求 A+（遞移閉包），star = 1 求 A*（反身遞移閉包） */
+void closure(int star) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) t[i][j] = adj[i][j];
+  for (int k = 0; k &lt; n; k++)
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++)
+        t[i][j] = t[i][j] || (t[i][k] &amp;&amp; t[k][j]);  /* i 到得了 k、k 到得了 j */
+  if (star)
+    for (int i = 0; i &lt; n; i++) t[i][i] = 1;        /* A* 再加上長度 0 的路徑 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="special">
+        <h2>特殊情況：無權圖、DAG 與負邊</h2>
+        <div class="panel prose">
+          <h3>無權圖：BFS 就夠了</h3>
+          <p>邊沒有權重（或全部相同）時，路徑長度 = 邊數 × 常數，最短路徑就是邊數最少的路。<a href="bfs-dfs.html#bfs">BFS</a> 從起點一層一層往外擴，第 d 層的頂點離起點恰好 d 條邊，<b>第一次碰到 v 時記下的層數就是最短距離</b>，之後再碰到也不會更短。用 queue 取代 heap，相鄰串列 O(n + e)，比 Dijkstra 少一個 log（<a class="q-link" href="#q-ncu-114-software-15">例題</a>）。範例圖如果忽略權重，從 0 出發的邊數是 [0, 1, 1, 2, 2, 3]：到 1 只要 1 條邊（直接 0 → 1），但加權後最短的是 2 條邊的 0 → 2 → 1，兩種「最短」的答案不同。</p>
+          <h3>DAG：照拓撲順序 relax 一次</h3>
+          <p>沒有環的有向圖（DAG）可以先做 Topological Sort（拓撲排序），讓每條邊都從前面指向後面。依這個順序處理頂點，輪到 u 時，所有能走到 u 的頂點都排在 u 前面、已經處理過，dist[u] 已經是最終值，接著 relax u 的出邊即可。每個頂點、每條邊只處理一次，<b>O(n + e)</b>，而且<b>負邊也沒問題</b>（DAG 沒有環，自然沒有負環）。拓撲排序的做法會在 Activity Networks (AOV / AOE) 活動網路（籌備中）一頁講；把 relax 的 min 改成 max，就是那一頁的關鍵路徑（最長路徑）（<a class="q-link" href="#q-nycu-110-software-23">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sp-dag"></div>
+            <figcaption><b>圖 5</b>：一個有負邊 2 → 1 (−3) 的 DAG，頂點已排成拓撲順序 0, 2, 1, 3, 4，所有邊都由左往右。依序 relax 一次，頂點下方是最終距離 [0, −1, 2, 1, 2]；青色是最短路徑樹，0 到 4 走 0 → 2 → 1 → 3 → 4，長度 2 − 3 + 2 + 1 = 2。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：bfsShortest()／dagShortest()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="無權圖 BFS"><div class="code-head">bfsShortest()：第一次碰到的層數就是最短邊數</div><pre class="code">/* 無權圖：BFS 第一次碰到 v 時的層數就是最短邊數 */
+void bfsShortest(int s) {
+  int q[MAXV], front = 0, rear = 0;
+  for (int i = 0; i &lt; n; i++) { dist[i] = INF; pred[i] = -1; }
+  dist[s] = 0;
+  q[rear++] = s;
+  while (front &lt; rear) {
+    int u = q[front++];
+    for (int v = 0; v &lt; n; v++)
+      if (u != v &amp;&amp; cost[u][v] &lt; INF &amp;&amp; dist[v] == INF) {  /* 第一次碰到才設定 */
+        dist[v] = dist[u] + 1;
+        pred[v] = u;
+        q[rear++] = v;
+      }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="DAG 拓撲順序"><div class="code-head">dagShortest()：Kahn 求拓撲順序，再依序 relax</div><pre class="code">/* DAG：先求拓撲順序（Kahn，in-degree 為 0 的先出），再依序 relax 出邊；負邊也可以 */
+int dagShortest(int s) {
+  int indeg[MAXV] = {0}, order[MAXV], cnt = 0, q[MAXV], front = 0, rear = 0;
+  for (int u = 0; u &lt; n; u++)
+    for (int v = 0; v &lt; n; v++)
+      if (u != v &amp;&amp; cost[u][v] &lt; INF) indeg[v]++;
+  for (int v = 0; v &lt; n; v++) if (indeg[v] == 0) q[rear++] = v;
+  while (front &lt; rear) {
+    int u = q[front++];
+    order[cnt++] = u;
+    for (int v = 0; v &lt; n; v++)
+      if (u != v &amp;&amp; cost[u][v] &lt; INF &amp;&amp; --indeg[v] == 0) q[rear++] = v;
+  }
+  if (cnt &lt; n) return 0;                 /* 有環，不是 DAG */
+  for (int i = 0; i &lt; n; i++) { dist[i] = INF; pred[i] = -1; }
+  dist[s] = 0;
+  for (int k = 0; k &lt; n; k++) {          /* 照拓撲順序，每個頂點只處理一次 */
+    int u = order[k];
+    if (dist[u] == INF) continue;        /* 排在起點前面或到不了 */
+    for (int v = 0; v &lt; n; v++)
+      if (u != v &amp;&amp; cost[u][v] &lt; INF &amp;&amp; dist[u] + cost[u][v] &lt; dist[v]) {
+        dist[v] = dist[u] + cost[u][v];
+        pred[v] = u;
+      }
+  }
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+          <h3>有負邊：Bellman-Ford</h3>
+          <p>圖有環又有負邊時，Dijkstra 不能用，改用 <span class="term">Bellman-Ford Algorithm<small>（Bellman-Ford 演算法）</small></span>：不挑點，每一輪把<b>所有邊</b>都 relax 一遍，做 n − 1 輪。資料結構課常寫成 dist<sup>k</sup>[u]：「從起點到 u、<b>最多用 k 條邊</b>」的最短長度，</p>
+          <pre class="formula">dist^1[u] = cost[s][u]
+dist^k[u] = min( dist^(k-1)[u],  min over i { dist^(k-1)[i] + cost[i][u] } )</pre>
+          <p>沒有負環時，最短路徑不會重複經過頂點，最多 n − 1 條邊，所以 dist<sup>n−1</sup> 就是答案；第 n 輪還能變小就代表有負環。相鄰串列 O(ne)，相鄰矩陣 O(n³)。為什麼 n − 1 輪就夠、怎麼找出負環本身，見<a href="../../algorithms/graph-algorithms/bellman-ford.html#algorithm">演算法科 Bellman-Ford 頁</a>（<a class="q-link" href="#q-ds-shortest-path-12">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bellmanFord()（邊列表版）</summary>
+            <div class="code-block">
+              <div class="code-head">bellmanFord()：n − 1 輪＋負環檢查</div>
+              <pre class="code">int eu[64], ev[64], ew[64], m;
+int bellmanFord(int s) {
+  for (int i = 0; i &lt; n; i++) { dist[i] = INF; pred[i] = -1; }
+  dist[s] = 0;
+  for (int r = 1; r &lt;= n - 1; r++)       /* n-1 輪，每輪 relax 所有邊 */
+    for (int k = 0; k &lt; m; k++)
+      if (dist[eu[k]] &lt; INF &amp;&amp; dist[eu[k]] + ew[k] &lt; dist[ev[k]]) {
+        dist[ev[k]] = dist[eu[k]] + ew[k];
+        pred[ev[k]] = eu[k];
+      }
+  for (int k = 0; k &lt; m; k++)            /* 第 n 輪還能變小：有負環 */
+    if (dist[eu[k]] &lt; INF &amp;&amp; dist[eu[k]] + ew[k] &lt; dist[ev[k]]) return 0;
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="properties">
+        <h2>觀念題：最短路徑的性質</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>敘述</th><th>對錯</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>最短路徑的子路徑也是最短路徑</td><td>對</td><td>若中間某段 x ⇝ y 有更短的走法，換掉它整條就更短，矛盾。這是 Dijkstra、Floyd 能用的根本原因</td></tr>
+                <tr><td>Dijkstra 不能用在有環的圖</td><td>錯</td><td>只要求邊權非負，有環沒關係</td></tr>
+                <tr><td>有負邊時，把每條邊加上同一個常數變成非負，再跑 Dijkstra</td><td>錯</td><td>k 條邊的路徑多加 k 倍常數，邊數多的路吃虧，最短路徑可能換人（<a class="q-link" href="#q-ntu-112-software-12">例題</a>）</td></tr>
+                <tr><td>每條邊都乘上同一個正數，最短路徑不變</td><td>對</td><td>每條路徑都乘同一倍，大小順序不變</td></tr>
+                <tr><td>Floyd 可以處理任何有負邊的有向圖</td><td>錯</td><td>負邊可以，負環不行</td></tr>
+                <tr><td>最短路徑樹就是 MST</td><td>錯</td><td>最短路徑樹讓「每個點到 s 的距離」最小，MST 讓「邊的總和」最小（見 <a href="minimum-spanning-tree.html#vs-shortest-path">MST 頁</a>；<a class="q-link" href="#q-nycu-110-software-13">例題</a>）</td></tr>
+                <tr><td>每個 v ≠ s 都有一條進來的邊滿足 δ(v) = δ(u) + w(u, v)</td><td>對（v 到得了時）</td><td>就是 pred[v] 那條 tight 邊；邊權為正時，每個點挑一條就組成一棵生成樹</td></tr>
+                <tr><td>所有邊權都相同時，有比 Dijkstra 更快的方法</td><td>對</td><td>BFS，O(n + e)</td></tr>
+                <tr><td>最短距離唯一，所以最短路徑也唯一</td><td>錯</td><td>距離是一個數，達到它的路徑可以有好幾條；平手時 pred 記誰只影響最短路徑樹的形狀</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考題也常給一段程式要你認出是哪個演算法：<b>「選 dist 最小的未確定點 + relax 它的鄰居」是 Dijkstra</b>（<a class="q-link" href="#q-nycu-111-software-5">例題</a>）；<b>「外層跑 n − 1 輪、內層 relax 所有邊」是 Bellman-Ford</b>；<b>「三層迴圈 k、i、j，比 a[i][k] + a[k][j]」是 Floyd</b>。認出來之後再套上面的適用條件判斷對錯。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Dijkstra 選點順序、dist[] 逐回合表</td><td>很常考</td><td>畫「回合 × dist」表，每回合挑 S 外最小（注意同分規則），只更新 S 外的點；最後檢查順序是否 dist 非遞減</td><td><a class="q-link" href="#q-ccu-113-software-8">例題</a> <a class="q-link" href="#q-ccu-115-software-24">例題</a> <a class="q-link" href="#q-ccu-111-software-17">例題</a> <a class="q-link" href="#q-ds-shortest-path-04">例題</a></td></tr>
+                <tr><td>複雜度：相鄰矩陣 vs heap、單一來源 vs 所有點對</td><td>很常考</td><td>陣列 O(n²)、binary heap O((n + e) log n)、Fibonacci O(e + n log n)；單一來源 O(n²)、所有點對 O(n³)；稠密用陣列、稀疏用 heap</td><td><a class="q-link" href="#q-ntu-111-software-18">例題</a> <a class="q-link" href="#q-ncu-112-software-8">例題</a> <a class="q-link" href="#q-ds-shortest-path-09">例題</a></td></tr>
+                <tr><td>適用條件：負邊、負環、有環、每邊加常數</td><td>很常考</td><td>Dijkstra 要非負（有環可以）；Bellman-Ford、Floyd 可負邊不可負環；加常數會改變最短路徑</td><td><a class="q-link" href="#q-ntu-112-software-12">例題</a> <a class="q-link" href="#q-ncu-114-software-15">例題</a> <a class="q-link" href="#q-ncu-114-software-20">例題</a> <a class="q-link" href="#q-ds-shortest-path-10">例題</a></td></tr>
+                <tr><td>從程式或虛擬碼認出演算法</td><td>常考</td><td>挑最小未確定點 → Dijkstra；n − 1 輪 relax 全部邊 → Bellman-Ford；k、i、j 三層 → Floyd；再看有沒有負邊與 INF 溢位</td><td><a class="q-link" href="#q-nycu-111-software-5">例題</a> <a class="q-link" href="#q-nycu-114-software-14">例題</a> <a class="q-link" href="#q-ntu-114-software-13">例題</a></td></tr>
+                <tr><td>用 pred[] 還原路徑、問路徑邊數</td><td>常考</td><td>從終點沿 pred 倒推到起點再反過來；pred 要跟著每次更新改</td><td><a class="q-link" href="#q-nycu-111-software-8">例題</a> <a class="q-link" href="#q-ds-shortest-path-05">例題</a></td></tr>
+                <tr><td>最短路徑性質：tight 邊、最短路徑樹、三角不等式、驗證 dist[]</td><td>常考</td><td>每點有一條 tight 進入邊、所有邊滿足 dist[v] ≤ dist[u] + w；最短路徑樹不是 MST</td><td><a class="q-link" href="#q-nycu-110-software-13">例題</a> <a class="q-link" href="#q-ncu-110-software-qa-2">例題</a></td></tr>
+                <tr><td>Floyd 的 A<sup>k</sup> 矩陣計算</td><td>偶爾</td><td>第 k 輪第 k 列、第 k 行、對角線不變；只算 A[i][k]、A[k][j] 都有限的格子</td><td><a class="q-link" href="#q-ds-shortest-path-06">例題</a> <a class="q-link" href="#q-ds-shortest-path-11">例題</a></td></tr>
+                <tr><td>遞移閉包 A⁺、A*</td><td>偶爾</td><td>Warshall：OR / AND；A⁺ 對角線看是否在環上，A* 對角線全 1</td><td><a class="q-link" href="#q-nycu-115-software-10">例題</a> <a class="q-link" href="#q-ds-shortest-path-07">例題</a> <a class="q-link" href="#q-ds-shortest-path-03">例題</a></td></tr>
+                <tr><td>無權圖用 BFS、DAG 用拓撲順序、Bellman-Ford 的 dist<sup>k</sup></td><td>偶爾</td><td>等權 → BFS O(n + e)；DAG → 拓撲順序 relax 一次，可負邊；dist<sup>k</sup> 是最多 k 條邊的最短長度</td><td><a class="q-link" href="#q-nycu-110-software-23">例題</a> <a class="q-link" href="#q-ds-shortest-path-08">例題</a> <a class="q-link" href="#q-ds-shortest-path-12">例題</a> <a class="q-link" href="#q-ds-shortest-path-01">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 後面的回合發現更短的路，已經在 S 裡的頂點也要改</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊權非負時進了 S 就是最終值，追蹤表上直接略過；會想改，代表圖上有負邊、不該用 Dijkstra</span> <a class="q-link" href="#q-ccu-111-software-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 稠密圖用 binary heap 的 Dijkstra 也是 O(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> e ≈ n² 時是 O(n² log n)，比陣列版慢；稠密圖用陣列版</span> <a class="q-link" href="#q-ntu-111-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> binary heap 版的 Dijkstra 是 O(e + n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> binary heap 是 O((n + e) log n)；O(e + n log n) 要用 Fibonacci heap</span> <a class="q-link" href="#q-ncu-114-software-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Dijkstra 不能用在有環的圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要邊權非負，有環也正確；要排除的是負邊</span> <a class="q-link" href="#q-ncu-114-software-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有負邊就把每條邊加同一個常數，再跑 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊數不同的路徑加的量不同，最短路徑會變；有負邊用 Bellman-Ford 或 Floyd</span> <a class="q-link" href="#q-ntu-112-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Floyd 可以處理負環；程式把 INF 設成 int 最大值也沒關係</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 負邊可以、負環不行；INF 相加會溢位，比較前要先檢查是不是 INF</span> <a class="q-link" href="#q-nycu-114-software-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個點挑一條 tight 進入邊組成的樹就是 MST</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是最短路徑樹，讓每個點到 s 最近，不保證邊的總和最小</span> <a class="q-link" href="#q-nycu-110-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 所有邊權相同也要用 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 等權就是無權，用 BFS，O(n + e)</span> <a class="q-link" href="#q-ds-shortest-path-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 還原路徑時從起點開始找 pred；pred 只記第一次設定的值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> pred[v] 是 v 的前一站，要從終點倒推；每次 dist 變小 pred 都要跟著改</span> <a class="q-link" href="#q-ds-shortest-path-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Floyd 第 k 輪第 k 列、第 k 行也要重算；k 放在哪一層迴圈都可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 k 列、第 k 行、對角線第 k 輪不會變；k 一定在最外層</span> <a class="q-link" href="#q-ds-shortest-path-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A⁺ 和 A* 一樣，對角線都是 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> A* 對角線全 1；A⁺[i][i] = 1 只在 i 位在某個環上</span> <a class="q-link" href="#q-ds-shortest-path-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="shortest-path"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=96b20a8c"></script>
+  <script src="../../../assets/js/viz-core.js?v=96b20a8c"></script>
+  <script src="../../../assets/js/viz/data-structures/shortest-path.js?v=96b20a8c"></script>
+</body>
+</html>

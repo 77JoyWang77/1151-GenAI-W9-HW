@@ -8202,7 +8202,8 @@
       "id": "nycu-115-software-10",
       "topics": [
         "activity-network",
-        "graph-representation"
+        "graph-representation",
+        "shortest-path"
       ],
       "level": "exam",
       "type": "簡答",
@@ -13652,6 +13653,573 @@
       "question": "下列函式想求 ⌊√x⌋（最大的 k 使 k² ≤ x，x ≥ 0）：<pre class=\"code\">int floorSqrtBad(int x) {\n  int lo = 0, hi = x;\n  while (lo &lt; hi) {\n    int mid = lo + (hi - lo) / 2;\n    if (mid * mid &lt;= x) lo = mid;\n    else hi = mid - 1;\n  }\n  return lo;\n}</pre>(a) 找出一個會讓它死迴圈的 x，並說明原因。(b) 寫出修正後的程式（也要避免 mid * mid 溢位）。(c) 用修正後的程式算 x = 99，迴圈執行幾次？",
       "answer": "(a) x = 1（或 x = 2）：lo = 0、hi = 1 時 mid = 0，條件成立 lo = mid = 0，範圍不變；(b) mid 改成偏右 lo + (hi − lo)/2 + 1，條件改成 mid &lt;= x / mid；(c) 6 次，回傳 9",
       "explanation": "<p><b>(a)</b> x = 1：lo = 0、hi = 1，mid = 0 + 1/2 = 0，0 ≤ 1 成立 → lo = mid = 0，下一輪一模一樣，死迴圈。x = 2 也會：先 mid = 1 → lo = 1；之後 lo = 1、hi = 2，mid = 1 → lo = 1，卡住。原因是 hi − lo = 1 時取下整的 mid 等於 lo，而成立時寫的是 <code>lo = mid</code>，範圍沒有縮小。</p><p><b>(b)</b> 讓 mid 一定大於 lo，並用除法代替乘法：</p><pre class=\"code\">int floorSqrt(int x) {\n  int lo = 0, hi = x;\n  while (lo &lt; hi) {\n    int mid = lo + (hi - lo) / 2 + 1;   /* mid &gt; lo */\n    if (mid &lt;= x / mid) lo = mid;      /* 等價於 mid * mid &lt;= x */\n    else hi = mid - 1;\n  }\n  return lo;\n}</pre><p>不變量：答案永遠在 [lo, hi] 裡。成立時 mid 可能就是答案所以留著（lo = mid），不成立時 mid 太大（hi = mid − 1）；mid ∈ (lo, hi]，兩種更新都讓範圍嚴格變小，所以一定停。mid ≥ 1，除法不會除以 0；mid ≤ x / mid 對正整數等價於 mid² ≤ x。</p><p><b>(c)</b> lo, hi 依序：[0, 99] mid 50 → hi 49；[0, 49] mid 25 → hi 24；[0, 24] mid 13 → hi 12；[0, 12] mid 7 → lo 7；[7, 12] mid 10 → hi 9；[7, 9] mid 9（9 ≤ 99/9 = 11）→ lo 9。lo = hi = 9，共 <b>6</b> 次，回傳 9。（程式驗算 x = 0～100000 全部正確，x = 99 迴圈 6 次。）</p>"
+    },
+    {
+      "id": "ds-recursion-01",
+      "topics": [
+        "recursion"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>下列哪一個函式對<b>所有正整數</b> n 都會終止？</p>",
+      "choices": [
+        "(A) <code>int f(int n) { if (n == 0) return 0; return f(n - 2); }</code>",
+        "(B) <code>int g(int n) { if (n &lt;= 0) return 0; return g(n - 2); }</code>",
+        "(C) <code>int h(int n) { if (n == 1) return 1; return h(n + 1); }</code>",
+        "(D) <code>int k(int n) { if (n &lt;= 1) return 1; return k(n / 2) + k(n); }</code>"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>判斷終止要看兩件事：有沒有 base case、參數是不是<b>一定</b>會走到 base case。</p><ul><li>(A) 每次減 2，奇數 n 會跳過 0（1 → −1 → −3 …），永遠碰不到 <code>n == 0</code>，不會停。</li><li>(B) 每次減 2，不管奇偶最後都會 ≤ 0，碰到 base case，<b>會停</b>。和 (A) 只差 <code>==</code> 與 <code>&lt;=</code>。</li><li>(C) 只有 n = 1 會停；n ≥ 2 時參數往上加，離 base case 越來越遠。</li><li>(D) n ≥ 2 時 <code>k(n)</code> 又用同一個 n 呼叫自己，參數沒有變小，無限遞迴。</li></ul>"
+    },
+    {
+      "id": "ds-recursion-02",
+      "topics": [
+        "recursion"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>使用本頁的函式：</p><pre class=\"code\">void printUp(int n) {\n  if (n == 0) return;\n  printUp(n - 1);\n  printf(\"%d \", n);\n}\nvoid prePost(int n) {\n  if (n == 0) return;\n  printf(\"%d \", n);\n  prePost(n - 1);\n  printf(\"%d \", n);\n}</pre><p>(1) printUp(4) 印出什麼？(2) prePost(2) 印出什麼？</p>",
+      "answer": "(1) 1 2 3 4　(2) 2 1 1 2",
+      "explanation": "<p>(1) printf 在遞迴呼叫<b>之後</b>：printUp(4) 要等 printUp(3) 整個做完才印 4，printUp(3) 又要等 printUp(2)……最先印的是最深的 printUp(1)，所以是 <b>1 2 3 4</b>，和呼叫順序 4、3、2、1 相反。</p><p>(2) prePost(2)：進來先印 2 → 呼叫 prePost(1)：先印 1 → prePost(0) 直接 return → 回到 prePost(1) 印 1 → 回到 prePost(2) 印 2。輸出 <b>2 1 1 2</b>，左右對稱。常見錯誤是把 base case n = 0 也當成要印 0。（已編譯執行確認。）</p>"
+    },
+    {
+      "id": "ds-recursion-03",
+      "topics": [
+        "recursion"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>遞迴函式每次被呼叫時，系統會在呼叫堆疊上建立一筆 activation record。下列哪一項<b>不會</b>放在這筆記錄裡？</p>",
+      "choices": [
+        "(A) 這次呼叫的參數",
+        "(B) 這次呼叫的一般區域變數",
+        "(C) 返回位址（做完要回到呼叫者的哪裡）",
+        "(D) 函式裡宣告的 <code>static</code> 區域變數"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>activation record 放的是「這一次呼叫自己的東西」：參數、區域變數、返回位址（做完要回到呼叫者哪裡），所以每層各有一份，(A)(B)(C) 都在裡面。</p><p><code>static</code> 區域變數和全域變數一樣放在靜態資料區，整個程式只有一份，所有呼叫共用，不會隨著每次呼叫 push 新的一份。這也是為什麼 static 變數能用來數「總共呼叫了幾次」。</p>"
+    },
+    {
+      "id": "ds-recursion-04",
+      "topics": [
+        "recursion"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>對下面的函式呼叫 <code>fib(6)</code>：</p><pre class=\"code\">int fib(int n) {\n  if (n &lt;= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}</pre><p>(1) fib 總共被呼叫幾次（含 fib(6) 本身）？(2) 最大遞迴深度是多少（fib(6) 本身算第 1 層）？(3) 其中 fib(2) 被呼叫幾次？</p>",
+      "answer": "(1) 25 次　(2) 6　(3) 5 次",
+      "explanation": "<p>(1) 設 C(n) 為呼叫次數：C(0) = C(1) = 1，C(n) = C(n−1) + C(n−2) + 1。依序 C(2) = 3、C(3) = 5、C(4) = 9、C(5) = 15、C(6) = <b>25</b>。也可以直接套 C(n) = 2F(n+1) − 1 = 2 × 13 − 1 = 25。注意 fib(6) 的值只有 8，呼叫次數是值的 3 倍多。</p><p>(2) 最長的路徑是一直走 n − 1：fib(6) → fib(5) → fib(4) → fib(3) → fib(2) → fib(1)，共 <b>6</b> 層。任何時刻堆疊上只有一條路徑，所以空間只有 O(n)。</p><p>(3) fib(n) 裡 fib(k) 被呼叫 F(n−k+1) 次：F(6−2+1) = F(5) = <b>5</b>。也可以從上往下數：fib(6) 呼叫 fib(5)、fib(4) 各 1 次；fib(4) 共 1 + 1 = 2 次；fib(3) 共 2 + 1 = 3 次；fib(2) 共 3 + 2 = 5 次。（三個答案都已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-recursion-05",
+      "topics": [
+        "recursion"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<pre class=\"code\">void hanoi(int n, char from, char via, char to) {\n  if (n == 1) {\n    printf(\"%c-&gt;%c \", from, to);\n    return;\n  }\n  hanoi(n - 1, from, to, via);\n  printf(\"%c-&gt;%c \", from, to);\n  hanoi(n - 1, via, from, to);\n}</pre><p>呼叫 <code>hanoi(3, 'A', 'B', 'C')</code>。(1) 第 5 個印出的搬動是什麼？(2) 第 4 步搬的是第幾號盤（1 最小）？(3) 若改成 hanoi(5, 'A', 'B', 'C')，總共搬幾次？最大的盤子在第幾步搬？</p>",
+      "answer": "(1) B-&gt;A　(2) 3 號（最大）　(3) 31 次；第 16 步",
+      "explanation": "<p>(1) hanoi(3, A, B, C) = hanoi(2, A, C, B) + 「A→C」 + hanoi(2, B, A, C)。hanoi(2, A, C, B) 印 A→C、A→B、C→B（三步）；第 4 步是 A→C；hanoi(2, B, A, C) 印 B→A、B→C、A→C。所以第 5 步是 <b>B-&gt;A</b>。完整輸出：A-&gt;C A-&gt;B C-&gt;B A-&gt;C B-&gt;A B-&gt;C A-&gt;C。</p><p>(2) 第 4 步正好是中間那次 printf，搬的是最大的 <b>3 號盤</b>。也可以用規律：4 的二進位 100 尾端有 2 個 0，盤號 = 1 + 2 = 3。</p><p>(3) M(n) = 2M(n−1) + 1 = 2ⁿ − 1，n = 5 是 <b>31 次</b>；最大盤在 ① 的 2⁴ − 1 = 15 步之後，也就是第 <b>16 步</b>（2<sup>n−1</sup>）。（已編譯執行確認。）</p>"
+    },
+    {
+      "id": "ds-recursion-06",
+      "topics": [
+        "recursion"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<pre class=\"code\">void twice(int n) {\n  if (n &lt;= 0) return;\n  twice(n - 1);\n  printf(\"%d \", n);\n  twice(n - 2);\n}</pre><p>(1) twice(4) 印出什麼？(2) 呼叫 twice(4) 時，twice 總共被呼叫幾次（含 twice(4) 本身）？</p>",
+      "answer": "(1) 1 2 3 1 4 1 2　(2) 15 次",
+      "explanation": "<p>printf 夾在兩個呼叫之間，等於遞迴樹的中序：先輸出 twice(n−1) 的全部內容，再印 n，再輸出 twice(n−2) 的內容。令 S(n) 為 twice(n) 的輸出（n ≤ 0 時是空的）：</p><pre class=\"formula\">S(1) = S(0) 1 S(−1) = 1\nS(2) = S(1) 2 S(0) = 1 2\nS(3) = S(2) 3 S(1) = 1 2 3 1\nS(4) = S(3) 4 S(2) = 1 2 3 1 4 1 2</pre><p>(2) 呼叫次數 C(n) = 1 + C(n−1) + C(n−2)，n ≤ 0 時 C = 1：C(1) = 3、C(2) = 5、C(3) = 9、C(4) = <b>15</b>。其中 8 次是 n ≤ 0、直接 return 的呼叫，很容易漏數。（已編譯執行確認。）</p>"
+    },
+    {
+      "id": "ds-recursion-07",
+      "topics": [
+        "recursion"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>Ackermann 函數定義為 A(0, n) = n + 1；A(m, 0) = A(m − 1, 1)（m &gt; 0）；A(m, n) = A(m − 1, A(m, n − 1))（m, n &gt; 0）。求 (1) A(1, 3)　(2) A(2, 1)　(3) A(2, 3)。</p>",
+      "answer": "(1) 5　(2) 5　(3) 9",
+      "explanation": "<p>先找 m = 1、2 的規律，比整個展開快：</p><ul><li>A(1, 0) = A(0, 1) = 2；A(1, n) = A(0, A(1, n−1)) = A(1, n−1) + 1，所以 <b>A(1, n) = n + 2</b>。(1) A(1, 3) = <b>5</b>。</li><li>A(2, 0) = A(1, 1) = 3；A(2, n) = A(1, A(2, n−1)) = A(2, n−1) + 2，所以 <b>A(2, n) = 2n + 3</b>。(2) A(2, 1) = <b>5</b>，(3) A(2, 3) = <b>9</b>。</li></ul><p>直接展開 A(2, 1)：A(1, A(2, 0)) → A(2, 0) = A(1, 1) = A(0, A(1, 0)) = A(0, 2) = 3 → A(1, 3) = 5，總共要 14 次呼叫，可以用本頁動畫輸入「2 1」看過程。（三個值都已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-recursion-08",
+      "topics": [
+        "recursion"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>下列程式的輸出為何？</p><pre class=\"code\">int k = 0;\nint f(int n) {\n  int x = n;\n  k++;\n  if (n &lt;= 1) return k;\n  x = x + f(n - 1);\n  return x + f(n - 2);\n}\nint main(void) {\n  int r = f(4);\n  printf(\"%d %d\\n\", r, k);\n  return 0;\n}</pre>",
+      "answer": "43 9",
+      "explanation": "<p>k 是全域變數，記錄「到目前為止總共呼叫幾次」，base case 回傳的是<b>當下</b>的 k；x 是區域變數，每層各一份。依呼叫順序列表（k 是進入時加 1 後的值）：</p><div class=\"table-scroll\"><table><tr><th>呼叫</th><th>k</th><th>做的事</th><th>回傳</th></tr><tr><td>f(4)</td><td>1</td><td>x = 4，呼叫 f(3)</td><td></td></tr><tr><td>f(3)</td><td>2</td><td>x = 3，呼叫 f(2)</td><td></td></tr><tr><td>f(2)</td><td>3</td><td>x = 2，呼叫 f(1)</td><td></td></tr><tr><td>f(1)</td><td>4</td><td>base case</td><td>4</td></tr><tr><td>f(2) 續</td><td></td><td>x = 2 + 4 = 6，呼叫 f(0)</td><td></td></tr><tr><td>f(0)</td><td>5</td><td>base case</td><td>5</td></tr><tr><td>f(2) 續</td><td></td><td>6 + 5</td><td>11</td></tr><tr><td>f(3) 續</td><td></td><td>x = 3 + 11 = 14，呼叫 f(1)</td><td></td></tr><tr><td>f(1)</td><td>6</td><td>base case</td><td>6</td></tr><tr><td>f(3) 續</td><td></td><td>14 + 6</td><td>20</td></tr><tr><td>f(4) 續</td><td></td><td>x = 4 + 20 = 24，呼叫 f(2)</td><td></td></tr><tr><td>f(2)</td><td>7</td><td>x = 2，呼叫 f(1)</td><td></td></tr><tr><td>f(1)</td><td>8</td><td>base case</td><td>8</td></tr><tr><td>f(2) 續</td><td></td><td>x = 2 + 8 = 10，呼叫 f(0)</td><td></td></tr><tr><td>f(0)</td><td>9</td><td>base case</td><td>9</td></tr><tr><td>f(2) 續</td><td></td><td>10 + 9</td><td>19</td></tr><tr><td>f(4) 續</td><td></td><td>24 + 19</td><td>43</td></tr></table></div><p>輸出 <b>43 9</b>。兩個 f(2) 回傳不同的值（11 和 19），因為它們讀到的 k 不同——有共用變數時，同樣參數的呼叫不一定有同樣結果，不能「算過就沿用」。題目刻意把 f(4) 和 k 分兩個敘述取值，避免在同一個 printf 裡呼叫 f 又讀 k 的求值順序問題。（已編譯執行確認。）</p>"
+    },
+    {
+      "id": "ds-recursion-09",
+      "topics": [
+        "recursion"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>令 F(0) = 0、F(1) = 1、F(n) = F(n−1) + F(n−2)。對函式 <code>int fib(int n) { if (n &lt;= 1) return n; return fib(n - 1) + fib(n - 2); }</code>，令 C(n) 為呼叫 fib(n) 時 fib 被呼叫的總次數（含自己）。證明對所有 n ≥ 0，C(n) = 2F(n+1) − 1。</p>",
+      "answer": "對 n 做強數學歸納法（見詳解）",
+      "explanation": "<p><b>遞迴式</b>：n ≤ 1 時 fib(n) 直接回傳，C(0) = C(1) = 1；n ≥ 2 時是自己一次，加上 fib(n−1)、fib(n−2) 各自引發的呼叫，C(n) = C(n−1) + C(n−2) + 1。</p><p><b>基底</b>：C(0) = 1 = 2F(1) − 1；C(1) = 1 = 2F(2) − 1（F(1) = F(2) = 1）。</p><p><b>歸納步驟</b>：設 n ≥ 2，且對所有 0 ≤ k &lt; n 都有 C(k) = 2F(k+1) − 1。則</p><pre class=\"formula\">C(n) = C(n−1) + C(n−2) + 1\n     = (2F(n) − 1) + (2F(n−1) − 1) + 1\n     = 2(F(n) + F(n−1)) − 1\n     = 2F(n+1) − 1</pre><p>由強歸納法得證。另一種寫法是令 D(n) = C(n) + 1，則 D(n) = D(n−1) + D(n−2)、D(0) = D(1) = 2，所以 D(n) = 2F(n+1)。常見錯誤：基底只驗 n = 0（歸納步驟用到 n−1 和 n−2 兩個前項，需要兩個基底）；或把 C(n) 的遞迴式少寫「+1」（自己那一次）。（公式已用程式對 n = 0～20 驗算。）</p>"
+    },
+    {
+      "id": "ds-recursion-10",
+      "topics": [
+        "recursion"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<pre class=\"code\">void swapc(char *x, char *y) { char t = *x; *x = *y; *y = t; }\nvoid perm(char a[], int k, int m) {\n  if (k == m) {\n    printf(\"%.*s\\n\", m + 1, a);\n    return;\n  }\n  for (int i = k; i &lt;= m; i++) {\n    swapc(&amp;a[k], &amp;a[i]);\n    perm(a, k + 1, m);\n    swapc(&amp;a[k], &amp;a[i]);\n  }\n}</pre><p>char a[] = \"abcd\"; 呼叫 perm(a, 0, 3)。(1) 共印出幾行？(2) 第 10 行是什麼？(3) perm 總共被呼叫幾次（含最外層）？(4) 第 5 行是什麼？</p>",
+      "answer": "(1) 24 行　(2) bcda　(3) 41 次　(4) adcb",
+      "explanation": "<p>(1) 4 個字元的排列有 4! = <b>24</b> 種，每種印一行。</p><p>(2) 最外層 k = 0 的 for 迴圈讓 a、b、c、d 輪流當第一個字元（每個帶出 3! = 6 行），而且每輪結束都換回 abcd。第 7～12 行是 i = 1：swap(a[0], a[1]) 得 bacd，再排後三個 a c d。後三個的順序同樣是 swap 版：acd、adc、cad、cda、dca、dac，所以第 7～12 行是 bacd、badc、bcad、bcda、bdca、bdac，第 10 行是 <b>bcda</b>。</p><p>(3) 遞迴樹第 0 層 1 個、第 1 層 4 個、第 2 層 4 × 3 = 12 個、第 3 層（k == m，印出）4 × 3 × 2 = 24 個，共 1 + 4 + 12 + 24 = <b>41</b> 次。</p><p>(4) 第 1～6 行以 a 開頭，排 b c d：bcd、bdc、cbd、cdb、<b>dcb</b>、dbc（第 5 個是 swap(b, d) 得到的 dcb，不是字典序的 dbc），所以第 5 行是 <b>adcb</b>。（已編譯執行確認全部 24 行。）</p>"
+    },
+    {
+      "id": "ds-recursion-11",
+      "topics": [
+        "recursion"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）關於遞迴，下列哪些敘述正確？</p>",
+      "choices": [
+        "(A) <code>return n * fact(n - 1);</code> 是尾遞迴，因為遞迴呼叫寫在 return 敘述裡",
+        "(B) 尾遞迴可以改寫成只用 O(1) 額外空間的迴圈",
+        "(C) 把遞迴改成自己用 stack 模擬的非遞迴版本，額外空間一定能從 O(n) 降到 O(1)",
+        "(D) 對 <code>fib(n)</code> 加上 memoization 後，呼叫次數從 2F(n+1) − 1 降到 2n − 1（n ≥ 1）",
+        "(E) 任何遞迴函式都可以改寫成不使用遞迴的版本"
+      ],
+      "answer": "(B)(D)(E)",
+      "explanation": "<ul><li>(A) 錯。fact(n − 1) 回來後還要乘 n，呼叫不是最後一個動作，這一層的 n 必須保留，所以不是尾遞迴。要改成 <code>factTail(n - 1, acc * n)</code> 先乘好再呼叫才是。</li><li>(B) 對。尾遞迴的這一層呼叫完沒事可做，記錄不必保留，可以改成「更新參數、跳回開頭」的迴圈，只用 O(1) 額外空間。</li><li>(C) 錯。用 stack 模擬只是把系統的呼叫堆疊換成自己的陣列，stack 裡同時存的記錄數和遞迴深度一樣，河內塔仍是 O(n)、非遞迴中序走訪仍是 O(h)。</li><li>(D) 對。加了 memoization 後每個 fib(k)（k ≥ 2）只展開一次，各發出兩個子呼叫，總呼叫次數 1 + 2(n − 1) = 2n − 1（已用程式驗算 n = 1～10）。</li><li>(E) 對。遞迴靠呼叫堆疊執行，自己用 stack 模擬參數、區域變數和返回位置（stage）就能改成迴圈。</li></ul>"
+    },
+    {
+      "id": "ds-recursion-12",
+      "topics": [
+        "recursion"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>下面的函式計算陣列前 n 個元素的和：</p><pre class=\"code\">int sum(int a[], int n) {\n  if (n == 0) return 0;\n  return a[n - 1] + sum(a, n - 1);\n}</pre><p>(1) 它是不是尾遞迴？額外空間是多少？(2) 改寫成尾遞迴版 <code>sumTail(a, n, acc)</code>。(3) 再把 (2) 改寫成迴圈版 <code>sumIter(a, n)</code>。</p>",
+      "answer": "(1) 不是，O(n)；(2)(3) 見詳解",
+      "explanation": "<p>(1) 不是尾遞迴：sum(a, n − 1) 回來後還要加上 a[n − 1]。最大深度 n + 1 層（n、n−1、…、0），額外空間 <b>O(n)</b>。</p><p>(2) 加一個累積參數 acc，把「回來後要加的 a[n − 1]」提前加進 acc，呼叫時傳 <code>sumTail(a, n, 0)</code>：</p><pre class=\"code\">int sumTail(int a[], int n, int acc) {\n  if (n == 0) return acc;\n  return sumTail(a, n - 1, acc + a[n - 1]);\n}</pre><p>(3) base case 條件取反當 while 條件，遞迴呼叫的新參數變成變數更新，base case 的回傳放在迴圈後：</p><pre class=\"code\">int sumIter(int a[], int n) {\n  int acc = 0;\n  while (n != 0) {\n    acc = acc + a[n - 1];\n    n = n - 1;\n  }\n  return acc;\n}</pre><p>迴圈版額外空間 O(1)。注意 acc 的初值就是原本 base case 回傳的 0。三個版本對 {3, 1, 4, 1, 5} 都得到 14（已編譯執行確認）。</p>"
+    },
+    {
+      "id": "ds-b-tree-01",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一棵 order 5 的 B-tree（order = 每個節點最多的子節點數），<b>根以外</b>的節點可以放幾個 key？",
+      "choices": [
+        "(A) 1～4 個",
+        "(B) 2～4 個",
+        "(C) 2～5 個",
+        "(D) 3～5 個"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>order m = 5：每個節點最多 m = 5 個子節點、m − 1 = 4 個 key；根以外至少 ⌈m/2⌉ = 3 個子節點，也就是至少 ⌈m/2⌉ − 1 = 2 個 key。所以是 2～4 個 key（3～5 個子），選 (B)。</p><p>(D) 3～5 是<b>子節點數</b>，不是 key 數；key 數永遠比子節點數少 1。</p>"
+    },
+    {
+      "id": "ds-b-tree-02",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "有些題目用 <span class=\"term\">minimum degree<small>（最小分支度）</small></span> t 描述 B-tree：根以外每個節點至少 t − 1 個 key。t = 4 時，下列何者正確？",
+      "choices": [
+        "(A) 每個非根節點有 3～7 個 key，相當於 order 8",
+        "(B) 每個非根節點有 4～8 個 key，相當於 order 8",
+        "(C) 每個非根節點有 3～7 個 key，相當於 order 7",
+        "(D) 每個非根節點有 3～4 個 key，相當於 order 4"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>minimum degree t 的 B-tree：根以外的節點有 t − 1～2t − 1 個 key、t～2t 個子節點。t = 4 → 3～7 個 key、4～8 個子節點。</p><p>最多 8 個子節點，換成「order = 最多子節點數」的說法就是 order 2t = 8，選 (A)。</p><p>常見錯誤：把 t 直接當成 order（(D)），或以為 key 數上限是 2t（(B)）。用 t 描述的 B-tree 一定是偶數 order：t = 2 就是 2-3-4 tree（order 4）。</p>"
+    },
+    {
+      "id": "ds-b-tree-03",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一棵是合法的 order 3 B-tree（2-3 tree）？（「/」分隔不同層，同一層由左到右列出節點）",
+      "choices": [
+        "(A) [20 40] / [10] [30] [50 60 70]",
+        "(B) [30] / [10 20] [40 50] / （[40 50] 底下還有三個子節點 [35] [45] [55]）",
+        "(C) [30] / [10 20] [40 50]",
+        "(D) [30] / [10 40] [50]"
+      ],
+      "answer": "(C)",
+      "explanation": "<ul><li>(A) 葉子 [50 60 70] 有 3 個 key，超過 order 3 的上限 2 個。</li><li>(B) 根的左子 [10 20] 是葉子（第 2 層），右子 [40 50] 底下還有一層，<b>葉子不在同一層</b>。它是合法的 3 路搜尋樹，但不是 B-tree。</li><li>(C) 每個節點 1～2 個 key、搜尋樹順序正確、葉子都在第 2 層，合法。</li><li>(D) 40 在根 30 的左子樹裡，卻比 30 大，違反搜尋樹的順序。</li></ul>"
+    },
+    {
+      "id": "ds-b-tree-04",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 1, 2, 3, …, 10 依序插入一棵空的 order 3 B-tree（節點出現 3 個 key 就把中間的 key 上推）。(a) 畫出最後的樹；(b) 整個過程一共發生幾次節點分裂？(c) 最後樹高幾層？",
+      "answer": "(a) [4] / [2] [6 8] / [1] [3] [5] [7] [9 10]；(b) 5 次；(c) 3 層",
+      "explanation": "<ol><li>1, 2 → [1 2]；3 → [1 2 3] 溢位，2 上推成根：[2] / [1] [3]（第 1 次分裂）。</li><li>4 → [3 4]；5 → [3 4 5] 溢位，4 上推：[2 4] / [1] [3] [5]（第 2 次）。</li><li>6 → [5 6]；7 → [5 6 7] 溢位，6 上推到 [2 4 6] 又溢位，4 上推成新根（第 3、4 次）：[4] / [2] [6] / [1] [3] [5] [7]。</li><li>8 → [7 8]；9 → [7 8 9] 溢位，8 上推：[6 8]（第 5 次）；10 → [9 10]。</li></ol><pre>            [4]\n         /       \\\n      [2]         [6 8]\n     /   \\      /   |   \\\n   [1]  [3]   [5]  [7]  [9 10]</pre><p>(b) 共 5 次分裂（其中 2 次是根分裂）；(c) 3 層。遞增插入時新 key 永遠進最右邊的葉子，所以左邊的節點都只剩 1 個 key，空間使用率很低（10 個 key 用了 8 個節點）。答案已用程式模擬驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-05",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 10, 20, 30, 40, 50, 60, 70, 80, 90 依序插入一棵空的 order 4 B-tree（每個節點最多 3 個 key，出現 4 個 key 就分裂）。分別用下面兩種規則畫出最後的樹：(a) 上推第 2 個 key（左邊留 1 個、右邊 2 個）；(b) 上推第 3 個 key（左邊留 2 個、右邊 1 個）。",
+      "answer": "(a) [20 40 60] / [10] [30] [50] [70 80 90]；(b) [30 60] / [10 20] [40 50] [70 80 90]",
+      "explanation": "<p>order 4 溢位時節點有 4 個 key，中間有兩個，所以要先說好推哪一個。</p><p><b>(a) 推第 2 個</b>：[10 20 30 40] → 20 上推：[20] / [10] [30 40]；50、60 進右葉 [30 40 50 60] → 40 上推：[20 40] / [10] [30] [50 60]；70、80 → [50 60 70 80] → 60 上推：[20 40 60] / [10] [30] [50] [70 80]；90 → [70 80 90]。共 3 次分裂。</p><p><b>(b) 推第 3 個</b>：[10 20 30 40] → 30 上推：[30] / [10 20] [40]；50、60、70 → [40 50 60 70] → 60 上推：[30 60] / [10 20] [40 50] [70]；80、90 → [70 80 90]。共 2 次分裂。</p><p>兩種都是合法的 B-tree，但形狀不同。考題沒說明時，最常見的是 (a)：上推第 ⌈m/2⌉ 個 key（order 4 是第 2 個）；有疑慮就在答案寫出採用的規則。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-06",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下面是一棵 order 5 的 B-tree（根以外每個節點至少 2 個 key）：<pre>                      [40]\n            /                   \\\n        [15 25]               [55 70]\n      /    |    \\           /    |    \\\n [5 10] [18 20] [30 35] [45 50] [60 65] [75 80]</pre>依序刪除 18、60，畫出每次刪除後的樹。underflow 時先看左兄弟能不能借，再看右兄弟；都不能借就和左兄弟合併（沒有左兄弟才和右兄弟合併）。",
+      "answer": "刪 18 後：[25 40 55 70] / [5 10 15 20] [30 35] [45 50] [60 65] [75 80]；刪 60 後：[25 40 70] / [5 10 15 20] [30 35] [45 50 55 65] [75 80]",
+      "explanation": "<p><b>刪 18</b>：葉子 [18 20] → [20]，只剩 1 個 key &lt; 2，underflow。左兄弟 [5 10]、右兄弟 [30 35] 都只有 2 個，借了換它們不足 → 和左兄弟合併：[5 10] + 分隔 key 15 + [20] = [5 10 15 20]。</p><p>父節點 [15 25] 變 [25]，也 underflow；它的兄弟 [55 70] 只有 2 個 key，不能借 → 合併：[25] + 根的 40 + [55 70] = [25 40 55 70]。根變空，合併後的節點成為新根，<b>樹高從 3 層變 2 層</b>。</p><pre>              [25 40 55 70]\n   /        /       |       \\        \\\n[5 10 15 20] [30 35] [45 50] [60 65] [75 80]</pre><p><b>刪 60</b>：[60 65] → [65] underflow。左兄弟 [45 50]、右兄弟 [75 80] 都只有 2 個 → 和左兄弟合併：[45 50] + 55 + [65] = [45 50 55 65]，根變 [25 40 70]，仍合法。</p><p>如果規則改成「先看右兄弟」，刪 18 時會和右兄弟 [30 35] 合併，結果不同（[15 40 55 70] / [5 10] [20 25 30 35] …），所以題目通常會說明規則。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-07",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下面是一棵 order 3 的 B-tree：<pre>             [50]\n          /        \\\n       [20]        [70]\n      /    \\      /    \\\n   [10] [30 40] [60]  [80]</pre>刪除 50。(a) 用前驅（左子樹最大）取代，畫出結果；(b) 改用後繼（右子樹最小）取代，畫出結果。",
+      "answer": "(a) [40] / [20] [70] / [10] [30] [60] [80]；(b) [20 60] / [10] [30 40] [70 80]",
+      "explanation": "<p>50 在內部節點，不能直接拿掉，要找一個葉子裡的 key 來取代，再從葉子刪掉它。</p><p><b>(a) 前驅 40</b>：40 上去取代 50，葉子 [30 40] 剩 [30]，仍有 1 個 key，合法，樹高不變：[40] / [20] [70] / [10] [30] [60] [80]。</p><p><b>(b) 後繼 60</b>：60 上去，葉子 [60] 變空 → 兄弟 [80] 只有 1 個 key 借不了 → 合併 [70 80]，父節點 [70] 變空 → 它的兄弟 [20] 也只有 1 個 key → 再和根的 60 合併成 [20 60]，根變空、樹變矮：[20 60] / [10] [30 40] [70 80]。</p><p>同一棵樹、同一個 key，只換替代者，結果就差一層高。考題沒指定時兩種都算對，但要寫清楚用哪一種。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-08",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "樹高以「層數」計（只有根時高度為 1）。(a) order 5、高度 4 的 B-tree 最少、最多有幾個 key？(b) 一棵 order 5 的 B-tree 存了 100 個 key，高度可能是多少？",
+      "answer": "(a) 最少 53、最多 624；(b) 3 或 4",
+      "explanation": "<p><b>最多</b>：每個節點都放滿 m − 1 = 4 個 key、5 個子節點。第 i 層有 5<sup>i−1</sup> 個節點，總共 4 × (1 + 5 + 25 + 125) = 624 = 5<sup>4</sup> − 1 個 key。一般式 m<sup>h</sup> − 1。</p><p><b>最少</b>：根只放 1 個 key（2 個子），其他節點都放最少 ⌈5/2⌉ − 1 = 2 個 key（3 個子）。各層節點數 1、2、2×3、2×3²，key 數 1 + 2 × 2 × (1 + 3 + 9) = 53。一般式 2⌈m/2⌉<sup>h−1</sup> − 1 = 2 × 27 − 1 = 53。</p><p>(b) 高度 h 可行 ⇔ 最少 key 數 ≤ 100 ≤ 最多 key 數：</p><div class=\"table-scroll\"><table><thead><tr><th>h</th><th>最少</th><th>最多</th><th>100 可以嗎</th></tr></thead><tbody><tr><td>2</td><td>5</td><td>24</td><td>不行，放不下</td></tr><tr><td>3</td><td>17</td><td>124</td><td>可以</td></tr><tr><td>4</td><td>53</td><td>624</td><td>可以</td></tr><tr><td>5</td><td>161</td><td>3124</td><td>不行，100 個 key 撐不到 5 層</td></tr></tbody></table></div><p>所以高度是 3 或 4。常見錯誤：最少 key 數把根也算成 2 個 key，或忘了根只要 2 個子。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-09",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某資料庫索引用 order 200 的 B-tree 存 10<sup>6</sup> 個 key，每個節點剛好是一個磁碟 block，記憶體裡什麼都沒有快取。(a) 搜尋一個 key，最壞情況要讀幾個 block？(b) 如果改用平衡的二元搜尋樹、每個節點一個 block，最好的情況下樹至少幾層？兩者差幾倍？",
+      "answer": "(a) 3 個；(b) 至少 20 層，約差 6.7 倍以上",
+      "explanation": "<p>(a) 最壞情況 = 樹可能的最大高度。高度 h 至少要有 2⌈200/2⌉<sup>h−1</sup> − 1 = 2 × 100<sup>h−1</sup> − 1 個 key：</p><ul><li>h = 3：最少 2 × 10<sup>4</sup> − 1 = 19,999 ≤ 10<sup>6</sup>，可能。</li><li>h = 4：最少 2 × 10<sup>6</sup> − 1 &gt; 10<sup>6</sup>，不可能。</li></ul><p>而最矮也要 3 層（2 層最多只放 200<sup>2</sup> − 1 = 39,999 個）。所以高度一定是 3，搜尋最多讀 <b>3 個 block</b>。實務上根和第二層常駐記憶體，只要 1 次磁碟讀取。</p><p>(b) 二元樹每層最多 2<sup>i−1</sup> 個節點，10<sup>6</sup> 個節點至少 ⌈log<sub>2</sub>(10<sup>6</sup> + 1)⌉ = 20 層，這還是完美平衡的情況（AVL 最壞約 28 層、紅黑樹的上界約 39 層）。20 ÷ 3 ≈ 6.7 倍：一次磁碟讀取要幾毫秒，而在記憶體裡比較幾百個 key 只要微秒，所以磁碟上的索引用矮胖的 B-tree。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-b-tree-10",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "B-tree of order m 規定根以外的節點至少有 ⌈m/2⌉ 個子節點（⌈m/2⌉ − 1 個 key）。證明：(a) 插入時溢位的節點（m 個 key）分裂出來的兩個節點都合法；(b) 刪除時，若 underflow 的節點和兄弟都借不出 key，把它們和分隔 key 合併後一定放得下（不超過 m − 1 個 key）。",
+      "answer": "(a) 兩半各有 ⌈m/2⌉ − 1 與 m − ⌈m/2⌉ 個 key，都在 [⌈m/2⌉ − 1, m − 1]；(b) 合併後有 2⌈m/2⌉ − 2 ≤ m − 1 個 key",
+      "explanation": "<p>記 c = ⌈m/2⌉，key 數的合法範圍是 [c − 1, m − 1]。</p><p><b>(a) 分裂</b>：m 個 key 拿掉上推的第 c 個，左邊 c − 1 個、右邊 m − c 個。左邊剛好是下限；右邊 m − c ≥ c − 1 ⇔ m ≥ 2c − 1，而 c = ⌈m/2⌉ ≤ (m + 1)/2，所以 2c − 1 ≤ m 成立。兩邊都不超過 m − 1，顯然。</p><p><b>(b) 合併</b>：underflow 的節點剛好少一個，有 c − 2 個 key；兄弟借不出，代表它剛好 c − 1 個。加上拉下來的分隔 key，共 (c − 2) + (c − 1) + 1 = 2c − 2 個。由 2c − 1 ≤ m 得 2c − 2 ≤ m − 1，放得下。</p><p>這說明了下限為什麼取 ⌈m/2⌉：如果下限再高一點（例如 ⌈m/2⌉ + 1 個子），分裂出來的兩半就可能不足，合併也可能超過上限，插入刪除的規則就做不下去。</p>"
+    },
+    {
+      "id": "ds-b-tree-11",
+      "topics": [
+        "b-tree"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）把 10, 30, 40, 20 依序插入一棵空樹，比較兩種做法：<br>甲：minimum degree t = 2 的 B-tree，用<b>單趟（top-down）</b>插入：往下走時遇到已滿（3 個 key）的節點就先分裂，分裂時上推中間的 key。<br>乙：order 4 的 B-tree，用<b>由下往上（bottom-up）</b>插入：先放進葉子，出現 4 個 key 才分裂，上推第 2 個 key。<br>下列何者正確？",
+      "choices": [
+        "(A) 甲的結果是 [30] / [10 20] [40]",
+        "(B) 乙的結果是 [20] / [10] [30 40]",
+        "(C) 兩種做法得到同一棵樹",
+        "(D) 兩棵樹都是合法的 2-3-4 tree",
+        "(E) 如果乙改成上推第 3 個 key，結果會和甲相同"
+      ],
+      "answer": "(A)(B)(D)(E)",
+      "explanation": "<ul><li>甲：10, 30, 40 → [10 30 40] 已滿。插入 20 時，從根出發就遇到滿的節點，先分裂：30 上推成根 [30] / [10] [40]，再把 20 放進 [10 20]。結果 [30] / [10 20] [40]，(A) 對。</li><li>乙：20 先放進葉子 → [10 20 30 40] 溢位，上推第 2 個 key 20：[20] / [10] [30 40]，(B) 對。</li><li>(C) 錯：兩棵樹的根不同。</li><li>(D) 對：兩棵都是每個節點 1～3 個 key、葉子同層的 2-3-4 tree（t = 2 和 order 4 是同一種樹，只是插入規則不同）。</li><li>(E) 對：乙改推第 3 個 key 30，得到 [30] / [10 20] [40]，和甲相同。</li></ul><p>所以看到「minimum degree」「split full nodes on the way down」就照單趟規則做，結果可能和由下往上不同。答案已用程式驗證。</p>"
+    },
+    {
+      "id": "ds-shortest-path-01",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>下列「情境 → 演算法」的配對，何者最恰當？</p>",
+      "choices": [
+        "(A) 無權圖，求起點到每個頂點最少要走幾條邊 → Floyd",
+        "(B) 所有邊權都是 5 的有向圖，求起點到每個頂點的最短距離 → BFS",
+        "(C) 有環、有負邊（沒有負環）的有向圖，求單一來源最短路徑 → Dijkstra",
+        "(D) 邊權非負，只想知道頂點 0 到頂點 9 的最短距離 → 必須先跑 Floyd 求出整張表"
+      ],
+      "answer": "(B)",
+      "explanation": "<p><b>(B) 對</b>：所有邊權都相同（都是 5），路徑長度 = 5 × 邊數，最短路徑就是邊數最少的路，BFS 一層一層擴、第一次碰到就是答案，O(n + e)，比 Dijkstra 少一個 log。</p><p>(A) 錯：無權圖的單一來源用 BFS，O(n + e)；Floyd 求的是所有點對，Θ(n³)，大材小用。(C) 錯：有負邊時 Dijkstra 可能算錯（已確定的頂點不會再被更新），有環又有負邊要用 Bellman-Ford。(D) 錯：只要一對 (0, 9)，從 0 跑一次單一來源（例如 Dijkstra）就夠了，不必算出 n² 對的 Floyd。</p>"
+    },
+    {
+      "id": "ds-shortest-path-02",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>用相鄰矩陣 <code>cost[n][n]</code> 實作的 Dijkstra（每回合在 S 外掃一遍找 dist 最小的頂點 u，再掃 <code>cost[u][·]</code> 那一列更新），時間複雜度與理由何者正確？</p>",
+      "choices": [
+        "(A) O((n + e) log n)，因為每次找最小用 heap",
+        "(B) O(e + n log n)，因為 decrease-key 是 O(1)",
+        "(C) O(n²)，因為 n − 1 回合、每回合找最小和更新各掃 n 格",
+        "(D) O(n + e)，因為每條邊只看一次"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>每回合做兩件事：找最小要掃 n 個頂點，O(n)；更新要掃 u 那一列的 n 格，O(n)。共 n − 1 回合，總共 <b>O(n²)</b>，而且和邊數 e 無關（矩陣不管有沒有邊都要掃）。</p><p>(A) 是相鄰串列＋binary heap 的版本；(B) 是 Fibonacci heap 的版本；(D) 是 BFS（無權圖）的複雜度。相鄰矩陣版在<b>稠密圖</b>（e 接近 n²）反而最快，因為 heap 版會變成 O(n² log n)。</p>"
+    },
+    {
+      "id": "ds-shortest-path-03",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）設 A 是有向圖的 0/1 相鄰矩陣（對角線為 0），A⁺ 是 transitive closure matrix，A* 是 reflexive transitive closure matrix。下列敘述哪些正確？</p>",
+      "choices": [
+        "(A) A* 的對角線一定全部是 1",
+        "(B) A⁺ 的對角線一定全部是 1",
+        "(C) A⁺ 和 A* 只有對角線上的元素可能不同",
+        "(D) A⁺[i][i] = 1 若且唯若頂點 i 位在某個有向環上",
+        "(E) 用 Warshall 演算法求 A⁺ 的時間複雜度是 O(n²)"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<p>A⁺[i][j] = 1 表示 i 到 j 有長度 &gt; 0 的路徑；A*[i][j] = 1 表示有長度 ≥ 0 的路徑，長度 0 就是待在原地，所以 <b>(A) A* 對角線全 1</b>。</p><p>兩者在 i ≠ j 時定義相同（長度 0 的路徑只能從 i 到 i），<b>(C) 只有對角線可能不同</b>。A⁺[i][i] = 1 代表 i 能走出去再繞回自己，也就是 <b>(D) i 在某個有向環上</b>；不在環上的頂點 A⁺[i][i] = 0，所以 (B) 錯。</p><p>(E) 錯：Warshall 和 Floyd 一樣是 k、i、j 三層迴圈，Θ(n³)。</p>"
+    },
+    {
+      "id": "ds-shortest-path-04",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有向圖 G 有頂點 0～5，邊與權重如下：</p><div class=\"table-scroll\"><table><tr><th>邊</th><th>0→1</th><th>0→2</th><th>0→3</th><th>2→1</th><th>2→4</th><th>1→3</th><th>1→4</th><th>3→4</th><th>3→5</th><th>4→5</th><th>5→2</th></tr><tr><td>權重</td><td>6</td><td>3</td><td>9</td><td>2</td><td>8</td><td>2</td><td>7</td><td>1</td><td>6</td><td>3</td><td>1</td></tr></table></div><p>用相鄰矩陣版 Dijkstra 從頂點 0 出發（同分取編號小的）。(1) 寫出頂點被選進 S 的順序；(2) 寫出每一回合選點並更新後的 dist[]；(3) 寫出最終的 dist[] 與 pred[]。</p>",
+      "answer": "(1) 0, 2, 1, 3, 4, 5；(2) 見詳解的表；(3) dist = [0, 5, 3, 7, 8, 11]，pred = [−1, 2, 0, 1, 3, 4]",
+      "explanation": "<p>初始 dist = cost[0][·] = [0, 6, 3, 9, ∞, ∞]。每回合挑 S 外最小，再用它 relax（粗體是被更新的值，「—」表示已在 S）：</p><div class=\"table-scroll\"><table><tr><th>回合</th><th>選 u</th><th>dist[0]</th><th>dist[1]</th><th>dist[2]</th><th>dist[3]</th><th>dist[4]</th><th>dist[5]</th></tr><tr><td>初始</td><td>0</td><td>0</td><td>6</td><td>3</td><td>9</td><td>∞</td><td>∞</td></tr><tr><td>1</td><td>2</td><td>—</td><td><b>5</b></td><td>3</td><td>9</td><td><b>11</b></td><td>∞</td></tr><tr><td>2</td><td>1</td><td>—</td><td>5</td><td>—</td><td><b>7</b></td><td>11</td><td>∞</td></tr><tr><td>3</td><td>3</td><td>—</td><td>—</td><td>—</td><td>7</td><td><b>8</b></td><td><b>13</b></td></tr><tr><td>4</td><td>4</td><td>—</td><td>—</td><td>—</td><td>—</td><td>8</td><td><b>11</b></td></tr><tr><td>5</td><td>5</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>11</td></tr></table></div><ol><li>選 2（3）：到 1 是 3 + 2 = 5 &lt; 6，到 4 是 3 + 8 = 11。</li><li>選 1（5）：到 3 是 5 + 2 = 7 &lt; 9；到 4 是 5 + 7 = 12 ≥ 11，不更新。</li><li>選 3（7）：到 4 是 7 + 1 = 8 &lt; 11，到 5 是 7 + 6 = 13。</li><li>選 4（8）：到 5 是 8 + 3 = 11 &lt; 13。</li><li>選 5（11）：5 → 2，但 2 已在 S，不看。</li></ol><p>dist[5] 從 ∞ → 13 → 11 被更新兩次，dist[4] 也是 ∞ → 11 → 8，pred 要跟著改。最終 pred = [−1, 2, 0, 1, 3, 4]，例如 0 到 5 倒推 5 ← 4 ← 3 ← 1 ← 2 ← 0，路徑 0 → 2 → 1 → 3 → 4 → 5，長度 3 + 2 + 2 + 1 + 3 = 11。選點順序 0, 2, 1, 3, 4, 5 對應的距離 0, 3, 5, 7, 8, 11 是非遞減的，可以拿來自我檢查。（已用程式驗算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-05",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "advanced",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>對某張邊權非負的有向圖從頂點 0 跑 Dijkstra，得到</p><div class=\"table-scroll\"><table><tr><th>v</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr><tr><td>pred[v]</td><td>−1</td><td>4</td><td>0</td><td>2</td><td>2</td><td>1</td></tr></table></div><p>(1) 0 到 5 的最短路徑依序經過哪些頂點？(2) 這條路徑有幾條邊？(3) 哪些頂點的最短路徑會<b>經過</b>頂點 4（4 不是終點）？</p>",
+      "answer": "(1) 0 → 2 → 4 → 1 → 5；(2) 4 條；(3) 1 和 5",
+      "explanation": "<p>pred[v] 是 v 在最短路徑上的<b>前一站</b>，要從終點往回倒推：5 的前一站是 pred[5] = 1，1 的前一站是 pred[1] = 4，4 的前一站是 pred[4] = 2，2 的前一站是 pred[2] = 0，碰到起點停。倒推得 5 ← 1 ← 4 ← 2 ← 0，反過來就是 <b>0 → 2 → 4 → 1 → 5</b>，共 4 條邊。</p><p>把每個 v 和 pred[v] 連起來就是最短路徑樹：0 的孩子是 2；2 的孩子是 3、4；4 的孩子是 1；1 的孩子是 5。經過 4 的就是 4 的子孫：<b>1 和 5</b>。</p><p>常見錯誤是從起點往後找「pred 等於 0 的點」一路走下去，在分岔（2 有兩個孩子）時就會走錯。（已用程式驗算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-06",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有向圖有頂點 0～3，邊為 0→1 (2)、1→2 (3)、2→0 (4)、0→3 (9)、3→2 (1)、1→3 (5)。用 Floyd 演算法，A<sup>−1</sup> 是相鄰矩陣（對角線 0、沒有邊為 ∞）。請寫出 A<sup>0</sup>、A<sup>1</sup>，以及最後的所有點對最短距離矩陣 A<sup>3</sup>。</p>",
+      "answer": "A⁰ 第 2 列變成 4 6 0 13；A¹ 第 0 列變成 0 2 5 7、[2][3] 變成 11；A³ 為 [0 2 5 7; 7 0 3 5; 4 6 0 11; 5 7 1 0]",
+      "explanation": "<p>A<sup>−1</sup>：</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th></tr><tr><td>0</td><td>0</td><td>2</td><td>∞</td><td>9</td></tr><tr><td>1</td><td>∞</td><td>0</td><td>3</td><td>5</td></tr><tr><td>2</td><td>4</td><td>∞</td><td>0</td><td>∞</td></tr><tr><td>3</td><td>∞</td><td>∞</td><td>1</td><td>0</td></tr></table></div><p><b>k = 0</b>（允許經過 0）：第 0 行有限的只有 [2][0] = 4，第 0 列有限的是 [0][1] = 2、[0][3] = 9，所以只有 [2][1]、[2][3] 可能變小：[2][1] = 4 + 2 = 6、[2][3] = 4 + 9 = 13。</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th></tr><tr><td>0</td><td>0</td><td>2</td><td>∞</td><td>9</td></tr><tr><td>1</td><td>∞</td><td>0</td><td>3</td><td>5</td></tr><tr><td>2</td><td>4</td><td><b>6</b></td><td>0</td><td><b>13</b></td></tr><tr><td>3</td><td>∞</td><td>∞</td><td>1</td><td>0</td></tr></table></div><p><b>k = 1</b>：第 1 行有限的是 [0][1] = 2、[2][1] = 6；第 1 列有限的是 [1][2] = 3、[1][3] = 5。[0][2] = 2 + 3 = 5（原 ∞）、[0][3] = 2 + 5 = 7 &lt; 9、[2][3] = 6 + 5 = 11 &lt; 13；[2][2] = 6 + 3 = 9 ≥ 0 不變。</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th></tr><tr><td>0</td><td>0</td><td>2</td><td><b>5</b></td><td><b>7</b></td></tr><tr><td>1</td><td>∞</td><td>0</td><td>3</td><td>5</td></tr><tr><td>2</td><td>4</td><td>6</td><td>0</td><td><b>11</b></td></tr><tr><td>3</td><td>∞</td><td>∞</td><td>1</td><td>0</td></tr></table></div><p><b>k = 2</b>：第 2 行有限的是 [0][2] = 5、[1][2] = 3、[3][2] = 1；第 2 列是 [2][0] = 4、[2][1] = 6、[2][3] = 11。更新 [1][0] = 3 + 4 = 7、[3][0] = 1 + 4 = 5、[3][1] = 1 + 6 = 7；其餘例如 [0][3] = 5 + 11 = 16 ≥ 7 不變。<b>k = 3</b>：第 3 行有限的是 [0][3] = 7、[1][3] = 5、[2][3] = 11，第 3 列是 [3][0] = 5、[3][1] = 7、[3][2] = 1，檢查後都沒有變小（例如 [1][2] = 5 + 1 = 6 ≥ 3），A<sup>3</sup> = A<sup>2</sup>：</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th></tr><tr><td>0</td><td>0</td><td>2</td><td>5</td><td>7</td></tr><tr><td>1</td><td><b>7</b></td><td>0</td><td>3</td><td>5</td></tr><tr><td>2</td><td>4</td><td>6</td><td>0</td><td>11</td></tr><tr><td>3</td><td><b>5</b></td><td><b>7</b></td><td>1</td><td>0</td></tr></table></div><p>最後一輪沒有更新是正常的，不代表算錯。每輪只需看「第 k 行有限 × 第 k 列有限」的組合，第 k 列、第 k 行、對角線本身不會變。（已用程式驗算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-07",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有向圖有頂點 0～4，邊為 0→1、1→0、1→2、2→3、4→3。寫出它的 transitive closure matrix A⁺ 與 reflexive transitive closure matrix A*，並說明兩者對角線為什麼不同。</p>",
+      "answer": "A⁺ 各列：0：1 1 1 1 0；1：1 1 1 1 0；2：0 0 0 1 0；3：全 0；4：0 0 0 1 0。A* 與 A⁺ 相同，只是對角線全部改成 1",
+      "explanation": "<p>先找每個頂點能到哪裡（至少走一條邊）：0 → 1 → 0、1 → 2 → 3，所以 0、1 都能到 0、1、2、3；2 只能到 3；3 沒有出邊；4 只能到 3。A⁺（粗體是對角線）：</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th></tr><tr><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>0</td></tr><tr><td>1</td><td>1</td><td><b>1</b></td><td>1</td><td>1</td><td>0</td></tr><tr><td>2</td><td>0</td><td>0</td><td><b>0</b></td><td>1</td><td>0</td></tr><tr><td>3</td><td>0</td><td>0</td><td>0</td><td><b>0</b></td><td>0</td></tr><tr><td>4</td><td>0</td><td>0</td><td>0</td><td>1</td><td><b>0</b></td></tr></table></div><p>對角線上只有 0、1 是 1：它們形成環 0 → 1 → 0，能走出去再繞回自己；2、3、4 不在任何環上，A⁺[i][i] = 0。A* 允許長度 0 的路徑，對角線全部是 1：</p><div class=\"table-scroll\"><table><tr><th></th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th></tr><tr><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td>0</td></tr><tr><td>1</td><td>1</td><td><b>1</b></td><td>1</td><td>1</td><td>0</td></tr><tr><td>2</td><td>0</td><td>0</td><td><b>1</b></td><td>1</td><td>0</td></tr><tr><td>3</td><td>0</td><td>0</td><td>0</td><td><b>1</b></td><td>0</td></tr><tr><td>4</td><td>0</td><td>0</td><td>0</td><td>1</td><td><b>1</b></td></tr></table></div><p>用 Warshall 算也一樣：k = 0 時 1 → 0 → 1 讓 [1][1] = 1；k = 1 時 0 → 1 → 0、0 → 1 → 2 讓 [0][0]、[0][2] = 1，……最後得到上表。常見錯誤是以為 A⁺ 的對角線也全是 1，或把 A⁺[2][2] 填成 1（2 → 3 之後回不來）。（已用程式驗算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-08",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>DAG 有頂點 0～4，邊為 0→1 (1)、0→2 (4)、2→1 (−4)、1→3 (2)、2→4 (3)、3→4 (1)。(1) 若硬用相鄰矩陣版 Dijkstra 從 0 出發（已在 S 的頂點不再更新），得到的 dist[] 是多少？(2) 改用「依拓撲順序 relax」，拓撲順序與正確的 dist[] 是多少？</p>",
+      "answer": "(1) Dijkstra 得 [0, 1, 4, 3, 4]（錯）；(2) 拓撲順序 0, 2, 1, 3, 4，正確 dist = [0, 0, 4, 2, 3]",
+      "explanation": "<p><b>(1) Dijkstra</b>：初始 dist = [0, 1, 4, ∞, ∞]。選 1（1）：dist[3] = 3。選 3（3）：dist[4] = 4。選 2（4）：2 → 1 可以得到 4 − 4 = 0，但 <b>1 早就在 S 裡</b>，不再更新；2 → 4 是 7 ≥ 4。選 4。結果 [0, 1, 4, 3, 4]，其中 dist[1]、dist[3]、dist[4] 都是錯的：負邊讓「晚選的點走回早選的點」反而更短，Dijkstra 的前提被破壞。</p><p><b>(2) 拓撲順序</b>：in-degree 為 0 的只有 0，拿掉 0 後 2 的 in-degree 變 0，拿掉 2 後 1 變 0，再來 3、4，順序 <b>0, 2, 1, 3, 4</b>。依序 relax：</p><div class=\"table-scroll\"><table><tr><th>處理</th><th>relax 的邊</th><th>dist[]</th></tr><tr><td>0</td><td>0→1 = 1、0→2 = 4</td><td>[0, 1, 4, ∞, ∞]</td></tr><tr><td>2</td><td>2→1：4 − 4 = 0 &lt; 1、2→4：4 + 3 = 7</td><td>[0, 0, 4, ∞, 7]</td></tr><tr><td>1</td><td>1→3：0 + 2 = 2</td><td>[0, 0, 4, 2, 7]</td></tr><tr><td>3</td><td>3→4：2 + 1 = 3 &lt; 7</td><td>[0, 0, 4, 2, 3]</td></tr><tr><td>4</td><td>沒有出邊</td><td>[0, 0, 4, 2, 3]</td></tr></table></div><p>處理 1 的時候，所有能走到 1 的頂點（0、2）都已處理完，dist[1] = 0 已是最終值，所以每個頂點只要處理一次，O(n + e)，負邊也沒問題。（兩種結果都已用程式驗算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-09",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有向圖有 n = 1000 個頂點，邊權非負。以「基本操作次數」粗估（log 以 2 為底，log<sub>2</sub> 1000 ≈ 10）：(a) e = 5000 時，相鄰矩陣版 Dijkstra（O(n²)）與相鄰串列＋binary heap 版（O((n + e) log n)）各約多少？哪個快？(b) e = n(n − 1)/2 ≈ 5 × 10<sup>5</sup> 時呢？(c) 在 (a) 的圖上要求所有點對最短距離，「每個頂點跑一次 heap 版 Dijkstra」和 Floyd 各約多少？</p>",
+      "answer": "(a) 矩陣 10⁶、heap 約 6 × 10⁴，heap 快約 17 倍；(b) 矩陣 10⁶、heap 約 5 × 10⁶，矩陣快約 5 倍；(c) n 次 heap 版約 6 × 10⁷、Floyd 10⁹，前者快約 17 倍",
+      "explanation": "<p>(a) 矩陣版 n² = 10<sup>6</sup>；heap 版 (1000 + 5000) × 10 = 6 × 10<sup>4</sup>。稀疏圖只有少數邊要 relax，heap 版快約 <b>17 倍</b>。</p><p>(b) 矩陣版還是 10<sup>6</sup>（和 e 無關）；heap 版 (1000 + 499500) × 10 ≈ 5 × 10<sup>6</sup>，每條邊都可能觸發一次 O(log n) 的 heap 操作，反而比矩陣版慢約 <b>5 倍</b>。這就是「稠密圖用陣列版、稀疏圖用 heap 版」的由來，也是「稠密圖用 binary heap 仍是 O(n²)」為錯的原因（實際 O(n² log n)）。</p><p>(c) n 次 heap 版：1000 × 6 × 10<sup>4</sup> = 6 × 10<sup>7</sup>；Floyd：n³ = 10<sup>9</sup>。稀疏圖上跑 n 次 Dijkstra 快約 17 倍；稠密圖上 n 次陣列版是 n³，就和 Floyd 同級，而 Floyd 常數小、程式短。以上是只看主項的粗估，實際常數會影響倍數，但大小關係不變。（數字已用程式計算）</p>"
+    },
+    {
+      "id": "ds-shortest-path-10",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）下列關於最短路徑演算法適用條件的敘述，哪些正確？</p>",
+      "choices": [
+        "(A) 在 DAG 上，即使有負權重的邊，依拓撲順序把每個頂點的出邊 relax 一次，就能在 O(n + e) 求出單一來源最短路徑",
+        "(B) 有向圖若含有環（即使所有邊權皆為正），Dijkstra 演算法可能得到錯誤結果",
+        "(C) 圖中有負權重的邊但沒有負環時，Floyd 演算法仍能正確求出所有點對最短距離",
+        "(D) 圖中有從起點走得到的負環時，Bellman-Ford 仍能求出每個頂點的最短距離",
+        "(E) 把無向圖的每條邊看成兩條方向相反的有向邊時，只要有一條負權重的邊，就形成負環"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<p><b>(A) 對</b>：DAG 依拓撲順序處理，輪到 u 時能走到 u 的頂點都處理過，dist[u] 已是最終值；DAG 沒有環，自然沒有負環，負邊不影響，O(n + e)。</p><p>(B) 錯：Dijkstra 的正確性只需要邊權非負，有環沒有關係（環只會讓路變長）。</p><p><b>(C) 對</b>：Floyd 的 DP 只要求最短路徑不重複經過頂點，負邊可以；負環才會讓答案不存在（此時對角線出現負數）。</p><p>(D) 錯：有從起點走得到的負環時，環上與環之後的頂點最短距離是 −∞，Bellman-Ford 只能<b>偵測</b>（第 n 輪還能變小）並回報，不會求出這些距離。</p><p><b>(E) 對</b>：無向邊 (u, v) 權重 w &lt; 0 等於 u → v、v → u 兩條有向邊，u → v → u 就是總和 2w &lt; 0 的環。所以無向圖有負邊時，Bellman-Ford 會判定有負環；無向圖要允許負邊得改用別的方法（超出範圍）。</p>"
+    },
+    {
+      "id": "ds-shortest-path-11",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）對 n = 5 個頂點的有向圖執行 Floyd 演算法（k 在最外層、就地更新 A），圖上沒有負環。關於第 k = 2 輪，下列敘述哪些正確？</p>",
+      "choices": [
+        "(A) 這一輪中，第 2 列的 A[2][j] 與第 2 行的 A[i][2] 都可能被更新",
+        "(B) 這一輪最多只有 12 格可能被更新",
+        "(C) 若把三層迴圈改成 i、j 在外、k 在最內層，結果不變",
+        "(D) 若此時 A[1][2] = ∞，則這一輪第 1 列的所有 A[1][j] 都不會改變",
+        "(E) 跑完之後某個 A[i][i] 可能是負數"
+      ],
+      "answer": "(B)(D)",
+      "explanation": "<p>第 k 輪的更新式是 A[i][j] = min(A[i][j], A[i][k] + A[k][j])。</p><p>(A) 錯：A[2][j] = min(A[2][j], A[2][2] + A[2][j])，A[2][2] = 0，所以不變；A[i][2] 同理。第 k 列、第 k 行這一輪<b>不會變</b>，這也是可以就地更新的原因。</p><p><b>(B) 對</b>：扣掉第 2 列、第 2 行剩 (n − 1)² = 16 格；其中對角線 4 格 A[i][i] = 0，沒有負環時 A[i][2] + A[2][i] ≥ 0，也不會變。所以最多 16 − 4 = 12 格可能改變。</p><p>(C) 錯：把 k 放到最內層，每格 (i, j) 只在被處理的那一刻看一次所有中繼點，而當時 A[i][k]、A[k][j] 可能還不是最終值，需要經過兩個以上中繼點的路徑就會漏掉。</p><p><b>(D) 對</b>：A[1][2] = ∞ 時 A[1][2] + A[2][j] = ∞，第 1 列這一輪全部不變。考試時先圈出第 k 行、第 k 列的有限值，只算它們的組合，可以省很多時間。</p><p>(E) 錯：題目說沒有負環，A[i][i] 永遠是 0；如果跑完出現負的對角線，才代表 i 在負環上。</p>"
+    },
+    {
+      "id": "ds-shortest-path-12",
+      "topics": [
+        "shortest-path"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有向圖有頂點 0～4，邊為 0→1 (4)、0→2 (6)、1→3 (3)、2→1 (−3)、3→2 (2)、3→4 (1)、2→4 (5)。定義 dist<sup>k</sup>[u] 為「從 0 到 u、最多使用 k 條邊」的最短長度，dist<sup>1</sup>[u] = cost[0][u]，</p><pre class=\"formula\">dist^k[u] = min( dist^(k-1)[u], min over i { dist^(k-1)[i] + cost[i][u] } )</pre><p>(1) 寫出 dist<sup>1</sup>～dist<sup>4</sup>；(2) 為什麼算到 dist<sup>4</sup> 就可以停？(3) 若直接用 Dijkstra（已在 S 的頂點不再更新），哪些頂點的距離會錯？</p>",
+      "answer": "(1) dist¹ = [0, 4, 6, ∞, ∞]、dist² = [0, 3, 6, 7, 11]、dist³ = [0, 3, 6, 6, 8]、dist⁴ = [0, 3, 6, 6, 7]；(2) 沒有負環時最短路徑最多 n − 1 = 4 條邊；(3) 1、3、4（Dijkstra 得 4、7、8，正確為 3、6、7）",
+      "explanation": "<p>(1) 每一輪都用上一輪的值（同步更新）：</p><div class=\"table-scroll\"><table><tr><th>k</th><th>dist[0]</th><th>dist[1]</th><th>dist[2]</th><th>dist[3]</th><th>dist[4]</th><th>這輪的變化</th></tr><tr><td>1</td><td>0</td><td>4</td><td>6</td><td>∞</td><td>∞</td><td>只能直接走一條邊</td></tr><tr><td>2</td><td>0</td><td><b>3</b></td><td>6</td><td><b>7</b></td><td><b>11</b></td><td>1：6 − 3 = 3（0→2→1）；3：4 + 3 = 7；4：6 + 5 = 11</td></tr><tr><td>3</td><td>0</td><td>3</td><td>6</td><td><b>6</b></td><td><b>8</b></td><td>3：3 + 3 = 6；4：7 + 1 = 8</td></tr><tr><td>4</td><td>0</td><td>3</td><td>6</td><td>6</td><td><b>7</b></td><td>4：6 + 1 = 7（0→2→1→3→4）</td></tr></table></div><p>(2) 圖上唯一的環 1 → 3 → 2 → 1 總和 3 + 2 − 3 = 2 &gt; 0，沒有負環，最短路徑不會重複經過頂點，最多 n − 1 = 4 條邊，所以 dist<sup>4</sup> 就是答案。再多算一輪（第 5 輪）也不會變，可以拿來確認沒有負環。</p><p>(3) Dijkstra：初始 [0, 4, 6, ∞, ∞]，先選 1（4）把 dist[3] 設成 7；再選 2（6），2 → 1 可得 3，但 1 已在 S，不更新；接著選 3（7）、4（8）。結果 [0, 4, 6, 7, 8]，<b>1、3、4 都錯</b>（正確 3、6、7）。負邊 2 → 1 讓「較晚確定的 2 回頭讓 1 變短」，正是 Dijkstra 無法處理的情況。（已用程式驗算）</p>"
     }
   ]
 }

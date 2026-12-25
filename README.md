@@ -8,7 +8,7 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 20 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 23 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 13 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 15 個 | Silberschatz《Operating System Concepts》 |
@@ -19,6 +19,7 @@
 
 | 主題 | 互動動畫 |
 |---|---|
+| Recursion（遞迴） | 內建 Fibonacci、河內塔、印前印後、Ackermann、兩次遞迴等範例，逐步長出遞迴樹並同步 push／pop 呼叫堆疊（顯示參數與目前進度），累計輸出、呼叫次數、目前與最大深度，Fibonacci 重算子問題時特別標出 |
 | Stack（堆疊） | push / pop / peek；中序轉後序（isp / icp 寫法） |
 | Circular Queue（環狀佇列） | 佇列畫成一個環：enqueue / dequeue / 放到滿，可切換「犧牲一格／多記 count」 |
 | Singly Linked List（單向鏈結串列） | insertSorted / insertFront / delete / search，看得到 prev、cur 怎麼移動、每條 link 怎麼改；reverse 用三個指標把箭頭逐一反過來 |
@@ -28,6 +29,7 @@
 | Binary Search Tree（二元搜尋樹） | insert / search / delete（三種情況，可切換左子樹最大 / 右子樹最小）、中序走訪 |
 | BFS & DFS（廣度與深度優先搜尋） | 自己輸入邊與起點，切換 BFS／DFS（遞迴、stack），看 queue／stack、visited、走訪順序與生成樹 |
 | Minimum Cost Spanning Tree（最小成本生成樹） | 輸入帶權邊，切換 Kruskal／Prim，看邊被考慮、收下或因成環略過，顯示 union-find 集合或 cut 與 key |
+| Shortest Path（最短路徑） | 輸入加權圖（有向或無向邊），切換 Dijkstra（相鄰矩陣版，dist[] 每回合一列、S 與 pred[]，有負邊時用 Bellman-Ford 驗算）與 Floyd（逐 k 標出第 k 列行並高亮變小的格子），最後點選終點沿 pred[] 還原路徑 |
 | Binary Search（二分搜尋） | 兩個動畫：輸入排序好的陣列與 x，切換找任一個／第一個／最後一個／lower_bound／upper_bound 與 [l,r]／[l,r) 兩種區間，逐步顯示 l、mid、r 與每次比較；輸入 n 與 x，在比較樹上走出路徑（成功停在圓圈、失敗掉進方框）並算出成功與失敗的平均比較次數 |
 | Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序） | 輸入陣列，切換 insertion／selection／bubble（提早結束可開關）／shell（gap n/2 或 Knuth），用長條逐步顯示比較、交換或搬移，記錄每回合結束的陣列與累計比較、交換次數及逆序數，最後對照四種演算法在同一輸入上的次數與穩定性 |
 | Quick Sort（快速排序） | 輸入陣列，切換雙指標版／Hoare 原版／Lomuto 三種 partition 與 pivot 選法（第一個／最後一個／三數中位數），用長條逐步顯示 i、j 指標、交換、pivot 歸位與遞迴區間，列出每回合結束的陣列與累計比較次數 |
@@ -39,6 +41,7 @@
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
+| m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
 
 ### 演算法已完成的主題
 

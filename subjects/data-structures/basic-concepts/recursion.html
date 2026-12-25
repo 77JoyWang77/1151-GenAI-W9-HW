@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recursion 遞迴 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="遞迴的組成、呼叫堆疊、追蹤輸出、呼叫次數與深度、河內塔、尾遞迴與用 stack 改寫">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=96b20a8c">
+  <script src="../../../assets/js/theme.js?v=96b20a8c"></script>
+</head>
+<body data-subject="data-structures" data-chapter="basic-concepts" data-chno="1" data-topic="data-structures/basic-concepts/recursion" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch1 Basic Concepts 基本概念 › Recursion 遞迴</nav>
+      <div class="topic-head">
+        <h1>Recursion 遞迴<small>base case、呼叫堆疊、追蹤輸出，從階乘到河內塔</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Basic Concepts</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">base case</span>
+          <span class="chip">call stack</span>
+          <span class="chip">追蹤輸出</span>
+          <span class="chip">河內塔</span>
+          <span class="chip">尾遞迴</span>
+        </div>
+      </div>
+
+      <section id="what-is-recursion">
+        <h2>什麼是遞迴</h2>
+        <div class="panel prose">
+          <p>很多問題可以拆成「同一種、但規模比較小」的問題：n! 就是 n 乘上 (n−1)!；一棵樹就是根加上左右兩棵比較小的樹；排序 n 個數可以先各自排好兩半再合併。如果一個函式在解題的過程中<b>呼叫自己</b>去處理比較小的那一份，就叫做<span class="term">Recursion<small>（遞迴）</small></span>。</p>
+          <p>函式直接呼叫自己叫<span class="term">Direct Recursion<small>（直接遞迴）</small></span>；A 呼叫 B、B 又呼叫 A，繞一圈回到自己，叫<span class="term">Indirect Recursion<small>（間接遞迴）</small></span>。兩種的執行方式完全一樣，考題大多是直接遞迴。</p>
+          <h3>兩個缺一不可的部分</h3>
+          <ul>
+            <li><span class="term">Base Case<small>（終止條件）</small></span>：小到可以直接回答的情況，<b>不再呼叫自己</b>。例如 1! = 1。</li>
+            <li><span class="term">Recursive Case<small>（遞迴情況）</small></span>：把問題縮小後呼叫自己，再用回傳的結果組出答案。關鍵是<b>每次呼叫都要更接近 base case</b>，例如參數從 n 變成 n − 1。</li>
+          </ul>
+          <p>少了 base case，或參數沒有往 base case 前進（例如 n 往上加、或奇偶性永遠不會變到 base case 那一邊），呼叫就會無止境地疊下去，最後把系統的呼叫堆疊塞爆（stack overflow）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fact()：遞迴算 n!</summary>
+            <div class="code-block">
+              <div class="code-head">fact()：遞迴算 n!</div>
+              <pre class="code">int fact(int n) {
+  if (n &lt;= 1) return 1;                          /* base case：不再呼叫自己 */
+  return n * fact(n - 1);                        /* 遞迴呼叫：問題變小（n-1） */
+}</pre>
+            </div>
+          </details>
+          <h3>遞與歸：fact(4) 怎麼算出來</h3>
+          <p>呼叫 fact(4) 時，它算不出 4 × fact(3) 的值，只好<b>先暫停</b>、呼叫 fact(3)；fact(3) 又暫停去呼叫 fact(2)……一路「遞」下去，直到 fact(1) 碰到 base case 直接回傳 1。接著才「歸」回來：fact(2) 拿到 1 算出 2，fact(3) 拿到 2 算出 6，fact(4) 拿到 6 算出 24。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recursion-fact-unwind"></div>
+            <figcaption><b>圖 1</b>：fact(4) 的執行過程。往下的箭頭是「遞」，每一層都停在乘法前面等；碰到 base case fact(1) 後，回傳值從最下面一路往上乘回去。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 寫或檢查一個遞迴函式，問自己三件事：① base case 有沒有、對不對？② 每次呼叫有沒有更接近 base case？③ <b>假設</b>比較小的呼叫已經回傳正確答案，這一層能不能組出正確答案？第 ③ 點就是數學歸納法的歸納步驟，不必在腦中一層一層展開到底。</p></div>
+        </div>
+      </section>
+
+      <section id="call-stack">
+        <h2>呼叫堆疊與 Activation Record</h2>
+        <div class="panel prose">
+          <p>「暫停、等子呼叫回來再繼續」是怎麼做到的？每次呼叫函式，系統都會在<span class="term">Call Stack<small>（呼叫堆疊）</small></span>上 push 一塊記憶體，叫做<span class="term">Activation Record<small>（活動記錄）</small></span>，也叫 stack frame，裡面放這次呼叫自己的東西：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>內容</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td>參數（parameters）</td><td>這次呼叫拿到的 n、陣列指標等，每層各有一份</td></tr>
+                <tr><td>區域變數（local variables）</td><td>每層各有一份，互不影響</td></tr>
+                <tr><td>返回位址（return address）</td><td>做完後要回到呼叫者的哪一行繼續</td></tr>
+                <tr><td>回傳值、保存的暫存器、前一個 frame 的位置</td><td>把結果交回給呼叫者、恢復呼叫者的狀態</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>函式 return 時，它的 activation record 被 pop 掉，控制權回到下面那一層記錄的返回位址。<b>全域變數和 <code>static</code> 變數不在 activation record 裡</b>，它們只有一份，所有呼叫共用，這是追蹤題最常設的陷阱（下一節）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recursion-call-stack"></div>
+            <figcaption><b>圖 2</b>：執行 fact(3) 時呼叫堆疊的三個時刻。(b) 是最深的時候，堆疊上同時有三份 fact 的記錄，各自的 n 是 3、2、1；(c) fact(1) 回傳後它的記錄被 pop 掉，fact(2) 回到頂端繼續做乘法。</figcaption>
+          </figure>
+          <h3>遞迴的成本</h3>
+          <ul>
+            <li><b>空間</b>：堆疊上同時存在的記錄數 = 目前的遞迴深度，所以額外空間是 <code>O(最大深度 × 每筆記錄大小)</code>。fact(n) 最深 n 層，是 O(n)；同樣功能的迴圈只要 O(1)。</li>
+            <li><b>時間</b>：每次呼叫都要 push 記錄、傳參數、跳轉、return，比迴圈的一次迭代貴。所以<b>一般而言</b>遞迴版在時間和空間上都比等價的非遞迴版差，但程式比較短、比較接近問題本身的定義（樹、分治法）。</li>
+          </ul>
+          <p>Stack 本身的操作和其他應用（括號配對、運算式轉換、迷宮）在 <a href="../stack-queue/stack.html">Stack 堆疊</a>頁。</p>
+        </div>
+      </section>
+
+      <section id="tracing">
+        <h2>追蹤輸出：印在呼叫前還是呼叫後</h2>
+        <div class="panel prose">
+          <p>考題最常給一段遞迴程式問「印出什麼」。關鍵只有一個：<b>printf 在遞迴呼叫之前還是之後</b>。下面三個函式只差 printf 的位置：</p>
+          <details class="code-fold">
+            <summary>看程式碼：印在呼叫前／印在呼叫後／前後都印</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="呼叫前印"><div class="code-head">printDown()：印在呼叫前</div><pre class="code">void printDown(int n) {
+  if (n == 0) return;
+  printf("%d ", n);                              /* 呼叫前印：往下走的時候就印 */
+  printDown(n - 1);
+}</pre></div>
+              <div class="code-block" data-tab="呼叫後印"><div class="code-head">printUp()：印在呼叫後</div><pre class="code">void printUp(int n) {
+  if (n == 0) return;
+  printUp(n - 1);
+  printf("%d ", n);                              /* 呼叫後印：返回的時候才印 */
+}</pre></div>
+              <div class="code-block" data-tab="前後都印"><div class="code-head">prePost()：前後都印</div><pre class="code">void prePost(int n) {
+  if (n == 0) return;
+  printf("%d ", n);                              /* 呼叫前印 */
+  prePost(n - 1);
+  printf("%d ", n);                              /* 呼叫後印 */
+}</pre></div>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>函式</th><th>n = 3 的輸出</th><th>為什麼</th></tr></thead>
+              <tbody>
+                <tr><td>printDown(3)</td><td><code>3 2 1</code></td><td>往下走的路上就印，順序和呼叫順序相同</td></tr>
+                <tr><td>printUp(3)</td><td><code>1 2 3</code></td><td>要等更深的呼叫全部回來才印，順序反過來（最後進去的最先印）</td></tr>
+                <tr><td>prePost(3)</td><td><code>3 2 1 1 2 3</code></td><td>前半是去程、後半是回程，左右對稱；base case n = 0 什麼都不印</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「呼叫後印會反過來」正是 stack 後進先出的效果：printUp 等於把 3、2、1 依序 push，再一個個 pop 出來印。</p>
+          <h3>兩個遞迴呼叫：畫遞迴樹</h3>
+          <p>函式裡有兩個以上的遞迴呼叫時，呼叫關係會長成一棵<span class="term">Recursion Tree<small>（遞迴樹）</small></span>：每個節點是一次呼叫，子節點是它發出的呼叫，<b>由左到右就是呼叫的先後</b>。執行順序就是這棵樹的深度優先走訪：第一個子呼叫的整棵子樹全部做完，才輪到第二個。</p>
+          <details class="code-fold">
+            <summary>看程式碼：twice()：兩次遞迴，中間印</summary>
+            <div class="code-block">
+              <div class="code-head">twice()：兩次遞迴，中間印</div>
+              <pre class="code">void twice(int n) {
+  if (n &lt;= 0) return;
+  twice(n - 1);
+  printf("%d ", n);                              /* 第一個呼叫整個做完才印 */
+  twice(n - 2);
+}</pre>
+            </div>
+          </details>
+          <p>twice(3) 先做完整個 twice(2)（它會印出 1 2），才印 3，再做 twice(1)（印出 1），所以輸出是 <code>1 2 3 1</code>。printf 夾在兩個呼叫中間，等於遞迴樹的<b>中序</b>；放在兩個呼叫之前就是前序、之後就是後序。這和二元樹的三種走訪完全是同一件事，詳見 <a href="../tree/binary-tree-traversal.html">Binary Tree Traversal 二元樹走訪與重建</a>。</p>
+          <h3>三個常見陷阱</h3>
+          <ol>
+            <li><b>全域與 static 變數只有一份</b>。區域變數每層各一份，回到上一層時看到的是上一層自己的值；全域陣列被深層呼叫改掉後，回到淺層再讀到的是<b>改過的值</b>。<code>static</code> 區域變數只在第一次初始化，之後的呼叫不會歸零，常被拿來數「總共呼叫幾次」。</li>
+            <li><b>條件式裡的呼叫也會執行</b>。像 <code>if (c &gt; f(x)) b = c; else b = f(x);</code>，走到 else 時 f(x) 會被<b>再呼叫一次</b>，那一段的輸出就重複出現。</li>
+            <li><b>回傳值有沒有被用到</b>。<code>f(n - 1);</code> 單獨一行時回傳值被丟掉；<code>return n + f(n - 1);</code> 才會把結果加上去。</li>
+          </ol>
+          <details class="code-fold">
+            <summary>看程式碼：sumStatic()：static 變數所有呼叫共用</summary>
+            <div class="code-block">
+              <div class="code-head">sumStatic()：static 變數所有呼叫共用</div>
+              <pre class="code">int sumStatic(int n) {
+  static int calls = 0;                          /* 只初始化一次，不會每次呼叫都歸零 */
+  calls++;
+  if (n == 0) return calls;
+  return n + sumStatic(n - 1);
+}</pre>
+            </div>
+          </details>
+          <p>sumStatic(3) 依序呼叫 n = 3、2、1、0，calls 從 1 數到 4；n = 0 時回傳的是 calls = <b>4</b>，不是 0。所以結果是 3 + 2 + 1 + 4 = <b>10</b>，而不是 1 + 2 + 3 = 6。如果把 static 拿掉，每次呼叫 calls 都從 0 開始，n = 0 回傳 1，結果變成 7。</p>
+        </div>
+      </section>
+
+      <section id="demo">
+        <h2>動手操作：遞迴樹與呼叫堆疊</h2>
+        <div class="panel prose">
+          <p>下面的動畫同時畫出遞迴樹（左）和呼叫堆疊（右）：每次呼叫，樹上長出一個方塊、堆疊 push 一筆記錄；每次 return，方塊變綠並標上回傳值、堆疊 pop 掉那筆記錄。下方同步累計輸出、呼叫次數和深度。可以切換五個內建函式，或在輸入框改參數後按「執行」：Fibonacci 輸入 n、河內塔輸入盤數、Ackermann 輸入「m n」兩個數。</p>
+        </div>
+        <div class="viz" data-viz="recursion-trace"></div>
+      </section>
+
+      <section id="counting">
+        <h2>呼叫次數與最大遞迴深度</h2>
+        <div class="panel prose">
+          <p>「總共呼叫幾次」「最多同時有幾層」都看遞迴樹：</p>
+          <ul>
+            <li><b>呼叫次數</b> = 遞迴樹的節點數（包含最外層那次和所有 base case）。</li>
+            <li><b>最大遞迴深度</b> = 遞迴樹最長的根到葉路徑上有幾個節點 = 呼叫堆疊最高時有幾筆該函式的記錄。（本頁把最外層那次算成深度 1；題目若從 0 算，答案減 1，作答時寫清楚。）</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：fib()：直接照定義寫的 Fibonacci</summary>
+            <div class="code-block">
+              <div class="code-head">fib()：直接照定義寫的 Fibonacci</div>
+              <pre class="code">int fib(int n) {
+  if (n &lt;= 1) return n;                          /* fib(0) = 0, fib(1) = 1 */
+  return fib(n - 1) + fib(n - 2);                /* 兩個遞迴呼叫：先算完 fib(n-1) 才算 fib(n-2) */
+}</pre>
+            </div>
+          </details>
+          <h3>Fibonacci：呼叫次數 = 2F(n+1) − 1</h3>
+          <p>設 C(n) 是呼叫 fib(n) 總共發生的呼叫次數。fib(0)、fib(1) 是 base case，只有自己一次；其他情況是自己一次，加上兩個子呼叫各自的次數：</p>
+          <pre class="formula">C(0) = C(1) = 1
+C(n) = C(n−1) + C(n−2) + 1        (n ≥ 2)
+
+令 D(n) = C(n) + 1：D(n) = D(n−1) + D(n−2)，D(0) = D(1) = 2
+→ D(n) = 2·F(n+1)，所以 C(n) = 2·F(n+1) − 1</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+              <tbody>
+                <tr><td>fib(n) = F(n)</td><td>0</td><td>1</td><td>1</td><td>2</td><td>3</td><td>5</td><td>8</td></tr>
+                <tr><td>呼叫次數 2F(n+1) − 1</td><td>1</td><td>1</td><td>3</td><td>5</td><td>9</td><td>15</td><td>25</td></tr>
+                <tr><td>最大深度</td><td>1</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>呼叫次數大約是答案的 3 倍以上，並且跟 F(n) 一樣以約 1.618ⁿ 的速度成長：fib(40) 要呼叫三億多次，只為了算出一億左右的數。但最大深度只有 n，因為任何時刻堆疊上只有「從根到目前節點」這一條路徑，所以空間是 O(n)、時間是指數級。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recursion-fib-tree"></div>
+            <figcaption><b>圖 3</b>：fib(5) 的遞迴樹。同一個子問題被算了好幾次：f(3) 兩次、f(2) 三次。一般來說 fib(n) 裡 fib(k) 會被呼叫 F(n−k+1) 次（k ≥ 1），fib(0) 被呼叫 F(n−1) 次（n ≥ 2）。</figcaption>
+          </figure>
+          <p>考題常把 fib 換成其他遞迴式（例如 <code>F3(x) = F3(x−2) + F3(x−3)</code>），做法一樣：列出「呼叫次數」的遞迴式，或直接畫小的遞迴樹數節點。base case 回傳什麼要看清楚，<code>if (x &lt;= 2) return x;</code> 回傳的是 x 本身，不是 1。</p>
+          <p>這裡只需要數小 n 的呼叫次數；要求出時間複雜度的漸近式（例如 T(n) = T(n−1) + T(n−2) + c 的上下界），用迭代法或遞迴樹解遞迴式，完整做法在 <a href="../../algorithms/divide-and-conquer/recurrence-methods.html">Substitution and Recursion-Tree Methods 代入法與遞迴樹</a>和 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>；線性遞迴的特徵方程式解法在 <a href="../../discrete-math/advanced-counting/recurrence-relations.html">Recurrence Relations 遞迴關係</a>。</p>
+        </div>
+      </section>
+
+      <section id="hanoi">
+        <h2>河內塔：搬動次數與順序</h2>
+        <div class="panel prose">
+          <p><span class="term">Tower of Hanoi<small>（河內塔）</small></span>：A 柱上有 n 個由大到小疊好的盤子，要全部搬到 C 柱，一次只能搬最上面的一個，而且大盤子不能壓在小盤子上，B 柱可以暫放。</p>
+          <p>直接想「第一步搬哪個」很難，但用遞迴想就很簡單：最大的盤子要到 C，它上面的 n−1 個一定要先讓開，而且只能全部疊在 B。所以：</p>
+          <ol>
+            <li>① 把上面 n−1 個從 A 搬到 B（借 C 暫放）——這是比較小的同一個問題。</li>
+            <li>② 把最大的盤子從 A 搬到 C。</li>
+            <li>③ 把 n−1 個從 B 搬到 C（借 A 暫放）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="recursion-hanoi-phases"></div>
+            <figcaption><b>圖 4</b>：n = 3 時的三個步驟。橘色的兩個小盤子在 ① 和 ③ 都是「整組」搬，整組怎麼搬交給遞迴；藍色的最大盤子只在 ② 搬一次。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：hanoi()：遞迴版河內塔</summary>
+            <div class="code-block">
+              <div class="code-head">hanoi()：遞迴版河內塔</div>
+              <pre class="code">void hanoi(int n, char from, char via, char to) {
+  if (n == 1) {                                  /* base case：只剩一個盤子，直接搬 */
+    printf("%c-&gt;%c ", from, to);
+    return;
+  }
+  hanoi(n - 1, from, to, via);                   /* ① 上面 n-1 個先搬到 via */
+  printf("%c-&gt;%c ", from, to);                   /* ② 最大的盤子搬到 to */
+  hanoi(n - 1, via, from, to);                   /* ③ n-1 個從 via 搬到 to */
+}</pre>
+            </div>
+          </details>
+          <h3>搬動順序（n = 3）</h3>
+          <p>hanoi(3, 'A', 'B', 'C') 的輸出是 <code>A-&gt;C A-&gt;B C-&gt;B A-&gt;C B-&gt;A B-&gt;C A-&gt;C</code>。前 3 步是 ① 把兩個小盤子搬到 B，第 4 步是 ② 最大盤 A→C，後 3 步是 ③。注意第 1 步是 A→C 而不是 A→B：n 是奇數時，最小的盤子第一步會直接去目標柱。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾步</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead>
+              <tbody>
+                <tr><td>搬動</td><td>A→C</td><td>A→B</td><td>C→B</td><td>A→C</td><td>B→A</td><td>B→C</td><td>A→C</td></tr>
+                <tr><td>搬的盤子</td><td>1</td><td>2</td><td>1</td><td>3</td><td>1</td><td>2</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>一個好用的規律：第 k 步搬的盤子編號 = 1 + （k 的二進位尾端有幾個 0）。最小的盤子每隔一步搬一次（所有奇數步），最大的盤子只在正中間第 2<sup>n−1</sup> 步搬一次。</p>
+          <h3>次數</h3>
+          <ul>
+            <li><b>搬動次數</b>：M(1) = 1，M(n) = 2M(n−1) + 1，解得 <b>M(n) = 2ⁿ − 1</b>（n = 3 搬 7 次，n = 64 要 2⁶⁴ − 1 次）。這個遞迴式怎麼解、為什麼 2ⁿ − 1 是最少步數，見 <a href="../../discrete-math/advanced-counting/recurrence-relations.html">Recurrence Relations 遞迴關係</a>。</li>
+            <li><b>呼叫次數</b>：上面的寫法 base case 是 n == 1，每次呼叫剛好搬一次，所以呼叫次數也是 2ⁿ − 1。若改寫成 <code>if (n == 0) return;</code> 當 base case，會多出 2ⁿ 個什麼都不做的呼叫，呼叫次數變成 2ⁿ⁺¹ − 1，但搬動次數不變。</li>
+            <li><b>最大深度</b>：n（每層 n 減 1），所以空間是 O(n)、時間是 O(2ⁿ)。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="more-examples">
+        <h2>更多經典例子：GCD、Ackermann、排列</h2>
+        <div class="panel prose">
+          <h3>GCD：輾轉相除法</h3>
+          <p>gcd(a, b) = gcd(b, a mod b)，直到 b = 0 時答案是 a。每兩步 a 至少減半，所以只要 O(log min(a, b)) 次呼叫。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gcd()：輾轉相除法</summary>
+            <div class="code-block">
+              <div class="code-head">gcd()：輾轉相除法</div>
+              <pre class="code">int gcd(int a, int b) {
+  if (b == 0) return a;
+  return gcd(b, a % b);                          /* 尾遞迴：呼叫完直接回傳，沒有待做的事 */
+}</pre>
+            </div>
+          </details>
+          <p>gcd(21, 12) → gcd(12, 9) → gcd(9, 3) → gcd(3, 0) = <b>3</b>，共 4 次呼叫。如果一開始 a &lt; b，例如 gcd(12, 21)，第一步 12 mod 21 = 12，參數會自動對調成 gcd(21, 12)，只多一次呼叫，不用另外判斷大小。</p>
+          <h3>Ackermann 函數：增長極快的巢狀遞迴</h3>
+          <pre class="formula">A(m, n) = n + 1                   若 m = 0
+A(m, n) = A(m − 1, 1)             若 m &gt; 0 且 n = 0
+A(m, n) = A(m − 1, A(m, n − 1))   若 m &gt; 0 且 n &gt; 0</pre>
+          <p>第三行的參數本身又是一個遞迴呼叫，叫做<span class="term">Nested Recursion<small>（巢狀遞迴）</small></span>：必須先把內層 A(m, n−1) 整個算完，拿到結果才知道外層要呼叫什麼。它一定會停（每次不是 m 變小，就是 m 不變而 n 變小），但值和呼叫次數長得非常快，連 m = 4 都很難算完。</p>
+          <details class="code-fold">
+            <summary>看程式碼：ack()：Ackermann 函數</summary>
+            <div class="code-block">
+              <div class="code-head">ack()：Ackermann 函數</div>
+              <pre class="code">int ack(int m, int n) {
+  if (m == 0) return n + 1;
+  if (n == 0) return ack(m - 1, 1);
+  return ack(m - 1, ack(m, n - 1));              /* 先算內層 ack(m, n-1)，結果當外層的參數 */
+}</pre>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>m</th><th>A(m, n) 的封閉式</th><th>n = 0</th><th>n = 1</th><th>n = 2</th><th>n = 3</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>n + 1</td><td>1</td><td>2</td><td>3</td><td>4</td></tr>
+                <tr><td>1</td><td>n + 2</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+                <tr><td>2</td><td>2n + 3</td><td>3</td><td>5</td><td>7</td><td>9</td></tr>
+                <tr><td>3</td><td>2<sup>n+3</sup> − 3</td><td>5</td><td>13</td><td>29</td><td>61</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>小值要會手算。A(1, 1) = A(0, A(1, 0))；內層 A(1, 0) = A(0, 1) = 2；外層 A(0, 2) = 3，共 4 次呼叫。A(2, 1) = 5 已經要 14 次呼叫、最深 6 層；A(3, 1) = 13 要 106 次。考試算到 m ≤ 2 時，可以先記住 A(1, n) = n + 2、A(2, n) = 2n + 3 再代入，比全部展開快很多。</p>
+          <h3>產生所有排列</h3>
+          <p>要印出 a[0..m] 的所有<span class="term">Permutation<small>（排列）</small></span>：讓每個元素輪流當第 0 個，剩下的遞迴排列。程式用 swap 把 a[i] 換到第 k 格，遞迴排後面，<b>回來後再換回去</b>，讓下一輪從原本的順序出發。</p>
+          <details class="code-fold">
+            <summary>看程式碼：perm()：用 swap 產生排列</summary>
+            <div class="code-block">
+              <div class="code-head">perm()：用 swap 產生排列</div>
+              <pre class="code">void swapc(char *x, char *y) { char t = *x; *x = *y; *y = t; }
+void perm(char a[], int k, int m) {
+  if (k == m) {                                  /* a[0..m] 都排好了，印出來 */
+    printf("%.*s\n", m + 1, a);
+    return;
+  }
+  for (int i = k; i &lt;= m; i++) {
+    swapc(&amp;a[k], &amp;a[i]);                         /* 讓 a[i] 當第 k 個 */
+    perm(a, k + 1, m);                           /* 排後面的 a[k+1..m] */
+    swapc(&amp;a[k], &amp;a[i]);                         /* 換回來，下一輪才從原本的順序出發 */
+  }
+}</pre>
+            </div>
+          </details>
+          <p>perm("abc", 0, 2) 印出 abc、acb、bac、bca、<b>cba、cab</b>。最後兩行不是字典序：k = 0、i = 2 時是把 a 和 c 對調，陣列變成 c b a，所以先印 cba。n 個元素會印出 n! 行；呼叫次數是遞迴樹每層的節點數加總 1 + n + n(n−1) + … ，n = 3 時是 1 + 3 + 6 = 10 次。</p>
+          <h3>二分搜尋</h3>
+          <p>二分搜尋每次只遞迴到一半範圍，而且是尾遞迴（下一節），遞迴版和迴圈版的寫法、邊界條件與比較次數在 <a href="../sorting/binary-search.html">Binary Search 二分搜尋</a>頁。</p>
+        </div>
+      </section>
+
+      <section id="tail-recursion">
+        <h2>尾遞迴與改寫成迴圈</h2>
+        <div class="panel prose">
+          <p>如果遞迴呼叫是函式的<b>最後一個動作</b>，呼叫回來後什麼都不用做、直接把結果往上回傳，就叫<span class="term">Tail Recursion<small>（尾遞迴）</small></span>。</p>
+          <ul>
+            <li><code>return gcd(b, a % b);</code> 是尾遞迴：回來後直接 return。</li>
+            <li><code>return n * fact(n - 1);</code> <b>不是</b>尾遞迴：fact(n−1) 回來後還要再乘 n，所以這一層的記錄（裡面的 n）不能丟。</li>
+            <li><code>return fib(n - 1) + fib(n - 2);</code> 也不是：第一個呼叫回來後還要做第二個呼叫和加法。</li>
+          </ul>
+          <p>尾遞迴的這一層既然沒有事情要做，它的 activation record 就不必保留，可以直接<b>把參數改成新值、跳回函式開頭</b>，也就是一個迴圈。很多編譯器會自動做這件事（tail call optimization，例如 gcc 開 -O2），讓空間從 O(n) 變成 O(1)；但 C 語言標準並沒有保證一定會做。</p>
+          <p>不是尾遞迴的函式，常可以多加一個<b>累積參數</b>（accumulator）把「回來後要做的事」提前做掉，變成尾遞迴，再改成迴圈：</p>
+          <details class="code-fold">
+            <summary>看程式碼：尾遞迴版與迴圈版</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="階乘：尾遞迴"><div class="code-head">factTail()：呼叫時傳 (n, 1)</div><pre class="code">int factTail(int n, int acc) {
+  if (n &lt;= 1) return acc;
+  return factTail(n - 1, acc * n);               /* 乘法先做完，最後一步只剩呼叫 */
+}</pre></div>
+              <div class="code-block" data-tab="階乘：迴圈"><div class="code-head">factIter()：從尾遞迴改寫</div><pre class="code">int factIter(int n) {
+  int acc = 1;
+  while (n &gt; 1) {                                /* factTail 的參數變化寫成迴圈 */
+    acc = acc * n;
+    n = n - 1;
+  }
+  return acc;
+}</pre></div>
+              <div class="code-block" data-tab="GCD：迴圈"><div class="code-head">gcdIter()：從尾遞迴改寫</div><pre class="code">int gcdIter(int a, int b) {
+  while (b != 0) {                               /* 尾遞迴 → 迴圈：改參數、跳回開頭 */
+    int r = a % b;
+    a = b;
+    b = r;
+  }
+  return a;
+}</pre></div>
+            </div>
+          </details>
+          <p>改寫的對應關係：尾遞迴的 base case 條件取反就是 while 的條件；遞迴呼叫時傳的新參數，就是迴圈裡對變數的更新（注意要同時更新，GCD 需要暫存 r）；base case 回傳的東西就是迴圈結束後的 return。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>一般遞迴</th><th>尾遞迴（有最佳化）</th><th>迴圈</th></tr></thead>
+              <tbody>
+                <tr><td>額外空間</td><td>O(最大深度)</td><td>O(1)</td><td>O(1)</td></tr>
+                <tr><td>呼叫成本</td><td>每層 push / pop</td><td>變成跳躍</td><td>無</td></tr>
+                <tr><td>可能 stack overflow</td><td>深度大時會</td><td>不會</td><td>不會</td></tr>
+                <tr><td>可讀性</td><td>最接近定義</td><td>需要多一個參數</td><td>要自己想清楚變數怎麼變</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="remove-recursion">
+        <h2>用 stack 把遞迴改成非遞迴</h2>
+        <div class="panel prose">
+          <p>不是尾遞迴的函式（例如河內塔、樹的走訪）不能只靠改參數變成迴圈，因為每一層回來後還有事要做。但系統執行遞迴靠的就是呼叫堆疊，所以<b>任何遞迴都可以自己用一個 stack 模擬</b>：</p>
+          <ol>
+            <li>定義一個結構當作自己的 activation record：放參數、需要保留的區域變數，以及「回來後要從哪裡繼續」（返回位址，用一個 stage 編號表示）。</li>
+            <li>原本「呼叫自己」改成：記下目前這層的 stage，再 push 一筆新記錄。</li>
+            <li>原本「return」改成：pop 掉頂端記錄，回到下面那層，依它的 stage 繼續做。</li>
+            <li>迴圈一直跑到 stack 空為止。</li>
+          </ol>
+          <p>最簡單的情況是「呼叫後才印」：往下走時只 push，走到底後一個個 pop 出來印，順序自然反過來。河內塔則有兩個遞迴呼叫，每筆記錄要用 stage 記住目前做到 ①、② 還是 ③：</p>
+          <details class="code-fold">
+            <summary>看程式碼：用 stack 模擬遞迴</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="printUp 非遞迴"><div class="code-head">printUpIter()：輸出和 printUp() 相同</div><pre class="code">void printUpIter(int n) {
+  int st[100], top = -1;
+  while (n &gt; 0) st[++top] = n--;                 /* 往下走：只 push，還不能印 */
+  while (top &gt;= 0) printf("%d ", st[top--]);     /* 返回：pop 一個印一個 */
+}</pre></div>
+              <div class="code-block" data-tab="河內塔非遞迴"><div class="code-head">hanoiIter()：輸出和 hanoi() 相同</div><pre class="code">typedef struct { int n; char from, via, to; int stage; } Frame;  /* 自己做的 activation record */
+
+void hanoiIter(int n, char from, char via, char to) {
+  Frame st[64];
+  int top = -1;
+  st[++top] = (Frame){ n, from, via, to, 0 };    /* stage 0：剛進來 */
+  while (top &gt;= 0) {
+    Frame *f = &amp;st[top];
+    if (f-&gt;n == 1) {                             /* base case：搬完就 pop */
+      printf("%c-&gt;%c ", f-&gt;from, f-&gt;to);
+      top--;
+    } else if (f-&gt;stage == 0) {                  /* 做 ①：記下「回來要做 ②」再 push */
+      f-&gt;stage = 1;
+      st[top + 1] = (Frame){ f-&gt;n - 1, f-&gt;from, f-&gt;to, f-&gt;via, 0 };
+      top++;
+    } else if (f-&gt;stage == 1) {                  /* ① 回來了：做 ②，再 push ③ */
+      printf("%c-&gt;%c ", f-&gt;from, f-&gt;to);
+      f-&gt;stage = 2;
+      st[top + 1] = (Frame){ f-&gt;n - 1, f-&gt;via, f-&gt;from, f-&gt;to, 0 };
+      top++;
+    } else {                                     /* ③ 也回來了：這層結束，pop */
+      top--;
+    }
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>stack 裡同時最多 n 筆記錄，和遞迴版的最大深度一樣，所以改成非遞迴<b>不會省空間</b>，只是把系統的呼叫堆疊換成自己管理的陣列（不會受系統堆疊大小限制，也可以視需要只存必要的欄位）。二元樹的非遞迴中序走訪就是同樣的想法，見 <a href="../tree/binary-tree-traversal.html">Binary Tree Traversal 二元樹走訪與重建</a>；迷宮用 stack 回溯則見 <a href="../stack-queue/stack.html">Stack 堆疊</a>頁的迷宮段落。</p>
+        </div>
+      </section>
+
+      <section id="memoization">
+        <h2>重複計算與 Memoization</h2>
+        <div class="panel prose">
+          <p>圖 3 中 fib(5) 把 f(2) 算了三次，原因是不同的分支會遇到同一個子問題。解法很直接：第一次算出 fib(k) 時把結果存進表格，之後再遇到就直接查表，這叫<span class="term">Memoization<small>（記憶化）</small></span>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fibMemo()：算過就查表</summary>
+            <div class="code-block">
+              <div class="code-head">fibMemo()：算過就查表</div>
+              <pre class="code">long long memo[91];                              /* 0 表示還沒算過 */
+long long fibMemo(int n) {
+  if (n &lt;= 1) return n;
+  if (memo[n] != 0) return memo[n];              /* 算過就直接查表 */
+  memo[n] = fibMemo(n - 1) + fibMemo(n - 2);
+  return memo[n];
+}</pre>
+            </div>
+          </details>
+          <p>每個 fib(k)（2 ≤ k ≤ n）只會真正展開一次，呼叫次數從 2F(n+1) − 1 降到 <b>2n − 1</b>（n ≥ 1）：fib(10) 從 177 次變成 19 次，時間從指數級降到 O(n)，代價是 O(n) 的表格。這是把遞迴變成<span class="term">Dynamic Programming<small>（動態規劃）</small></span>的第一步，top-down 記憶化和 bottom-up 填表的比較見 <a href="../../algorithms/dynamic-programming/rod-cutting.html">Rod Cutting 鋼條切割</a>。</p>
+          <p>不是每個遞迴都需要 memoization：fact、gcd、二分搜尋、河內塔的子問題都不會重複，加表格沒有好處。判斷方法是看遞迴樹裡有沒有<b>參數完全相同</b>的節點出現兩次以上。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>追蹤輸出（印在呼叫前後、多個呼叫）</td><td>很常考</td><td>畫遞迴樹，左到右是呼叫順序；printf 在呼叫前的照去程寫、在呼叫後的照回程寫；條件式裡的呼叫也要畫</td><td><a class="q-link" href="#q-nsysu-113-software-1-b">例題</a> <a class="q-link" href="#q-ds-recursion-02">例題</a> <a class="q-link" href="#q-ds-recursion-06">例題</a></td></tr>
+                <tr><td>追蹤輸出（全域陣列、static 變數）</td><td>很常考</td><td>列表格逐次呼叫記錄：參數、共用變數的目前值、印出、回傳；共用變數改了就沿用新值</td><td><a class="q-link" href="#q-nsysu-112-software-1-b">例題</a> <a class="q-link" href="#q-nsysu-115-software-5-b">例題</a> <a class="q-link" href="#q-ds-recursion-08">例題</a></td></tr>
+                <tr><td>求函式值（階乘、GCD、類 Fibonacci、Ackermann）</td><td>很常考</td><td>從小的參數往上算並記下來，避免重複展開；Ackermann 先套 A(1, n) = n + 2、A(2, n) = 2n + 3</td><td><a class="q-link" href="#q-ccu-111-software-5">例題</a> <a class="q-link" href="#q-ncu-110-software-4">例題</a> <a class="q-link" href="#q-ds-recursion-07">例題</a></td></tr>
+                <tr><td>會不會終止</td><td>常考</td><td>看參數是否一定往 base case 前進；用奇偶性、遞減的非負量論證，或找出一個永遠不停的輸入</td><td><a class="q-link" href="#q-ncu-111-software-5">例題</a> <a class="q-link" href="#q-ds-recursion-01">例題</a></td></tr>
+                <tr><td>呼叫次數、最大深度</td><td>常考</td><td>列「呼叫次數」的遞迴式（自己 1 次 + 子呼叫）；深度看最長路徑；Fibonacci 2F(n+1) − 1、河內塔 2ⁿ − 1</td><td><a class="q-link" href="#q-ds-recursion-04">例題</a> <a class="q-link" href="#q-ds-recursion-05">例題</a> <a class="q-link" href="#q-ds-recursion-09">例題</a></td></tr>
+                <tr><td>排列產生、遞迴列舉</td><td>偶爾</td><td>每層 for 迴圈是遞迴樹的分支；swap 後要記得換回來，輸出不一定是字典序</td><td><a class="q-link" href="#q-nsysu-111-software-1-b">例題</a> <a class="q-link" href="#q-ds-recursion-10">例題</a></td></tr>
+                <tr><td>寫遞迴、填空、列遞迴式</td><td>偶爾</td><td>先寫 base case，再假設小問題已解好，想這一層怎麼組合；計數題依「第一步／最後一步」分類</td><td><a class="q-link" href="#q-ntu-113-software-2">例題</a> <a class="q-link" href="#q-nsysu-114-software-4">例題</a> <a class="q-link" href="#q-ncku-111-software-10">例題</a></td></tr>
+                <tr><td>遞迴 vs 迴圈、尾遞迴、用 stack 改寫</td><td>偶爾</td><td>遞迴多了呼叫成本與 O(深度) 空間；尾遞迴可直接變迴圈；非尾遞迴要用 stack 記 stage</td><td><a class="q-link" href="#q-ds-recursion-03">例題</a> <a class="q-link" href="#q-ds-recursion-11">例題</a> <a class="q-link" href="#q-ds-recursion-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> static 區域變數每次呼叫都重新初始化</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> static 只初始化一次，所有呼叫共用同一份，常用來數總呼叫次數；最後回傳它時別漏加</span> <a class="q-link" href="#q-nsysu-115-software-5-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞迴回到上一層時，全域陣列會恢復原值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有參數和區域變數每層各一份；全域陣列被改了就是改了，之後讀到的都是新值</span> <a class="q-link" href="#q-nsysu-112-software-1-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> if 條件裡的呼叫只是「判斷」，不算執行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 條件裡呼叫一次、else 裡再寫一次，就會執行兩次，那段的輸出也重複</span> <a class="q-link" href="#q-nsysu-113-software-1-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> swap 版排列會依字典序輸出</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 把 a[k] 和 a[i] 對調會打亂後面的順序，n = 3 時最後兩行是 cba、cab</span> <a class="q-link" href="#q-nsysu-111-software-1-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 base case 的遞迴一定會停</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 參數還要一定會走到 base case；例如奇數 x 一直變成 3x + 2，永遠是奇數，偶數的 base case 永遠碰不到</span> <a class="q-link" href="#q-ncu-111-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fib(n) 的呼叫次數就是 F(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 呼叫次數是 2F(n+1) − 1，fib(6) = 8 卻要呼叫 25 次；最大深度只有 n</span> <a class="q-link" href="#q-ds-recursion-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> printf 寫在呼叫後面，輸出順序和呼叫順序一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 呼叫後才印要等更深的呼叫都回來，順序反過來；前後都印時左右對稱</span> <a class="q-link" href="#q-ds-recursion-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> return n * fact(n − 1) 是尾遞迴，因為呼叫寫在最後</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 呼叫回來還要乘 n，不是尾遞迴；要加累積參數變成 factTail(n − 1, acc * n) 才是</span> <a class="q-link" href="#q-ds-recursion-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="recursion"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=96b20a8c"></script>
+  <script src="../../../assets/js/viz-core.js?v=96b20a8c"></script>
+  <script src="../../../assets/js/viz/data-structures/recursion.js?v=96b20a8c"></script>
+</body>
+</html>
