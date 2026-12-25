@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heap Sort 堆積排序 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Heap sort 兩階段流程、每回合陣列追蹤、比較次數、不穩定反例與複雜度，附樹與陣列同步的動畫。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=222255fd">
+  <script src="../../../assets/js/theme.js?v=222255fd"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/heap-sort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Heap Sort 堆積排序</nav>
+      <div class="topic-head">
+        <h1>Heap Sort 堆積排序<small>建 max heap，再重複把根換到尾端、往下沉：最差也是 O(n log n)、只用 O(1) 空間</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">build heap</span>
+          <span class="chip">siftDown</span>
+          <span class="chip">in-place</span>
+          <span class="chip">不穩定</span>
+          <span class="chip">O(n log n)</span>
+        </div>
+      </div>
+
+      <section id="why-heap-sort">
+        <h2>為什麼需要 Heap Sort</h2>
+        <div class="panel prose">
+          <p>先回想 selection sort（細節在 <a href="elementary-sorts.html">Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序）</a>）：每回合從還沒排好的部分<b>找出最大值</b>，放到最後面。它慢的原因只有一個：每回合找最大值都要從頭掃一遍，第 1 回合比 n − 1 次、第 2 回合 n − 2 次……加起來約 n²/2 次。</p>
+          <p>如果有一個結構能「很快拿到最大值，拿走之後又能很快找出下一個最大值」，selection sort 就會變快。這正是 <span class="term">Max Heap<small>（最大堆積）</small></span>：最大值永遠在根，取走之後只要 O(log n) 就能恢復（heap 的結構與操作在 <a href="../tree/heap.html">Heap 堆積</a>）。</p>
+          <p><span class="term">Heap Sort<small>（堆積排序）</small></span>就是「用 heap 加速找最大值的 selection sort」：</p>
+          <ul>
+            <li><b>時間</b>：最好、平均、最差都是 O(n log n)。n = 10,000 時，n²/2 是五千萬次，2n log₂n 只要約 27 萬次。</li>
+            <li><b>空間</b>：heap 直接蓋在原陣列上，排好的數放在陣列尾端，額外空間只有 O(1)，是 <span class="term">In-place<small>（原地）</small></span>排序。</li>
+            <li>代價是<b>不穩定</b>，而且實務上通常比 quick sort 慢一些。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：heap sort = 建 max heap ＋ 重複「根和尾端交換、根往下沉」n − 1 次。</p></div>
+        </div>
+      </section>
+
+      <section id="idea">
+        <h2>核心想法：陣列前段是 heap、後段是排好的</h2>
+        <div class="panel prose">
+          <p>整個排序都在同一個陣列 a[1..n] 裡進行（和 heap 頁一樣從索引 1 開始，a[i] 的父節點是 a[i / 2]，子節點是 a[2i]、a[2i + 1]，見 <a href="../tree/heap.html#array">用陣列存放 heap</a>）。過程中陣列永遠分成兩段：</p>
+          <pre class="formula">[ a[1..size]：max heap ]  |  [ a[size+1..n]：已排好，由小到大 ]</pre>
+          <p>而且<b>前段的每個數都 ≤ 後段的每個數</b>，因為後段是一個一個從 heap 取出的最大值。所以只要每回合把 heap 的最大值搬到「後段的最前面」，後段就多一格、heap 少一格，做到 heap 只剩 1 個就排好了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="heap-sort-state"></div>
+            <figcaption><b>圖 1</b>：排序進行到一半的樣子。陣列 a[1..6] 還是 max heap（樹上實線的部分），a[7..9] 的 17、20、25 已經排好（陣列中綠色，樹上虛線、變淡），它們不再參與 heap 的比較。</figcaption>
+          </figure>
+          <p>整個演算法分兩個階段：</p>
+          <ol>
+            <li><b>第一階段：建 heap</b>。把亂序的 a[1..n] 調整成 max heap，O(n)。</li>
+            <li><b>第二階段：排序</b>。重複 n − 1 回合：根 a[1]（目前最大）和 heap 的最後一格交換，heap 大小減 1，再把換上來的根往下沉，O(n log n)。</li>
+          </ol>
+          <p>兩個階段都只用到一個工具：<span class="term">Sift-down<small>（往下沉，也叫 heapify）</small></span>。在 a[1..size] 裡把 a[i] 和<b>較大的子節點</b>比，比子節點小就交換，一路沉到比兩個子節點都大或沉到葉子為止。它和 heap 的 delete-max 用的是同一段程式（見 <a href="../tree/heap.html#delete-max">delete-max：最後一個補到根，往下沉</a>），差別只在這裡多了一個參數 size，表示 heap 目前到哪一格為止。</p>
+          <details class="code-fold">
+            <summary>看程式碼：siftDown()</summary>
+            <div class="code-block">
+              <div class="code-head">siftDown()：在 a[1..size] 中把 a[i] 往下沉</div>
+              <pre class="code">void siftDown(int a[], int i, int size) {
+  while (2 * i &lt;= size) {                      /* 還有子節點就繼續 */
+    int c = 2 * i;                             /* 先假設左子比較大 */
+    if (c + 1 &lt;= size &amp;&amp; a[c + 1] &gt; a[c]) c++; /* 右子更大就改選右子 */
+    if (a[i] &gt;= a[c]) break;                   /* 比兩個子節點都大，停 */
+    swap(&amp;a[i], &amp;a[c]);
+    i = c;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>siftDown 每往下一層最多比較 <b>2 次</b>：兩個子節點先比一次挑出較大的，再拿 a[i] 和它比一次。heap 有 size 個元素時最多沉 ⌊log₂size⌋ 層，所以一次 siftDown 是 O(log n)。</p>
+        </div>
+      </section>
+
+      <section id="build-phase">
+        <h2>第一階段：由下往上建 max heap</h2>
+        <div class="panel prose">
+          <p>把 a[1..n] 看成完全二元樹，從<b>最後一個內部節點</b> ⌊n/2⌋ 開始往前，對每個節點做 siftDown。輪到 i 時，它底下的兩棵子樹都已經是 heap，把 a[i] 沉到正確位置後，以 i 為根的子樹也變成 heap；做到根就完成。這個做法只要 O(n)，推導（大部分節點在底層、沉不了幾層）在 <a href="../tree/heap.html#build-heap">建立 heap：由下往上只要 O(n)</a>，這裡不重複。</p>
+          <h3>例子：26 5 77 1 61 11 59 15 48 19</h3>
+          <p>n = 10，從 i = ⌊10/2⌋ = 5 做到 1。比較次數照上面的程式算（有兩個子節點的那層算 2 次，只有一個子節點算 1 次）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>動作</th><th>比較</th><th>陣列 a[1..10]</th></tr></thead>
+              <tbody>
+                <tr><td>開始</td><td></td><td></td><td>26 5 77 1 61 11 59 15 48 19</td></tr>
+                <tr><td>5（61）</td><td>唯一的子 19 比較小，不動</td><td>1</td><td>（不變）</td></tr>
+                <tr><td>4（1）</td><td>子 15、48 挑 48，1 &lt; 48，交換</td><td>2</td><td>26 5 77 <b>48</b> 61 11 59 15 <b>1</b> 19</td></tr>
+                <tr><td>3（77）</td><td>子 11、59 挑 59，77 ≥ 59，不動</td><td>2</td><td>（不變）</td></tr>
+                <tr><td>2（5）</td><td>子 48、61 挑 61，交換；5 在位置 5，唯一的子 19，再交換</td><td>3</td><td>26 <b>61</b> 77 48 <b>19</b> 11 59 15 1 <b>5</b></td></tr>
+                <tr><td>1（26）</td><td>子 61、77 挑 77，交換；在位置 3，子 11、59 挑 59，再交換</td><td>4</td><td><b>77</b> 61 <b>59</b> 48 19 11 <b>26</b> 15 1 5</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第一階段共比較 12 次，建好的 max heap 是 <b>77 61 59 48 19 11 26 15 1 5</b>。</p>
+          <h3>另一種建法：逐一插入</h3>
+          <p>也可以把 a[1] 當成只有 1 個元素的 heap，再把 a[2]、a[3]……依序「插入」（放在 heap 最後面往上浮）。這樣最差是 O(n log n)，而且<b>建出來的 heap 可能不一樣</b>。兩者都是合法的 max heap，但之後每一回合的陣列都會跟著不同，考題選項很喜歡把兩種結果都放進去。題目說 heap sort、或說「把陣列轉成 heap」時，預設是由下往上。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="heap-sort-build-compare"></div>
+            <figcaption><b>圖 2</b>：同樣的輸入 45 83 7 61 12 99 44 77 14 29，(a) 由下往上和 (b) 逐一插入建出的 max heap。藍色是兩者位置不同的節點：同一份資料可以有不只一種合法的 heap。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：buildHeap()（由下往上／逐一插入）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="由下往上"><div class="code-head">buildHeap()：由下往上，O(n)</div><pre class="code">void buildHeap(int a[], int n) {
+  for (int i = n / 2; i &gt;= 1; i--)             /* 從最後一個內部節點往前 */
+    siftDown(a, i, n);
+}</pre></div>
+              <div class="code-block" data-tab="逐一插入"><div class="code-head">buildHeapByInsert()：逐一插入，O(n log n)</div><pre class="code">void buildHeapByInsert(int a[], int n) {
+  for (int k = 2; k &lt;= n; k++) {               /* a[1..k-1] 已是 heap，把 a[k] 插進去 */
+    int i = k;
+    while (i &gt; 1 &amp;&amp; a[i] &gt; a[i / 2]) {         /* 比父節點大就往上換 */
+      swap(&amp;a[i], &amp;a[i / 2]);
+      i /= 2;
+    }
+  }
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="sort-phase">
+        <h2>第二階段：根和尾端交換，再往下沉</h2>
+        <div class="panel prose">
+          <p>heap 建好之後，用 i 表示「heap 目前的最後一格」，i 從 n 往下數到 2，每回合做兩件事：</p>
+          <ol>
+            <li><b>交換 a[1] 和 a[i]</b>：a[1] 是 a[1..i] 裡最大的，排好之後它就該在位置 i，換過去就不用再動了。</li>
+            <li><b>siftDown(a, 1, i − 1)</b>：heap 縮成 a[1..i − 1]。換到根的是原本 heap 最後一格的數，通常很小，把它往下沉，heap 性質就恢復了。</li>
+          </ol>
+          <p>注意第 2 步的 size 是 <b>i − 1</b> 不是 i：剛排好的 a[i] 已經不屬於 heap，如果還把它算進去，它是全場最大，會被往上換回 heap 裡，排好的結果就被破壞了。i 只做到 2，因為剩 1 個元素時它自然是最小的，不用再處理，所以總共 <b>n − 1 回合</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="heap-sort-one-round"></div>
+            <figcaption><b>圖 3</b>：一回合的過程。(a) 根 9 和 heap 最後一格的 4 交換（橘色）；(b) 9 排好、離開 heap（虛線），4 在根，和較大的子節點 8 比；(c) 4 沿著青色的路徑沉下去，heap 恢復。</figcaption>
+          </figure>
+          <h3>例子：接著第一階段的 77 61 59 48 19 11 26 15 1 5</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>回合</th><th>根和誰交換</th><th>往下沉的路徑</th><th>比較</th><th>回合結束的陣列（| 右邊已排好）</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>77 ↔ a[10] = 5</td><td>5 → 和 61 換 → 和 48 換 → 和 15 換</td><td>6</td><td>61 48 59 15 19 11 26 5 1 | 77</td></tr>
+                <tr><td>2</td><td>61 ↔ a[9] = 1</td><td>1 → 和 59 換 → 和 26 換</td><td>4</td><td>59 48 26 15 19 11 1 5 | 61 77</td></tr>
+                <tr><td>3</td><td>59 ↔ a[8] = 5</td><td>5 → 和 48 換 → 和 19 換</td><td>4</td><td>48 19 26 15 5 11 1 | 59 61 77</td></tr>
+                <tr><td>4</td><td>48 ↔ a[7] = 1</td><td>1 → 和 26 換 → 和 11 換</td><td>3</td><td>26 19 11 15 5 1 | 48 59 61 77</td></tr>
+                <tr><td>5</td><td>26 ↔ a[6] = 1</td><td>1 → 和 19 換 → 和 15 換</td><td>4</td><td>19 15 11 1 5 | 26 48 59 61 77</td></tr>
+                <tr><td>6</td><td>19 ↔ a[5] = 5</td><td>5 → 和 15 換</td><td>3</td><td>15 5 11 1 | 19 26 48 59 61 77</td></tr>
+                <tr><td>7</td><td>15 ↔ a[4] = 1</td><td>1 → 和 11 換</td><td>2</td><td>11 5 1 | 15 19 26 48 59 61 77</td></tr>
+                <tr><td>8</td><td>11 ↔ a[3] = 1</td><td>1 → 和 5 換</td><td>1</td><td>5 1 | 11 15 19 26 48 59 61 77</td></tr>
+                <tr><td>9</td><td>5 ↔ a[2] = 1</td><td>heap 只剩 1 個，不用沉</td><td>0</td><td>1 | 5 11 15 19 26 48 59 61 77</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第二階段共比較 27 次，加上第一階段的 12 次，總共 <b>39 次</b>。對照 n = 10：selection sort 固定要比 n(n − 1)/2 = 45 次，n 還很小所以差不多；n 變大時 heap sort 的 n log n 就會拉開差距。</p>
+          <details class="code-fold">
+            <summary>看程式碼：heapSort()</summary>
+            <div class="code-block">
+              <div class="code-head">heapSort()：a[1..n] 排成遞增</div>
+              <pre class="code">void heapSort(int a[], int n) {
+  buildHeap(a, n);                             /* 第一階段：建 max heap */
+  for (int i = n; i &gt;= 2; i--) {               /* 第二階段：n - 1 回合 */
+    swap(&amp;a[1], &amp;a[i]);                        /* 最大值換到 heap 的最後一格 */
+    siftDown(a, 1, i - 1);                     /* heap 縮成 a[1..i-1]，根往下沉 */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>上方是完全二元樹，下方是同一份陣列，交換時兩邊會一起移動。按「完整排序」會跑完兩個階段，每次 siftDown 濃縮成一步，下方記下建 heap 後與每回合結束的陣列、累計比較次數；按「建 heap」可以逐次比較地看第一階段；「下一回合」一次只做一回合（第一次按是建 heap），每次比較都停一步。「建法」可以切換由下往上與逐一插入，「顯示」可以讓完整排序也停在每一次比較。試試「例：不穩定」看相同的 5 怎麼換順序，「例：全部相同」看比較次數有多少。</p>
+        </div>
+        <div class="viz" data-viz="heap-sort"></div>
+      </section>
+
+      <section id="trace-tips">
+        <h2>追蹤題怎麼寫</h2>
+        <div class="panel prose">
+          <p>heap sort 的考題八成是追蹤題，問法有幾種，答案要寫的東西不一樣：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>題目怎麼問</th><th>要寫什麼</th></tr></thead>
+              <tbody>
+                <tr><td>first phase／build heap 之後</td><td>由下往上建好的 max heap（陣列或樹）</td></tr>
+                <tr><td>after the first k passes／輸出前 k 個最大值之後</td><td>第 k 回合結束時的<b>整個陣列</b>，含尾端已排好的 k 個數</td></tr>
+                <tr><td>draw the heap after the maximum is output</td><td>只畫還在 heap 裡的部分（size = n − k 個節點）</td></tr>
+                <tr><td>illustrate the operation of heapsort</td><td>建 heap 的每一步，加上每一回合結束的陣列，像上面兩張表</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>寫的時候建議用「heap 部分 | 已排好部分」的格式，最不容易漏掉尾端，也不會把已排好的數又拿來比較。每回合只要記住三件事：<b>根和 a[size] 交換 → size 減 1 → 根往下沉、和較大的子節點換</b>。</p>
+          <h3>索引從 0 開始的寫法</h3>
+          <p>程式題常用 C 陣列 a[0..n − 1]。這時 a[i] 的子節點是 <b>2i + 1、2i + 2</b>，父節點是 ⌊(i − 1) / 2⌋，最後一個內部節點是 <b>n/2 − 1</b>；第二階段的 i 從 n − 1 做到 1，siftDown 的 heap 大小剛好是 i。邏輯完全一樣，只是每個公式都差 1，最容易在這裡寫錯。</p>
+          <details class="code-fold">
+            <summary>看程式碼：heapSort0()（索引從 0 開始）</summary>
+            <div class="code-block">
+              <div class="code-head">siftDown0() 與 heapSort0()：a[0..n-1]</div>
+              <pre class="code">void siftDown0(int a[], int i, int size) {     /* size 是 heap 的元素個數 */
+  while (2 * i + 1 &lt; size) {                   /* 左子 2i + 1 還在 heap 裡 */
+    int c = 2 * i + 1;
+    if (c + 1 &lt; size &amp;&amp; a[c + 1] &gt; a[c]) c++;  /* 右子 2i + 2 */
+    if (a[i] &gt;= a[c]) break;
+    swap(&amp;a[i], &amp;a[c]);
+    i = c;
+  }
+}
+
+void heapSort0(int a[], int n) {
+  for (int i = n / 2 - 1; i &gt;= 0; i--)         /* 最後一個內部節點是 n/2 - 1 */
+    siftDown0(a, i, n);
+  for (int i = n - 1; i &gt;= 1; i--) {
+    swap(&amp;a[0], &amp;a[i]);
+    siftDown0(a, 0, i);                        /* heap 剩 a[0..i-1]，共 i 個 */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>時間、比較次數與空間</h2>
+        <div class="panel prose">
+          <ul>
+            <li><b>第一階段</b>：由下往上建 heap，O(n)。交換總數 &lt; n，每次交換配 2 次比較，再加上 ⌊n/2⌋ 次 siftDown 停下時各最多 2 次，比較次數 &lt; 3n。</li>
+            <li><b>第二階段</b>：n − 1 回合，第 i 回合在大小 i − 1 的 heap 上做一次 siftDown，最多沉 ⌊log₂(i − 1)⌋ 層、比較 2⌊log₂(i − 1)⌋ 次。全部加起來 ≤ 2(n − 1)⌊log₂n⌋，是 O(n log n)。</li>
+          </ul>
+          <pre class="formula">T(n) = O(n)（建 heap） + (n − 1) · O(log n)（每回合一次 siftDown） = O(n log n)</pre>
+          <h3>最好、平均、最差都一樣</h3>
+          <p>quick sort 的速度看 pivot 切得好不好，insertion sort 遇到已排序的輸入只要 O(n)；heap sort 則<b>幾乎不看輸入</b>。原因在第二階段：每回合換到根的，是 heap 最後一格、也就是最底層的數，它通常很小，幾乎都要沉回接近底層。所以就算輸入已經排好（不論遞增還是遞減），排序階段一樣要 Θ(n log n)。輸入遞減時，陣列本身已經是 max heap，只是省下第一階段的交換而已。</p>
+          <p>唯一的例外是有大量相同的 key：全部相同時，siftDown 第一次比較就停（<code>a[i] &gt;= a[c]</code> 成立），整個排序只要 O(n)。所以精確地說，「最好情況 Θ(n log n)」是在 key 都相異時成立；一般考題答 O(n log n) 即可。</p>
+          <h3>空間 O(1)</h3>
+          <p>heap 和排好的數都在原陣列裡，siftDown 用迴圈寫，沒有遞迴，只多用了 i、c 和交換用的暫存變數，額外空間 <b>O(1)</b>。這是它和 merge sort（O(n) 暫存陣列）、quick sort（O(log n)～O(n) 遞迴堆疊）最大的不同。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>heap sort</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>最好／平均／最差時間</td><td>O(n log n)</td><td>key 相異時三者同階</td></tr>
+                <tr><td>第一階段</td><td>O(n)</td><td>由下往上；逐一插入則是 O(n log n)</td></tr>
+                <tr><td>額外空間</td><td>O(1)</td><td>in-place，沒有遞迴</td></tr>
+                <tr><td>穩定</td><td>否</td><td>根和尾端遠距離交換</td></tr>
+                <tr><td>設計策略</td><td>不是分治</td><td>用 heap 加速的 selection sort</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="stability">
+        <h2>不穩定：一個三筆資料的反例</h2>
+        <div class="panel prose">
+          <p><span class="term">Stable<small>（穩定）</small></span>的意思是：key 相同的資料，排序後保持原本的先後順序（穩定性的用途見 <a href="sorting-summary.html">Sorting Summary and Lower Bound（排序總整理與下界）</a>）。heap sort 不穩定，最小的反例只要三筆：key 依序是 5a、5b、3。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="heap-sort-unstable"></div>
+            <figcaption><b>圖 4</b>：5a 5b 3 本身已是 max heap。第 1 回合根 5a 被換到最後面（綠色表示已排好），第 2 回合 5b 被放到它前面，結果 3 5b 5a，兩個 5 的順序反了。</figcaption>
+          </figure>
+          <p>問題出在「根和尾端交換」：根被一口氣丟到陣列最後面，跳過了中間所有元素，其中就可能有和它 key 相同的。siftDown 的「和較大的子節點交換」也會讓相等的 key 錯開，所以即使把比較改成 ≥ 或 &gt;，也沒辦法讓 heap sort 變穩定。</p>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>延伸：遞減排序與只取前 k 大</h2>
+        <div class="panel prose">
+          <h3>遞減排序用 min heap</h3>
+          <p>把 siftDown 改成「和較小的子節點比，父 ≤ 子就停」，就是 min heap 版。流程不變，但每回合放到尾端的是<b>最小值</b>，結果是<b>遞減</b>。反過來說，原地排成遞增一定要用 <b>max heap</b>，這點常被問。</p>
+          <h3>只要前 k 大：不必全部排完</h3>
+          <p>heap sort 每一回合就確定一個「目前最大」，所以只想依序輸出最大的 k 個時，建 heap 後只跑 k 回合就好：</p>
+          <pre class="formula">O(n)（建 heap） + k · O(log n) = O(n + k log n)</pre>
+          <p>k = 10、n = 一百萬時，大約是 n + 10 · 20，幾乎只剩建 heap 的成本；k ≤ n / log n 時整體仍是 O(n)。merge sort 要等最後一次合併才知道誰最大，做不到這件事。</p>
+          <h3>和其他做法組合時的複雜度</h3>
+          <p>考題有時把 heap sort 當成子程序：例如把 n 個數切成兩半各自 heap sort，每半 O((n/2) log(n/2))，兩半合起來仍是 O(n log n)；但兩段各自排好不代表整體排好，還要再合併一次。分析這類題目時，把每一段的 heap sort 和最後的合併分開算再相加。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和其他排序比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>最好</th><th>平均</th><th>最差</th><th>額外空間</th><th>穩定</th></tr></thead>
+              <tbody>
+                <tr><td><b>Heap sort</b></td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(1)</td><td>否</td></tr>
+                <tr><td>Quick sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n²)</td><td>O(log n)～O(n)</td><td>否</td></tr>
+                <tr><td>Merge sort</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n log n)</td><td>O(n)</td><td>是</td></tr>
+                <tr><td>Selection sort</td><td>O(n²)</td><td>O(n²)</td><td>O(n²)</td><td>O(1)</td><td>否</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>和 <a href="quick-sort.html">Quick Sort（快速排序）</a></b>：quick sort 平均比較快（partition 循序掃描，快取友善、常數小），但最差 O(n²)；heap sort 最差也是 O(n log n)。實務上兩者常合用：introsort 平常用 quick sort，遞迴太深時改用 heap sort，保住最差情況。</li>
+            <li><b>和 <a href="merge-sort.html">Merge Sort（合併排序）</a></b>：兩者都保證 O(n log n)。merge sort 穩定但要 O(n) 暫存；heap sort 不穩定但只要 O(1)。資料在 linked list 時選 merge sort，heap sort 需要用索引直接跳到 2i、2i + 1，串列做不到。</li>
+            <li><b>和 selection sort</b>：同一個想法「每回合選出最大值」，heap sort 把找最大值從 O(n) 降到 O(log n)。兩者都不穩定、都是 in-place。</li>
+            <li><b>分類</b>：quick sort、merge sort 是 <span class="term">Divide and Conquer<small>（分治法）</small></span>；heap sort <b>不是</b>，它是「選擇類」排序。</li>
+            <li>想突破比較排序 Ω(n log n) 的下界，要改用不靠比較的 <a href="radix-sort.html">Radix &amp; Counting Sort（基數與計數排序）</a>。</li>
+          </ul>
+          <p>完整的總表與依情境選排序，見 <a href="sorting-summary.html">Sorting Summary and Lower Bound（排序總整理與下界）</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>第一階段建好的 max heap</td><td>很常考</td><td>從 ⌊n/2⌋ 往前到 1，每個節點和較大的子節點比，小就換、一路往下沉；列表格逐步記錄</td><td><a class="q-link" href="#q-nsysu-111-software-4">例題</a> <a class="q-link" href="#q-ds-heap-sort-04">例題</a></td></tr>
+                <tr><td>第 k 回合（輸出 k 個最大值）後的陣列</td><td>很常考</td><td>每回合：根和 a[size] 交換 → size 減 1 → 根往下沉；答案寫整個陣列，含尾端已排好的數</td><td><a class="q-link" href="#q-ncku-112-software-13">例題</a> <a class="q-link" href="#q-ccu-111-software-12">例題</a></td></tr>
+                <tr><td>建法不同的選項陷阱</td><td>常考</td><td>題目沒指定時用由下往上；把逐一插入的結果也算一次，認出陷阱選項</td><td><a class="q-link" href="#q-ccu-111-software-12">例題</a> <a class="q-link" href="#q-ds-heap-sort-07">例題</a></td></tr>
+                <tr><td>時間、空間、穩定性、是否分治</td><td>很常考</td><td>三種情況都 O(n log n)；空間 O(1)；不穩定；不是分治</td><td><a class="q-link" href="#q-ds-heap-sort-02">例題</a> <a class="q-link" href="#q-ds-heap-sort-08">例題</a></td></tr>
+                <tr><td>和 quick / merge sort 比較、組合後的複雜度</td><td>常考</td><td>保證最差 + O(1) 空間只有 heap sort；子程序的成本分段算再相加</td><td><a class="q-link" href="#q-nycu-110-software-18">例題</a> <a class="q-link" href="#q-ds-heap-sort-11">例題</a></td></tr>
+                <tr><td>不穩定的反例</td><td>常考</td><td>找兩個相同 key，其中一個在根：根被換到最後面就會跳過另一個</td><td><a class="q-link" href="#q-ds-heap-sort-05">例題</a></td></tr>
+                <tr><td>遞增用 max heap、min heap 變形</td><td>偶爾</td><td>max heap 原地排出遞增；min heap 原地排出遞減，siftDown 改和較小的子節點比</td><td><a class="q-link" href="#q-ds-heap-sort-01">例題</a> <a class="q-link" href="#q-ds-heap-sort-12">例題</a></td></tr>
+                <tr><td>比較次數</td><td>偶爾</td><td>兩個子節點的層比 2 次、一個子節點比 1 次；逐層加總</td><td><a class="q-link" href="#q-ds-heap-sort-06">例題</a></td></tr>
+                <tr><td>程式填空、索引從 0 開始</td><td>偶爾</td><td>i 從 n 到 2、siftDown 的 size 是 i − 1；0 起算時子節點 2i + 1、2i + 2</td><td><a class="q-link" href="#q-ds-heap-sort-10">例題</a> <a class="q-link" href="#q-ds-heap-sort-03">例題</a></td></tr>
+                <tr><td>只取前 k 大</td><td>偶爾</td><td>建 heap O(n) 後只跑 k 回合，O(n + k log n)</td><td><a class="q-link" href="#q-ds-heap-sort-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> build heap 從根開始往下做</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要從最後一個內部節點 ⌊n/2⌋ <b>往前</b>做到根，子樹先變成 heap，父節點才能往下沉</span> <a class="q-link" href="#q-ncku-112-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 第 k 回合的答案只寫 heap 的部分</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 題目問陣列時，尾端已排好的 k 個數也要寫出來</span> <a class="q-link" href="#q-ds-heap-sort-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 逐一插入和由下往上建出來的 heap 一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 都合法但常常不同；heap sort 預設由下往上，逐一插入的結果常被放成陷阱選項</span> <a class="q-link" href="#q-ccu-111-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每回合取出最大值後，把剩下的重新 build heap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要把換上來的根往下沉一次，O(log n)；重新建 heap 每回合 O(n)，整體退化成 O(n²)</span> <a class="q-link" href="#q-nsysu-111-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> siftDown 隨便和一個比較大的子節點交換</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要和兩個子節點中<b>較大</b>的交換，換上去的才會 ≥ 另一個子節點</span> <a class="q-link" href="#q-ds-heap-sort-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞增排序要用 min heap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 原地排遞增用 max heap，最大值換到尾端；min heap 原地排出來是遞減</span> <a class="q-link" href="#q-ds-heap-sort-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> siftDown 的範圍寫成 a[1..i]</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 剛換到 a[i] 的最大值已離開 heap，範圍是 a[1..i − 1]，否則它會被換回 heap 裡</span> <a class="q-link" href="#q-ds-heap-sort-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Heap sort 和 merge sort 一樣要 O(n) 額外空間，而且穩定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> heap sort 是 O(1) 的 in-place 排序，但不穩定</span> <a class="q-link" href="#q-ds-heap-sort-02">例題</a> <a class="q-link" href="#q-ds-heap-sort-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 輸入已經排好時 heap sort 會變快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> key 相異時任何輸入都是 Θ(n log n)；只有大量相同 key 才會變成 O(n)</span> <a class="q-link" href="#q-ds-heap-sort-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Heap sort 最差比 quick sort 好，所以實務上一定比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均情況 quick sort 通常較快；heap sort 的優勢是保證最差 O(n log n) 且 O(1) 空間</span> <a class="q-link" href="#q-ds-heap-sort-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="heap-sort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz-core.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz/data-structures/heap-sort.js?v=222255fd"></script>
+</body>
+</html>

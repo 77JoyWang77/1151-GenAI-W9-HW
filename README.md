@@ -8,7 +8,7 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 17 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 20 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 13 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 15 個 | Silberschatz《Operating System Concepts》 |
@@ -28,9 +28,12 @@
 | Binary Search Tree（二元搜尋樹） | insert / search / delete（三種情況，可切換左子樹最大 / 右子樹最小）、中序走訪 |
 | BFS & DFS（廣度與深度優先搜尋） | 自己輸入邊與起點，切換 BFS／DFS（遞迴、stack），看 queue／stack、visited、走訪順序與生成樹 |
 | Minimum Cost Spanning Tree（最小成本生成樹） | 輸入帶權邊，切換 Kruskal／Prim，看邊被考慮、收下或因成環略過，顯示 union-find 集合或 cut 與 key |
+| Binary Search（二分搜尋） | 兩個動畫：輸入排序好的陣列與 x，切換找任一個／第一個／最後一個／lower_bound／upper_bound 與 [l,r]／[l,r) 兩種區間，逐步顯示 l、mid、r 與每次比較；輸入 n 與 x，在比較樹上走出路徑（成功停在圓圈、失敗掉進方框）並算出成功與失敗的平均比較次數 |
 | Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序） | 輸入陣列，切換 insertion／selection／bubble（提早結束可開關）／shell（gap n/2 或 Knuth），用長條逐步顯示比較、交換或搬移，記錄每回合結束的陣列與累計比較、交換次數及逆序數，最後對照四種演算法在同一輸入上的次數與穩定性 |
 | Quick Sort（快速排序） | 輸入陣列，切換雙指標版／Hoare 原版／Lomuto 三種 partition 與 pivot 選法（第一個／最後一個／三數中位數），用長條逐步顯示 i、j 指標、交換、pivot 歸位與遞迴區間，列出每回合結束的陣列與累計比較次數 |
 | Merge Sort（合併排序） | 輸入陣列，切換 top-down／bottom-up／natural，畫出分割樹，用 a[ ] 與 tmp[ ] 的 i、j、k 指標逐步比較與寫入，記錄每次合併或每一輪後的陣列與累計比較次數，並列出這次切法的比較次數上下界 |
+| Heap Sort（堆積排序） | 陣列與完全二元樹同步畫出，先建 heap（由下往上或逐一插入），再逐回合把根換到尾端並往下沉，已排好的尾端變淡；相同數字標 a、b、c 看穩定性，記錄每回合結束的陣列與累計比較次數 |
+| Radix & Counting Sort（基數與計數排序） | 切換 counting sort 與 LSD radix sort（基數 10／2／4／8／16），逐步畫出 count 陣列的計數、累加與由後往前放入輸出陣列，或每一位一趟的 bucket 分配與收集；可切成不穩定的放法，出錯的元素標紅說明原因 |
 | Sorting Summary and Lower Bound（排序總整理與下界） | 兩個動畫：輸入 3～4 個數，畫出 insertion sort 或 merge sort 的完整決策樹並高亮實際路徑，對照樹高與 ⌈log₂ n!⌉；勾選情境（需要穩定、記憶體有限、幾乎排好…），每種排序標出推薦、可用或排除及原因 |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |

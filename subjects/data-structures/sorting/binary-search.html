@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Binary Search 二分搜尋 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="二分搜尋的兩種邊界寫法、lower/upper bound、比較樹與平均比較次數、二分插入排序與單調條件上的二分。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=222255fd">
+  <script src="../../../assets/js/theme.js?v=222255fd"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/binary-search" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Binary Search 二分搜尋</nav>
+      <div class="topic-head">
+        <h1>Binary Search 二分搜尋<small>每比一次，丟掉一半</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">邊界條件</span>
+          <span class="chip">lower_bound</span>
+          <span class="chip">比較樹</span>
+          <span class="chip">單調條件</span>
+        </div>
+      </div>
+
+      <section id="why-binary-search">
+        <h2>為什麼需要二分搜尋</h2>
+        <div class="panel prose">
+          <p>要在 n 筆資料裡找某個值 x，最直接的做法是 <span class="term">Sequential Search<small>（循序搜尋）</small></span>：從頭一個一個比，最壞要比 n 次。n = 1,000,000 時就是一百萬次。</p>
+          <p>如果資料<b>已經排好序</b>，就可以聰明很多。像翻字典找一個字：先翻到中間，看要找的字在前半還是後半，再對那一半做同樣的事。每比一次就丟掉一半，一百萬筆資料最多只要比 20 次（2<sup>20</sup> ≈ 一百萬）。這就是 <span class="term">Binary Search<small>（二分搜尋）</small></span>，時間 O(log n)。</p>
+          <p>二分搜尋有兩個前提，缺一不可：</p>
+          <ul>
+            <li><b>資料已排序</b>（或者更一般地說，「答案在左半還是右半」能用一次比較判斷，後面會講到這個推廣）。</li>
+            <li><b>能在 O(1) 時間拿到第 mid 個元素</b>，也就是陣列這種可以隨機存取的結構。用 linked list 存的話，光是走到中間就要 O(n)，二分就失去意義了。</li>
+          </ul>
+          <p>代價是：排序本身要 O(n log n)，而且排序好的陣列插入、刪除都要搬資料，要 O(n)。所以二分搜尋適合「資料不常變、但要查很多次」的情況。資料常常變動時，改用 <a href="../tree/binary-search-tree.html">Binary Search Tree 二元搜尋樹</a>或平衡樹，它們把「每次丟掉一半」的想法做成樹狀結構。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：<b>每比一次，就把「答案可能在的範圍」砍半</b>；範圍砍到空了還沒找到，就是不存在。</p></div>
+        </div>
+      </section>
+
+      <section id="how-it-works">
+        <h2>運作原理：每比一次丟掉一半</h2>
+        <div class="panel prose">
+          <p>用兩個索引 l、r 記住「x 如果存在，一定在 a[l..r] 裡」，一開始 l = 0、r = n − 1，也就是整個陣列。每一輪：</p>
+          <ol>
+            <li>取中間位置 <code>mid = l + (r − l) / 2</code>（整數除法，取下整）。</li>
+            <li>比較 a[mid] 和 x：
+              <ul>
+                <li>a[mid] == x：找到了，回傳 mid。</li>
+                <li>a[mid] &lt; x：因為陣列遞增，a[l..mid] 都 ≤ a[mid] &lt; x，整段都不可能是答案，令 <code>l = mid + 1</code>。</li>
+                <li>a[mid] &gt; x：同理 a[mid..r] 都太大，令 <code>r = mid − 1</code>。</li>
+              </ul>
+            </li>
+            <li>l &gt; r 時範圍已經空了，回傳 −1 表示找不到。</li>
+          </ol>
+          <p>為什麼這樣是對的？關鍵是一個 <span class="term">Loop Invariant<small>（迴圈不變量）</small></span>：<b>每一輪開始時，如果 x 在陣列裡，它一定在 a[l..r] 中</b>。一開始範圍是整個陣列，當然成立；每次更新只丟掉「確定不是答案」的那一段，所以仍然成立。範圍每輪至少少掉 mid 這一個元素，一定會縮到空，迴圈一定會停。考題問「這個二分程式對不對、會不會停」，就是在檢查這兩件事：<b>不變量有沒有維持</b>、<b>範圍是不是每輪嚴格變小</b>。</p>
+          <h3>例子：在 13 個元素中找 70 與 50</h3>
+          <p>陣列 a = 3 8 15 21 27 34 40 46 52 61 70 78 85（索引 0～12）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binary-search-trace"></div>
+            <figcaption><b>圖 1</b>：找 70。灰色是已經排除的部分，藍色是這一輪比較的 a[mid]。每一輪範圍大約剩一半：13 → 6 → 3 → 1，第 4 次比較找到。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>x</th><th>輪</th><th>[l, r]</th><th>mid</th><th>a[mid]</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td rowspan="4">70</td><td>1</td><td>[0, 12]</td><td>6</td><td>40</td><td>40 &lt; 70，l = 7</td></tr>
+                <tr><td>2</td><td>[7, 12]</td><td>9</td><td>61</td><td>61 &lt; 70，l = 10</td></tr>
+                <tr><td>3</td><td>[10, 12]</td><td>11</td><td>78</td><td>78 &gt; 70，r = 10</td></tr>
+                <tr><td>4</td><td>[10, 10]</td><td>10</td><td>70</td><td>找到，回傳 10</td></tr>
+                <tr><td rowspan="4">50</td><td>1</td><td>[0, 12]</td><td>6</td><td>40</td><td>40 &lt; 50，l = 7</td></tr>
+                <tr><td>2</td><td>[7, 12]</td><td>9</td><td>61</td><td>61 &gt; 50，r = 8</td></tr>
+                <tr><td>3</td><td>[7, 8]</td><td>7</td><td>46</td><td>46 &lt; 50，l = 8</td></tr>
+                <tr><td>4</td><td>[8, 8]</td><td>8</td><td>52</td><td>52 &gt; 50，r = 7 → l = 8 &gt; r = 7，回傳 −1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩次搜尋都比了 4 次，剛好是 13 個元素的最壞情況 ⌊log₂ 13⌋ + 1 = 4（後面會推導）。注意找 50 失敗時，迴圈結束的 <b>l = 8</b> 正是 50 該插入的位置：前面有 8 個元素比 50 小。</p>
+          <details class="code-fold">
+            <summary>看程式碼：binarySearch()（迭代版／遞迴版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="迭代版"><div class="code-head">binarySearch()：迭代版，閉區間 [l, r]</div><pre class="code">int binarySearch(const int a[], int n, int x) {
+  int l = 0, r = n - 1;                       /* 搜尋範圍 a[l..r]，兩端都包含 */
+  while (l &lt;= r) {                            /* l &gt; r 時範圍才是空的 */
+    int mid = l + (r - l) / 2;                /* 不寫 (l + r) / 2，避免溢位 */
+    if (a[mid] == x) return mid;              /* 找到 */
+    else if (a[mid] &lt; x) l = mid + 1;         /* x 只可能在右半邊 */
+    else r = mid - 1;                         /* x 只可能在左半邊 */
+  }
+  return -1;                                  /* 範圍空了：找不到 */
+}</pre></div>
+              <div class="code-block" data-tab="遞迴版"><div class="code-head">binarySearchRec()：遞迴版，呼叫時傳 (a, 0, n - 1, x)</div><pre class="code">int binarySearchRec(const int a[], int l, int r, int x) {
+  if (l &gt; r) return -1;                       /* 範圍空了 */
+  int mid = l + (r - l) / 2;
+  if (a[mid] == x) return mid;
+  if (a[mid] &lt; x) return binarySearchRec(a, mid + 1, r, x);   /* 尾遞迴：右半邊 */
+  return binarySearchRec(a, l, mid - 1, x);                   /* 尾遞迴：左半邊 */
+}</pre></div>
+            </div>
+          </details>
+          <h3>時間複雜度</h3>
+          <p>遞迴版每次做 O(1) 的比較，再遞迴到一半大小的範圍：</p>
+          <pre class="formula">T(n) = T(n/2) + O(1)  →  T(n) = O(log n)</pre>
+          <p>這是主定理 case 2 的標準例子（a = 1、b = 2、f(n) = Θ(1) = Θ(n<sup>log₂1</sup>)），詳細見 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>；用展開的方式解見 <a href="../../algorithms/divide-and-conquer/recurrence-methods.html">遞迴式的解法</a>。最好情況是第一次就在 mid 找到，O(1)。</p>
+          <p>空間方面，迭代版只用 l、r、mid 三個變數，O(1)；遞迴版每層呼叫佔一個堆疊框架，深度 O(log n)。兩個遞迴呼叫都是<b>尾遞迴</b>（呼叫完直接 return），很容易改寫成迴圈，所以考試和實務都比較常寫迭代版。</p>
+        </div>
+      </section>
+
+      <section id="boundaries">
+        <h2>邊界的兩種慣例：[l, r] 與 [l, r)</h2>
+        <div class="panel prose">
+          <p>二分搜尋觀念簡單，但出了名地容易寫錯：<code>&lt;</code> 還是 <code>&lt;=</code>、<code>mid − 1</code> 還是 <code>mid</code>，差一個字就會漏掉答案或死迴圈。解法是先決定 <b>r 到底包不包含</b>，然後讓每一行都跟著這個決定走。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binary-search-intervals"></div>
+            <figcaption><b>圖 2</b>：n = 8。閉區間的 r 指向最後一個元素 a[7]；半開區間的 r 指向陣列外的 a[8]（虛線格），它本身不在範圍裡。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>閉區間 [l, r]</th><th>半開區間 [l, r)</th></tr></thead>
+              <tbody>
+                <tr><td>範圍</td><td>a[l..r]，兩端都包含</td><td>a[l..r−1]，r 不包含</td></tr>
+                <tr><td>初始</td><td>l = 0、r = n − 1</td><td>l = 0、r = n</td></tr>
+                <tr><td>範圍空了的條件</td><td>l &gt; r</td><td>l == r</td></tr>
+                <tr><td>迴圈條件</td><td><code>while (l &lt;= r)</code></td><td><code>while (l &lt; r)</code></td></tr>
+                <tr><td>a[mid] &lt; x</td><td><code>l = mid + 1</code></td><td><code>l = mid + 1</code></td></tr>
+                <tr><td>a[mid] &gt; x</td><td><code>r = mid − 1</code></td><td><code>r = mid</code>（r 本來就不含，等於排除 mid）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種都對，重點是<b>不能混用</b>：</p>
+          <ul>
+            <li>閉區間卻寫 <code>while (l &lt; r)</code>：l == r 時還剩一個元素沒比就離開，例如只有一個元素時根本不會比較。</li>
+            <li>半開區間卻寫 <code>r = mid − 1</code>：把 a[mid − 1] 也一起丟掉了，答案剛好在那裡就漏掉。</li>
+            <li>半開區間卻寫 <code>while (l &lt;= r)</code>：l == r 時 mid = l，若走到 <code>r = mid</code> 範圍沒有變小，<b>死迴圈</b>；l = r = n 時還會讀到陣列外的 a[n]。</li>
+          </ul>
+          <p>還有一種常見的 bug 是<b>更新方向寫反</b>：a[mid] &lt; x 時去動 r。這等於把答案所在的那一半丟掉，之後永遠找不到。考題常給一段十幾行的程式要你找出錯在哪一行，逐行對照上表就很快。</p>
+          <h3>mid 的寫法：小心溢位</h3>
+          <p>直覺會寫 <code>mid = (l + r) / 2</code>。數學上沒錯，但 l、r 都是 int 時，l + r 可能超過 int 的上限 2<sup>31</sup> − 1 ≈ 21 億。例如陣列有 15 億個元素，l = 12 億、r = 14 億，相加 26 億就溢位成負數，mid 變成負的索引。改寫成</p>
+          <pre class="formula">mid = l + (r − l) / 2</pre>
+          <p>r − l 不會超過陣列長度，就不會溢位，結果和 (l + r) / 2 完全相同（l、r 非負時）。這個 bug 在很多教科書與標準函式庫裡存在了很多年才被發現，所以題目程式裡看到 <code>l + (r − l) / 2</code> 不是錯，是刻意的安全寫法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：閉區間／半開區間</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="閉區間 [l, r]"><div class="code-head">binarySearch()：閉區間 [l, r]</div><pre class="code">int binarySearch(const int a[], int n, int x) {
+  int l = 0, r = n - 1;                       /* 搜尋範圍 a[l..r]，兩端都包含 */
+  while (l &lt;= r) {                            /* l &gt; r 時範圍才是空的 */
+    int mid = l + (r - l) / 2;                /* 不寫 (l + r) / 2，避免溢位 */
+    if (a[mid] == x) return mid;              /* 找到 */
+    else if (a[mid] &lt; x) l = mid + 1;         /* x 只可能在右半邊 */
+    else r = mid - 1;                         /* x 只可能在左半邊 */
+  }
+  return -1;                                  /* 範圍空了：找不到 */
+}</pre></div>
+              <div class="code-block" data-tab="半開區間 [l, r)"><div class="code-head">binarySearchHalfOpen()：半開區間 [l, r)</div><pre class="code">int binarySearchHalfOpen(const int a[], int n, int x) {
+  int l = 0, r = n;                           /* 搜尋範圍 a[l..r-1]，r 不包含 */
+  while (l &lt; r) {                             /* l == r 時範圍就空了 */
+    int mid = l + (r - l) / 2;
+    if (a[mid] == x) return mid;
+    else if (a[mid] &lt; x) l = mid + 1;
+    else r = mid;                             /* r 本來就不包含，mid 被排除 */
+  }
+  return -1;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="bounds">
+        <h2>重複元素：lower_bound、upper_bound、第一個與最後一個</h2>
+        <div class="panel prose">
+          <p>陣列有重複的值時，經典寫法找到的只是「某一個」x，不一定是第一個。例如 1 3 3 3 3 3 5 7 9 找 3，第一次比較 mid = 4 就相等了，回傳 4，但第一個 3 在索引 1。很多問題要的其實是邊界：</p>
+          <ul>
+            <li><span class="term">lower_bound<small>（下界）</small></span>：<b>第一個 ≥ x</b> 的位置。</li>
+            <li><span class="term">upper_bound<small>（上界）</small></span>：<b>第一個 &gt; x</b> 的位置。</li>
+          </ul>
+          <p>兩個都可能回傳 n（所有元素都比 x 小），表示「x 該插在最後面」。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binary-search-bounds"></div>
+            <figcaption><b>圖 3</b>：橘色是等於 x 的元素，虛線格是位置 n = 8。x = 4 時 lower 指向第一個 4、upper 指向 4 後面第一個元素；x = 5 不存在時兩者重合，都指向 5 該插入的位置。</figcaption>
+          </figure>
+          <p>有了這兩個位置，很多問題一行解決：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>要找的</th><th>答案</th></tr></thead>
+              <tbody>
+                <tr><td>x 找不到時的插入位置</td><td>lower_bound(x)</td></tr>
+                <tr><td>第一個 x</td><td>i = lower_bound(x)；若 i &lt; n 且 a[i] == x 則是 i，否則不存在</td></tr>
+                <tr><td>最後一個 x</td><td>j = upper_bound(x) − 1；若 j ≥ 0 且 a[j] == x 則是 j</td></tr>
+                <tr><td>x 出現幾次</td><td>upper_bound(x) − lower_bound(x)</td></tr>
+                <tr><td>落在 [p, q] 的元素個數</td><td>upper_bound(q) − lower_bound(p)</td></tr>
+                <tr><td>比 x 小的元素個數</td><td>lower_bound(x)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>怎麼寫：mid 可能就是答案</h3>
+          <p>lower_bound 是「二向比較」：只問 a[mid] &lt; x 嗎？</p>
+          <ul>
+            <li>是：a[mid] 和它左邊都 &lt; x，答案在 mid 右邊，<code>l = mid + 1</code>。</li>
+            <li>否（a[mid] ≥ x）：mid <b>可能就是答案</b>，也可能更左邊還有 ≥ x 的。半開區間寫 <code>r = mid</code>，把 mid 留著。</li>
+          </ul>
+          <p>l == r 時範圍縮成一個位置，那就是答案。upper_bound 只差一個字：條件改成 <code>a[mid] &lt;= x</code>，等於 x 的也往右跳過。用閉區間也寫得出來（a[mid] ≥ x 時 <code>r = mid − 1</code>，結束時 l = r + 1 就是答案），兩種寫法下面都有。</p>
+          <p>另一種常見寫法是在經典版上加一個變數 ans：遇到 a[mid] == x 時先記 <code>ans = mid</code>，<b>不要停</b>，繼續往左（找第一個）或往右（找最後一個）。這種寫法的比較次數固定是 ⌊log₂ n⌋ 或 ⌊log₂ n⌋ + 1，因為一定要把範圍縮到空才停。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lower_bound／upper_bound</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="半開區間"><div class="code-head">lowerBound()、upperBound()：半開區間</div><pre class="code">int lowerBound(const int a[], int n, int x) {     /* 第一個 &gt;= x 的位置 */
+  int l = 0, r = n;                           /* 答案在 0..n，n 代表「全部都 &lt; x」 */
+  while (l &lt; r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt; x) l = mid + 1;              /* a[mid] 太小，答案在 mid 右邊 */
+    else r = mid;                             /* a[mid] &gt;= x，mid 可能就是答案 */
+  }
+  return l;                                   /* l == r，就是答案 */
+}
+
+int upperBound(const int a[], int n, int x) {     /* 第一個 &gt; x 的位置 */
+  int l = 0, r = n;
+  while (l &lt; r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt;= x) l = mid + 1;             /* 等於 x 也要往右跳過 */
+    else r = mid;                             /* a[mid] &gt; x，mid 可能就是答案 */
+  }
+  return l;
+}</pre></div>
+              <div class="code-block" data-tab="閉區間"><div class="code-head">lowerBoundClosed()、upperBoundClosed()：閉區間</div><pre class="code">int lowerBoundClosed(const int a[], int n, int x) {
+  int l = 0, r = n - 1;
+  while (l &lt;= r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt; x) l = mid + 1;
+    else r = mid - 1;                         /* a[mid] &gt;= x：答案是 mid 或更左邊 */
+  }
+  return l;                                   /* 結束時 l == r + 1，就是第一個 &gt;= x */
+}
+
+int upperBoundClosed(const int a[], int n, int x) {
+  int l = 0, r = n - 1;
+  while (l &lt;= r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt;= x) l = mid + 1;
+    else r = mid - 1;                         /* a[mid] &gt; x：答案是 mid 或更左邊 */
+  }
+  return l;                                   /* 第一個 &gt; x */
+}</pre></div>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：找第一個／最後一個（記 ans 版／lower_bound 版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="記 ans（閉區間）"><div class="code-head">firstOccurrence()、lastOccurrence()</div><pre class="code">int firstOccurrence(const int a[], int n, int x) {
+  int l = 0, r = n - 1, ans = -1;
+  while (l &lt;= r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] == x) { ans = mid; r = mid - 1; }   /* 先記下，再往左找更前面的 */
+    else if (a[mid] &lt; x) l = mid + 1;
+    else r = mid - 1;
+  }
+  return ans;
+}
+
+int lastOccurrence(const int a[], int n, int x) {
+  int l = 0, r = n - 1, ans = -1;
+  while (l &lt;= r) {
+    int mid = l + (r - l) / 2;
+    if (a[mid] == x) { ans = mid; l = mid + 1; }   /* 先記下，再往右找更後面的 */
+    else if (a[mid] &lt; x) l = mid + 1;
+    else r = mid - 1;
+  }
+  return ans;
+}</pre></div>
+              <div class="code-block" data-tab="lower_bound 版（半開區間）"><div class="code-head">firstOccurrenceHalfOpen()、lastOccurrenceHalfOpen()</div><pre class="code">int firstOccurrenceHalfOpen(const int a[], int n, int x) {
+  int l = 0, r = n;
+  while (l &lt; r) {                             /* 先找第一個 &gt;= x 的位置 */
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt; x) l = mid + 1;
+    else r = mid;
+  }
+  return (l &lt; n &amp;&amp; a[l] == x) ? l : -1;       /* 再看那個位置是不是 x */
+}
+
+int lastOccurrenceHalfOpen(const int a[], int n, int x) {
+  int l = 0, r = n;
+  while (l &lt; r) {                             /* 先找第一個 &gt; x 的位置 */
+    int mid = l + (r - l) / 2;
+    if (a[mid] &lt;= x) l = mid + 1;
+    else r = mid;
+  }
+  return (l &gt; 0 &amp;&amp; a[l - 1] == x) ? l - 1 : -1;   /* 它的前一格是不是 x */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="demo">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入排序好的陣列（最多 16 個）和要找的 x，逐步看 l、mid、r 怎麼移動；下方記錄每一次比較，右上角是比較次數和 n 個元素的最壞次數。建議試試：</p>
+          <ul>
+            <li>預設的找 70，再按「例：找不到」看 l 最後停在哪裡（就是插入位置）。</li>
+            <li>按「例：重複元素」，在「目標」之間切換：找任一個只比 1 次就停在中間的 3；找第一個會一路往左縮。</li>
+            <li>同一個目標切換「區間」，比較 [l, r] 與 [l, r) 的 r 初值、迴圈條件和 <code>r = mid</code>／<code>r = mid − 1</code>。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="binary-search"></div>
+      </section>
+
+      <section id="comparisons">
+        <h2>比較次數與比較樹</h2>
+        <div class="panel prose">
+          <p>考題最愛問「最多比幾次」「平均比幾次」。先約定：<b>每一輪拿 x 和 a[mid] 比一次，不論結果是 &lt;、=、&gt; 都算 1 次</b>（三向比較）。程式裡寫成兩個 if 時，有的題目會算成 2 次，要看題目怎麼定義。</p>
+          <h3>最壞情況：⌊log₂ n⌋ + 1</h3>
+          <p>每比一次（沒找到時），範圍從 k 個變成最多 ⌊k/2⌋ 個：mid 本身被排除，兩邊較大的那一半最多 ⌊k/2⌋ 個。所以比了 t 次之後最多剩 ⌊n/2<sup>t</sup>⌋ 個，剩 0 個時一定結束。剛好讓 ⌊n/2<sup>t</sup>⌋ = 0 的最小 t，就是</p>
+          <pre class="formula">最壞比較次數 = ⌊log₂ n⌋ + 1 = ⌈log₂(n + 1)⌉</pre>
+          <p>例如 n = 2000：2<sup>10</sup> = 1024 ≤ 2000 &lt; 2048 = 2<sup>11</sup>，⌊log₂ 2000⌋ = 10，最多比 <b>11</b> 次；而循序搜尋最壞要 2000 次。n = 100 最多 7 次，n = 一百萬最多 20 次。常見錯誤是忘了 +1（寫成 log₂ n）或寫成 ⌈log₂ n⌉：n = 8 時 ⌈log₂ 8⌉ = 3，但實際最壞是 4 次。</p>
+          <h3>比較樹：把每一種搜尋過程畫成一棵樹</h3>
+          <p>把「第一次比哪個、比完往哪走」全部畫出來，就得到 <span class="term">Comparison Tree<small>（比較樹）</small></span>：根是第一次比較的 a[mid]，左子樹是 x 比較小時接下來的比較，右子樹是 x 比較大時的比較。</p>
+          <ul>
+            <li>圓圈（內部節點）有 n 個，每個代表「在這裡找到 a[i]」。在第 k 層的圓圈，成功搜尋要比 k 次。</li>
+            <li>方框（外部節點）有 n + 1 個，代表 x 落在兩個相鄰元素之間（或比全部小、比全部大）的失敗。失敗的比較次數 = 方框上方的圓圈數。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binary-search-comparison-tree-10"></div>
+            <figcaption><b>圖 4</b>：n = 10 的比較樹（mid 取下整），圓圈裡是索引。4 是根，因為第一次比較 mid = (0 + 9)/2 = 4。最深的圓圈在第 4 層，所以最壞 4 次；方框都掛在第 3、4 層的圓圈下面，失敗時比 3 或 4 次。</figcaption>
+          </figure>
+          <h3>平均比較次數</h3>
+          <p>假設每個元素被找的機率相同、每個失敗區間的機率也相同：</p>
+          <pre class="formula">成功平均 = （所有圓圈的層數加總） ÷ n
+失敗平均 = （所有方框上方的圓圈數加總） ÷ (n + 1)</pre>
+          <p>以 n = 10 為例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層</th><th>圓圈（索引）</th><th>成功比較次數</th><th>掛在這層下面的方框數</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>4</td><td>1</td><td>0</td></tr>
+                <tr><td>2</td><td>1、7</td><td>2</td><td>0</td></tr>
+                <tr><td>3</td><td>0、2、5、8</td><td>3</td><td>5</td></tr>
+                <tr><td>4</td><td>3、6、9</td><td>4</td><td>6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>成功：1×1 + 2×2 + 3×4 + 4×3 = 29，平均 29/10 = <b>2.9 次</b>。</li>
+            <li>失敗：5 個方框各比 3 次、6 個各比 4 次，5×3 + 6×4 = 39，平均 39/11 ≈ <b>3.55 次</b>。</li>
+          </ul>
+          <p>兩個數字都很接近最壞的 4 次：一半以上的元素在最底下兩層，所以二分搜尋的平均和最壞只差 1 次左右；n 大時成功平均約 log₂ n − 1、失敗平均約 log₂ n（n = 2000 時分別約 9.98 與 10.98 次）。</p>
+          <p>n = 2<sup>k</sup> − 1 時比較樹是滿的（第 j 層有 2<sup>j−1</sup> 個圓圈），可以算出封閉式：成功平均 = ((k − 1)·2<sup>k</sup> + 1) / n，失敗平均剛好 = k（所有方框都在同一列）。例如 n = 15、k = 4：成功 49/15 ≈ 3.27 次，失敗 4 次。用比較樹內外路徑長的關係 E = I + 2n（I、E 分別是內部、外部節點的深度加總）也可以從一個平均推出另一個。</p>
+          <h3>比較樹和 BST、決策樹的關係</h3>
+          <p>比較樹的中序走訪剛好是排序好的陣列，所以它<b>就是一棵 BST</b>，而且是幾乎完全平衡的那一棵：在排序陣列上做二分搜尋，等於在這棵「隱形的」平衡 BST 上搜尋，只是不用存指標，mid 用算的。這也說明了 <a href="../tree/binary-search-tree.html">BST</a> 的搜尋為什麼是 O(h)：樹越平衡越接近二分搜尋，退化成一條鏈時就變回循序搜尋。</p>
+          <p>反過來，任何「只靠比較」的搜尋方法都可以畫成一棵有 n 個成功終點的二元樹，樹高至少 ⌊log₂ n⌋ + 1。所以在最壞情況下，<b>二分搜尋已經是比較式搜尋的最佳解</b>。這和排序下界 Ω(n log n) 的論證是同一個想法，見<a href="sorting-summary.html">排序總整理的決策樹</a>。</p>
+        </div>
+        <div class="viz" data-viz="binary-search-comparison-tree"></div>
+      </section>
+
+      <section id="binary-insertion-sort">
+        <h2>二分插入排序：比較變少，搬移沒有變</h2>
+        <div class="panel prose">
+          <p><a href="elementary-sorts.html">Insertion Sort（插入排序）</a>每一回合把 a[i] 插進前面已排好的 a[0..i−1]，找位置時是從右往左一個一個比。既然前面已經排好，找位置可以改用二分搜尋，這就是 <span class="term">Binary Insertion Sort<small>（二分插入排序）</small></span>。</p>
+          <ul>
+            <li><b>比較次數</b>：插入第 i + 1 個元素時有 i + 1 個可能的位置，二分最壞比 ⌈log₂(i + 1)⌉ 次，總共約 n log₂ n 次，從 O(n²) 降到 O(n log n)。例如 n = 8 最壞 1 + 2 + 2 + 3 + 3 + 3 + 3 = 17 次，一般插入排序最壞要 28 次。</li>
+            <li><b>搬移次數</b>：找到位置之後，後面的元素還是要一個一個往右挪。完全反序時一樣要搬 n(n − 1)/2 次，所以<b>總時間仍是 O(n²)</b>。</li>
+            <li><b>穩定性</b>：找位置時要用 upper_bound（第一個 &gt; key），相等的元素放在後面，才能保持穩定。用 lower_bound 會把 key 插到相等元素的前面，變成不穩定。</li>
+          </ul>
+          <p>所以二分插入排序適合「比較很貴、搬移很便宜」的情況，例如比較的是很長的字串、搬移的只是指標。</p>
+          <details class="code-fold">
+            <summary>看程式碼：binaryInsertionSort()</summary>
+            <div class="code-block">
+              <div class="code-head">binaryInsertionSort()</div>
+              <pre class="code">void binaryInsertionSort(int a[], int n) {
+  for (int i = 1; i &lt; n; i++) {
+    int key = a[i];
+    int l = 0, r = i;                         /* 在 a[0..i-1] 找插入位置，答案在 0..i */
+    while (l &lt; r) {                           /* 找第一個 &gt; key 的位置（相等的放後面，保持穩定） */
+      int mid = l + (r - l) / 2;
+      if (a[mid] &lt;= key) l = mid + 1;
+      else r = mid;
+    }
+    for (int j = i; j &gt; l; j--) a[j] = a[j - 1];   /* 搬移次數沒有變少，仍是 O(n^2) */
+    a[l] = key;
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="on-answer">
+        <h2>推廣：只要條件單調就能二分</h2>
+        <div class="panel prose">
+          <p>回頭看 lower_bound，它其實在做一件更一般的事：條件「a[i] ≥ x」沿著索引看是 <b>否、否、…、否、是、是、…、是</b>，二分找的是第一個「是」。只要條件有這種「一刀切成兩段」的<b>單調性</b>，資料不必真的排序，也能二分。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binary-search-predicate"></div>
+            <figcaption><b>圖 5</b>：上排是 lower_bound 的本質：找第一個讓條件成立的位置。下排是未排序的數列，但「a[mid] 和 a[mid + 1] 誰比較大」一樣能告訴我們哪一半一定有 peak。</figcaption>
+          </figure>
+          <h3>找 peak（局部最大）</h3>
+          <p>peak 是不小於左右鄰居的元素（兩端外面當成 −∞）。整個數列沒有排序，但比較 a[mid] 和 a[mid + 1] 就知道往哪走：</p>
+          <ul>
+            <li>a[mid] &lt; a[mid + 1]：往右是上坡，右半邊不可能一路上升到底（最右邊外面是 −∞），所以 [mid + 1, hi] 一定有 peak。</li>
+            <li>a[mid] ≥ a[mid + 1]：同理 [lo, mid] 一定有 peak。</li>
+          </ul>
+          <p>不變量是「[lo, hi] 裡一定有 peak」，每輪範圍減半，O(log n)。注意它找的是<b>某一個</b> peak，不是全域最大值；全域最大值沒有這種單調性，只能 O(n)。同樣的想法可以用在「先遞增後遞減」的<b>單峰</b>數列，例如凸多邊形的頂點投影到某個方向上的座標，用二分找最遠的頂點。</p>
+          <details class="code-fold">
+            <summary>看程式碼：findPeak()</summary>
+            <div class="code-block">
+              <div class="code-head">findPeak()</div>
+              <pre class="code">int findPeak(const int a[], int n) {         /* 回傳某個 peak 的索引，兩端外面視為 -∞ */
+  int lo = 0, hi = n - 1;
+  while (lo &lt; hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (a[mid] &lt; a[mid + 1]) lo = mid + 1;    /* 右邊比較高：右半邊一定有 peak */
+    else hi = mid;                            /* a[mid] &gt;= a[mid+1]：[lo, mid] 一定有 peak */
+  }
+  return lo;
+}</pre>
+            </div>
+          </details>
+          <h3>在答案上二分</h3>
+          <p>有些問題直接猜答案：「答案 ≤ k 嗎？」如果 k 越大越容易成立（單調），就可以對 k 二分，找第一個成立的 k。例如整數平方根 ⌊√x⌋ 就是「最大的 k 使 k² ≤ x」。</p>
+          <p>這種寫法常出現 <code>lo = mid</code>（mid 可能就是答案，要留著）。這時 mid 一定要<b>偏右</b>取：如果 lo = 0、hi = 1，取下整得到 mid = 0，條件成立就 lo = mid = 0，範圍沒變，死迴圈。程式裡用 <code>mid = lo + (hi − lo) / 2 + 1</code> 保證 mid &gt; lo。規則很簡單：<b>會寫 lo = mid 就讓 mid 偏右，會寫 hi = mid 就讓 mid 偏左</b>，範圍才會每輪嚴格變小。</p>
+          <details class="code-fold">
+            <summary>看程式碼：floorSqrt()</summary>
+            <div class="code-block">
+              <div class="code-head">floorSqrt()</div>
+              <pre class="code">int floorSqrt(int x) {                       /* 最大的 k 使 k * k &lt;= x（x &gt;= 0） */
+  int lo = 0, hi = x;
+  while (lo &lt; hi) {
+    int mid = lo + (hi - lo) / 2 + 1;         /* 中點偏右（一定 &gt; lo），否則 lo = mid 會死迴圈 */
+    if (mid &lt;= x / mid) lo = mid;             /* mid * mid &lt;= x，用除法避免溢位 */
+    else hi = mid - 1;
+  }
+  return lo;
+}</pre>
+            </div>
+          </details>
+          <h3>實數上的二分：Bisection</h3>
+          <p>求方程式 f(r) = c 的根時，若 f 連續且嚴格單調，先找一個區間 [lo, hi] 讓 f(lo)、f(hi) 分別在 c 的兩側，由中間值定理可知根在裡面；之後每次看中點的函數值，把區間砍半，這叫 <span class="term">Bisection Method<small>（二分法）</small></span>。要誤差小於 ε，需要 ⌈log₂((hi − lo)/ε)⌉ 輪：初始寬度 100、ε = 10<sup>−6</sup> 時大約 27 輪。次數由「寬度 ÷ 精度」決定，和資料量 n 無關。</p>
+          <p>不論哪一種推廣，寫完都問自己三件事：<b>條件是不是單調的</b>？<b>不變量（答案在範圍裡）有沒有維持</b>？<b>範圍是不是每輪嚴格變小</b>？</p>
+        </div>
+      </section>
+
+      <section id="compare-search">
+        <h2>和其他搜尋方法比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>前提</th><th>搜尋（平均／最壞）</th><th>插入、刪除</th></tr></thead>
+              <tbody>
+                <tr><td>循序搜尋</td><td>無</td><td>O(n)／O(n)</td><td>O(1)（未排序，直接放尾端）</td></tr>
+                <tr><td>二分搜尋</td><td>排序好的陣列</td><td>O(log n)／O(log n)</td><td>O(n)（要搬資料）</td></tr>
+                <tr><td>內插搜尋</td><td>排序好且數值分布均勻</td><td>O(log log n)／O(n)</td><td>O(n)</td></tr>
+                <tr><td>BST</td><td>無</td><td>O(log n)／O(n)</td><td>O(h)</td></tr>
+                <tr><td>平衡樹（如 <a href="../search-structures/avl-tree.html">AVL</a>）</td><td>無</td><td>O(log n)／O(log n)</td><td>O(log n)</td></tr>
+                <tr><td>雜湊（<a href="../hashing/hash-functions.html">Hashing</a>）</td><td>好的雜湊函數</td><td>O(1)／O(n)</td><td>O(1) 平均</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種二分搜尋的變形偶爾會在選擇題出現，知道概念即可：</p>
+          <ul>
+            <li><span class="term">Interpolation Search<small>（內插搜尋）</small></span>：不取正中間，而是依 x 的大小「估計」位置，<code>mid = l + (x − a[l]) × (r − l) / (a[r] − a[l])</code>，像查電話簿時找「王」會直接翻到後面。資料均勻分布時平均 O(log log n)，但分布很不均勻時可能每次只排除一個元素，最壞 O(n)。</li>
+            <li><span class="term">Fibonacci Search<small>（費氏搜尋）</small></span>：用 Fibonacci 數切分範圍（大約 0.618 : 0.382），算分割點只要加減法、不需要除法，在早期除法很慢的機器上比較划算。最壞仍是 O(log n)，比較次數比二分搜尋略多。</li>
+          </ul>
+          <p>二分搜尋的優勢是不需要額外空間、最壞情況有保證、而且結果有順序（可以做範圍查詢、找前驅後繼），雜湊做不到最後這點。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>最壞比較次數</td><td>很常考</td><td>找 2<sup>k</sup> ≤ n &lt; 2<sup>k+1</sup>，答案 k + 1 = ⌊log₂ n⌋ + 1；別忘了 +1</td><td><a class="q-link" href="#q-ccu-111-software-1">例題</a> <a class="q-link" href="#q-ds-binary-search-01">例題</a></td></tr>
+              <tr><td>追蹤 mid 序列</td><td>常考</td><td>列表寫出每輪的 l、r、mid、a[mid]；mid 取下整；失敗時看 l 最後停在哪</td><td><a class="q-link" href="#q-ds-binary-search-04">例題</a></td></tr>
+              <tr><td>平均比較次數</td><td>常考</td><td>畫比較樹：成功 = 圓圈層數總和 ÷ n；失敗 = 方框上方圓圈數總和 ÷ (n + 1)</td><td><a class="q-link" href="#q-ds-binary-search-05">例題</a> <a class="q-link" href="#q-ds-binary-search-09">例題</a></td></tr>
+              <tr><td>程式找錯、改寫邊界</td><td>常考</td><td>先判斷 r 包不包含，再逐行對照：初值、迴圈條件、兩個更新方向；mid 寫法看溢位</td><td><a class="q-link" href="#q-nycu-115-software-12">例題</a> <a class="q-link" href="#q-ds-binary-search-07">例題</a> <a class="q-link" href="#q-ds-binary-search-03">例題</a></td></tr>
+              <tr><td>單調條件上的二分（peak、單峰、實數根、答案）</td><td>常考</td><td>說明條件為何單調、哪一半一定有答案；寫出不變量；次數 = log₂(範圍 ÷ 精度)</td><td><a class="q-link" href="#q-nycu-112-software-23">例題</a> <a class="q-link" href="#q-nycu-113-software-ii-4">例題</a> <a class="q-link" href="#q-nycu-113-software-8-20">例題</a> <a class="q-link" href="#q-ds-binary-search-10">例題</a></td></tr>
+              <tr><td>正確性與終止性</td><td>偶爾</td><td>不變量「答案在 [l, r] 裡」是否維持；每輪範圍是否嚴格縮小；結束時剩幾個要再檢查</td><td><a class="q-link" href="#q-nycu-113-software-8-21">例題</a> <a class="q-link" href="#q-nycu-113-software-8-19">例題</a></td></tr>
+              <tr><td>重複元素、插入位置</td><td>偶爾</td><td>lower_bound = 第一個 ≥ x、upper_bound = 第一個 &gt; x；次數 = upper − lower</td><td><a class="q-link" href="#q-ds-binary-search-06">例題</a></td></tr>
+              <tr><td>前提與適用資料結構</td><td>偶爾</td><td>要排序、要能 O(1) 隨機存取；linked list 不適合</td><td><a class="q-link" href="#q-ds-binary-search-02">例題</a></td></tr>
+              <tr><td>二分插入排序</td><td>偶爾</td><td>比較 Σ⌈log₂(i + 1)⌉ = O(n log n)，搬移仍 n(n − 1)/2，總時間 O(n²)</td><td><a class="q-link" href="#q-ds-binary-search-08">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最壞比較次數是 log₂ n 或 ⌈log₂ n⌉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 ⌊log₂ n⌋ + 1 = ⌈log₂(n + 1)⌉。n = 8 要 4 次，n = 2000 要 11 次</span> <a class="q-link" href="#q-ccu-111-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> a[mid] &lt; x 時把 r 移到 mid − 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> a[mid] &lt; x 表示答案在右邊，要動的是 l = mid + 1；方向寫反會把答案那一半丟掉</span> <a class="q-link" href="#q-nycu-115-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 迴圈條件、r 初值、r 的更新可以各自選順手的寫法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先決定 [l, r] 或 [l, r)，三者要一致；半開配 r = mid − 1 會漏答案，配 while (l &lt;= r) 會死迴圈</span> <a class="q-link" href="#q-ds-binary-search-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> mid = (l + r) / 2 永遠安全</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> l + r 可能超過 int 上限而溢位；寫 l + (r − l) / 2</span> <a class="q-link" href="#q-ds-binary-search-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 二分搜尋找到的就是第一個 x</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有重複時只是「某一個」；要第一個用 lower_bound，或記下 ans 繼續往左</span> <a class="q-link" href="#q-ds-binary-search-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 失敗的平均比較次數也是除以 n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 失敗的終點是 n + 1 個方框，要除以 n + 1；次數是方框上方的圓圈數</span> <a class="q-link" href="#q-ds-binary-search-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用二分找插入位置，插入排序就變成 O(n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有比較變成 O(n log n)，搬移仍是 O(n²)，總時間 O(n²)</span> <a class="q-link" href="#q-ds-binary-search-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 資料沒排序就不能二分</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要一次比較能判斷「哪一半一定有答案」（單調條件）就能二分，例如找 peak</span> <a class="q-link" href="#q-nycu-112-software-23">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 排序好的 linked list 也能 O(log n) 二分</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 走到 mid 就要 O(n)，二分需要陣列的隨機存取</span> <a class="q-link" href="#q-ds-binary-search-02">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="binary-search"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz-core.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz/data-structures/binary-search.js?v=222255fd"></script>
+</body>
+</html>

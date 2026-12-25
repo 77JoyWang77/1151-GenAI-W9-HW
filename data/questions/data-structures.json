@@ -12664,7 +12664,8 @@
     {
       "id": "ds-sorting-summary-11",
       "topics": [
-        "sorting-summary"
+        "sorting-summary",
+        "radix-sort"
       ],
       "level": "exam",
       "type": "計算",
@@ -13073,6 +13074,584 @@
       "question": "n = 2m 個數排成 2, 1, 4, 3, 6, 5, …, 2m, 2m − 1（每兩個一組順序相反）。用 insertion sort 排序，比較次數與搬移次數各是 n 的什麼函數？selection sort 的比較次數呢？哪一個比較適合這種輸入？",
       "answer": "insertion：搬移 n/2 次、比較 3n/2 − 2 次；selection：比較 n(n − 1)/2 次；insertion 較適合",
       "explanation": "<p>逆序對只有每組內的 (2, 1)、(4, 3)…共 m = n/2 個，所以 insertion sort 搬移 <b>n/2</b> 次。</p><p>比較次數 = 逆序數 + (n − 1) − （key 一路搬到 a[0] 而沒有和「停下來的元素」比較的回合數）。每回合除了每次搬移各比較一次，停下時還要多比一次；只有 key 搬到最前面時沒有這次（j 變成 −1 由 <code>j &gt;= 0</code> 擋下）。這裡只有第 1 回合的 key = 1 會到 a[0]，所以比較 n/2 + (n − 1) − 1 = <b>3n/2 − 2</b> 次，是 O(n)。</p><p>selection sort 的比較次數和輸入無關，固定 <b>n(n − 1)/2</b>。程式驗算 n = 2, 4, …, 12：insertion 比較 1, 4, 7, 10, 13, 16 次、搬移 1～6 次；selection 比較 1, 6, 15, 28, 45, 66 次。</p><p>這種「每個元素離正確位置都很近」的輸入，insertion sort 是線性時間，最適合；這也是 quick sort 把小區間交給 insertion sort、shell sort 最後用 gap = 1 收尾的原因。</p>"
+    },
+    {
+      "id": "ds-radix-sort-01",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Counting sort 排序 n 個整數，每個整數都在 0～k − 1 之間。它的時間複雜度與額外空間依序是？",
+      "choices": [
+        "(A) O(n log n)；O(1)",
+        "(B) O(n)；O(k)",
+        "(C) O(n + k)；O(n + k)",
+        "(D) O(n + k)；O(1)"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>三個迴圈：計數掃 a 一次（n 次）、累加掃 count 一次（k − 1 次）、由後往前放又掃 a 一次（n 次），最後複製回去 n 次，合起來 <b>O(n + k)</b>。額外空間是 count 的 k 格加上輸出陣列 b 的 n 格，也是 <b>O(n + k)</b>。</p><ul><li>(A) 是比較排序的下界，counting sort 不做比較，不受它限制。</li><li>(B) 只寫 O(n) 忽略了 k：k 很大（例如 k = n²）時，光是清空、累加 count 就要 n² 步。</li><li>(D) counting sort 需要輸出陣列 b，不是 in-place。</li></ul>"
+    },
+    {
+      "id": "ds-radix-sort-02",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Counting sort 在累加之後，最後一個迴圈寫成 <code>for (i = n - 1; i &gt;= 0; i--)</code>，由後往前把 a[i] 放到 b[--count[a[i]]]。為什麼要由後往前？",
+      "choices": [
+        "(A) 由前往後放，結果會不是由小到大",
+        "(B) 為了讓相同的值保持原本的先後（穩定）",
+        "(C) 為了讓 count 陣列最後全部變回 0",
+        "(D) 由後往前比較快，可以省下一個 O(n) 的迴圈"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>累加後 count[v] 指向值 v 那一段的<b>最後一個位置 + 1</b>，每放一個就往前退一格，所以同一個值是從那一段的尾端往前填。由後往前掃 a 時，最後出現的 v 先放到最右邊、最先出現的 v 最後放到最左邊，相同值的先後和原本一樣，所以<b>穩定</b>。</p><p>若改成由前往後掃（其他不變），最先出現的 v 會被放到最右邊，相同值的順序整個反過來：結果還是由小到大，只是不穩定。所以 (A)(C) 錯；(D) 時間都是 O(n)，跟方向無關。穩定性正是 counting sort 能當 radix sort 每一趟的原因。</p>"
+    },
+    {
+      "id": "ds-radix-sort-03",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）用 LSD radix sort（基數 10）排序一群非負整數，下列哪些正確？",
+      "choices": [
+        "(A) 需要的趟數等於最大的那個數的位數",
+        "(B) 它是非比較式（non-comparison）的排序",
+        "(C) 第一趟依最高位分配",
+        "(D) 做完第 k 趟後，只看最低 k 位時已經由小到大",
+        "(E) 它是 in-place 排序，額外空間 O(1)"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對。趟數 = 最大數的位數 d；位數較少的數前面當作補 0，例如最大數 4 位時，7 當作 0007。</li><li>(B) 對。每一趟只看一位、依那一位分配，從頭到尾不比較兩個 key 的大小，所以不受 Ω(n log n) 的比較排序下界限制。</li><li>(C) 錯。LSD 是從<b>最低位</b>（個位）開始；從最高位開始的是 MSD radix sort，做法要遞迴處理每個 bucket。</li><li>(D) 對。第 k 趟用穩定排序，同一位數字相同的元素保持上一趟的先後，所以做完 k 趟，「最低 k 位」組成的數已經由小到大。</li><li>(E) 錯。不管 bucket 版或 counting 版，每一趟都要 O(n + r) 的額外空間（輸出陣列與 bucket），不是 in-place。</li></ul>"
+    },
+    {
+      "id": "ds-radix-sort-13",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Bucket sort 把 [0, 1) 之間的 n 個實數依值分到 n 個等寬的 bucket，每個 bucket 用 insertion sort 排好再依序串起來。下列敘述何者正確？",
+      "choices": [
+        "(A) 不論輸入如何，最差情況都是 O(n)",
+        "(B) 只能用在整數上",
+        "(C) 完全不需要比較，所以最差情況也突破 Ω(n log n)",
+        "(D) 資料均勻分布時期望時間是 O(n)，但全部擠進同一個 bucket 時會退化成 O(n²)"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>bucket sort 的期望時間 O(n) 依賴一個<b>機率假設</b>：資料在 [0, 1) 均勻分布，每個 bucket 平均只有 1 個元素，insertion sort 期望只要常數時間。</p><ul><li>(A) 錯：最差情況是所有資料擠進同一個 bucket，insertion sort 退化成 O(n²)。</li><li>(B) 錯：它對實數也能用，關鍵是分布，不是整數。</li><li>(C) 錯：一般的 bucket sort 要靠 bucket 內部的比較排序，不是完全不比較；它的 O(n) 是平均（期望），不是最差保證。</li><li>(D) 對。期望時間的完整分析在演算法科的 Counting Sort and Bucket Sort 計數排序與桶排序（籌備中）。</li></ul>"
+    },
+    {
+      "id": "ds-radix-sort-04",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 counting sort（k = 5）排序<pre>a = 4 1 3 4 0 1 4 2 1</pre>（索引 0～8）。<br>(1) 計數後、累加後的 count[0..4] 各是多少？<br>(2) 最後一個迴圈由後往前放，a[0]、a[3]、a[6] 這三個 4 分別放到 b 的哪個位置？<br>(3) 全部放完後 count[0..4] 變成多少，代表什麼？",
+      "answer": "(1) 計數 [1, 3, 1, 1, 3]，累加 [1, 4, 5, 6, 9]；(2) a[0] → b[6]、a[3] → b[7]、a[6] → b[8]；(3) [0, 1, 4, 5, 6]，是每個值第一個的位置",
+      "explanation": "<p><b>(1)</b> 值 0 出現 1 次、1 出現 3 次、2、3 各 1 次、4 出現 3 次：count = [1, 3, 1, 1, 3]。累加：count[v] += count[v − 1]，得 [1, 4, 5, 6, 9]，例如 count[3] = 6 表示值 ≤ 3 的有 6 個，所以值 4 佔 b[6..8]。</p><p><b>(2)</b> 由後往前掃：先遇到 a[6] = 4，count[4] 從 9 減成 8，放到 <b>b[8]</b>；接著 a[3] = 4 → count[4] = 7，放到 <b>b[7]</b>；最後 a[0] = 4 → <b>b[6]</b>。三個 4 在 b 裡的順序是 a[0]、a[3]、a[6]，和原本一樣，這就是穩定。</p><div class=\"table-scroll\"><table><tr><th>i（由後往前）</th><th>a[i]</th><th>放到</th></tr><tr><td>8</td><td>1</td><td>b[3]</td></tr><tr><td>7</td><td>2</td><td>b[4]</td></tr><tr><td>6</td><td>4</td><td>b[8]</td></tr><tr><td>5</td><td>1</td><td>b[2]</td></tr><tr><td>4</td><td>0</td><td>b[0]</td></tr><tr><td>3</td><td>4</td><td>b[7]</td></tr><tr><td>2</td><td>3</td><td>b[5]</td></tr><tr><td>1</td><td>1</td><td>b[1]</td></tr><tr><td>0</td><td>4</td><td>b[6]</td></tr></table></div><p><b>(3)</b> 每個值 v 被放了 count 次，每放一次減 1，最後 count[v] 退到那一段的<b>開頭</b>：[0, 1, 4, 5, 6]，也就是累加前的「值 &lt; v 的個數」。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-05",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 LSD radix sort（基數 10，每一趟用穩定的 bucket 分配）排序<pre>523 18 307 940 61 275 812 9 436 150</pre>寫出每一趟結束後的序列。第 2 趟結束後，第 4 個元素是什麼？",
+      "answer": "第 1 趟：940 150 61 812 523 275 436 307 18 9；第 2 趟：307 9 812 18 523 436 940 150 61 275；第 3 趟：9 18 61 150 275 307 436 523 812 940；第 2 趟後第 4 個是 18",
+      "explanation": "<p>最大數 940 是 3 位數，共 3 趟；18、61、9 都當作 018、061、009。</p><div class=\"table-scroll\"><table><tr><th>趟</th><th>看哪一位</th><th>結束後的序列</th></tr><tr><td>1</td><td>個位</td><td>940 150 | 61 | 812 | 523 | 275 | 436 | 307 | 18 | 9</td></tr><tr><td>2</td><td>十位</td><td>307 9 | 812 18 | 523 | 436 | 940 | 150 | 61 | 275</td></tr><tr><td>3</td><td>百位</td><td>9 18 61 | 150 | 275 | 307 | 436 | 523 | 812 | 940</td></tr></table></div><p>（| 是 bucket 的分界，空的 bucket 省略。）</p><ul><li>第 2 趟十位是 0 的有 307、9（009），順序照第 1 趟：307 在 9 前面；十位 1 的 812、18 也照第 1 趟的先後。</li><li>第 2 趟後第 4 個是 <b>18</b>。常見錯誤是第 2 趟把 9 放到 307 前面（覺得 9 比較小），那就是在 bucket 裡偷偷比較，不是穩定分配。</li></ul><p>（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-06",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把每個數寫成 4 進位（每 2 個位元一位），用基數 r = 4 的 LSD radix sort 排序<pre>45 12 59 7 33 20 50 26</pre>(1) 需要幾趟？(2) 寫出每一趟結束後的序列（十進位）。",
+      "answer": "(1) 3 趟；(2) 12 20 45 33 50 26 59 7 → 33 50 20 7 26 59 12 45 → 7 12 20 26 33 45 50 59",
+      "explanation": "<p>最大 59 = 323<sub>4</sub>（4² = 16，59 = 3·16 + 2·4 + 3），共 3 位，要 <b>3 趟</b>。也可以看成 6 位元的 key，每趟取 2 個位元：⌈6 / 2⌉ = 3。</p><div class=\"table-scroll\"><table><tr><th>數</th><th>45</th><th>12</th><th>59</th><th>7</th><th>33</th><th>20</th><th>50</th><th>26</th></tr><tr><td>4 進位</td><td>231</td><td>030</td><td>323</td><td>013</td><td>201</td><td>110</td><td>302</td><td>122</td></tr></table></div><div class=\"table-scroll\"><table><tr><th>趟</th><th>看的位（權重）</th><th>結束後的序列</th></tr><tr><td>1</td><td>最低位（1）</td><td>12 20 | 45 33 50 26 | 59 7（位值 0、1、2、3）</td></tr><tr><td>2</td><td>中間位（4）</td><td>33 50 | 20 7 26 | 59 12 | 45</td></tr><tr><td>3</td><td>最高位（16）</td><td>7 12 | 20 26 | 33 45 | 50 59</td></tr></table></div><p>位值的算法：第 p 趟取 ⌊x / 4<sup>p</sup>⌋ mod 4，等於 (x &gt;&gt; 2p) &amp; 3。例如第 2 趟 45：⌊45 / 4⌋ mod 4 = 11 mod 4 = 3。基數換成 2 的冪時，除法和 mod 都能換成位移和 AND，這是實務上常用 2<sup>g</sup> 當基數的原因。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-07",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某人實作 LSD radix sort（基數 10）時，每一趟分配把元素插到 bucket 的<b>最前面</b>（而不是接在尾端），收集時仍依 bucket 0～9、每個 bucket 由前往後倒回。對<pre>53 41 57 46 42</pre>排序，最後的結果是？",
+      "choices": [
+        "(A) 41 42 46 53 57",
+        "(B) 41 42 53 46 57",
+        "(C) 46 42 41 57 53",
+        "(D) 57 53 46 42 41"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>插到最前面等於每一趟都把同一個 bucket 裡的先後<b>反過來</b>，是不穩定的。</p><ul><li>第 1 趟（個位）：個位 1、2、3、6、7 各只有一個數，沒有衝突：41 42 53 46 57。</li><li>第 2 趟（十位）：依序處理 41、42、53、46、57。bucket 4 先放 41，42 插到前面變 [42, 41]，46 再插到前面變 [46, 42, 41]；bucket 5 變 [57, 53]。收集得 <b>46 42 41 57 53</b>。</li></ul><p>第 1 趟已經把個位排好（41 &lt; 42 &lt; 46），第 2 趟卻把十位相同的元素順序反過來，低位的成果被破壞，結果沒有排好。用正確的穩定版會得到 41 42 46 53 57，也就是 (A)。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-08",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 MSD radix sort（基數 10，先看百位；每個 bucket 若有 2 個以上的元素就遞迴看下一位，分配時保持原本先後）排序<pre>331 125 362 147 318 120 356</pre>(1) 依百位分配後，各 bucket 的內容是什麼？(2) bucket 3 接著依十位分成哪幾個 bucket？(3) 和 LSD 的第 1 趟結果比較，兩者有什麼不同？",
+      "answer": "(1) bucket 1：125 147 120；bucket 3：331 362 318 356；(2) 十位 1：318、十位 3：331、十位 5：356、十位 6：362；(3) LSD 第 1 趟是 120 331 362 125 356 147 318",
+      "explanation": "<p><b>(1)</b> 百位 1：125、147、120；百位 3：331、362、318、356（保持輸入的先後）。這時整個陣列是 125 147 120 | 331 362 318 356，<b>bucket 之間</b>已經排好，bucket 裡面還沒有。</p><p><b>(2)</b> bucket 3 依十位：3 → 331，6 → 362，1 → 318，5 → 356。分成十位 1：318、十位 3：331、十位 5：356、十位 6：362，每個 bucket 都只剩 1 個元素，遞迴停止。bucket 1 依十位：2 → 125、120，4 → 147；十位 2 的 bucket 還有兩個，再依個位分成 120、125。最後結果 120 125 147 318 331 356 362。</p><p><b>(3)</b> LSD 第 1 趟看個位，得到 120 331 362 125 356 147 318，看起來比原本更亂，要做完全部 3 趟才排好；MSD 每做一層，就有一部分（bucket 之間）的順序確定了，而且元素少的 bucket 可以提早停止。代價是 MSD 要遞迴、管理很多小 bucket。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-09",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "有 n = 2<sup>20</sup> 個 32 位元的無號整數要用 LSD radix sort 排序，每一趟取 g 個位元（基數 r = 2<sup>g</sup>），每一趟用 counting sort，成本估計為 n + r 個基本運算。<br>(1) 寫出總成本與 g 的關係。<br>(2) 分別計算 g = 4、8、16、32 的趟數與總成本。<br>(3) 哪一個最好？為什麼 g 太小或太大都不好？",
+      "answer": "(1) ⌈32 / g⌉ · (2<sup>20</sup> + 2<sup>g</sup>)；(2) g = 4：8 趟、8,388,736；g = 8：4 趟、4,195,328；g = 16：2 趟、2,228,224；g = 32：1 趟、約 4.3 × 10<sup>9</sup>；(3) g = 16 最好",
+      "explanation": "<p><b>(1)</b> b = 32 位元切成 ⌈32 / g⌉ 段，每段一趟，每趟 counting sort 成本 n + 2<sup>g</sup>：總成本 ⌈32 / g⌉ · (2<sup>20</sup> + 2<sup>g</sup>)。</p><p><b>(2)</b></p><div class=\"table-scroll\"><table><tr><th>g</th><th>基數 r</th><th>趟數</th><th>總成本</th></tr><tr><td>4</td><td>16</td><td>8</td><td>8 × (1,048,576 + 16) = 8,388,736</td></tr><tr><td>8</td><td>256</td><td>4</td><td>4 × (1,048,576 + 256) = 4,195,328</td></tr><tr><td>16</td><td>65,536</td><td>2</td><td>2 × (1,048,576 + 65,536) = 2,228,224</td></tr><tr><td>32</td><td>2<sup>32</sup></td><td>1</td><td>1,048,576 + 4,294,967,296 ≈ 4.3 × 10<sup>9</sup></td></tr></table></div><p><b>(3)</b> g = 16 最好，約是 g = 8 的一半。g 太小：趟數多，每一趟都要掃過全部 n 個元素；g 太大：count 陣列 2<sup>g</sup> 格遠大於 n，清空與累加反而是主要成本（g = 32 就是直接做 counting sort，要 2<sup>32</sup> 格）。經驗法則是讓 2<sup>g</sup> 和 n 同一個量級，也就是 g ≈ log₂n = 20 附近、又能整除或接近整除 32 的值，此時總成本 O((b / log n) · n)。在 1～32 之間逐一計算，g = 16 確實是最小的。（程式驗算。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-10",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）把 counting sort 的最後一個迴圈改成<b>由前往後</b>：<code>for (i = 0; i &lt; n; i++) b[--count[a[i]]] = a[i];</code>，其他不變。下列哪些正確？",
+      "choices": [
+        "(A) 單獨使用時，輸出仍然是由小到大排好的",
+        "(B) 它仍然是穩定排序",
+        "(C) 如果拿它當 LSD radix sort 每一趟的排序，最後結果可能是錯的",
+        "(D) 時間複雜度仍是 O(n + k)",
+        "(E) 不管怎麼改，由前往後掃的 counting sort 都不可能穩定"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對。每個值 v 仍然放在 b[count[v − 1]..count[v] − 1] 那一段，整體是由小到大，只是同一段裡的順序反了。例如 3<sub>a</sub> 1<sub>a</sub> 3<sub>b</sub> 0 1<sub>b</sub> 2 會得到 0 1<sub>b</sub> 1<sub>a</sub> 2 3<sub>b</sub> 3<sub>a</sub>。</li><li>(B) 錯。相同值的先後顛倒，所以不穩定。</li><li>(C) 對。LSD radix sort 每一趟都要穩定。以 12 21 11 22 為例：個位一趟（反向）得 11 21 22 12；十位一趟再反向，得 12 11 22 21，沒有排好。</li><li>(D) 對。時間仍是 n + k + n，只是迴圈方向不同。</li><li>(E) 錯。只要把累加後的 count 改成「每段的起點」（count[v] = 值 &lt; v 的個數），並用 b[count[a[i]]++] = a[i] 由前往後放，就又是穩定的；由前往後還是由後往前，要和 count 代表起點還是終點配對。</li></ul><p>（反例都用程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-11",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "n 個整數的範圍是 0～n² − 1。<br>(1) 直接用 counting sort、用基數 10 的 radix sort、用基數 n 的 radix sort，時間各是多少？<br>(2) n = 6 時，對<pre>35 7 22 0 13 30</pre>用基數 6 的 LSD radix sort，寫出每一趟結束後的序列。",
+      "answer": "(1) counting sort O(n²)；基數 10：O(n log n)；基數 n：2 趟、O(n)；(2) 第 1 趟 0 30 7 13 22 35，第 2 趟 0 7 13 22 30 35",
+      "explanation": "<p><b>(1)</b></p><ul><li>Counting sort：k = n²，O(n + n²) = <b>O(n²)</b>，count 陣列太大。</li><li>基數 10：位數 d = log₁₀(n²) = 2 log₁₀n，每趟 O(n + 10)，總共 <b>O(n log n)</b>，沒有比比較排序快。</li><li>基數 n：任何 0～n² − 1 的數寫成 n 進位最多 2 位（x = q·n + r，q、r 都在 0～n − 1），<b>2 趟</b>，每趟 O(n + n)，總共 <b>O(n)</b>。</li></ul><p><b>(2)</b> 每個數寫成 (⌊x / 6⌋, x mod 6)：35 = (5, 5)、7 = (1, 1)、22 = (3, 4)、0 = (0, 0)、13 = (2, 1)、30 = (5, 0)。</p><div class=\"table-scroll\"><table><tr><th>趟</th><th>看的位</th><th>結束後的序列</th></tr><tr><td>1</td><td>x mod 6</td><td>0 30 | 7 13 | 22 | 35（位值 0、1、4、5）</td></tr><tr><td>2</td><td>⌊x / 6⌋</td><td>0 | 7 | 13 | 22 | 30 35</td></tr></table></div><p>第 2 趟 30 和 35 的高位都是 5，照第 1 趟的先後（30 在前），結果正確。同理範圍 0～n<sup>c</sup> − 1 用基數 n 要 c 趟，時間 O(cn)。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-radix-sort-12",
+      "topics": [
+        "radix-sort"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 LSD radix sort 排序下列長度都是 3 的字串（字母順序 a &lt; b &lt; c），每一趟依某一個位置的字元做穩定分配：<pre>cab abc bca bab cba acb bac</pre>(1) 第一趟看哪個位置？(2) 寫出每一趟結束後的序列。(3) 若字串長度不一樣（例如再加入 \"ab\"），要怎麼處理？",
+      "answer": "(1) 最後一個字元；(2) bca cba cab bab acb abc bac → cab bab bac cba abc bca acb → abc acb bab bac bca cab cba；(3) 短字串在右邊補一個比所有字母都小的字元",
+      "explanation": "<p><b>(1)</b> LSD 從最不重要的位置開始，字串的字典順序由左往右比，所以最不重要的是<b>最右邊</b>的字元（第 3 個）。</p><p><b>(2)</b></p><div class=\"table-scroll\"><table><tr><th>趟</th><th>看第幾個字元</th><th>結束後的序列</th></tr><tr><td>1</td><td>第 3 個</td><td>bca cba | cab bab | acb abc bac</td></tr><tr><td>2</td><td>第 2 個</td><td>cab bab bac | cba abc | bca acb</td></tr><tr><td>3</td><td>第 1 個</td><td>abc acb | bab bac bca | cab cba</td></tr></table></div><p>例如第 2 趟中間字元是 a 的有 cab、bab、bac，順序照第 1 趟（cab、bab 在 bucket a，bac 在 bucket c）。</p><p><b>(3)</b> 字典順序裡 \"ab\" &lt; \"abc\"，所以短字串要在<b>右邊</b>補一個比所有字母都小的字元（例如空字元），當作 \"ab␀\"，讓它在最後一趟之前一直排在同前綴的字串前面。補在左邊會變成像數字一樣比長度，結果不是字典順序。另一個做法是先依長度分組，或改用 MSD 從左邊開始。（程式模擬驗證。）</p>"
+    },
+    {
+      "id": "ds-heap-sort-01",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>用 heap sort 把陣列<b>原地</b>排成<b>遞增</b>（由小到大），第一階段要建哪一種 heap？第二階段每回合取出的值放在哪裡？</p>",
+      "choices": [
+        "(A) min heap；每回合取出的最小值放到陣列最前面",
+        "(B) max heap；每回合取出的最大值和 heap 的最後一格交換",
+        "(C) min heap；每回合取出的最小值和 heap 的最後一格交換",
+        "(D) max heap；每回合取出的最大值依序寫進另一個陣列"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>遞增排序時，最大的數要放在陣列最後面。max heap 的根就是最大值，把它和 <b>heap 的最後一格</b>交換，最大值就落在最終位置，heap 同時縮小一格，空出來的那格剛好拿來放排好的數，所以不需要另開陣列。</p><ul><li>(A)(C) 用 min heap 每次取出最小值，要放到陣列最前面，但最前面就是 heap 的根，會撞在一起；min heap 原地做出來的是<b>遞減</b>。</li><li>(D) 另開陣列可以排，但就不是 in-place，額外空間變 O(n)。</li></ul>"
+    },
+    {
+      "id": "ds-heap-sort-02",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）關於標準陣列實作的 heap sort，下列哪些正確？</p>",
+      "choices": [
+        "(A) 最差時間是 O(n log n)",
+        "(B) 額外空間是 O(n)",
+        "(C) 是穩定排序",
+        "(D) 輸入已經遞增排好時，只要 O(n)",
+        "(E) 不屬於 divide and conquer"
+      ],
+      "answer": "(A)(E)",
+      "explanation": "<ul><li>(A) 對：建 heap O(n)，之後 n − 1 回合各一次 siftDown，每次最多 ⌊log₂n⌋ 層，總共 O(n log n)，和輸入無關。</li><li>(B) 錯：只在原陣列裡交換，siftDown 用迴圈寫，額外空間 <b>O(1)</b>。O(n) 額外空間的是 merge sort。</li><li>(C) 錯：根和尾端交換是遠距離交換，相同的 key 會換順序，<b>不穩定</b>（反例 5a 5b 3 排完變 3 5b 5a）。</li><li>(D) 錯：已排序的輸入（遞增）反而要建 heap 時大量往下沉，排序階段每回合也要沉到底附近，仍是 Θ(n log n)。</li><li>(E) 對：heap sort 沒有「切成子問題、遞迴、合併」的結構，它是用 heap 加速的 selection sort，不屬於 divide and conquer。</li></ul>"
+    },
+    {
+      "id": "ds-heap-sort-03",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>把 heap sort 改成用 C 陣列 <code>a[0..n−1]</code>（索引從 0 開始）。請填：a[i] 的左子節點索引 ＿＿、右子節點索引 ＿＿、父節點索引 ＿＿；n = 10 時，建 heap 要從索引 ＿＿ 開始往前做 siftDown。</p>",
+      "answer": "左 2i + 1、右 2i + 2、父 ⌊(i − 1) / 2⌋；從索引 4 開始",
+      "explanation": "<p>索引從 0 開始時，整體往左移一格：從 1 起算的 j = i + 1，左子 2j 換回 0 起算就是 2j − 1 = 2i + 1，右子 2i + 2，父節點 ⌊(i − 1) / 2⌋。</p><p>最後一個內部節點：1 起算是 ⌊n/2⌋ = 5，換成 0 起算是 5 − 1 = <b>4</b>（也就是 n/2 − 1）。驗證：a[4] 的左子是 2·4 + 1 = 9 = n − 1，正好是最後一個元素；a[5] 的左子 11 已經超出範圍，是葉子。</p><p>常見錯誤：照搬 1 起算的 2i、2i + 1，會讓 a[0] 的左子變成自己（2·0 = 0）。</p>"
+    },
+    {
+      "id": "ds-heap-sort-04",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>用 heap sort 把 <code>12, 35, 7, 40, 18, 29, 3, 22</code> 排成遞增（a[1..8]，第一階段用由下往上的 build heap）。寫出 (a) 第一階段結束時的陣列 (b) 第 1 回合結束時的陣列 (c) 第 2 回合結束時的陣列（都要寫整個 a[1..8]）。</p>",
+      "answer": "(a) 40 35 29 22 18 7 3 12 (b) 35 22 29 12 18 7 3 40 (c) 29 22 7 12 18 3 35 40",
+      "explanation": "<p><b>(a) 由下往上建 heap</b>：從 i = ⌊8/2⌋ = 4 往前做 siftDown。</p><div class=\"table-scroll\"><table><thead><tr><th>i</th><th>動作</th><th>陣列</th></tr></thead><tbody><tr><td>4（40）</td><td>唯一的子 22 比較小，不動</td><td>12 35 7 40 18 29 3 22</td></tr><tr><td>3（7）</td><td>子 29、3，和 29 換</td><td>12 35 29 40 18 7 3 22</td></tr><tr><td>2（35）</td><td>子 40、18，和 40 換；35 再和子 22 比，不動</td><td>12 40 29 35 18 7 3 22</td></tr><tr><td>1（12）</td><td>和 40 換 → 和 35 換 → 和 22 換</td><td>40 35 29 22 18 7 3 12</td></tr></tbody></table></div><p><b>(b)</b> 根 40 和 a[8] = 12 交換，heap 剩 a[1..7]；12 往下沉：子 35、29 挑 35 換，再和子 22、18 挑 22 換，到葉子停。得到 <b>35 22 29 12 18 7 3 | 40</b>。</p><p><b>(c)</b> 根 35 和 a[7] = 3 交換，heap 剩 a[1..6]；3 往下沉：子 22、29 挑 29 換，再和唯一的子 7 換。得到 <b>29 22 7 12 18 3 | 35 40</b>。</p><p>易錯：寫答案時只寫 heap 的部分，漏掉已排好的尾端；題目問的是整個陣列。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-heap-sort-05",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>四筆資料的 key 依序是 <code>3, 5a, 5b, 1</code>（5a、5b 的 key 都是 5，字母只標原本的先後）。用頁面上的 heap sort（a[1..4]，max heap，由下往上建）排成遞增，寫出建 heap 後與每回合結束的陣列，並判斷 5a、5b 的相對順序有沒有被保持。</p>",
+      "answer": "建 heap：5a 3 5b 1；第 1 回合：5b 3 1 | 5a；第 2 回合：3 1 | 5b 5a；第 3 回合：1 | 3 5b 5a。5b 跑到 5a 前面，不穩定",
+      "explanation": "<ul><li><b>建 heap</b>：i = 2 的 3 只有子 1，不動；i = 1 的 3 有子 5a、5b，兩者相等時程式的 <code>a[c + 1] &gt; a[c]</code> 不成立，選左子 5a 交換 → <b>5a 3 5b 1</b>。</li><li><b>第 1 回合</b>：5a 和 a[4] = 1 交換，1 往下沉：子 3、5b 挑 5b 換 → 5b 3 1 | 5a。</li><li><b>第 2 回合</b>：5b 和 a[3] = 1 交換，1 和子 3 換 → 3 1 | 5b 5a。</li><li><b>第 3 回合</b>：3 和 1 交換 → 1 | 3 5b 5a。</li></ul><p>原本 5a 在 5b 前面，排完變成 <b>5b 在 5a 前面</b>，所以 heap sort 不穩定。原因是「根和尾端交換」把 5a 一口氣丟到最後面，跳過了中間的 5b。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-heap-sort-06",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>用頁面上的 <code>siftDown</code>（有兩個子節點時先比一次挑較大的，再拿父節點和較大的子比一次；只有一個子節點時只比一次）對 <code>a[1..7] = 1, 2, 3, 4, 5, 6, 7</code> 做由下往上的 build heap。總共做了幾次 key 的比較？幾次交換？結果是什麼？</p>",
+      "answer": "比較 8 次、交換 4 次；結果 7 5 6 4 2 1 3",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>i</th><th>過程</th><th>比較</th><th>交換</th><th>陣列</th></tr></thead><tbody><tr><td>3（3）</td><td>子 6、7 比一次挑 7；3 &lt; 7 換，到葉子</td><td>2</td><td>1</td><td>1 2 7 4 5 6 3</td></tr><tr><td>2（2）</td><td>子 4、5 挑 5；2 &lt; 5 換，到葉子</td><td>2</td><td>1</td><td>1 5 7 4 2 6 3</td></tr><tr><td>1（1）</td><td>子 5、7 挑 7，換；在位置 3 再比子 6、3 挑 6，換</td><td>4</td><td>2</td><td>7 5 6 4 2 1 3</td></tr></tbody></table></div><p>合計比較 <b>8</b> 次、交換 <b>4</b> 次。n = 7 時由下往上建 heap 的交換次數上限是 1·2 + 2·1 = 4（根最多沉 2 層、第二層 2 個節點各最多 1 層），遞增輸入剛好達到上限；比較次數最多是交換上限的 2 倍 = 8，也剛好達到，這是 O(n) 的由來。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-heap-sort-07",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>對 <code>10, 20, 30, 40, 50, 60, 70</code> 分別用 (1) 由下往上 build heap (2) 從空 heap 逐一 insert 建成 max heap，再各做 heap sort 的第 1 回合。寫出兩種做法建好的 heap 與第 1 回合結束時的陣列。</p>",
+      "answer": "(1) 由下往上：70 50 60 40 20 10 30；第 1 回合：60 50 30 40 20 10 | 70。(2) 逐一插入：70 40 60 10 30 20 50；第 1 回合：60 40 50 10 30 20 | 70",
+      "explanation": "<p><b>(1) 由下往上</b>：i = 3 的 30 和子 70 換 → 10 20 70 40 50 60 30；i = 2 的 20 和子 50 換 → 10 50 70 40 20 60 30；i = 1 的 10 和 70 換、再和 60 換 → <b>70 50 60 40 20 10 30</b>。第 1 回合：70 和 30 交換，30 往下沉和 60 換，再和唯一的子 10 比，不動 → <b>60 50 30 40 20 10 | 70</b>。</p><p><b>(2) 逐一插入</b>：每個新數都比前面的大，都會一路浮到根：<br>10 → 20 10 → 30 10 20 → 40 30 20 10 → 50 40 20 10 30 → 60 40 50 10 30 20 → <b>70 40 60 10 30 20 50</b>。第 1 回合：70 和 50 交換，50 往下沉，子 40、60 挑 60 換，再和唯一的子 20 比，不動 → <b>60 40 50 10 30 20 | 70</b>。</p><p>兩種建法得到的 heap 都合法，但<b>長得不一樣</b>，之後每一回合的陣列也跟著不同。考題說「heap sort」或「convert the array into a heap」時，預設用由下往上；選項裡常同時放兩種結果當陷阱。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-heap-sort-08",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）對 n 個數做標準的 heap sort（max heap、由下往上建 heap、頁面上的 siftDown），下列哪些正確？</p>",
+      "choices": [
+        "(A) 輸入已經遞減排好時，建 heap 階段不需要任何交換",
+        "(B) 承 (A)，所以遞減輸入的 heap sort 總時間是 O(n)",
+        "(C) n 個 key 全部相同時，總比較次數是 O(n)",
+        "(D) key 都相異時，最好情況仍是 Θ(n log n)"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：遞減的陣列每個父節點都 ≥ 子節點，本身就是 max heap，siftDown 每次都在第一層就停，交換 0 次（比較仍要做）。</li><li>(B) 錯：省掉的只有建 heap 的 O(n)。排序階段每回合換上來的是 heap 最後一格的小數，仍要往下沉約 log₂ 層，總共 Θ(n log n)。程式驗算 n = 1024：遞減輸入比較 16,407 次，遞增輸入 18,060 次，同一個量級（n log₂n ≈ 10,240）。</li><li>(C) 對：全部相同時，siftDown 的 <code>a[i] &gt;= a[c]</code> 第一次就成立，每次最多比 2 次就停，總比較次數 ≤ 3n（n = 1024 時是 3,066 次），是 O(n)。所以「最好情況 Θ(n log n)」要加上「key 都相異」的前提。</li><li>(D) 對：key 相異時可以證明任何輸入都要 Ω(n log n) 次比較（換到根的元素平均要沉回接近底層），所以最好、平均、最差同階。</li></ul>"
+    },
+    {
+      "id": "ds-heap-sort-09",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>有 n 個數，只想<b>由大到小依序輸出最大的 k 個</b>（1 ≤ k ≤ n）。用 heap sort 的流程：先由下往上建 max heap，再只跑 k 回合。(a) 總時間用 n、k 表示是多少？(b) k = ⌈n / log₂n⌉ 時是多少？(c) 和「整個排好再取後 k 個」比較，k 多小時才有明顯好處？</p>",
+      "answer": "(a) O(n + k log n) (b) O(n) (c) k = o(n) 時（例如 k = O(n / log n)）有好處；k = Θ(n) 時一樣是 Θ(n log n)",
+      "explanation": "<p><b>(a)</b> 建 heap O(n)；每回合一次交換加一次 siftDown，heap 大小 ≤ n，最多沉 ⌊log₂n⌋ 層，k 回合共 O(k log n)。總共 <b>O(n + k log n)</b>。</p><p><b>(b)</b> k log n = (n / log n) · log n = n，所以總時間 O(n) + O(n) = <b>O(n)</b>，和只建 heap 同階。</p><p><b>(c)</b> 整個排好是 Θ(n log n)。只跑 k 回合的 O(n + k log n) 要明顯小於 n log n，k 必須是 o(n)；k 到 n / log n 以下時直接是線性。k = n/2 這種 Θ(n) 的量，k log n 仍是 Θ(n log n)，沒有改善量級。</p><p>這就是 heap sort 比 merge sort 多出來的好處：merge sort 要等到最後一層合併才知道最大值，heap sort 每一回合都吐出一個「目前最大」。</p>"
+    },
+    {
+      "id": "ds-heap-sort-10",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>下面是 a[1..n] 的 heap sort，<code>siftDown(a, i, size)</code> 表示在 a[1..size] 中把 a[i] 往下沉。</p><pre class=\"code\">void heapSort(int a[], int n) {\n  buildHeap(a, n);\n  for (int i = ___(1)___; ___(2)___; i--) {\n    swap(&amp;a[1], ___(3)___);\n    siftDown(a, 1, ___(4)___);\n  }\n}</pre><p>(a) 填入 (1)～(4)。(b) 如果把 (4) 寫成 <code>i</code>，用 max heap <code>9 7 8 3 5 6 4</code> 跑第一回合會得到什麼？錯在哪裡？</p>",
+      "answer": "(a) (1) n (2) i >= 2 (3) &a[i] (4) i - 1。(b) 得到 8 7 9 3 5 6 4，剛放到 a[7] 的 9 又被換回 heap 裡",
+      "explanation": "<p><b>(a)</b> i 代表「目前 heap 的最後一格」，從 n 開始；只剩 1 個元素時不用再做，所以條件是 <code>i &gt;= 2</code>（共 n − 1 回合）。每回合把根和 a[i] 交換（<code>&amp;a[i]</code>），heap 縮成 a[1..i − 1]，所以 siftDown 的 size 是 <code>i - 1</code>。</p><p><b>(b)</b> 交換後是 4 7 8 3 5 6 9，如果 size 寫 i = 7，a[7] = 9 仍被當成 heap 的一部分：4 和子 7、8 挑 8 換 → 8 7 4 3 5 6 9；4 在位置 3 的子是 a[6] = 6 和 a[7] = 9，挑 9 換 → <b>8 7 9 3 5 6 4</b>。剛排好的最大值 9 被拉回 heap 中間，結果錯誤。（已用程式驗算。）</p><p>易錯：迴圈寫成 <code>i &gt;= 1</code> 不會錯但多做一次沒意義的交換；寫成 <code>i &gt; 2</code> 會少做最後一回合，a[1]、a[2] 可能沒排好。</p>"
+    },
+    {
+      "id": "ds-heap-sort-11",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>（複選）比較 quick sort、merge sort、heap sort（都用標準陣列實作），下列哪些正確？</p>",
+      "choices": [
+        "(A) 三者之中，只有 heap sort 同時保證最差 O(n log n) 而且只用 O(1) 額外空間",
+        "(B) heap sort 的最差情況比 quick sort 好，所以實務上通常也跑得比 quick sort 快",
+        "(C) 有些標準函式庫的排序平常用 quick sort，遞迴太深時改用 heap sort，以保證最差 O(n log n)",
+        "(D) heap sort 用在 linked list 上和用在陣列上一樣有效率",
+        "(E) merge sort 是穩定的，heap sort 不是"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<ul><li>(A) 對：quick sort 最差 O(n²)；merge sort 要 O(n) 暫存陣列；只有 heap sort 同時保證最差 O(n log n) 和 O(1) 額外空間。</li><li>(B) 錯：實務上 heap sort 通常<b>比 quick sort 慢</b>。siftDown 在 a[i] 和 a[2i] 之間跳，越往下跳越遠，快取命中率差；quick sort 的 partition 是循序掃描，常數小。</li><li>(C) 對：這就是 introsort（例如 C++ <code>std::sort</code> 的常見實作）：平常用 quick sort，遞迴深度超過約 2 log₂n 時改用 heap sort，保住最差 O(n log n)。</li><li>(D) 錯：heap sort 要靠索引 i、2i、2i + 1 直接跳到父子節點，linked list 做不到隨機存取，效率會大幅下降；串列排序常用 merge sort。</li><li>(E) 對：merge sort 合併時相等取左邊，穩定；heap sort 不穩定。</li></ul>"
+    },
+    {
+      "id": "ds-heap-sort-12",
+      "topics": [
+        "heap-sort"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>把 heap sort 改成用 <b>min heap</b>（siftDown 改成和較小的子節點比、父 ≤ 子就停），其他流程不變：由下往上建 heap，每回合把根和 heap 最後一格交換再往下沉。對 <code>26, 5, 77, 1, 61, 11, 59, 15, 48, 19</code>（a[1..10]）寫出 (a) 建好的 min heap (b) 第 2 回合結束時的陣列 (c) 最後排出來是遞增還是遞減？</p>",
+      "answer": "(a) 1 5 11 15 19 77 59 26 48 61 (b) 11 15 48 26 19 77 59 61 | 5 1 (c) 遞減",
+      "explanation": "<p><b>(a)</b> 從 i = 5 往前：i = 5 的 61 和子 19 換；i = 4 的 1 已比子 15、48 小，不動；i = 3 的 77 和較小的子 11 換；i = 2 的 5 比子 1、19 中較小的 1 大，換，5 再和子 15、48 比，不動；i = 1 的 26 和較小的子 1 換、再和 5 換、再和 15 換。得到 <b>1 5 11 15 19 77 59 26 48 61</b>。</p><p><b>(b)</b> 第 1 回合：根 1 和 a[10] = 61 交換，61 往下沉（和 5 換、和 15 換、和 26 換）→ 5 15 11 26 19 77 59 61 48 | 1。第 2 回合：根 5 和 a[9] = 48 交換，48 往下沉（和 11 換、子 77、59 都比 48 大，停）→ <b>11 15 48 26 19 77 59 61 | 5 1</b>。</p><p><b>(c)</b> 每回合把<b>最小值</b>放到 heap 的最後一格，最小的放在最後面，所以結果是<b>遞減</b>。要遞增就用 max heap。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "ds-binary-search-01",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "在 100 個已由小到大排好的整數中做 binary search（每一輪拿 x 和 a[mid] 比較一次，算 1 次比較），最壞情況需要比較幾次？",
+      "choices": [
+        "(A) 6",
+        "(B) 7",
+        "(C) 10",
+        "(D) 50"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>最壞比較次數是 ⌊log₂ n⌋ + 1。2<sup>6</sup> = 64 ≤ 100 &lt; 128 = 2<sup>7</sup>，所以 ⌊log₂ 100⌋ = 6，最壞 6 + 1 = <b>7</b> 次，選 (B)。</p><p>直覺理解：每次沒找到，範圍最多剩一半（取下整）：100 → 50 → 25 → 12 → 6 → 3 → 1 → 0，比到第 7 次範圍才會空。常見錯誤是選 (A)：忘了 +1，6 次之後還剩 1 個元素沒比。(D) 50 是把「砍一半」誤當成循序搜尋的平均。（程式枚舉 100 個位置與 101 個失敗區間驗算，最大值 7。）</p>"
+    },
+    {
+      "id": "ds-binary-search-02",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 binary search，下列哪些敘述正確？",
+      "choices": [
+        "(A) 資料必須先依搜尋的鍵值排序",
+        "(B) 資料存在已排序的 singly linked list 中，搜尋仍然是 O(log n)",
+        "(C) 需要能在 O(1) 時間存取第 mid 個元素",
+        "(D) 最好情況只要 O(1)"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：靠「a[mid] &lt; x 則左半全部 &lt; x」才能一次丟掉一半，這需要排序。</li><li>(B) 錯：linked list 要從頭走 mid 步才拿得到第 mid 個節點，光第一輪就 O(n)，總共 n/2 + n/4 + … = O(n)，不比循序搜尋好。</li><li>(C) 對：這正是 (B) 失敗的原因，二分搜尋要用陣列。</li><li>(D) 對：第一次比較的 a[mid] 就等於 x 時直接回傳，O(1)。</li></ul>"
+    },
+    {
+      "id": "ds-binary-search-03",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "l、r 都是 int（32 位元，最大 2<sup>31</sup> − 1），且 0 ≤ l ≤ r。下列哪一種算 mid 的寫法在 l、r 都很大時<b>可能溢位</b>？",
+      "choices": [
+        "(A) mid = (l + r) / 2",
+        "(B) mid = l + (r - l) / 2",
+        "(C) mid = l + ((r - l) &gt;&gt; 1)",
+        "(D) 以上都不會溢位"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>(A) 先算 l + r：例如 l = 1,500,000,000、r = 2,000,000,000，相加 35 億超過 2<sup>31</sup> − 1 ≈ 21.47 億，有號整數溢位（C 語言是未定義行為，實務上常變成負數），mid 變成負的索引。</p><p>(B)(C) 先算 r − l，它不超過 r，不會溢位；除以 2（或右移 1 位）再加回 l，結果介於 l 和 r 之間，也不會溢位。兩者在 l、r 非負時和 (l + r)/2 數學上相等。所以選 (A)。</p>"
+    },
+    {
+      "id": "ds-binary-search-04",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "陣列 a[0..12] = 3, 8, 15, 21, 27, 34, 40, 46, 52, 61, 70, 78, 85。使用閉區間寫法（l = 0、r = 12，<code>while (l &lt;= r)</code>，<code>mid = (l + r) / 2</code> 取下整，a[mid] &lt; x 時 l = mid + 1，a[mid] &gt; x 時 r = mid − 1）。<br>(a) 搜尋 x = 50，依序寫出比較過的 a[mid]，以及迴圈結束時的 l、r。<br>(b) 搜尋 x = 85 要比較幾次？",
+      "answer": "(a) 40, 61, 46, 52，失敗；結束時 l = 8、r = 7；(b) 4 次",
+      "explanation": "<p><b>(a)</b></p><div class=\"table-scroll\"><table><thead><tr><th>輪</th><th>[l, r]</th><th>mid</th><th>a[mid]</th><th>動作</th></tr></thead><tbody><tr><td>1</td><td>[0, 12]</td><td>6</td><td>40</td><td>40 &lt; 50，l = 7</td></tr><tr><td>2</td><td>[7, 12]</td><td>9</td><td>61</td><td>61 &gt; 50，r = 8</td></tr><tr><td>3</td><td>[7, 8]</td><td>7</td><td>46</td><td>46 &lt; 50，l = 8</td></tr><tr><td>4</td><td>[8, 8]</td><td>8</td><td>52</td><td>52 &gt; 50，r = 7</td></tr></tbody></table></div><p>l = 8 &gt; r = 7，範圍空了，回傳 −1。l = 8 剛好是 50 的插入位置（46 和 52 之間）。</p><p><b>(b)</b> mid 依序為 6（40）、9（61）、11（78）、12（85），第 4 次找到。13 個元素的最壞是 ⌊log₂ 13⌋ + 1 = 4，85 正好是最壞情況之一。（程式模擬驗算。）</p>"
+    },
+    {
+      "id": "ds-binary-search-05",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "對 10 個已排序的元素 a[0..9] 做 binary search（閉區間、mid = (l + r)/2 取下整，每一輪算 1 次比較）。假設搜尋每個元素的機率相同、落在 11 個失敗區間的機率也相同，求：(a) 成功搜尋的平均比較次數；(b) 失敗搜尋的平均比較次數。",
+      "answer": "(a) 29/10 = 2.9 次；(b) 39/11 ≈ 3.55 次",
+      "explanation": "<p>畫比較樹：根是 mid = (0 + 9)/2 = 4；左邊 [0, 3] 的 mid = 1、右邊 [5, 9] 的 mid = 7；再下一層是 0、2、5、8；最底層是 3、6、9。</p><div class=\"table-scroll\"><table><thead><tr><th>層</th><th>索引</th><th>個數</th></tr></thead><tbody><tr><td>1</td><td>4</td><td>1</td></tr><tr><td>2</td><td>1, 7</td><td>2</td></tr><tr><td>3</td><td>0, 2, 5, 8</td><td>4</td></tr><tr><td>4</td><td>3, 6, 9</td><td>3</td></tr></tbody></table></div><p><b>(a)</b> 在第 k 層的元素要比 k 次：1×1 + 2×2 + 3×4 + 4×3 = 29，平均 29/10 = <b>2.9</b> 次。</p><p><b>(b)</b> 失敗的終點是 11 個外部節點（方框）。第 3 層的 0、2、5、8 中，0 的左右孩子都是方框，2、5、8 只有左孩子是方框（右孩子是第 4 層的 3、6、9），共 5 個方框比 3 次；第 4 層 3、6、9 各掛 2 個方框，共 6 個方框比 4 次。總和 5×3 + 6×4 = 39，平均 39/11 ≈ <b>3.55</b> 次。</p><p>常見錯誤：失敗也除以 10，或把方框的「深度」（多算 1）當成比較次數。檢查：外部路徑長 E = 內部路徑長 I + 2n，I = 29 − 10 = 19，E = 19 + 20 = 39，吻合。（程式枚舉所有成功與失敗情況驗算。）</p>"
+    },
+    {
+      "id": "ds-binary-search-06",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "advanced",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "a[0..7] = 2, 4, 4, 4, 7, 7, 9, 12。lower_bound(x) 回傳第一個 ≥ x 的索引、upper_bound(x) 回傳第一個 &gt; x 的索引（都不存在時回傳 8）。<br>(a) lower_bound(7) = ____　(b) upper_bound(7) = ____　(c) 7 出現 ____ 次　(d) lower_bound(5) = ____、upper_bound(5) = ____　(e) lower_bound(13) = ____",
+      "answer": "(a) 4　(b) 6　(c) 2　(d) 4、4　(e) 8",
+      "explanation": "<ul><li>(a) 第一個 ≥ 7 的是 a[4] = 7 → 4。</li><li>(b) 第一個 &gt; 7 的是 a[6] = 9 → 6。</li><li>(c) 次數 = upper − lower = 6 − 4 = 2。</li><li>(d) 沒有 5：第一個 ≥ 5 和第一個 &gt; 5 都是 a[4] = 7，兩者相等 → 4、4，代表 5 出現 0 次，應插在索引 4。</li><li>(e) 全部都 &lt; 13，回傳 n = 8，表示插在最後面。</li></ul><p>注意經典的 binarySearch(7) 第一次比較 mid = 3（a[3] = 4 &lt; 7），接著 mid = 5（a[5] = 7）就回傳 5，是<b>最後一個</b> 7 而不是第一個，所以要找邊界一定要用 lower/upper bound。（程式驗算。）</p>"
+    },
+    {
+      "id": "ds-binary-search-07",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列是半開區間的 lower_bound（回傳第一個 ≥ x 的位置，a[0..n−1] 已遞增排序）：<pre class=\"code\">int l = 0, r = n;\nwhile (l &lt; r) {\n  int mid = l + (r - l) / 2;\n  if (a[mid] &lt; x) l = mid + 1;\n  else r = mid;\n}\nreturn l;</pre>（複選）下列哪些單一修改會讓程式在<b>某些輸入</b>下出錯（回傳錯誤答案、死迴圈或存取陣列外）？",
+      "choices": [
+        "(A) 把 r = mid 改成 r = mid - 1",
+        "(B) 把 l = mid + 1 改成 l = mid",
+        "(C) 把 while (l &lt; r) 改成 while (l &lt;= r)",
+        "(D) 把 return l; 改成 return r;"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<p>(A)(B)(C) 會出錯，各舉一個反例（a = 1, 3，n = 2）：</p><ul><li>(A) 找 x = 3：l = 0、r = 2，mid = 1，a[1] = 3 ≥ 3 → r = 0，迴圈結束回傳 0，但答案是 1。a[mid] ≥ x 時 mid 可能就是答案，不能丟掉。</li><li>(B) 找 x = 3：mid = 1 → r = 1；mid = 0，a[0] = 1 &lt; 3 → l = mid = 0，範圍 [0, 1) 沒變，<b>死迴圈</b>。</li><li>(C) 找 x = 1：mid = 1 → r = 1；mid = 0 → r = 0；此時 l = r = 0 仍進入迴圈，mid = 0 → r = 0 不變，<b>死迴圈</b>。若 x 比全部大，l = r = n 時還會讀 a[n]，存取陣列外。</li><li>(D) 不影響：迴圈只在 l == r 時結束，回傳 l 或 r 完全相同。</li></ul><p>規律：會寫 <code>r = mid</code> 就要讓 mid 偏左（mid &lt; r），會寫 <code>l = mid</code> 就要讓 mid 偏右；迴圈條件要和「範圍空了」的定義一致。（程式枚舉 n ≤ 5、所有小整數陣列與 x 驗算：(A) 出現錯誤答案、(B)(C) 出現死迴圈，(C) 也有陣列外存取。另外，若把 mid 改成偏右的 l + (r − l + 1) / 2，配上 r = mid 同樣會死迴圈。）</p>"
+    },
+    {
+      "id": "ds-binary-search-08",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Binary insertion sort：第 i 回合（i = 1, …, n − 1）用二分搜尋在已排序的 a[0..i−1] 中找到 a[i] 的插入位置（每輪一次比較，搜尋範圍是 i + 1 個可能位置），再把後面的元素往右搬。n = 8 時：(a) 最壞情況總共比較幾次？(b) 最壞情況總共搬移幾次？(c) 整體時間複雜度是多少？和一般 insertion sort 比較。",
+      "answer": "(a) 17 次；(b) 28 次；(c) O(n²)，比較次數從 28 次降到 17 次，但搬移次數不變",
+      "explanation": "<p><b>(a)</b> 在 i + 1 個可能位置中二分，最壞 ⌈log₂(i + 1)⌉ 次：</p><div class=\"table-scroll\"><table><thead><tr><th>i</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead><tbody><tr><td>⌈log₂(i + 1)⌉</td><td>1</td><td>2</td><td>2</td><td>3</td><td>3</td><td>3</td><td>3</td></tr></tbody></table></div><p>合計 1 + 2 + 2 + 3 + 3 + 3 + 3 = <b>17</b> 次。一般 insertion sort 完全反序時要比 1 + 2 + … + 7 = 28 次。</p><p><b>(b)</b> 完全反序時每個新元素都要插到最前面，第 i 回合搬 i 個：1 + 2 + … + 7 = <b>28</b> 次 = n(n − 1)/2，和一般 insertion sort 一樣。</p><p><b>(c)</b> 比較總數是 Σ⌈log₂(i + 1)⌉ = O(n log n)，但搬移是 Θ(n²)，所以總時間仍是 <b>O(n²)</b>。只有在「比較很貴、搬移便宜」時才划算。（程式枚舉 8! 種排列驗算：最壞比較 17、最壞搬移 28。）</p>"
+    },
+    {
+      "id": "ds-binary-search-09",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "n = 2<sup>k</sup> − 1 個已排序的元素做 binary search（每一輪算 1 次比較），每個元素被搜尋的機率相同。<br>(a) 證明成功搜尋的平均比較次數為 ((k − 1)·2<sup>k</sup> + 1) / n。<br>(b) 證明每一次失敗搜尋都剛好比較 k 次。<br>(c) 計算 n = 31 時的成功與失敗平均比較次數。",
+      "answer": "(a) Σ j·2<sup>j−1</sup> = (k − 1)2<sup>k</sup> + 1，再除以 n；(b) 比較樹是高度 k 的滿二元樹，所有外部節點在同一層；(c) 成功 129/31 ≈ 4.16 次，失敗 5 次",
+      "explanation": "<p>n = 2<sup>k</sup> − 1 時，每次 mid 都把範圍切成兩個大小相同的 2<sup>k−1</sup> − 1，比較樹是<b>滿二元樹</b>（perfect binary tree）：第 j 層（j = 1…k）有 2<sup>j−1</sup> 個節點。</p><p><b>(a)</b> 第 j 層的元素要比 j 次，總比較次數 S = Σ<sub>j=1</sub><sup>k</sup> j·2<sup>j−1</sup>。用錯位相減：2S = Σ j·2<sup>j</sup>，2S − S = k·2<sup>k</sup> − (2<sup>0</sup> + 2<sup>1</sup> + … + 2<sup>k−1</sup>) = k·2<sup>k</sup> − (2<sup>k</sup> − 1) = (k − 1)2<sup>k</sup> + 1。除以 n 即得證。</p><p><b>(b)</b> 失敗搜尋會一路比到某個葉節點（第 k 層），再往下掉進外部節點。滿二元樹的葉節點全部在第 k 層，所以每一次失敗都剛好比 k 次，平均也是 k。</p><p><b>(c)</b> n = 31、k = 5：成功 (4·32 + 1)/31 = 129/31 ≈ <b>4.16</b> 次；失敗 <b>5</b> 次。成功平均比最壞的 5 次只少不到 1 次，因為一半的元素（16 個）都在最底層。（程式建比較樹驗算 k = 1～6 都符合公式。）</p>"
+    },
+    {
+      "id": "ds-binary-search-10",
+      "topics": [
+        "binary-search"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列函式想求 ⌊√x⌋（最大的 k 使 k² ≤ x，x ≥ 0）：<pre class=\"code\">int floorSqrtBad(int x) {\n  int lo = 0, hi = x;\n  while (lo &lt; hi) {\n    int mid = lo + (hi - lo) / 2;\n    if (mid * mid &lt;= x) lo = mid;\n    else hi = mid - 1;\n  }\n  return lo;\n}</pre>(a) 找出一個會讓它死迴圈的 x，並說明原因。(b) 寫出修正後的程式（也要避免 mid * mid 溢位）。(c) 用修正後的程式算 x = 99，迴圈執行幾次？",
+      "answer": "(a) x = 1（或 x = 2）：lo = 0、hi = 1 時 mid = 0，條件成立 lo = mid = 0，範圍不變；(b) mid 改成偏右 lo + (hi − lo)/2 + 1，條件改成 mid &lt;= x / mid；(c) 6 次，回傳 9",
+      "explanation": "<p><b>(a)</b> x = 1：lo = 0、hi = 1，mid = 0 + 1/2 = 0，0 ≤ 1 成立 → lo = mid = 0，下一輪一模一樣，死迴圈。x = 2 也會：先 mid = 1 → lo = 1；之後 lo = 1、hi = 2，mid = 1 → lo = 1，卡住。原因是 hi − lo = 1 時取下整的 mid 等於 lo，而成立時寫的是 <code>lo = mid</code>，範圍沒有縮小。</p><p><b>(b)</b> 讓 mid 一定大於 lo，並用除法代替乘法：</p><pre class=\"code\">int floorSqrt(int x) {\n  int lo = 0, hi = x;\n  while (lo &lt; hi) {\n    int mid = lo + (hi - lo) / 2 + 1;   /* mid &gt; lo */\n    if (mid &lt;= x / mid) lo = mid;      /* 等價於 mid * mid &lt;= x */\n    else hi = mid - 1;\n  }\n  return lo;\n}</pre><p>不變量：答案永遠在 [lo, hi] 裡。成立時 mid 可能就是答案所以留著（lo = mid），不成立時 mid 太大（hi = mid − 1）；mid ∈ (lo, hi]，兩種更新都讓範圍嚴格變小，所以一定停。mid ≥ 1，除法不會除以 0；mid ≤ x / mid 對正整數等價於 mid² ≤ x。</p><p><b>(c)</b> lo, hi 依序：[0, 99] mid 50 → hi 49；[0, 49] mid 25 → hi 24；[0, 24] mid 13 → hi 12；[0, 12] mid 7 → lo 7；[7, 12] mid 10 → hi 9；[7, 9] mid 9（9 ≤ 99/9 = 11）→ lo 9。lo = hi = 9，共 <b>6</b> 次，回傳 9。（程式驗算 x = 0～100000 全部正確，x = 99 迴圈 6 次。）</p>"
     }
   ]
 }

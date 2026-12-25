@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radix & Counting Sort 基數與計數排序 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Counting sort 計數、累加、由後往前放；LSD／MSD radix sort 每位穩定排序，O(d(n + r))。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=222255fd">
+  <script src="../../../assets/js/theme.js?v=222255fd"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/radix-sort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › Radix & Counting Sort 基數與計數排序</nav>
+      <div class="topic-head">
+        <h1>Radix & Counting Sort 基數與計數排序<small>不比較大小：數次數算位置，key 太大就一位一位排</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">counting sort</span>
+          <span class="chip">LSD</span>
+          <span class="chip">MSD</span>
+          <span class="chip">穩定</span>
+          <span class="chip">O(d(n + r))</span>
+        </div>
+      </div>
+
+      <section id="why-non-comparison">
+        <h2>為什麼需要非比較排序</h2>
+        <div class="panel prose">
+          <p>前面學過的 <a href="elementary-sorts.html">Insertion / Selection / Bubble / Shell Sort（基本排序與謝爾排序）</a>、<a href="quick-sort.html">Quick Sort 快速排序</a>、<a href="merge-sort.html">Merge Sort 合併排序</a>都是靠「比較兩個 key 誰大」來決定順序。這類排序有一個證明過的下界：最差至少要 Ω(n log n) 次比較（推導在 <a href="sorting-summary.html#non-comparison">Sorting Summary and Lower Bound 排序總整理與下界</a>，這裡不重講）。</p>
+          <p>可是如果 key 是<b>範圍不大的整數</b>，例如 100 萬筆 0～100 分的成績，其實不用比較：看到 87 分就直接丟進「87 分」那一格，最後依格子順序讀出來就排好了。這種「拿 key 的值當索引」的做法叫<b>非比較排序</b>，一次操作就能分出 k 種結果，不是比較的「兩種結果」，所以不受 Ω(n log n) 限制。</p>
+          <p>這一頁講三種：</p>
+          <ul>
+            <li><span class="term">Counting Sort<small>（計數排序）</small></span>：數每個值出現幾次，算出每個值該放的位置。時間 O(n + k)，k 是值的範圍。</li>
+            <li><span class="term">Radix Sort<small>（基數排序）</small></span>：key 太大時，把它拆成好幾位（digit），每一位用一次穩定的 counting sort 或 bucket 分配。時間 O(d(n + r))，d 是位數、r 是每一位有幾種值（基數）。</li>
+            <li><span class="term">Bucket Sort<small>（桶排序）</small></span>：依值的區間分到 bucket，再各自排序，平均 O(n)。這頁只簡短介紹。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住：比較排序問「誰比較大」，非比較排序問「你是幾號」；代價是要事先知道 key 的型態和範圍，而且要額外空間。</p></div>
+        </div>
+      </section>
+
+      <section id="counting-sort">
+        <h2>Counting Sort：數完次數就知道位置</h2>
+        <div class="panel prose">
+          <p>假設 n 個 key 都是 0～k − 1 的整數。Counting sort 用一個長度 k 的陣列 count，分四步：</p>
+          <ol>
+            <li><b>計數</b>：掃一遍 a，count[a[i]]++。做完後 count[v] = 值 v 出現的次數。</li>
+            <li><b>累加</b>：count[v] += count[v − 1]（v = 1～k − 1）。做完後 count[v] = <b>值 ≤ v 的元素個數</b>，也就是值 v 那一段在輸出陣列裡的「最後一個位置 + 1」。</li>
+            <li><b>由後往前放</b>：i 從 n − 1 往 0，count[a[i]] 先減 1，再把 a[i] 放到 b[count[a[i]]]。</li>
+            <li><b>複製回 a</b>。</li>
+          </ol>
+          <p>為什麼累加後就知道位置？值 ≤ v 的有 count[v] 個，所以排好之後它們剛好佔 b[0..count[v] − 1]；其中值 &lt; v 的佔前 count[v − 1] 格，值 v 就是 b[count[v − 1]..count[v] − 1] 這一段。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="radix-sort-counting-phases"></div>
+            <figcaption><b>圖 1</b>：a = 3 1 4 1 5 0 3 2（k = 6）的三個階段。橘色是計數後的次數，藍色是累加後「值 ≤ v 的個數」，綠色是輸出 b。相同的值用小寫字母標出原本的先後：輸出裡 1a 在 1b 前、3a 在 3b 前，順序沒變。</figcaption>
+          </figure>
+          <h3>例子：由後往前放</h3>
+          <p>累加後 count = [1, 3, 4, 6, 7, 8]。從 a[7] 開始往前：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>a[i]</th><th>count[a[i]]--</th><th>放到</th><th>b 目前內容（_ 是空格）</th></tr></thead>
+              <tbody>
+                <tr><td>7</td><td>2</td><td>4 → 3</td><td>b[3]</td><td>_ _ _ 2 _ _ _ _</td></tr>
+                <tr><td>6</td><td>3b</td><td>6 → 5</td><td>b[5]</td><td>_ _ _ 2 _ 3b _ _</td></tr>
+                <tr><td>5</td><td>0</td><td>1 → 0</td><td>b[0]</td><td>0 _ _ 2 _ 3b _ _</td></tr>
+                <tr><td>4</td><td>5</td><td>8 → 7</td><td>b[7]</td><td>0 _ _ 2 _ 3b _ 5</td></tr>
+                <tr><td>3</td><td>1b</td><td>3 → 2</td><td>b[2]</td><td>0 _ 1b 2 _ 3b _ 5</td></tr>
+                <tr><td>2</td><td>4</td><td>7 → 6</td><td>b[6]</td><td>0 _ 1b 2 _ 3b 4 5</td></tr>
+                <tr><td>1</td><td>1a</td><td>2 → 1</td><td>b[1]</td><td>0 1a 1b 2 _ 3b 4 5</td></tr>
+                <tr><td>0</td><td>3a</td><td>5 → 4</td><td>b[4]</td><td>0 1a 1b 2 3a 3b 4 5</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>為什麼要由後往前？</b>同一個值是從那一段的<b>尾端往前</b>填的。由後往前掃，最後出現的 3b 先拿到最右邊的 b[5]，先出現的 3a 後來拿到 b[4]，相同值的先後和原本一樣，所以 counting sort 是<b>穩定</b>的。如果改成由前往後掃（其他不變），3a 會先拿到 b[5]，相同值的順序就整個反過來：結果仍然由小到大，但不穩定。下一節會看到，穩定正是 counting sort 能當 radix sort「每一趟」的關鍵。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countingSort()</summary>
+            <div class="code-block">
+              <div class="code-head">countingSort()：key 是 0..k-1 的整數</div>
+              <pre class="code">void countingSort(int a[], int n, int k) {
+  int *count = calloc(k, sizeof(int));          /* count[v]：值 v 出現幾次 */
+  int *b = malloc(n * sizeof(int));             /* 輸出陣列 */
+  for (int i = 0; i &lt; n; i++) count[a[i]]++;    /* 1. 計數 */
+  for (int v = 1; v &lt; k; v++) count[v] += count[v - 1];   /* 2. 累加：count[v] = 值 ≤ v 的個數 */
+  for (int i = n - 1; i &gt;= 0; i--) {            /* 3. 由後往前放：保持穩定 */
+    count[a[i]]--;
+    b[count[a[i]]] = a[i];
+  }
+  for (int i = 0; i &lt; n; i++) a[i] = b[i];      /* 4. 複製回 a */
+  free(count);
+  free(b);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="counting-cost">
+        <h2>Counting Sort 的效能與限制</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>結果</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>時間</td><td>Θ(n + k)</td><td>計數 n 次、累加 k − 1 次、放置 n 次、複製 n 次；最好、平均、最差都一樣，和輸入順序無關</td></tr>
+                <tr><td>額外空間</td><td>Θ(n + k)</td><td>count 的 k 格加上輸出陣列 b 的 n 格，<b>不是 in-place</b></td></tr>
+                <tr><td>穩定</td><td>是</td><td>前提是最後一個迴圈由後往前（搭配「count = 終點」的累加）</td></tr>
+                <tr><td>比較次數</td><td>0</td><td>從頭到尾沒有比較兩個 key</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>k = O(n) 時才划算</b>：100 萬筆 0～100 分的成績，n + k ≈ 100 萬，比 n log₂n ≈ 2000 萬快很多；但如果 key 是 0～n² − 1，k = n² 遠大於 n，光是累加 count 就要 n² 步，比 O(n log n) 的比較排序還慢。</li>
+            <li><b>負數或不從 0 開始</b>：先找出最小值 min，用 a[i] − min 當索引，k = max − min + 1。</li>
+            <li><b>帶資料的記錄</b>：如果只是整數，數完次數直接依序寫出 count[v] 個 v 也能排好；但實際上 key 通常附帶一整筆資料（學號、姓名），必須搬動整筆記錄，所以才需要累加和輸出陣列這套做法，而且這時穩定性才有意義。</li>
+            <li><b>只適用離散、範圍已知的 key</b>：實數、長字串不能直接當索引。key 太大時改用下一節的 radix sort。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="lsd-radix">
+        <h2>LSD Radix Sort：從最低位開始，一位一趟</h2>
+        <div class="panel prose">
+          <p>key 範圍太大（例如 0～999）時，counting sort 的 count 陣列太長。Radix sort 的想法是把 key 拆成 d 位，每一位只有 r 種值（r 叫<b>基數 radix</b>，十進位 r = 10），然後<b>一位一位排</b>，每一趟的「key 範圍」只有 r。</p>
+          <p><span class="term">LSD<small>（Least Significant Digit first，最低位優先）</small></span> radix sort 的步驟：</p>
+          <ol>
+            <li>找出最大的數有幾位，記為 d；位數不足的數字前面當作補 0（例如 d = 3 時，7 當作 007）。</li>
+            <li>第 1 趟依<b>個位</b>、第 2 趟依<b>十位</b>……第 d 趟依最高位，每一趟用<b>穩定</b>的方法排序。</li>
+            <li>bucket 的寫法：準備 r 個 bucket（0～r − 1），由左到右把每個數放進它這一位對應的 bucket <b>尾端</b>（分配 distribute），再依 bucket 0、1、…、r − 1 的順序、每個 bucket 由前往後倒回陣列（收集 collect）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="radix-sort-lsd-passes"></div>
+            <figcaption><b>圖 2</b>：418 72 305 641 23 590 137 206 的 LSD radix sort（不足 3 位補 0），方括號是這一趟看的位。每一趟結束時，只看「這一趟和之前看過的低位」已經由小到大；第 3 趟之後全部排好（綠色）。</figcaption>
+          </figure>
+          <h3>例子：每一趟結束的陣列</h3>
+          <p>這是考古題最常見的問法：「第 k 趟（pass）結束後，第 m 個元素是什麼？」逐趟寫出 bucket 就不會錯：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>趟</th><th>看哪一位</th><th>各 bucket（由上往下是放入順序）</th><th>收集後</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>個位</td><td>0: 590　1: 641　2: 072　3: 023　5: 305　6: 206　7: 137　8: 418</td><td>590 641 72 23 305 206 137 418</td></tr>
+                <tr><td>2</td><td>十位</td><td>0: 305, 206　1: 418　2: 023　3: 137　4: 641　7: 072　9: 590</td><td>305 206 418 23 137 641 72 590</td></tr>
+                <tr><td>3</td><td>百位</td><td>0: 023, 072　1: 137　2: 206　3: 305　4: 418　5: 590　6: 641</td><td>23 72 137 206 305 418 590 641</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意第 2 趟的 bucket 0：305 和 206 的十位都是 0，<b>照第 1 趟的先後</b>放（305 在前），不是比大小放。第 3 趟 bucket 0 的 23、72 也是照第 2 趟的先後，剛好就是正確順序，這不是巧合，下一節會說明。</p>
+          <h3>時間複雜度</h3>
+          <p>每一趟：分配 n 個元素 + 掃過 r 個 bucket，O(n + r)；共 d 趟：</p>
+          <pre class="formula">T(n) = O(d · (n + r))</pre>
+          <p>d、r 都是常數（例如 3 位十進位數）時就是 <b>O(n)</b>，所以「radix sort 能不能對 n 線性時間」的答案是可以，前提是位數 d 不隨 n 變大。額外空間 O(n + r)，不是 in-place；穩定。</p>
+          <details class="code-fold">
+            <summary>看程式碼：LSD radix sort（bucket 版／counting sort 版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="bucket 版"><div class="code-head">radixSortBins()：分配到 bucket 尾端、依序收集</div><pre class="code">void radixSortBins(int a[], int n, int r, int d) {
+  int *bin = malloc(r * n * sizeof(int));       /* bin[b * n + j]：第 b 個 bucket 的第 j 個 */
+  int *size = malloc(r * sizeof(int));
+  int exp = 1;
+  for (int pass = 0; pass &lt; d; pass++, exp *= r) {
+    for (int b = 0; b &lt; r; b++) size[b] = 0;    /* 清空所有 bucket */
+    for (int i = 0; i &lt; n; i++) {               /* 分配：由左到右，放到 bucket 的尾端 */
+      int b = a[i] / exp % r;
+      bin[b * n + size[b]++] = a[i];
+    }
+    int k = 0;
+    for (int b = 0; b &lt; r; b++)                 /* 收集：bucket 0 到 r-1 依序倒回 a */
+      for (int j = 0; j &lt; size[b]; j++) a[k++] = bin[b * n + j];
+  }
+  free(bin);
+  free(size);
+}</pre></div>
+              <div class="code-block" data-tab="counting sort 版"><div class="code-head">radixSortLSD()：每一位用一次 counting sort</div><pre class="code">void countSortByDigit(int a[], int n, int exp, int r) {
+  int *count = calloc(r, sizeof(int));
+  int *b = malloc(n * sizeof(int));
+  for (int i = 0; i &lt; n; i++) count[a[i] / exp % r]++;
+  for (int v = 1; v &lt; r; v++) count[v] += count[v - 1];
+  for (int i = n - 1; i &gt;= 0; i--) b[--count[a[i] / exp % r]] = a[i];
+  for (int i = 0; i &lt; n; i++) a[i] = b[i];
+  free(count);
+  free(b);
+}
+
+void radixSortLSD(int a[], int n, int r, int d) {
+  int exp = 1;                                  /* r^0, r^1, ...：目前這一位的權重 */
+  for (int pass = 0; pass &lt; d; pass++, exp *= r)
+    countSortByDigit(a, n, exp, r);             /* 從最低位往最高位，每一位都要穩定 */
+}</pre></div>
+            </div>
+          </details>
+          <p>兩種寫法每一趟的結果完全一樣。bucket 版比較直觀，也是追蹤題的畫法；counting sort 版不用 r 個可變長度的 bucket，只要一個 count 陣列和一個輸出陣列，實作上比較省空間。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>預設是 counting sort：上方 a[ ] 是輸入，中間 count[ ] 的上方標著值 v，下方 b[ ] 是輸出。相同的值用小寫字母標出原本的先後。按「做法」切到 LSD radix sort：a[ ] 下方顯示每個數各位的數字（不足補 0），方括號是這一趟看的位；下方是 r 個 bucket，最底下記錄每一趟結束時的陣列。「基數」可以在 10 與 2、4、8、16（2 的冪）之間切換。「放法」切成不穩定的反例：counting sort 改成由前往後放、radix sort 改成插到 bucket 前端，看看結果怎麼出錯。「逐步排序」每個元素停一步；「每個階段」或「每趟結果」只看階段結尾。試試「例：LSD 考古題」與「例：位數不同」。</p>
+        </div>
+        <div class="viz" data-viz="radix-sort"></div>
+      </section>
+
+      <section id="stability">
+        <h2>為什麼每一位都必須用穩定排序</h2>
+        <div class="panel prose">
+          <p>LSD 先排低位、後排高位，看起來順序反了，能成功全靠一件事：<b>每一趟都穩定</b>。</p>
+          <p><b>為什麼對</b>（對趟數做歸納）：假設做完前 k 趟後，只看最低 k 位已經由小到大。第 k + 1 趟依第 k + 1 位排序：</p>
+          <ul>
+            <li>第 k + 1 位不同的兩個數：這一趟直接把它們排對，而第 k + 1 位比較高，決定了「最低 k + 1 位」的大小。</li>
+            <li>第 k + 1 位相同的兩個數：大小由最低 k 位決定，而前 k 趟已經把它們排對；穩定排序<b>保持原來的先後</b>，所以它們仍然是對的。</li>
+          </ul>
+          <p>做完 d 趟，最低 d 位（也就是整個數）都排好了。如果某一趟不穩定，第二種情況就會被打亂：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="radix-sort-stability"></div>
+            <figcaption><b>圖 3</b>：31 24 33 22 第 1 趟（個位）後是 31 22 33 24。第 2 趟依十位：左邊用穩定排序，十位相同的 22、24 維持第 1 趟的先後，得到正確結果；右邊同一個 bucket 內順序顛倒（例如插到 bucket 前端），得到 24 22 33 31，紅色的低位順序被破壞。</figcaption>
+          </figure>
+          <p>同理，MSD 不需要每一位都穩定（因為它是分組後各自遞迴），但 LSD 一定要。這也是為什麼不能拿 quick sort、heap sort 這類不穩定的排序當 LSD 的每一趟。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 追蹤題的鐵則：同一個 bucket 裡的元素，順序<b>照上一趟的結果</b>，不要自己比大小重排。</p></div>
+        </div>
+      </section>
+
+      <section id="radix-choice">
+        <h2>基數 r 怎麼選</h2>
+        <div class="panel prose">
+          <p>同一組資料可以用不同的基數。電腦裡的整數是 b 個位元，最常見的做法是每一趟取 <b>g 個位元</b>，也就是基數 r = 2<sup>g</sup>，取位用位移和 AND：第 p 趟的位值是 (x &gt;&gt; pg) &amp; (2<sup>g</sup> − 1)，不需要除法。</p>
+          <pre class="formula">趟數 d = ⌈b / g⌉，總時間 = ⌈b / g⌉ · (n + 2^g)</pre>
+          <ul>
+            <li><b>g 太小</b>（例如每次 1 位元）：要 b 趟，每趟都要掃過全部 n 個元素。</li>
+            <li><b>g 太大</b>（例如 g = b）：只要 1 趟，但 count 陣列有 2<sup>b</sup> 格，等於直接做 counting sort，k 遠大於 n。</li>
+            <li><b>折衷</b>：讓 2<sup>g</sup> 和 n 同一個量級，也就是 g ≈ log₂n，此時總時間約 O((b / log n) · n)。例如 n = 2<sup>20</sup> 個 32 位元整數，g = 16 只要 2 趟，比 g = 8（4 趟）快約一倍。</li>
+          </ul>
+          <p>考試常見的特例是「n 個整數、範圍 0～n<sup>c</sup> − 1」：用<b>基數 n</b>，每個數最多 c 位，c 趟、每趟 O(n + n)，總共 O(cn) = O(n)；用基數 10 則要 c log₁₀n 趟，變成 O(n log n)。這個例子在 <a href="sorting-summary.html#non-comparison">Sorting Summary and Lower Bound 排序總整理與下界</a>已經算過，這裡不重複。</p>
+          <details class="code-fold">
+            <summary>看程式碼：位元版 radix sort（每趟 g 個位元）</summary>
+            <div class="code-block">
+              <div class="code-head">radixSortBits()：b 位元的 key，基數 2^g</div>
+              <pre class="code">void radixSortBits(unsigned a[], int n, int bits, int g) {
+  int r = 1 &lt;&lt; g;
+  unsigned mask = (unsigned)r - 1;
+  int *count = malloc(r * sizeof(int));
+  unsigned *b = malloc(n * sizeof(unsigned));
+  for (int shift = 0; shift &lt; bits; shift += g) {   /* 共 ⌈bits / g⌉ 趟 */
+    memset(count, 0, r * sizeof(int));
+    for (int i = 0; i &lt; n; i++) count[(a[i] &gt;&gt; shift) &amp; mask]++;
+    for (int v = 1; v &lt; r; v++) count[v] += count[v - 1];
+    for (int i = n - 1; i &gt;= 0; i--) b[--count[(a[i] &gt;&gt; shift) &amp; mask]] = a[i];
+    memcpy(a, b, n * sizeof(unsigned));
+  }
+  free(count);
+  free(b);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="msd-radix">
+        <h2>MSD Radix Sort：先看最高位再遞迴</h2>
+        <div class="panel prose">
+          <p><span class="term">MSD<small>（Most Significant Digit first，最高位優先）</small></span> radix sort 反過來從最高位開始：</p>
+          <ol>
+            <li>依最高位把元素分到 r 個 bucket（也叫 bin）。分完之後，<b>bucket 之間</b>的順序已經確定：百位 1 的一定都比百位 3 的小。</li>
+            <li>對每個有 2 個以上元素的 bucket，<b>遞迴</b>依下一位再分；只有 0 或 1 個元素的 bucket 直接結束。</li>
+            <li>最後依 bucket 順序讀出。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="radix-sort-msd"></div>
+            <figcaption><b>圖 4</b>：同一組資料用 MSD 排序。依百位分完後，只有百位 0 的 bucket 有 2 個元素（072、023，橘色），要再依十位分；其他 bucket 只有 1 個元素，直接就是排好的（綠色）。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>LSD</th><th>MSD</th></tr></thead>
+              <tbody>
+                <tr><td>從哪一位開始</td><td>最低位</td><td>最高位</td></tr>
+                <tr><td>結構</td><td>d 趟迴圈，每趟處理全部 n 個</td><td>遞迴，每個 bucket 各自處理</td></tr>
+                <tr><td>每一位要穩定嗎</td><td><b>一定要</b></td><td>不一定（分組後各自排）</td></tr>
+                <tr><td>中間結果</td><td>做完全部 d 趟才排好，中途看起來很亂</td><td>每做一層，bucket 之間就確定</td></tr>
+                <tr><td>優點</td><td>程式簡單，不用遞迴</td><td>小 bucket 可以提早停止；適合長度不一的字串</td></tr>
+                <tr><td>缺點</td><td>一定要做滿 d 趟</td><td>很多小 bucket，每個都要 r 格的 count，r 大時浪費；實務上小 bucket 改用 insertion sort</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：msdRadix()</summary>
+            <div class="code-block">
+              <div class="code-head">msdRadix()：依目前這一位分配，再遞迴每個 bucket</div>
+              <pre class="code">void msdRadix(int a[], int b[], int lo, int hi, int exp, int r) {
+  if (hi - lo &lt; 1 || exp == 0) return;          /* 0 或 1 個元素、或位數用完 */
+  int *count = calloc(r + 1, sizeof(int));
+  for (int i = lo; i &lt;= hi; i++) count[a[i] / exp % r + 1]++;
+  for (int v = 1; v &lt;= r; v++) count[v] += count[v - 1];   /* count[v]：bucket v 的起點 */
+  for (int i = lo; i &lt;= hi; i++) b[lo + count[a[i] / exp % r]++] = a[i];
+  for (int i = lo; i &lt;= hi; i++) a[i] = b[i];
+  /* 現在 count[v] 是 bucket v 的終點（下一個 bucket 的起點） */
+  for (int v = 0; v &lt; r; v++) {
+    int s = lo + (v == 0 ? 0 : count[v - 1]), e = lo + count[v] - 1;
+    msdRadix(a, b, s, e, exp / r, r);           /* 每個 bucket 各自看下一位 */
+  }
+  free(count);
+}</pre>
+            </div>
+          </details>
+          <h3>字串排序</h3>
+          <p>字串的每個字元就是一「位」，ASCII 字元有 256 種，基數 r = 256。長度都是 L 的字串用 LSD：從<b>最右邊</b>的字元開始，L 趟，O(L(n + 256))，不需要比較字串。長度不同時，短字串要在<b>右邊</b>補一個比所有字元都小的符號（字典順序 "ab" &lt; "abc"），或改用 MSD 從左邊開始，遇到字串結束就停。</p>
+        </div>
+      </section>
+
+      <section id="bucket-sort">
+        <h2>Bucket Sort 與適用條件</h2>
+        <div class="panel prose">
+          <p>Bucket sort 用在<b>分布已知</b>的資料，例如 [0, 1) 均勻分布的 n 個實數：開 n 個等寬的 bucket，x 放進第 ⌊n · x⌋ 個，每個 bucket 用 insertion sort 排好，再依序串起來。資料均勻時每個 bucket 平均只有 1 個元素，<b>期望時間 O(n)</b>；但如果全部擠進同一個 bucket，就退化成 insertion sort 的 O(n²)。它的 O(n) 是平均情況，而且 bucket 內部仍然靠比較。期望時間的機率分析放在演算法科的 Counting Sort and Bucket Sort 計數排序與桶排序（籌備中）。</p>
+          <h3>三種非比較排序怎麼選</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>key 的條件</th><th>時間</th><th>額外空間</th><th>穩定</th></tr></thead>
+              <tbody>
+                <tr><td>Counting sort</td><td>整數，範圍 k 不大（k = O(n)）</td><td>Θ(n + k)</td><td>Θ(n + k)</td><td>是</td></tr>
+                <tr><td>LSD radix sort</td><td>整數或固定長度字串，可拆成 d 位、每位 r 種值</td><td>Θ(d(n + r))</td><td>Θ(n + r)</td><td>是</td></tr>
+                <tr><td>Bucket sort</td><td>分布已知（例如均勻）的實數</td><td>期望 O(n)，最差 O(n²)</td><td>Θ(n)</td><td>bucket 內用穩定排序時是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>不適用</b>：key 只能比較大小、沒有「第幾位」或範圍可言（例如任意物件、浮點數範圍未知），只能用比較排序。</li>
+            <li><b>不一定比較快</b>：d 很大（很長的 key）或 r 很大時，d(n + r) 可能超過 n log n；radix sort 也需要 O(n) 額外空間，記憶體存取不連續，實務上常數不小。</li>
+            <li>所有排序的總表與「依情境選排序」在 <a href="sorting-summary.html">Sorting Summary and Lower Bound 排序總整理與下界</a>；同章的 <a href="heap-sort.html">Heap Sort（堆積排序）</a>是另一個不穩定但 in-place 的選擇。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>LSD 每一趟結束後的序列、第 m 個元素</td><td>很常考</td><td>先定 d = 最大數的位數；每趟畫 bucket 0～9，由左到右放到 bucket 尾端，同 bucket 照上一趟的先後；收集後數到第 m 個</td><td><a class="q-link" href="#q-ncu-112-software-4">例題</a> <a class="q-link" href="#q-ncu-114-software-3">例題</a> <a class="q-link" href="#q-nsysu-114-software-2">例題</a> <a class="q-link" href="#q-ds-radix-sort-05">例題</a></td></tr>
+                <tr><td>位數不同、趟數</td><td>常考</td><td>位數不足的前面補 0，十位、百位都當 0；趟數看最大數；第 k 趟後最低 k 位已排好</td><td><a class="q-link" href="#q-ncu-115-software-14">例題</a> <a class="q-link" href="#q-nycu-110-software-9">例題</a> <a class="q-link" href="#q-ds-radix-sort-03">例題</a></td></tr>
+                <tr><td>性質：非比較、穩定、線性時間</td><td>常考</td><td>不比較 key 所以不受 Ω(n log n) 限制；d、r 固定時 O(n)；穩定、不是 in-place</td><td><a class="q-link" href="#q-ncu-113-software-2">例題</a> <a class="q-link" href="#q-nycu-110-software-9">例題</a> <a class="q-link" href="#q-ds-radix-sort-01">例題</a></td></tr>
+                <tr><td>Counting sort 追蹤</td><td>偶爾</td><td>計數 → 累加（≤ v 的個數）→ 由後往前 count[a[i]]-- 再放；相同值的位置從那一段尾端往前</td><td><a class="q-link" href="#q-ds-radix-sort-04">例題</a> <a class="q-link" href="#q-ds-radix-sort-02">例題</a></td></tr>
+                <tr><td>為什麼每趟要穩定、反例</td><td>偶爾</td><td>同一位相同的元素要保持上一趟的先後；找兩個高位相同、低位不同的數，看不穩定時是否被顛倒</td><td><a class="q-link" href="#q-ds-radix-sort-07">例題</a> <a class="q-link" href="#q-ds-radix-sort-10">例題</a></td></tr>
+                <tr><td>基數選擇、O(d(n + r))</td><td>偶爾</td><td>b 位元每趟 g 位元：⌈b/g⌉(n + 2<sup>g</sup>)，g ≈ log n 最好；範圍 0～n<sup>c</sup> − 1 用基數 n，c 趟 O(n)；2 的冪基數用位移取位</td><td><a class="q-link" href="#q-ds-radix-sort-09">例題</a> <a class="q-link" href="#q-ds-radix-sort-11">例題</a> <a class="q-link" href="#q-ds-radix-sort-06">例題</a></td></tr>
+                <tr><td>MSD 與字串排序</td><td>偶爾</td><td>MSD 依最高位分 bucket 再遞迴；字串 LSD 從最右邊字元開始，短字串右邊補最小字元</td><td><a class="q-link" href="#q-ds-radix-sort-08">例題</a> <a class="q-link" href="#q-ds-radix-sort-12">例題</a></td></tr>
+                <tr><td>Bucket sort 的條件</td><td>偶爾</td><td>均勻分布時期望 O(n)，全部擠在一個 bucket 時 O(n²)</td><td><a class="q-link" href="#q-ds-radix-sort-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一個 bucket 裡的數字，依大小排好再收集</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 同 bucket 照上一趟的先後（穩定），不比較大小；例如十位都是 2 的 521、127，第 1 趟 521 在前，第 2 趟也是 521 在前</span> <a class="q-link" href="#q-ncu-114-software-3">例題</a> <a class="q-link" href="#q-ds-radix-sort-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 1 位數在第 2 趟、第 3 趟沒有位數可看，維持原位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 前面補 0：9 是 009，第 2、3 趟都進 bucket 0，所以會排到前面</span> <a class="q-link" href="#q-ncu-115-software-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LSD 第一趟看最高位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> LSD 從最低位（個位）開始；從最高位開始的是 MSD，要遞迴</span> <a class="q-link" href="#q-nsysu-114-software-2">例題</a> <a class="q-link" href="#q-ds-radix-sort-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> counting sort 最後一個迴圈由前往後、由後往前都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> count 是終點時要由後往前才穩定；由前往後結果仍由小到大但不穩定，拿來當 radix 的每一趟會排錯</span> <a class="q-link" href="#q-ds-radix-sort-10">例題</a> <a class="q-link" href="#q-ds-radix-sort-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> counting sort 是 O(n)，永遠比 O(n log n) 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 O(n + k)；k = n² 時就是 O(n²)，要 k = O(n) 才划算</span> <a class="q-link" href="#q-ds-radix-sort-01">例題</a> <a class="q-link" href="#q-ds-radix-sort-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> radix sort 是線性時間，所以基數怎麼選都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時間是 O(d(n + r))：r 太小趟數多，r 太大 count 陣列大；r 和 n 同量級最好</span> <a class="q-link" href="#q-ds-radix-sort-09">例題</a> <a class="q-link" href="#q-nycu-110-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> radix sort 也是比較式排序、不穩定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只看每一位的值決定 bucket，不比較；而且必須穩定，否則 LSD 會出錯</span> <a class="q-link" href="#q-ncu-113-software-2">例題</a> <a class="q-link" href="#q-ncu-112-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bucket sort 最差也是 O(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 均勻分布時是期望 O(n)；全部擠進同一個 bucket 時是 O(n²)</span> <a class="q-link" href="#q-ds-radix-sort-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 長度不同的字串，短的在左邊補空白再做 LSD</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 字典順序要在右邊補最小字元（"ab" &lt; "abc"）；LSD 從最右邊的字元開始</span> <a class="q-link" href="#q-ds-radix-sort-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="radix-sort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz-core.js?v=222255fd"></script>
+  <script src="../../../assets/js/viz/data-structures/radix-sort.js?v=222255fd"></script>
+</body>
+</html>
