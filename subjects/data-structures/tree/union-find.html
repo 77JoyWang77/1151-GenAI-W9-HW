@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set Representation (Union-Find) 集合表示法 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="互斥集合的樹狀表示：parent 陣列、weighting union、collapsing find、樹高上界與 Kruskal 應用">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=03c06b3d">
+  <script src="../../../assets/js/theme.js?v=03c06b3d"></script>
+</head>
+<body data-subject="data-structures" data-chapter="tree" data-chno="5" data-topic="data-structures/tree/union-find" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch5 Trees 樹 › Set Representation (Union-Find) 集合表示法</nav>
+      <div class="topic-head">
+        <h1>Set Representation (Union-Find) 集合表示法<small>用 parent 陣列把集合存成樹：weighting rule 讓樹不超過 log n 層，collapsing rule 把走過的路壓平</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Trees</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">disjoint set</span>
+          <span class="chip">weighting rule</span>
+          <span class="chip">collapsing rule</span>
+          <span class="chip">path compression</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要集合表示法</h2>
+        <div class="panel prose">
+          <p>很多問題最後都會變成同一種形式：有 n 個元素，一開始各自一組，接下來不斷收到兩種要求：</p>
+          <ul>
+            <li><b>合併</b>：「a 和 b 是同一組的」，把 a 所在的組和 b 所在的組併成一組。</li>
+            <li><b>查詢</b>：「a 和 b 現在是不是同一組？」</li>
+          </ul>
+          <p>例如社群網站的好友圈（朋友的朋友也算同一圈）、電路上哪些接點是導通的、Kruskal 演算法裡「這條邊的兩端是不是已經連通」。這些組彼此不重疊，每個元素恰好屬於一組，所以叫 <span class="term">Disjoint Sets<small>（互斥集合）</small></span>。支援這兩個操作的資料結構叫 <span class="term">Union-Find<small>（聯集-搜尋，也叫 disjoint-set forest）</small></span>：</p>
+          <ul>
+            <li><code>find(x)</code>：回傳 x 所在集合的<b>代表元素</b>。兩個元素 find 出來的代表相同，就是同一組。</li>
+            <li><code>union(a, b)</code>：把 a、b 所在的兩個集合合併成一個。</li>
+          </ul>
+          <p>最直覺的做法是開一個陣列 <code>group[x]</code> 記錄每個元素的組別編號：查詢只要比較 <code>group[a] == group[b]</code>，O(1)；但合併時要把其中一組的所有元素改成另一組的編號，最壞要掃過整個陣列，一次 O(n)，n − 1 次合併就是 O(n²)。這一頁的做法是把每個集合存成一棵<b>樹</b>：合併只要改一個指標，再用兩個簡單的規則讓樹保持很矮，使得兩種操作平均起來幾乎都是常數時間。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>一句話</b>：每個集合是一棵樹，根就是代表；find 是「往上走到根」，union 是「把一個根接到另一個根底下」。</p></div>
+        </div>
+      </section>
+
+      <section id="representation">
+        <h2>用 parent 陣列表示一片森林</h2>
+        <div class="panel prose">
+          <p>每個集合是一棵樹，n 個元素合起來是一片 <span class="term">Forest<small>（森林）</small></span>。和一般的樹不同，這裡的樹<b>只需要往上走</b>（從元素走到根），不需要往下找子節點，所以每個節點只存一個「父節點是誰」就夠了。元素編號 0～n−1，整片森林就是一個整數陣列 <code>parent[]</code>：</p>
+          <ul>
+            <li><code>parent[i] = j</code>（j ≥ 0）：i 的父節點是 j。</li>
+            <li><code>parent[i]</code> 是負數：i 是根，也就是這個集合的代表。最簡單的版本一律存 −1；後面的 weighting rule 會把「這棵樹有幾個節點」或「多高」用負數存在根的格子裡，一格兩用。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="uf-representation"></div>
+            <figcaption><b>圖 1</b>：10 個元素分成三個集合。箭頭指向父節點，根是 0、4、2（綠色）。下方的 parent 陣列就是整片森林的全部資訊：例如 parent[6] = 0 表示 6 的父節點是 0，parent[4] = −1 表示 4 是根。</figcaption>
+          </figure>
+          <p>注意樹的形狀沒有意義：同一個集合 {0, 6, 7, 8} 畫成 6 → 0、7 → 6、8 → 7 的一條鏈也完全正確，只是 find 會比較慢。<b>集合只看「誰和誰在同一棵樹」</b>，代表元素是誰也只是實作的結果，題目問「是否同一集合」時只要比較兩個 find 的結果是否相同。</p>
+          <h3>考卷上常見的三種寫法</h3>
+          <p>同一個概念，不同的題目會用不同的陣列約定。追蹤題和讀程式題第一件事就是看清楚它用哪一種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>怎麼判斷根</th><th>根存什麼</th><th>考古題例子</th></tr></thead>
+              <tbody>
+                <tr><td>本頁的寫法</td><td><code>parent[i] &lt; 0</code></td><td>−1，或 −(節點數)、−(高度)</td><td><a class="q-link" href="#q-ncku-114-software-3">例題</a>（根存 −1）</td></tr>
+                <tr><td>根指向自己</td><td><code>P[i] == i</code></td><td>自己的編號；節點數另外存在 <code>S[]</code>，而且只有根的 <code>S</code> 有意義</td><td><a class="q-link" href="#q-ncku-115-software-b-8">例題</a></td></tr>
+                <tr><td>只寫操作名稱</td><td>用 Make-Set、Find-Set、Union 描述，不給陣列</td><td>不重要，只問集合關係</td><td><a class="q-link" href="#q-nycu-110-software-26">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>另一個要看的是<b>誰接到誰底下</b>：<code>union(i, j)</code> 是把 j 接到 i 底下，還是 i 接到 j 底下？兩棵一樣大時誰當根？不同程式的答案不一樣，追蹤出來的陣列也就不一樣。本頁一律用「<b>第二個根接到第一個根底下，平手時第一個當根</b>」，動畫可以切換成另一種。</p>
+        </div>
+      </section>
+
+      <section id="simple">
+        <h2>Simple Find 與 Simple Union</h2>
+        <div class="panel prose">
+          <p>有了 parent 陣列，兩個操作的最簡單版本幾乎不用想：</p>
+          <ul>
+            <li><span class="term">Simple Find<small>（簡單搜尋）</small></span>：從 i 開始沿著 parent 往上走，走到 parent 為負數的節點就是根。成本是 i 的<b>深度</b>（i 到根經過幾個節點）。</li>
+            <li><span class="term">Simple Union<small>（簡單聯集）</small></span>：給兩個<b>根</b> i、j，執行 <code>parent[j] = i</code>，j 整棵樹就掛到 i 底下了。O(1)。</li>
+          </ul>
+          <p>注意 union 的參數必須是根。如果題目給的是任意兩個元素 a、b，要先 <code>find(a)</code>、<code>find(b)</code> 找到兩個根；兩個根相同代表早就在同一集合，<b>什麼都不做</b>（否則會把根接到自己的子孫底下，形成迴圈）。所以「union 兩個元素」的成本其實是兩次 find 再加 O(1)，不是常數時間。</p>
+          <details class="code-fold">
+            <summary>看程式碼：initSets / simpleFind / simpleUnion</summary>
+            <div class="code-block">
+              <div class="code-head">initSets() / simpleFind() / simpleUnion()</div>
+              <pre class="code">int parent[MAXN];                        /* parent[i] &lt; 0：i 是根；否則是 i 的父節點 */
+int n;
+
+void initSets(int size) {
+  n = size;
+  for (int i = 0; i &lt; n; i++)
+    parent[i] = -1;                      /* 一開始每個元素自成一個集合，自己就是根 */
+}
+
+int simpleFind(int i) {
+  while (parent[i] &gt;= 0)                 /* 沿著 parent 往上走，直到負數（根） */
+    i = parent[i];
+  return i;
+}
+
+void simpleUnion(int i, int j) {         /* i、j 都是根：j 整棵接到 i 底下 */
+  parent[j] = i;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：unionSets（給任意兩個元素時，先 find 再合併）</summary>
+            <div class="code-block">
+              <div class="code-head">unionSets()：find 與合併方式用函式指標傳入</div>
+              <pre class="code">int unionSets(int a, int b, int (*find)(int), void (*link)(int, int)) {
+  int ra = find(a), rb = find(b);
+  if (ra == rb)                          /* 已在同一集合：什麼都不做 */
+    return 0;
+  link(ra, rb);
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <h3>最壞情況：退化成一條鏈</h3>
+          <p>simple union 完全不管樹的形狀，最壞會長成一條鏈。n 個元素依序做 <code>U(1,0)</code>、<code>U(2,1)</code>、…、<code>U(n−1,n−2)</code>：每次都把目前整條鏈的根接到一個新的單點底下，最後得到 0 → 1 → 2 → … → n−1，高度是 n。這時 <code>find(0)</code> 要走 n − 1 條邊。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="uf-degenerate"></div>
+            <figcaption><b>圖 2</b>：5 個元素做同樣 4 次 union。(a) simple union 每次把舊的根接到新元素底下，長成高度 5 的鏈，find(0) 要走 4 條邊；(b) union by size 永遠把小樹接到大樹下，結果是以 1 為根、高度 2 的樹（陣列 [1, −5, 1, 1, 1]，已用程式驗證）。</figcaption>
+          </figure>
+          <p>把成本加起來：n − 1 次 union 每次 O(1)，接著對鏈底做 n 次 find，每次走 Θ(n) 層，總共 <b>Θ(n²)</b>。和開頭「group 陣列」的做法一樣慢，只是慢的地方從 union 搬到了 find。問題出在樹太高，接下來的兩個規則分別從「合併時」和「查詢時」把樹壓矮。</p>
+        </div>
+      </section>
+
+      <section id="weighting">
+        <h2>Weighting Rule：小樹接到大樹底下</h2>
+        <div class="panel prose">
+          <p>圖 2 (a) 的問題是：每次都把<b>大樹</b>接到<b>小樹</b>（單點）底下，大樹裡每個節點的深度都 +1，而且這樣的節點很多。反過來做就好：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Weighting Rule<small>（加權規則，又叫 union by size）</small></span>：合併兩棵樹時，<b>節點數少的根接到節點數多的根底下</b>；一樣多時照約定（本頁是第一個當根）。</p></div>
+          <p>這樣只有小樹的節點深度 +1。要知道每棵樹有幾個節點，不用另開陣列：根的 parent 本來就只需要一個負號，把它存成 <b>−(節點數)</b>，單點的樹剛好是 −1，和初始化一致。合併時新根的值 = 兩個負數相加。</p>
+          <p>比大小時要小心負號：<code>parent[i] &gt; parent[j]</code> 代表 −size(i) &gt; −size(j)，也就是 <b>i 比較小</b>。</p>
+          <h3>另一種：Union by Height</h3>
+          <p>也可以比較<b>高度</b>：根存 −(高度)，單點高度 1，矮的接到高的底下。矮的接上去之後深度 +1，但仍不超過高的那棵，所以高度不變；<b>只有兩棵一樣高</b>時，新樹才會比原來高 1。這種做法在演算法的題目裡常叫 <span class="term">Union by Rank<small>（依秩合併）</small></span>：當它和下一節的 collapsing 一起用時，壓縮會讓樹變矮，但根上存的數字不會跟著更新，就不再是真正的高度，只是一個上界，所以改叫 rank。</p>
+          <details class="code-fold">
+            <summary>看程式碼：unionBySize / unionByHeight</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="union by size"><div class="code-head">unionBySize()：根存 −(節點數)</div><pre class="code">void unionBySize(int i, int j) {         /* i、j 都是根，parent[根] = -(節點數) */
+  if (parent[i] &gt; parent[j]) {           /* i 的節點比較少：交換，讓 i 是大的那棵 */
+    int t = i; i = j; j = t;
+  }
+  parent[i] += parent[j];                /* 新的根 i 記錄合併後的節點總數 */
+  parent[j] = i;                         /* 小的（或一樣大的）j 接到 i 底下 */
+}</pre></div>
+              <div class="code-block" data-tab="union by height"><div class="code-head">unionByHeight()：根存 −(高度)</div><pre class="code">void unionByHeight(int i, int j) {       /* i、j 都是根，parent[根] = -(高度) */
+  if (parent[i] &gt; parent[j]) {           /* i 比較矮：交換，讓 i 是高的那棵 */
+    int t = i; i = j; j = t;
+  }
+  if (parent[i] == parent[j])            /* 一樣高：接上去之後高度 +1 */
+    parent[i]--;
+  parent[j] = i;                         /* 矮的（或一樣高的）j 接到 i 底下 */
+}</pre></div>
+            </div>
+          </details>
+          <h3>例子：8 個元素兩兩合併</h3>
+          <p>n = 8，用 union by size，每個 U(a, b) 先 find 出兩個根再合併（這組操作就是動畫的「示範」）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>兩個根與節點數</th><th>結果</th><th>parent[0..7]</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>—</td><td>8 個單點</td><td><code>−1 −1 −1 −1 −1 −1 −1 −1</code></td></tr>
+                <tr><td>U(0,1)</td><td>0（1 個）、1（1 個）</td><td>平手，1 接到 0</td><td><code>−2 0 −1 −1 −1 −1 −1 −1</code></td></tr>
+                <tr><td>U(2,3)</td><td>2（1）、3（1）</td><td>平手，3 接到 2</td><td><code>−2 0 −2 2 −1 −1 −1 −1</code></td></tr>
+                <tr><td>U(4,5)</td><td>4（1）、5（1）</td><td>平手，5 接到 4</td><td><code>−2 0 −2 2 −2 4 −1 −1</code></td></tr>
+                <tr><td>U(6,7)</td><td>6（1）、7（1）</td><td>平手，7 接到 6</td><td><code>−2 0 −2 2 −2 4 −2 6</code></td></tr>
+                <tr><td>U(0,2)</td><td>0（2）、2（2）</td><td>平手，2 接到 0，parent[0] = −4</td><td><code>−4 0 0 2 −2 4 −2 6</code></td></tr>
+                <tr><td>U(4,6)</td><td>4（2）、6（2）</td><td>平手，6 接到 4</td><td><code>−4 0 0 2 −4 4 4 6</code></td></tr>
+                <tr><td>U(0,4)</td><td>0（4）、4（4）</td><td>平手，4 接到 0，parent[0] = −8</td><td><code>−8 0 0 2 0 4 4 6</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後是一棵 8 個節點、高度 4 的樹（最深的是 7：7 → 6 → 4 → 0），結果已用程式驗證。這組操作故意每次都讓兩棵一樣大的樹合併，是 weighting rule 下<b>最高</b>的情況；下一節證明它不可能更高。改用 union by height，這 7 次 union 的樹形完全一樣（每次也都是一樣高），只差根上存的是 −4（高度）而不是 −8（節點數）。</p>
+        </div>
+      </section>
+
+      <section id="height-bound">
+        <h2>樹高上界：⌊log₂ n⌋ + 1</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定理</b>：從 n 個單點開始，只用 weighting rule（union by size）做 union，得到的任何一棵樹，若有 m 個節點，高度 ≤ ⌊log₂ m⌋ + 1（高度以「層數」計，單點高度 1）。</p></div>
+          <p><b>證明</b>（對 union 的次數做歸納）：一開始每棵樹 m = 1、高度 1 = ⌊log₂ 1⌋ + 1，成立。假設目前所有樹都滿足，考慮合併節點數 a 的樹 A 和節點數 b 的樹 B，不妨設 a ≤ b，所以 A 的根接到 B 的根底下，新樹有 m = a + b 個節點。新樹的高度只有兩種可能：</p>
+          <ul>
+            <li><b>等於 B 的高度</b>：B 本來就 ≤ ⌊log₂ b⌋ + 1 ≤ ⌊log₂ m⌋ + 1，成立。</li>
+            <li><b>等於 A 的高度 + 1</b>（A 的節點都下降一層）：因為 a ≤ b，所以 m = a + b ≥ 2a，也就是 a ≤ m/2。高度 ≤ (⌊log₂ a⌋ + 1) + 1 ≤ ⌊log₂ (m/2)⌋ + 2 = ⌊log₂ m⌋ + 1，成立。</li>
+          </ul>
+          <p>換個角度記：<b>一個節點每往下降一層，它所在的樹至少變成原來的兩倍大</b>（它在小的那棵）。樹最多 n 個節點，所以一個節點最多下降 ⌊log₂ n⌋ 次，深度最多 ⌊log₂ n⌋ + 1。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="uf-height-bound"></div>
+            <figcaption><b>圖 3</b>：weighting rule 下要長高，只能讓兩棵一樣大的樹合併：高度 1、2、3、4 的最小樹分別有 1、2、4、8 個節點。反過來說，8 個節點最高就是 4 層 = ⌊log₂ 8⌋ + 1。</figcaption>
+          </figure>
+          <p>這個上界是緊的：n 是 2 的冪次時，照圖 3 的方式兩兩合併就能達到。所以只用 weighting rule 時，每次 find 最壞 O(log n)，n − 1 次 union 加 m 次 find 最壞 O(n + m log n)。union by height 有同樣的上界（同樣的論證：高度要 +1，兩棵必須一樣高，而一樣高的樹節點數至少一樣多）。</p>
+        </div>
+      </section>
+
+      <section id="collapsing">
+        <h2>Collapsing Rule：find 時順便把路壓平</h2>
+        <div class="panel prose">
+          <p>weighting rule 在合併時控制樹高；另一個角度是：find(i) 既然已經從 i 一路走到根，知道了路上每個節點的根是誰，何不<b>順手把它們直接接到根上</b>？下次再 find 它們（或它們的子孫）就快多了。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Collapsing Rule<small>（摺疊規則，又叫 path compression 路徑壓縮）</small></span>：find(i) 找到根 r 之後，把 i 到 r 路徑上的每個節點的 parent 都改成 r。</p></div>
+          <p>最常見的寫法是<b>兩趟</b>：第一趟和 simple find 一樣往上找到根；第二趟從 i 再走一次，邊走邊把 parent 改成根。也可以寫成遞迴，回程時設定 <code>parent[i] = 根</code>，效果完全一樣。成本大約是 simple find 的兩倍，但只多一個常數倍，換來的是以後的 find 變快。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="uf-collapsing"></div>
+            <figcaption><b>圖 4</b>：對上一節那棵 8 個節點的樹做 collapsingFind(7)。路徑 7 → 6 → 4 → 0 上，7 和 6 改成直接指向根 0（橘色）；4 本來就是根的子節點，不用改。陣列中只有 parent[6]、parent[7] 從 4、6 變成 0，結果已用程式驗證。</figcaption>
+          </figure>
+          <p>追蹤題要注意兩件事：<b>路徑上「根的子節點」不會變</b>（它本來就指向根），所以長度為 k 條邊的路徑只會改 k − 1 格；以及<b>壓縮會改到陣列</b>，題目說用 collapsing find 時，每一次 find（包括 union 裡面的 find）都要把改動算進去。</p>
+          <details class="code-fold">
+            <summary>看程式碼：collapsing find（兩趟迴圈／遞迴／path halving）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="兩趟迴圈"><div class="code-head">collapsingFind()：先找根，再把路上全部改指向根</div><pre class="code">int collapsingFind(int i) {
+  int root = i;
+  while (parent[root] &gt;= 0)              /* 第一趟：先找到根 */
+    root = parent[root];
+  while (i != root) {                    /* 第二趟：路上每個節點直接改指向根 */
+    int next = parent[i];
+    parent[i] = root;
+    i = next;
+  }
+  return root;
+}</pre></div>
+              <div class="code-block" data-tab="遞迴"><div class="code-head">findRec()：回程時順便壓縮</div><pre class="code">int findRec(int i) {                     /* 遞迴版：回程時順便把 parent 設成根 */
+  if (parent[i] &lt; 0)
+    return i;
+  return parent[i] = findRec(parent[i]);
+}</pre></div>
+              <div class="code-block" data-tab="path halving"><div class="code-head">findHalving()：每個節點改指向祖父</div><pre class="code">int findHalving(int i) {                 /* path halving：每個節點改指向祖父，一趟完成 */
+  while (parent[i] &gt;= 0) {
+    if (parent[parent[i]] &gt;= 0)
+      parent[i] = parent[parent[i]];
+    i = parent[i];
+  }
+  return i;
+}</pre></div>
+            </div>
+          </details>
+          <h3>變形：path halving</h3>
+          <p>讀程式題偶爾會出現 <code>P[x] = P[P[x]]; x = P[x];</code> 這種一趟就完成的寫法，叫 <span class="term">Path Halving<small>（路徑減半）</small></span>：每個經過的節點改指向祖父，再跳到祖父，所以路徑長度大約減半，而不是一次壓平。鏈 5 → 4 → 3 → 2 → 1 → 0 做 findHalving(5) 後 parent 變成 [−1, 0, 1, 1, 3, 3]，collapsing 則是 [−1, 0, 0, 0, 0, 0]（已用程式驗證）。兩者的均攤複雜度相同，看到時認得出是「帶壓縮的 find」就好，例如 <a class="q-link" href="#q-ncku-115-software-b-5">例題</a>。</p>
+          <p>只用 collapsing、不用 weighting 也有幫助：第一次 find 可能還是要走很長，但會把整條路壓平，後面就快了。不過兩個規則<b>一起用</b>效果最好，下一節整理。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>第一個輸入框是元素個數 n（1～12，元素編號 0～n−1），第二個是操作序列：<code>U(a,b)</code> 表示合併 a、b 所在的集合（會先 find 兩個根），<code>F(x)</code> 表示 find(x)，最多 14 個操作。三個切換按鈕分別選 union 規則（by size／by height／simple）、是否 collapsing、平手時前者或後者當根，切換後會用同一組操作重跑。上方是森林（箭頭指向父節點），find 走過的路徑是青色、根是綠色，collapsing 改接的指標是橘色；中間是目前的 parent 陣列；下方表格記錄每個操作做完後的陣列，就是追蹤題要寫的答案。</p>
+        </div>
+        <div class="viz" data-viz="uf-ops"></div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度整理與鏈結串列表示法</h2>
+        <div class="panel prose">
+          <p>設有 n 個元素，做 n − 1 次 union（每次給兩個根）與 m 次 find，m ≥ n。四種組合的最壞總時間：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>union</th><th>find</th><th>樹高上界</th><th>最壞總時間</th></tr></thead>
+              <tbody>
+                <tr><td>simple</td><td>simple</td><td>n</td><td>O(n + m·n)：鏈底一直 find</td></tr>
+                <tr><td>weighting（size 或 height）</td><td>simple</td><td>⌊log₂ n⌋ + 1</td><td>O(n + m log n)</td></tr>
+                <tr><td>simple</td><td>collapsing</td><td>n（但會被壓平）</td><td>O(m log n)（上界）</td></tr>
+                <tr><td>weighting</td><td>collapsing</td><td>⌊log₂ n⌋ + 1</td><td>O(n + m·α(m, n))，幾乎是線性</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列的 α 是 <span class="term">Inverse Ackermann Function<small>（反阿克曼函數）</small></span>，成長慢到不可思議：只要 n 小於宇宙中原子的個數，α 都不超過 4，所以實務上把每次操作當成常數。這個結果的證明很長，考試只要記結論：<b>兩個規則都用，每次操作均攤 O(α(n))</b>；但<b>單一次</b> find 最壞仍可能是 O(log n)（例如圖 3 那種樹第一次被 find），「均攤」和「每次」不要混在一起。</p>
+          <h3>另一種表示法：鏈結串列</h3>
+          <p>集合也可以用鏈結串列表示：每個集合是一條串列，串列第一個元素當代表，每個元素都存一個直接指向代表的指標。這樣 find 只要讀一個指標，O(1)；代價是 union 時要把其中一條串列接到另一條後面，<b>被接過去的那條上每個元素都要改代表指標</b>。</p>
+          <ul>
+            <li>不管長短隨便接：最壞每次都把長串列接到短的後面，第 k 次要改 k 個指標，n − 1 次 union 總共 Θ(n²)。</li>
+            <li>短的接到長的後面（union by size）：某個元素的代表指標被改一次，代表它在比較短的那條，合併後它所在的集合至少變成兩倍大。集合最大 n，所以每個元素最多被改 ⌊log₂ n⌋ 次，n 個元素合計 <b>O(n log n)</b>；加上 m 次 O(1) 的 find，總共 O(m + n log n)。</li>
+          </ul>
+          <p>這和上一節「節點每下降一層，樹至少變兩倍」是同一個翻倍論證，見 <a class="q-link" href="#q-ntu-115-software-23">例題</a>。注意單次 union 仍可能要改 n/2 個指標，所以不能說「每次 union 均攤 O(1)」。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用：Kruskal、等價類、連通元件</h2>
+        <div class="panel prose">
+          <h3>Kruskal 最小生成樹</h3>
+          <p>Kruskal 把邊由小到大排序，依序檢查每條邊 (u, v)：<code>find(u) == find(v)</code> 代表兩端已經在同一棵樹上，加進來會形成環，跳過；否則收下並 union。完整流程、正確性與例子在 <a href="../graph/minimum-spanning-tree.html#kruskal">Minimum Cost Spanning Tree 最小成本生成樹</a>那一頁。union-find 部分共 2e 次 find、n − 1 次 union，用兩個規則只要 O(e·α(n))，整體瓶頸在排序的 O(e log e)。考題常把 Kruskal 程式裡的 union-find 換個名字（例如 <code>f1</code>、<code>f2</code>）要你認出來：<a class="q-link" href="#q-ncku-115-software-b-5">例題</a>、<a class="q-link" href="#q-ncu-111-software-qa-1">例題</a>。</p>
+          <h3>等價類</h3>
+          <p>一個關係如果滿足自反（a ≡ a）、對稱（a ≡ b 則 b ≡ a）、遞移（a ≡ b 且 b ≡ c 則 a ≡ c），叫做 <span class="term">Equivalence Relation<small>（等價關係）</small></span>，它會把元素分成互不重疊的 <span class="term">Equivalence Classes<small>（等價類）</small></span>（數學上的定義與性質在 Equivalence Relations 等價關係與分割（籌備中）一頁）。給一串「a ≡ b」，求所有等價類，正好就是 union-find：每讀一對就 union，最後 find 相同的元素就是同一類，總時間幾乎是線性。</p>
+          <p>考古題的變形：給一堆 x<sub>i</sub> = x<sub>j</sub> 和 x<sub>i</sub> ≠ x<sub>j</sub> 的限制，問能不能同時滿足。等式有遞移性，所以先把<b>所有</b>等式 union 完，再逐一檢查不等式的兩邊是否 find 到同一個根；有就矛盾。不能邊讀邊檢查，因為後面的等式可能才把兩個變數連起來（<a class="q-link" href="#q-ncu-111-software-qa-3">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：satisfiable（等式／不等式限制）</summary>
+            <div class="code-block">
+              <div class="code-head">satisfiable()：先合併所有等式，再檢查不等式</div>
+              <pre class="code">typedef struct { int a, b, equal; } Constraint;
+
+int satisfiable(int vars, Constraint c[], int m) {
+  initSets(vars);
+  for (int k = 0; k &lt; m; k++)            /* 第一輪：所有 a = b 合併成同一個等價類 */
+    if (c[k].equal)
+      unionSets(c[k].a, c[k].b, collapsingFind, unionBySize);
+  for (int k = 0; k &lt; m; k++)            /* 第二輪：a != b 卻在同一類 → 矛盾 */
+    if (!c[k].equal &amp;&amp; collapsingFind(c[k].a) == collapsingFind(c[k].b))
+      return 0;
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <h3>連通元件個數</h3>
+          <p>無向圖的每條邊 (u, v) 都做一次 union，最後<b>根的個數</b>就是連通元件的個數：本頁的寫法數 <code>parent[i] &lt; 0</code> 的格子，根指向自己的寫法數 <code>P[i] == i</code> 的格子。不要去數「size 是 1」的格子：非根節點的 size 欄位不會被更新，沒有意義（<a class="q-link" href="#q-ncku-115-software-b-8">例題</a>）。同樣的方法也能判斷無向圖有沒有環：處理某條邊時兩端已經 find 到同一個根，這條邊就會形成環。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countSets（數根的個數）</summary>
+            <div class="code-block">
+              <div class="code-head">countSets()</div>
+              <pre class="code">int countSets(void) {
+  int c = 0;
+  for (int i = 0; i &lt; n; i++)
+    if (parent[i] &lt; 0)                   /* 一個根代表一個集合 */
+      c++;
+  return c;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>追蹤一串 union／find 後的森林或 parent 陣列</td><td>很常考</td><td>先確認約定（根存什麼、誰接到誰、平手規則、有沒有 collapsing）；每個 union 先 find 兩根，同根就跳過，否則只改根的 parent 並更新新根的負數</td><td><a class="q-link" href="#q-ncku-111-software-2">例題</a> <a class="q-link" href="#q-nycu-110-software-26">例題</a> <a class="q-link" href="#q-ds-union-find-04">例題</a> <a class="q-link" href="#q-ds-union-find-06">例題</a></td></tr>
+                <tr><td>讀程式：辨認 find／union、路徑壓縮、根的表示</td><td>常考</td><td>find 回程有改 parent 就是 collapsing，改成祖父是 halving；看根的判斷是 <code>&lt; 0</code>、<code>== -1</code> 還是 <code>P[i] == i</code>；照程式一步一步追</td><td><a class="q-link" href="#q-ncku-114-software-3">例題</a> <a class="q-link" href="#q-ncku-115-software-b-5">例題</a></td></tr>
+                <tr><td>collapsing find 之後的陣列</td><td>常考</td><td>先找根，路徑上除了根和根的子節點，全部改成根；union 裡的 find 也會壓縮</td><td><a class="q-link" href="#q-ds-union-find-05">例題</a> <a class="q-link" href="#q-ncku-114-software-3">例題</a></td></tr>
+                <tr><td>複雜度判斷（union 是否 O(1)、log n、α(n)、鏈結串列）</td><td>常考</td><td>union 給元素要先 find；weighting 樹高 ⌊log₂ n⌋ + 1；兩規則合用均攤 α(n)；鏈結串列靠翻倍論證得 n log n</td><td><a class="q-link" href="#q-nycu-110-software-26">例題</a> <a class="q-link" href="#q-ntu-115-software-23">例題</a> <a class="q-link" href="#q-ds-union-find-10">例題</a></td></tr>
+                <tr><td>Kruskal 中的 union-find</td><td>常考</td><td>find 兩端判斷成環、收邊時 union；複雜度瓶頸是排序</td><td><a class="q-link" href="#q-ncu-111-software-qa-1">例題</a> <a class="q-link" href="#q-ncku-115-software-b-5">例題</a></td></tr>
+                <tr><td>等價類、等式／不等式限制</td><td>偶爾</td><td>所有等式先 union，再用 find 檢查不等式；等價類 = 同一個根的元素</td><td><a class="q-link" href="#q-ncu-111-software-qa-3">例題</a> <a class="q-link" href="#q-ds-union-find-07">例題</a></td></tr>
+                <tr><td>集合個數、連通元件個數</td><td>偶爾</td><td>數根的個數；size 陣列只在根上有效</td><td><a class="q-link" href="#q-ncku-115-software-b-8">例題</a> <a class="q-link" href="#q-ds-union-find-01">例題</a></td></tr>
+                <tr><td>樹高上界的證明與最壞構造</td><td>偶爾</td><td>「節點下降一層，所在的樹至少翻倍」；2 的冪次個點兩兩合併達到上界</td><td><a class="q-link" href="#q-ds-union-find-08">例題</a> <a class="q-link" href="#q-ds-union-find-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> union 會把子樹拆開重接，或順便把節點拉到根底下</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> union 只改「被接上去的那個根」的 parent，其他結構完全不動；拉平路徑是 find 的 collapsing 做的</span> <a class="q-link" href="#q-ncku-111-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> union by height 把高的接到矮的底下也行，反正都是一棵樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定是矮的接到高的；接反了高度會 +1；只有一樣高時新根的高度才 +1</span> <a class="q-link" href="#q-ds-union-find-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個 union 都會改變陣列</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩個元素 find 到同一個根代表早已同一集合，什麼都不做</span> <a class="q-link" href="#q-ncku-114-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> union 只改一個指標，所以是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 給的是任意元素時要先 find 兩個根，成本取決於樹高</span> <a class="q-link" href="#q-nycu-110-software-26">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 根的 parent 一定是 −1；數 size 為 1 的格子就知道有幾個單點集合</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 看實作：也可能是 P[i] == i；size 只有根的值有意義，非根的舊值不會更新</span> <a class="q-link" href="#q-ncku-115-software-b-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩棵一樣大時誰當根都一樣，答案不受影響</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 集合關係不變，但 parent 陣列完全不同；追蹤題一定要照題目的平手規則</span> <a class="q-link" href="#q-ds-union-find-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> collapsing 會把路徑上每一格都改掉；壓縮後根上存的高度也會更新</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根的子節點本來就指向根，不算改動；根上的高度不會更新，只是上界（rank）</span> <a class="q-link" href="#q-ds-union-find-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 鏈結串列表示法用 union by size，每次 union 均攤 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單次可能改 n/2 個指標；正確說法是每個元素最多被改 log n 次，全部 union 共 O(n log n)</span> <a class="q-link" href="#q-ntu-115-software-23">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 等式、不等式限制可以邊讀邊檢查</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先把所有等式 union 完，再檢查不等式，否則會漏掉後面才連起來的變數</span> <a class="q-link" href="#q-ncu-111-software-qa-3">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="union-find"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz-core.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz/data-structures/union-find.js?v=03c06b3d"></script>
+</body>
+</html>

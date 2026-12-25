@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Articulation Points & Biconnected Components 關節點與雙連通元件 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="用 DFS 的 dfn、low 判定關節點與 bridge，再用邊 stack 求雙連通元件，O(n+e)，含追蹤題慣例。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=03c06b3d">
+  <script src="../../../assets/js/theme.js?v=03c06b3d"></script>
+</head>
+<body data-subject="data-structures" data-chapter="graph" data-chno="6" data-topic="data-structures/graph/articulation-point" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch6 Graphs 圖 › Articulation Points & Biconnected Components 關節點與雙連通元件</nav>
+      <div class="topic-head">
+        <h1>Articulation Points & Biconnected Components 關節點與雙連通元件<small>一次 DFS 用 dfn 與 low 找出圖上的弱點</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Graphs</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">articulation point</span>
+          <span class="chip">bridge</span>
+          <span class="chip">dfn / low</span>
+          <span class="chip">biconnected component</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼要找關節點</h2>
+        <div class="panel prose">
+          <p>把城市之間的道路、公司內部的網路線、電力網畫成無向圖，最怕的是「某一個點壞掉，整張網路就斷成兩半」。這種一個點撐起整張圖連通性的弱點，就是這一頁要找的東西。找出它們，才知道哪裡要加備援線路；反過來，如果一張網路不管壞掉哪一個點都還連通，就可以放心。</p>
+          <h3>四個定義</h3>
+          <ul>
+            <li><span class="term">Articulation Point<small>（關節點，又叫 cut vertex 割點）</small></span>：在連通的無向圖 G 中，拿掉頂點 v 和所有連到 v 的邊之後，剩下的圖<b>不再連通</b>，v 就是關節點。圖不連通時，就看 v 所在的那個連通元件。</li>
+            <li><span class="term">Bridge<small>（橋，又叫 cut edge 割邊）</small></span>：拿掉邊 (u, v) 之後圖就不連通。等價的說法：<b>這條邊不在任何一個 cycle 上</b>，因為在 cycle 上的邊拿掉後，還可以沿著 cycle 的另一半繞過去。</li>
+            <li><span class="term">Biconnected Graph<small>（雙連通圖）</small></span>：<b>沒有關節點</b>的連通圖。拿掉任何一個頂點都還連通。只有一條邊的兩點圖也算雙連通。頂點數 ≥ 3 時，它等價於「任兩個頂點之間都有兩條除了端點外不共用頂點的路徑」，所以壞一個點還有另一條路。</li>
+            <li><span class="term">Biconnected Component<small>（雙連通元件）</small></span>：圖中<b>極大的</b>雙連通子圖。「極大」是指再多加任何頂點進來就不再雙連通。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ap-definition"></div>
+            <figcaption><b>圖 1</b>：(a) 這一頁的範例圖（10 個頂點、12 條邊），關節點是 0、1、3、4、6，bridge 是 (0, 9)、(1, 3)、(4, 6)；(b) 拿掉關節點 1，剩下的圖斷成 {0, 2, 9} 和 {3, 4, 5, 6, 7, 8} 兩塊。三角形 3-4-5 中的 5 拿掉就不會斷，所以 5 不是關節點。</figcaption>
+          </figure>
+          <h3>幾個馬上用得到的性質</h3>
+          <ul>
+            <li><b>樹</b>：每條邊都是 bridge（樹沒有 cycle）；度數 ≥ 2 的頂點（非葉節點）都是關節點，葉子都不是。</li>
+            <li><b>Cycle</b>：一個單純的環沒有關節點、沒有 bridge，本身就是雙連通圖。</li>
+            <li>bridge 的兩個端點，只要度數 ≥ 2 就是關節點；但反過來不成立：<b>有關節點不代表有 bridge</b>。兩個三角形共用一個頂點的「蝴蝶結」，中間那點是關節點，可是 6 條邊都在三角形上，沒有 bridge。</li>
+            <li>每條邊<b>恰好屬於一個</b>雙連通元件；頂點則不一定：關節點會<b>同時屬於好幾個</b>元件，元件之間就是靠關節點接起來的。</li>
+          </ul>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><div><b>暴力法很慢</b>：每個頂點拿掉一次再做一次 DFS 看連不連通，要 n 次 O(n + e)，總共 O(n(n + e))。這一頁的做法只要<b>一次</b> DFS，O(n + e) 就同時找出全部的關節點、bridge 和雙連通元件。</div></div>
+        </div>
+      </section>
+
+      <section id="dfs-tree">
+        <h2>DFS 樹：tree edge 與 back edge</h2>
+        <div class="panel prose">
+          <p>整個方法建立在 DFS 上（DFS 怎麼走、DFS 樹怎麼來，見 <a href="bfs-dfs.html#dfs">BFS &amp; DFS 的 DFS 一節</a>與 <a href="bfs-dfs.html#spanning-tree">BFS 樹與 DFS 樹</a>）。對無向圖做 DFS，每條邊都會落在下面兩類之一：</p>
+          <ul>
+            <li><span class="term">Tree Edge<small>（樹邊）</small></span>：DFS 第一次走到某個頂點時用的那條邊，所有 tree edge 組成 DFS 樹。</li>
+            <li><span class="term">Back Edge<small>（回邊）</small></span>：其餘的邊。無向圖的 DFS 有一個關鍵性質：<b>back edge 一定連接一個頂點和它的祖先</b>，不會連到旁邊另一個分支。理由是：如果 u 和 w 之間有邊、又在不同分支，那 DFS 在處理先拜訪的那一個時，就會順著這條邊走到另一個，它們就變成祖孫了。</li>
+          </ul>
+          <p>所以在 DFS 樹上，一棵子樹要「逃出去」連到外面，只有兩種路：經過它的父節點，或是用 back edge 跳到某個祖先。關節點的判斷就是在問：<b>子樹有沒有 back edge 能跳過父節點</b>。</p>
+          <h3>dfn：DFS 的拜訪順序</h3>
+          <p>DFS 第一次拜訪頂點 u 時，給它一個編號 <span class="term">dfn<small>（depth first number，深度優先編號）</small></span>，從 1 開始依序發號。祖先一定比子孫先被拜訪，所以 <b>祖先的 dfn 一定比子孫小</b>。back edge (u, w) 從子孫 u 連到祖先 w，就有 dfn(w) &lt; dfn(u)；之後比較「跳得多高」就直接比 dfn。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ap-dfs-tree"></div>
+            <figcaption><b>圖 2</b>：範例圖從 0 開始、相鄰點由小到大做 DFS 得到的 DFS 樹。12 條邊中 9 條是 tree edge（10 − 1），剩下 3 條 back edge 都是從子孫連回祖先。頂點旁的數字是 dfn/low。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="dfn-low">
+        <h2>dfn 與 low</h2>
+        <div class="panel prose">
+          <p>只有 dfn 還不夠，我們還想知道「u 的子樹最高能跳到哪裡」。定義 <span class="term">low<small>（low 值）</small></span>：</p>
+          <pre class="formula">low(u) = 從 u 出發，沿 tree edge 往下走 0 條或多條，
+         最後「最多再走一條」back edge，能到達的最小 dfn</pre>
+          <p>low(u) 越小，代表 u 的子樹能跳到越高的祖先。這個定義可以改寫成遞迴，DFS 回溯時順便算：</p>
+          <pre class="formula">low(u) = min{ dfn(u),
+              low(w)   ：w 是 u 在 DFS 樹上的子節點,
+              dfn(x)   ：(u, x) 是 back edge }</pre>
+          <ul>
+            <li><b>dfn(u)</b>：什麼都不走，就停在自己。</li>
+            <li><b>low(w)</b>：子節點能跳到的地方，u 往下走一步就能借用。</li>
+            <li><b>dfn(x)</b>：u 自己的 back edge 直接跳到祖先 x。這裡用的是 <b>dfn(x)，不是 low(x)</b>：back edge 只能走一條，跳上去之後不能再接著借 x 的 low。</li>
+            <li><b>父節點不算</b>：連到父節點的那條邊就是 tree edge 本身，不是 back edge。如果把它也算進來，每個子節點都會有 low(w) ≤ dfn(父)，下一節 bridge 的條件 low(w) &gt; dfn(u) 就永遠不成立，一條 bridge 都找不到。</li>
+          </ul>
+          <h3>例子：算範例圖的 low</h3>
+          <p>low 要等子節點都算完才能定案，所以順序是 <b>DFS 回溯時由下往上</b>。範例圖的 3 條 back edge 是 (2, 0)、(5, 3)、(8, 6)：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頂點（定案順序）</th><th>dfn</th><th>計算</th><th>low</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>3</td><td>min{3, back edge 到 0 的 dfn 1}</td><td>1</td></tr>
+                <tr><td>5</td><td>6</td><td>min{6, back edge 到 3 的 dfn 4}</td><td>4</td></tr>
+                <tr><td>8</td><td>9</td><td>min{9, back edge 到 6 的 dfn 7}</td><td>7</td></tr>
+                <tr><td>7</td><td>8</td><td>min{8, low(8) = 7}</td><td>7</td></tr>
+                <tr><td>6</td><td>7</td><td>min{7, low(7) = 7}</td><td>7</td></tr>
+                <tr><td>4</td><td>5</td><td>min{5, low(5) = 4, low(6) = 7}</td><td>4</td></tr>
+                <tr><td>3</td><td>4</td><td>min{4, low(4) = 4}</td><td>4</td></tr>
+                <tr><td>1</td><td>2</td><td>min{2, low(2) = 1, low(3) = 4}</td><td>1</td></tr>
+                <tr><td>9</td><td>10</td><td>葉子、沒有 back edge</td><td>10</td></tr>
+                <tr><td>0</td><td>1</td><td>min{1, low(1) = 1, low(9) = 10}</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>整理成考題最常要的格式（頂點依編號排）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頂點</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th></tr></thead>
+              <tbody>
+                <tr><td>dfn</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td></tr>
+                <tr><td>low</td><td>1</td><td>1</td><td>1</td><td>4</td><td>4</td><td>4</td><td>7</td><td>7</td><td>7</td><td>10</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>low 值剛好分成 1、4、7、10 四群，每一群的「頂端」（dfn = low 的頂點 0、3、6、9）都是一塊跳不出去的區域的入口，這就是下一節判斷規則的直覺。</p>
+        </div>
+      </section>
+
+      <section id="rules">
+        <h2>判定規則：關節點與 bridge</h2>
+        <div class="panel prose">
+          <h3>根：數子節點</h3>
+          <p>DFS 樹的根 r 是關節點 ⇔ <b>r 在 DFS 樹上有兩個以上的子節點</b>。</p>
+          <ul>
+            <li>有 ≥ 2 個子節點：兩棵子樹之間沒有任何邊（back edge 只連祖孫，不會橫跨兩個分支），唯一的共同祖先是 r，拿掉 r 它們就分開了。</li>
+            <li>只有 1 個子節點：拿掉 r 之後，剩下的就是那一整棵子樹，本來就連通。</li>
+          </ul>
+          <p>根<b>不能</b>套用下面非根的規則：根的 dfn 是最小的 1，任何子節點都有 low ≥ 1 = dfn(根)，規則永遠成立，會把只有一個子節點的根也誤判成關節點。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ap-root-rule"></div>
+            <figcaption><b>圖 3</b>：(a) 根 r 有 x、y 兩個子節點，兩棵子樹只能透過 r 相連，所以 r 是關節點；(b) 根只有一個子節點 x，雖然 low(x) = dfn(r) 滿足「≥」，但拿掉 r 之後剩下的子樹照樣連通，r 不是關節點。</figcaption>
+          </figure>
+          <h3>非根：看子節點的 low</h3>
+          <p>不是根的頂點 u 是關節點 ⇔ <b>存在一個子節點 w，使 low(w) ≥ dfn(u)</b>。</p>
+          <p>low(w) ≥ dfn(u) 的意思是：w 的子樹最高只能跳到 u，跳不到 u 的祖先。u 不是根，上面還有祖先；拿掉 u 之後，w 這棵子樹和 u 的祖先之間就沒有路了。反過來，如果 u 的<b>每個</b>子節點都有 low(w) &lt; dfn(u)，每棵子樹都有 back edge 繞過 u 連到祖先，拿掉 u 也不會斷。</p>
+          <ul>
+            <li><b>等號要算</b>：low(w) = dfn(u) 表示 w 的子樹最高只能回到 u 本身，還是要經過 u。範例圖的 3：子節點 4 的 low = 4 = dfn(3)，所以 3 是關節點。</li>
+            <li><b>比的是子節點的 low(w)，不是 u 自己的 low(u)</b>：u 的 low 可能被另一個子節點拉低（範例圖 low(1) = 1，被子節點 2 拉低），但只要有一個子節點跳不過 u，u 就是關節點。</li>
+          </ul>
+          <h3>bridge：把 ≥ 換成 &gt;</h3>
+          <p>tree edge (u, w) 是 bridge ⇔ <b>low(w) &gt; dfn(u)</b>，連 u 都回不去，w 的子樹只靠 (u, w) 這一條邊和外面相連。back edge 一定在某個 cycle 上（它加上樹上的路徑就是一個環），永遠不是 bridge。bridge 的條件不分根與非根。</p>
+          <h3>套用在範例圖</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頂點 u</th><th>子節點 w：low(w) vs dfn(u)</th><th>關節點？</th><th>bridge</th></tr></thead>
+              <tbody>
+                <tr><td>0（根）</td><td>子節點 1、9，共 2 個</td><td><b>是</b></td><td>9：10 &gt; 1 → (0, 9)</td></tr>
+                <tr><td>1</td><td>2：1 &lt; 2；3：4 ≥ 2</td><td><b>是</b>（因為 3）</td><td>3：4 &gt; 2 → (1, 3)</td></tr>
+                <tr><td>3</td><td>4：4 ≥ 4（等號）</td><td><b>是</b></td><td>不是（4 不大於 4）</td></tr>
+                <tr><td>4</td><td>5：4 &lt; 5；6：7 ≥ 5</td><td><b>是</b>（因為 6）</td><td>6：7 &gt; 5 → (4, 6)</td></tr>
+                <tr><td>6</td><td>7：7 ≥ 7（等號）</td><td><b>是</b></td><td>不是</td></tr>
+                <tr><td>7</td><td>8：7 &lt; 8</td><td>否</td><td>不是</td></tr>
+                <tr><td>2、5、8、9</td><td>葉子，沒有子節點</td><td>否</td><td>－</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果：關節點 0、1、3、4、6，bridge (0, 9)、(1, 3)、(4, 6)，和圖 1 用「拿掉看看」得到的一致（程式也用暴力法逐一驗證過）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dfnlow()：一次 DFS 算出 dfn、low、關節點與 bridge</summary>
+            <div class="code-block">
+              <div class="code-head">dfnlow()（相鄰串列，dfn 從 1 開始，0 表示未拜訪）</div>
+              <pre class="code">void dfnlow(int u, int v) {              /* v：u 在 DFS 樹上的父節點，根傳 -1 */
+  int children = 0;
+  dfn[u] = low[u] = ++num;
+  for (Node *p = list[u]; p != NULL; p = p-&gt;next) {
+    int w = p-&gt;v;
+    if (dfn[w] == 0) {                   /* (u, w) 是 tree edge，w 是 u 的子節點 */
+      children++;
+      dfnlow(w, u);
+      low[u] = MIN2(low[u], low[w]);     /* 子節點爬得到的，u 也爬得到 */
+      if (v != -1 &amp;&amp; low[w] &gt;= dfn[u])   /* w 的子樹爬不到 u 的上面 */
+        isAP[u] = 1;
+      if (low[w] &gt; dfn[u])               /* 連 u 都爬不回來：(u, w) 是 bridge */
+        printf("bridge (%d, %d)\n", u, w);
+    } else if (w != v)                   /* 走過的頂點且不是父節點：back edge */
+      low[u] = MIN2(low[u], dfn[w]);
+  }
+  if (v == -1 &amp;&amp; children &gt;= 2)          /* 根：有兩個以上子節點才是關節點 */
+    isAP[u] = 1;
+}</pre>
+            </div>
+          </details>
+          <p>呼叫方式是 <code>num = 0; dfnlow(起點, -1);</code>，圖不連通時對每個 dfn 還是 0 的頂點再呼叫一次。程式裡 <code>else if (w != v)</code> 也會碰到「已拜訪的子孫」（同一條 back edge 從祖先那頭再看一次），這時 dfn(w) &gt; dfn(u) ≥ low(u)，取 min 不會改變結果，所以不用特別排除。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>第一個輸入框用「頂點-頂點」輸入無向圖的邊（空白隔開，頂點 0～9、最多 16 條邊），第二個是 DFS 起點，按「執行」。相鄰點一律由小到大。畫面上方是圖（頂點下方是 dfn/low），右邊是邊 stack，下方是 dfn/low 表和目前找到的關節點、bridge。最後一步右欄會換成雙連通元件清單。「考古題圖」把 A～I 編成 0～8，可以和中正 115 年第 17～19 題的答案對照。</p>
+        </div>
+        <div class="viz" data-viz="ap-bicon"></div>
+      </section>
+
+      <section id="bicon">
+        <h2>用邊 stack 找雙連通元件</h2>
+        <div class="panel prose">
+          <p>關節點把圖切成一塊一塊，每一塊就是一個雙連通元件。要把每塊的邊都列出來，只要在同一次 DFS 裡多準備一個<b>存邊的 stack</b>：</p>
+          <ol>
+            <li>DFS 每走一條 tree edge (u, w)，或遇到往祖先的 back edge (u, w)，就把這條邊 push 進 stack。每條邊只 push 一次：back edge 從子孫那頭（dfn(w) &lt; dfn(u)）push，從祖先那頭再看到時跳過。</li>
+            <li>從子節點 w 回到 u 後，如果 <b>low(w) ≥ dfn(u)</b>（就是上一節的條件，根也照用），代表 w 的子樹到 u 為止是一個封閉的區塊：從 stack 頂端一直 pop，<b>pop 到 (u, w) 這條邊為止</b>，pop 出來的邊就是一個雙連通元件。</li>
+          </ol>
+          <p>為什麼 pop 出來的剛好是一個元件？w 的子樹裡，更深處如果還有別的封閉區塊，回溯到那裡時就已經先被 pop 掉了；stack 上 (u, w) 之上剩下的，正好是「從 u 進入 w、沒有被更下面的關節點隔開」的那些邊。</p>
+          <p>對根來說，這條件一定成立，所以每個子節點回來時都會 pop 出一個元件；這和「根是不是關節點」無關（只有一個子節點時，pop 出來的就是唯一包含根的元件）。</p>
+          <h3>例子：範例圖的 pop 順序</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>何時</th><th>條件</th><th>pop 出的邊</th><th>元件</th></tr></thead>
+              <tbody>
+                <tr><td>8、7 回溯完，回到 6</td><td>low(7) = 7 ≥ dfn(6) = 7</td><td>(8,6) (7,8) (6,7)</td><td>B1 {6, 7, 8}</td></tr>
+                <tr><td>回到 4</td><td>low(6) = 7 ≥ 5</td><td>(4,6)</td><td>B2 {4, 6}（bridge）</td></tr>
+                <tr><td>回到 3</td><td>low(4) = 4 ≥ 4</td><td>(5,3) (4,5) (3,4)</td><td>B3 {3, 4, 5}</td></tr>
+                <tr><td>回到 1</td><td>low(3) = 4 ≥ 2</td><td>(1,3)</td><td>B4 {1, 3}（bridge）</td></tr>
+                <tr><td>回到 0</td><td>low(1) = 1 ≥ 1</td><td>(2,0) (1,2) (0,1)</td><td>B5 {0, 1, 2}</td></tr>
+                <tr><td>回到 0</td><td>low(9) = 10 ≥ 1</td><td>(0,9)</td><td>B6 {0, 9}（bridge）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 (1, 2) 雖然比 (1, 3) 先被 push，卻是在 B5 才被 pop：從 2 回到 1 時 low(2) = 1 &lt; 2，不滿足條件，stack 先不動；(1, 3) 之後 push 在它上面，連同整棵 3 的子樹都先被處理掉了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ap-components"></div>
+            <figcaption><b>圖 4</b>：範例圖的 6 個雙連通元件，編號是 pop 出來的順序。三個 bridge 各自是一個只有 2 個頂點的元件。關節點 0、1、3、4、6 都位在兩個元件的交界。</figcaption>
+          </figure>
+          <p>算完可以用「每條邊恰好在一個元件裡」檢查有沒有漏：範例圖 3 + 1 + 3 + 1 + 3 + 1 = 12 條邊，剛好全部用完。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bicon()：邊 stack 找雙連通元件（同時標出關節點與 bridge）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="bicon()"><div class="code-head">bicon()：dfn 從 1 開始，0 表示未拜訪</div><pre class="code">void bicon(int u, int v) {               /* v：u 在 DFS 樹上的父節點，根傳 -1 */
+  int children = 0;
+  dfn[u] = low[u] = ++num;
+  for (Node *p = list[u]; p != NULL; p = p-&gt;next) {
+    int w = p-&gt;v;
+    if (w == v) continue;                /* 回到父節點的那條是 tree edge 本身，不是 back edge */
+    if (dfn[w] == 0) {                   /* (u, w) 是 tree edge */
+      push(u, w);
+      children++;
+      bicon(w, u);
+      low[u] = MIN2(low[u], low[w]);
+      if (low[w] &gt;= dfn[u]) {            /* w 的子樹只能經過 u 才到得了外面 */
+        if (v != -1) isAP[u] = 1;        /* 根另外判斷 */
+        if (low[w] &gt; dfn[u]) printf("bridge (%d, %d)\n", u, w);
+        int x, y;
+        printf("component:");
+        do {                             /* pop 到 (u, w) 為止，這些邊是一個元件 */
+          pop(&amp;x, &amp;y);
+          printf(" (%d,%d)", x, y);
+        } while (!(x == u &amp;&amp; y == w));
+        printf("\n");
+        nComp++;
+      }
+    } else if (dfn[w] &lt; dfn[u]) {        /* 往祖先的 back edge；另一頭來的同一條邊不再 push */
+      push(u, w);
+      low[u] = MIN2(low[u], dfn[w]);
+    }
+  }
+  if (v == -1 &amp;&amp; children &gt;= 2)          /* 根：有兩個以上子節點才是關節點 */
+    isAP[u] = 1;
+}</pre></div>
+              <div class="code-block" data-tab="邊 stack"><div class="code-head">push() / pop()：stack 的每一格存一條邊的兩個端點</div><pre class="code">void push(int u, int w) {
+  top++;
+  stackU[top] = u;
+  stackW[top] = w;
+}
+
+void pop(int *u, int *w) {
+  *u = stackU[top];
+  *w = stackW[top];
+  top--;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam-trace">
+        <h2>考題的慣例與速解</h2>
+        <div class="panel prose">
+          <p>研究所考題最常見的是「一題分四小題」：先問 DFS spanning tree 的邊，再問 dfn，接著 low，最後問關節點。前一小題錯，後面全錯，所以先看清楚題目的約定：</p>
+          <ul>
+            <li><b>起點</b>：題目會指定（例如 vertex A、vertex B），不一定是編號最小的那個。</li>
+            <li><b>相鄰點順序</b>：通常是「字母（編號）小的先走」。沒有規定時 DFS 樹不唯一，dfn、low 也跟著不唯一。</li>
+            <li><b>dfn 從 1 還是 0 開始</b>：多數題目從 1；從 0 開始的題目，所有 dfn、low 都少 1，判定結果不變。</li>
+            <li><b>low 的定義</b>：照前面的 min{dfn(u), low(子), dfn(back edge 另一端)}，back edge 只能用一條。</li>
+          </ul>
+          <h3>四步驟</h3>
+          <ol>
+            <li>照約定做 DFS，邊走邊寫 dfn，同時畫出 DFS 樹（tree edge 實線）。</li>
+            <li>把剩下的邊標成 back edge（虛線），檢查每條都是連到祖先；有連到旁支的就是 DFS 走錯了。</li>
+            <li>由葉子往上算 low：先看自己的 back edge，再取子節點的 low。</li>
+            <li>判定：根數子節點；非根逐一看每個子節點 low(w) ≥ dfn(u)。</li>
+          </ol>
+          <h3>用肉眼驗算</h3>
+          <ul>
+            <li>算完後挑幾個答案「拿掉看看」：關節點拿掉要真的會斷，非關節點拿掉不能斷。</li>
+            <li>bridge 就是「不在任何 cycle 上的邊」，先把圖上的環圈出來，剩下的邊都是 bridge。</li>
+            <li>同一張圖換一個起點，dfn、low 會不同，但<b>關節點、bridge、雙連通元件都不變</b>，因為它們是圖本身的性質，和怎麼走無關。</li>
+            <li>只問關節點（沒要 dfn/low）的小題，直接用「拿掉看看」或「找環」最快，例如題目給的是一棵樹，非葉節點全部是答案。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度與應用</h2>
+        <div class="panel prose">
+          <p>dfnlow() 和 bicon() 都只是在 DFS 上加常數量的工作：每個頂點進入一次、算一次 dfn，每條邊在兩端各被看一次、各做一次 min；bicon() 的每條邊最多 push 一次、pop 一次。所以：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>時間</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>dfn/low（相鄰串列）</td><td>O(n + e)</td><td>和一次 DFS 一樣，n 是頂點數、e 是邊數</td></tr>
+                <tr><td>dfn/low（相鄰矩陣）</td><td>O(n²)</td><td>每個頂點要掃整列 n 格才找得到相鄰點</td></tr>
+                <tr><td>邊 stack 找元件</td><td>O(n + e)</td><td>每條邊 push、pop 各一次，額外空間 O(e)</td></tr>
+                <tr><td>暴力：每點拿掉做一次 DFS</td><td>O(n(n + e))</td><td>n = 1000、e = 5000 時約是 1000 倍的工作量</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>空間方面，dfn、low 各一個長度 n 的陣列，遞迴深度最多 n 層（DFS 樹是一條鏈時）。</p>
+          <h3>應用與相關主題</h3>
+          <ul>
+            <li><b>網路可靠度</b>：關節點是單點故障的位置，bridge 是單一線路故障的位置。要讓網路「壞一個點也不斷」，就是要讓它變成雙連通圖。</li>
+            <li><b>有向圖的版本</b>：有向圖關心的是「互相到得了」，對應的是演算法科的 Strongly Connected Components 強連通元件（籌備中），同樣用 DFS 加上類似 low 的值（Tarjan 演算法）一次求出。</li>
+            <li><b>離散數學</b>：cut vertex 也會出現在 Hamilton 迴路的判斷：有割點的圖一定沒有 Hamilton 迴路，見 <a href="../../discrete-math/graphs/euler-hamilton.html">Euler 與 Hamilton 路徑</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DFS 樹 → dfn → low → 關節點（一題四小題）</td><td>很常考</td><td>照指定起點、字母小先做 DFS 寫 dfn；標 back edge；由下往上算 low；根數子節點、非根看 low(w) ≥ dfn(u)</td><td><a class="q-link" href="#q-ccu-110-software-3">例題</a> <a class="q-link" href="#q-ccu-111-software-16">例題</a> <a class="q-link" href="#q-ccu-115-software-17">例題</a> <a class="q-link" href="#q-ccu-115-software-18">例題</a> <a class="q-link" href="#q-ccu-115-software-19">例題</a> <a class="q-link" href="#q-ds-articulation-point-04">例題</a></td></tr>
+                <tr><td>找雙連通元件、數元件個數</td><td>常考</td><td>先找關節點把圖切開；共用邊的環合成同一塊；bridge 自己一塊；檢查每條邊恰好在一個元件</td><td><a class="q-link" href="#q-ccu-115-software-14">例題</a> <a class="q-link" href="#q-ds-articulation-point-07">例題</a> <a class="q-link" href="#q-ds-articulation-point-12">例題</a></td></tr>
+                <tr><td>定義與性質是非（biconnected、樹、bridge 與關節點的關係）</td><td>常考</td><td>biconnected = 連通且沒有關節點；樹的非葉都是關節點、每條邊都是 bridge；有關節點不一定有 bridge</td><td><a class="q-link" href="#q-ccu-112-software-8">例題</a> <a class="q-link" href="#q-ds-articulation-point-01">例題</a> <a class="q-link" href="#q-ds-articulation-point-11">例題</a></td></tr>
+                <tr><td>小圖或樹上直接找關節點</td><td>偶爾</td><td>拿掉看看會不會斷；樹就數度數 ≥ 2 的點；圖可能不連通，要分元件看</td><td><a class="q-link" href="#q-ncku-114-software-11">例題</a> <a class="q-link" href="#q-ncku-115-software-b-7">例題</a> <a class="q-link" href="#q-ds-articulation-point-02">例題</a></td></tr>
+                <tr><td>bridge 判定 low(w) &gt; dfn(u)</td><td>偶爾</td><td>只看 tree edge；等號不算；back edge 永遠不是 bridge</td><td><a class="q-link" href="#q-ds-articulation-point-05">例題</a> <a class="q-link" href="#q-ds-articulation-point-09">例題</a></td></tr>
+                <tr><td>邊 stack 的 pop 順序、程式填空</td><td>偶爾</td><td>tree edge 與往祖先的 back edge 各 push 一次；low(w) ≥ dfn(u) 時 pop 到 (u, w)</td><td><a class="q-link" href="#q-ds-articulation-point-08">例題</a> <a class="q-link" href="#q-ds-articulation-point-13">例題</a></td></tr>
+                <tr><td>複雜度、規則的正確性證明</td><td>偶爾</td><td>串列 O(n + e)、矩陣 O(n²)、暴力 O(n(n + e))；證明靠「back edge 只連祖孫」</td><td><a class="q-link" href="#q-ds-articulation-point-03">例題</a> <a class="q-link" href="#q-ds-articulation-point-10">例題</a> <a class="q-link" href="#q-ds-articulation-point-14">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> back edge 跳到祖先 x 之後，可以再借 x 的 low，所以用 low(x)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> back edge 只能走一條，用的是 dfn(x)；low 只能從「子節點」繼承</span> <a class="q-link" href="#q-ccu-110-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 連回父節點的邊也算 back edge</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 tree edge 本身，要排除；算進去的話每個 low(w) ≤ dfn(父)，bridge 一條都找不到</span> <a class="q-link" href="#q-ds-articulation-point-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 根也用 low(w) ≥ dfn(根) 判斷</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根一律看子節點數，≥ 2 個才是；只有一個子節點的根不是關節點</span> <a class="q-link" href="#q-ccu-115-software-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> low(w) = dfn(u) 時 w 還是回得去，所以 u 不是關節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 等號也算：w 的子樹最高只回到 u 本身，拿掉 u 就斷了</span> <a class="q-link" href="#q-ccu-111-software-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 判斷 u 時拿 low(u) 和 dfn(u) 比</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要逐一看每個子節點的 low(w)；low(u) 可能被別的子節點拉低，蓋掉跳不出去的那棵子樹</span> <a class="q-link" href="#q-ds-articulation-point-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bridge 和關節點用同一個條件 low(w) ≥ dfn(u)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> bridge 要嚴格大於；low(w) = dfn(u) 時 w 的子樹有 back edge 回到 u，(u, w) 在環上</span> <a class="q-link" href="#q-ds-articulation-point-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> biconnected graph 是「有兩個關節點」或「每點度數 ≥ 2」的圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是連通且沒有任何關節點；度數 ≥ 2 也可能有關節點（蝴蝶結）</span> <a class="q-link" href="#q-ccu-112-software-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 雙連通元件互不重疊；只要沒有關節點的子圖就是元件</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 元件要極大；邊不重疊，但關節點會同時屬於好幾個元件</span> <a class="q-link" href="#q-ccu-115-software-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有關節點就一定有 bridge</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不一定，兩個三角形共用一點時有關節點、沒有 bridge；反過來，有 bridge 時端點度數 ≥ 2 才是關節點</span> <a class="q-link" href="#q-ds-articulation-point-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換一個 DFS 起點，關節點也會跟著變</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> dfn、low 會變，關節點、bridge、元件不變，它們是圖本身的性質</span> <a class="q-link" href="#q-ds-articulation-point-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="articulation-point"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz-core.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz/data-structures/articulation-point.js?v=03c06b3d"></script>
+</body>
+</html>

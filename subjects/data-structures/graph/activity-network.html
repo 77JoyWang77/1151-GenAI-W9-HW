@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity Networks (AOV / AOE) 活動網路 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Kahn 拓撲排序（queue／stack）、DFS 版、偵測環；AOE 的 ee、le、slack 與關鍵路徑。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=03c06b3d">
+  <script src="../../../assets/js/theme.js?v=03c06b3d"></script>
+</head>
+<body data-subject="data-structures" data-chapter="graph" data-chno="6" data-topic="data-structures/graph/activity-network" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch6 Graphs 圖 › Activity Networks (AOV / AOE) 活動網路</nav>
+      <div class="topic-head">
+        <h1>Activity Networks (AOV / AOE) 活動網路<small>AOV 用拓撲排序排出工作順序，AOE 用 ee、le 找出決定工期的關鍵路徑</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">AOV</span>
+          <span class="chip">AOE</span>
+          <span class="chip">topological sort</span>
+          <span class="chip">critical path</span>
+          <span class="chip">Kahn</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要活動網路：工作之間有先後</h2>
+        <div class="panel prose">
+          <p>蓋房子要先打地基才能立柱子，修課要先修完資料結構才能修演算法，編譯大型專案要先編好被 include 的模組。這類問題有兩個共同點：<b>有很多件工作</b>，而且<b>某些工作必須等其他工作做完才能開始</b>。我們想回答兩種問題：</p>
+          <ul>
+            <li><b>排得出來嗎？要照什麼順序做？</b>每件工作都要排在它的前置工作後面。</li>
+            <li><b>每件工作要花時間，整個專案最快多久做完？</b>哪些工作一拖延就會讓整個專案延期？</li>
+          </ul>
+          <p>把工作和先後關係畫成有向圖，就是 activity network（活動網路）。依「工作畫在哪裡」分成兩種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">AOV Network<small>（Activity On Vertex，頂點表示活動）</small></span></th><th><span class="term">AOE Network<small>（Activity On Edge，邊表示活動）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>頂點</td><td>一件工作（活動）</td><td>一個<b>事件</b>：「進來的活動全部完成」這個時間點</td></tr>
+                <tr><td>邊 u → v</td><td>u 是 v 的前置工作</td><td>一個活動，邊上的權重是活動所需時間</td></tr>
+                <tr><td>要回答的問題</td><td>排出合法的工作順序：<b>拓撲排序</b></td><td>專案最短完成時間、哪些活動是關鍵：<b>關鍵路徑</b></td></tr>
+                <tr><td>圖的限制</td><td>不能有環</td><td>不能有環；通常只有一個起點（入度 0）和一個終點（出度 0）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="an-aov-aoe"></div>
+            <figcaption><b>圖 1</b>：同一組工作的兩種畫法。(a) AOV：A 做完才能做 B、C，B 做完才能做 D，工作畫在頂點上。(b) AOE：A、B、C、D 變成帶時間的邊；頂點 1 代表「A 完成」，頂點 3 代表「C 和 D 都完成」，也就是專案結束。</figcaption>
+          </figure>
+          <p>兩種網路都建立在 DAG（有向無環圖）上，AOE 的計算還需要先做 AOV 的拓撲排序，所以這一頁先講 AOV，再講 AOE。圖的走訪（BFS、DFS）在 <a href="bfs-dfs.html">BFS &amp; DFS 廣度與深度優先搜尋</a>，這裡直接拿來用。</p>
+        </div>
+      </section>
+
+      <section id="aov">
+        <h2>AOV Network 與拓撲順序</h2>
+        <div class="panel prose">
+          <p>在 AOV network 裡，如果有一條從 i 到 j 的路徑，i 就是 j 的 predecessor（前行者），j 必須等 i 做完；如果有邊 i → j，i 是 j 的 immediate predecessor（直接前行者）。把所有頂點排成一列，使得<b>每一條邊 u → v，u 都排在 v 前面</b>，這個序列叫 <span class="term">Topological Order<small>（拓撲順序）</small></span>，求出它的過程就是 <span class="term">Topological Sort<small>（拓撲排序）</small></span>。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>存在條件</b>：有向圖 G 有拓撲順序 ⇔ G 沒有有向環（G 是 DAG）。有環 v₁ → v₂ → … → v₁ 時，v₁ 要排在 v₂ 前面、v₂ 在 v₃ 前面……最後又要 v₁ 在 v₁ 前面，矛盾；反過來，DAG 一定有 in-degree 0 的頂點（下一節證明），一直拿走它就排得出來。</div></div>
+          <h3>判斷一個序列是不是拓撲順序</h3>
+          <p>考題常給幾個序列問哪個合法。做法只有一個：<b>逐條邊檢查</b>，看有沒有哪條邊 u → v 的 u 排在 v 後面。不要用「看起來層數對不對」判斷。例如圖 2 的 DAG（邊 3→0、3→1、5→1、5→2、0→4、1→4、1→6、2→6）：</p>
+          <ul>
+            <li>5, 3, 1, 2, 0, 6, 4 合法：8 條邊都由前指向後。</li>
+            <li>3, 0, 1, 5, 2, 4, 6 不合法：有邊 5 → 1，但 1 排在 5 前面（1 的前置工作 5 還沒做）。</li>
+          </ul>
+          <h3>拓撲順序通常不唯一</h3>
+          <p>兩個頂點之間<b>沒有任何路徑</b>相連時，誰先誰後都可以。圖 2 的 3 和 5 都沒有前置工作，可以任一個先；4 和 6 之間也沒有路徑。這張 7 個頂點的圖總共有 42 種拓撲順序（程式窮舉）。只有在拓撲順序中<b>每一對相鄰的頂點之間都有邊</b>時（也就是圖裡有一條經過所有頂點的路徑），順序才唯一（<a class="q-link" href="#q-ds-activity-network-10">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="kahn">
+        <h2>Kahn 演算法：反覆拿走 in-degree 為 0 的頂點</h2>
+        <div class="panel prose">
+          <p>直覺做法：先做「沒有前置工作」的工作，做完就把它從圖上劃掉；劃掉之後，可能又有工作的前置工作全部完成了，接著做它們。用圖的語言說，就是反覆找 <span class="term">In-degree<small>（入度）</small></span> 為 0 的頂點，輸出它，再刪掉它和它的出邊。這叫 Kahn 演算法。</p>
+          <h3>步驟</h3>
+          <ol>
+            <li>算出每個頂點的 in-degree，in-degree 為 0 的頂點放進一個容器（queue 或 stack）。</li>
+            <li>容器不空時：取出一個頂點 u，輸出。</li>
+            <li>u 的每條出邊 u → v：in-degree[v] 減 1；減到 0 就把 v 放進容器（v 最後一個前置工作剛做完）。</li>
+            <li>容器空了就結束。輸出了 n 個頂點，輸出的順序就是拓撲順序；<b>不到 n 個代表有環</b>。</li>
+          </ol>
+          <p><b>為什麼一定找得到 in-degree 0 的頂點？</b>DAG 中，從任一頂點沿著入邊往回走，因為沒有環，不會重複經過同一個頂點；頂點只有 n 個，最多走 n − 1 步就停在一個沒有入邊的頂點。刪掉一個頂點後剩下的圖還是 DAG，所以每一輪都找得到，n 輪就全部輸出（<a class="q-link" href="#q-ds-activity-network-09">例題</a>）。</p>
+          <h3>完整追蹤（queue）</h3>
+          <p>圖 2 的 DAG，in-degree 依頂點 0～6 是 [1, 2, 1, 0, 2, 0, 2]，一開始 3、5 為 0。同時有多個頂點可以放進容器時，依編號由小到大放：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步</th><th>取出（輸出）</th><th>出邊造成的 in-degree 變化</th><th>新變成 0 的頂點</th><th>queue（front → rear）</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>—</td><td>初始</td><td>3、5</td><td>3, 5</td></tr>
+                <tr><td>1</td><td>3</td><td>0：1 → 0、1：2 → 1</td><td>0</td><td>5, 0</td></tr>
+                <tr><td>2</td><td>5</td><td>1：1 → 0、2：1 → 0</td><td>1、2</td><td>0, 1, 2</td></tr>
+                <tr><td>3</td><td>0</td><td>4：2 → 1</td><td>—</td><td>1, 2</td></tr>
+                <tr><td>4</td><td>1</td><td>4：1 → 0、6：2 → 1</td><td>4</td><td>2, 4</td></tr>
+                <tr><td>5</td><td>2</td><td>6：1 → 0</td><td>6</td><td>4, 6</td></tr>
+                <tr><td>6</td><td>4</td><td>—</td><td>—</td><td>6</td></tr>
+                <tr><td>7</td><td>6</td><td>—</td><td>—</td><td>（空）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>輸出 3, 5, 0, 1, 2, 4, 6，共 7 個，全部排完。</p>
+          <h3>queue 和 stack 會得到不同的順序</h3>
+          <p>容器只是「暫存目前可以做的工作」，拿哪一個都合法，所以 queue（先放先拿）和 stack（後放先拿）會給出<b>不同但都正確</b>的拓撲順序。題目若規定「多個可選時取編號（字母）最小的」，容器就要換成每次取最小值的 priority queue，結果才唯一（<a class="q-link" href="#q-ccu-113-software-9">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="an-queue-stack"></div>
+            <figcaption><b>圖 2</b>：同一張 DAG，頂點下方是輸出的名次。(a) 用 queue：3 5 0 1 2 4 6；(b) 用 stack：一開始 stack 是 [3, 5]，先拿最後放進去的 5，得到 5 2 3 1 6 0 4。兩個順序都滿足每條邊由前指向後。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：topoSort()（Kahn，queue／stack）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="topoSort()"><div class="code-head">topoSort()：useStack = 0 用 queue，1 用 stack</div><pre class="code">/* Kahn：反覆取出 in-degree 為 0 的頂點；useStack = 0 用 queue，1 用 stack */
+int topoSort(int order[], int useStack) {
+  int indeg[MAXV], box[MAXV], front = 0, top = 0, cnt = 0;
+  for (int v = 0; v &lt; n; v++) indeg[v] = g[v].count;
+  for (int v = 0; v &lt; n; v++)
+    if (indeg[v] == 0) box[top++] = v;    /* 沒有前置工作，可以先做 */
+  while (front &lt; top) {                   /* stack 版 front 一直是 0 */
+    int u = useStack ? box[--top] : box[front++];
+    order[cnt++] = u;                     /* 輸出 u，等於把 u 和它的出邊刪掉 */
+    for (Node *p = g[u].link; p; p = p-&gt;link)
+      if (--indeg[p-&gt;vertex] == 0)        /* 最後一個前置工作也做完了 */
+        box[top++] = p-&gt;vertex;
+  }
+  return cnt == n;                        /* 不到 n 個：剩下的頂點卡在環上 */
+}</pre></div>
+              <div class="code-block" data-tab="相鄰串列"><div class="code-head">相鄰串列：count 欄存 in-degree</div><pre class="code">typedef struct Node {         /* 相鄰串列的一個節點：一條邊 u -&gt; vertex */
+  int vertex;
+  int dur;                    /* AOE 的活動時間；AOV 用不到 */
+  struct Node *link;
+} Node;
+
+typedef struct {
+  int count;                  /* in-degree：有幾個直接前置工作 */
+  Node *link;
+} Head;
+
+void addEdge(int u, int v, int dur) {
+  Node *p = malloc(sizeof(Node)), **pp = &amp;g[u].link;
+  p-&gt;vertex = v; p-&gt;dur = dur; p-&gt;link = NULL;
+  while (*pp) pp = &amp;(*pp)-&gt;link;          /* 接在串列尾端，保持輸入順序 */
+  *pp = p;
+  g[v].count++;                           /* v 多一個前置工作 */
+}</pre></div>
+            </div>
+          </details>
+          <p>queue 和 stack 共用同一個陣列 <code>box</code>：queue 從 <code>front</code> 拿、從 <code>top</code>（rear）放；stack 從 <code>top</code> 拿也從 <code>top</code> 放，<code>front</code> 一直是 0，所以兩種都用 <code>front &lt; top</code> 判斷容器是否為空。</p>
+          <h3>複雜度</h3>
+          <p>相鄰串列：算 in-degree（建圖時順便累計在 count 欄）、每個頂點進出容器一次是 O(n)，每條邊在「減 in-degree」時被看一次是 O(e)，合計 <b>O(n + e)</b>。改用相鄰矩陣，找 u 的出邊要掃整列 n 格，總共 <b>O(n²)</b>（<a class="q-link" href="#q-ds-activity-network-02">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="dfs-order">
+        <h2>DFS 版：結束時間由大到小</h2>
+        <div class="panel prose">
+          <p>另一種做法用 DFS。對每個還沒走過的頂點做 DFS，<b>某個頂點的 DFS 結束（它的所有後繼都走完）時，把它放到結果的最前面</b>。最後的結果就是依結束時間由大到小排列，是一個拓撲順序。</p>
+          <p>為什麼對：看任一條邊 u → v。DFS 結束 u 之前，一定已經處理過 v——要嘛在 u 的 DFS 裡走到 v 並結束 v，要嘛 v 更早就走完了；v 不可能「已經開始、還沒結束」，否則 v 能走回 u，加上 u → v 就是環。所以 v 一定比 u 早結束，排在 u 後面。DFS 本身怎麼走、怎麼記錄發現與完成時間，見 <a href="bfs-dfs.html#dfs">BFS &amp; DFS 的 DFS 一節</a>。</p>
+          <p>圖 2 的 DAG 從編號小的頂點開始 DFS：0 → 4 結束 4、0；1 → 6 結束 6、1；2 結束；3 結束；5 結束。結束順序 4, 0, 6, 1, 2, 3, 5，反過來 <b>5, 3, 2, 1, 6, 0, 4</b>，又是另一個合法順序（<a class="q-link" href="#q-ds-activity-network-12">例題</a>）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><div><b>BFS 順序不是拓撲順序</b>。BFS 依「離起點幾條邊」排，可是一個頂點可能離起點很近、卻要等一條很長的鏈先做完。例如 s → a、s → b → c → a：BFS 從 s 出發第一層就拿到 a，但 a 要等 c。Kahn 雖然也用 queue，放進 queue 的條件是「in-degree 歸零」，不是「第一次被看到」（<a class="q-link" href="#q-nycu-115-software-10">例題</a>）。</div></div>
+          <details class="code-fold">
+            <summary>看程式碼：dfsTopo() / topoDFS()</summary>
+            <div class="code-block">
+              <div class="code-head">DFS 版拓撲排序：結束時放到最前面</div>
+              <pre class="code">/* DFS 版：頂點「結束」時放到結果的最前面，得到結束時間由大到小的順序 */
+void dfsTopo(int u, int visited[], int order[], int *pos) {
+  visited[u] = 1;
+  for (Node *p = g[u].link; p; p = p-&gt;link)
+    if (!visited[p-&gt;vertex]) dfsTopo(p-&gt;vertex, visited, order, pos);
+  order[--*pos] = u;                      /* u 的後繼都已排好，u 放在它們前面 */
+}
+
+void topoDFS(int order[]) {
+  int visited[MAXV] = {0}, pos = n;
+  for (int v = 0; v &lt; n; v++)
+    if (!visited[v]) dfsTopo(v, visited, order, &amp;pos);
+}</pre>
+            </div>
+          </details>
+          <p>這個版本假設輸入是 DAG。要讓 DFS 順便偵測環，頂點要分三種顏色：白（沒走過）、灰（正在 DFS 中、還沒結束）、黑（結束）。走到一條指向<b>灰色</b>頂點的邊（back edge）就代表有環。複雜度和 DFS 一樣：相鄰串列 O(n + e)。</p>
+        </div>
+      </section>
+
+      <section id="cycle-count">
+        <h2>偵測環與拓撲順序的個數</h2>
+        <div class="panel prose">
+          <h3>Kahn 怎麼發現環</h3>
+          <p>環上的每個頂點都有一條來自環上前一個頂點的入邊。只要環上還有頂點沒輸出，環上就沒有任何頂點的 in-degree 會降到 0，所以它們<b>永遠不會進容器</b>。最後容器空了、輸出卻不到 n 個，剩下的頂點就是環上的頂點，或被環擋住的頂點。例如邊 0→1、1→2、2→3、3→1、0→4、4→3：輸出 0、4 之後，1、2、3 的 in-degree 都還是 1，queue 空了，只輸出 2 個（動畫的「有環」範例）。</p>
+          <p>考題常問「加一條邊或把一條邊反向之後，還有沒有拓撲順序」。判斷方法：加上邊 u → v 會不會成環，就看<b>原圖中 v 能不能走到 u</b>；能走到就形成環，沒有拓撲順序（<a class="q-link" href="#q-nycu-110-software-23">例題</a>）。</p>
+          <h3>有幾種拓撲順序</h3>
+          <p>小圖可以用「每一步有哪些頂點可選」分情況數。例如邊 0→2、1→2、2→3、2→4、3→5：0、1 誰先都可以（2 種），接著一定是 2，最後 3、4、5 要滿足 3 在 5 前面，3 個位置選法是 3!／2 = 3 種，總共 2 × 3 = 6 種（<a class="q-link" href="#q-ds-activity-network-07">例題</a>）。常用的兩個技巧：</p>
+          <ul>
+            <li><b>互不相干的兩串</b>：長度 a 和 b 的兩條鏈互相沒有邊，交錯排列有 C(a + b, a) 種。</li>
+            <li><b>一定要經過的頂點</b>（所有頂點都和它有路徑相連，例如上例的 2）把問題切成前後兩段，兩段的個數相乘。</li>
+          </ul>
+          <p>同一個問題在偏序集裡叫「相容全序有幾個」，更多計數例子見 <a href="../../discrete-math/relations/partial-orders.html#topological-sort">Partial Orders 偏序關係的拓撲排序一節</a>。</p>
+        </div>
+      </section>
+
+      <section id="aoe">
+        <h2>AOE Network：事件的 ee 與 le</h2>
+        <div class="panel prose">
+          <p>AOE network 的邊 &lt;u, v&gt; 是一個活動，權重是它要花的時間；頂點是事件，代表「<b>所有指向它的活動都完成了</b>」，事件發生後，從它出發的活動才可以開始。起點（in-degree 0）代表專案開始，終點（out-degree 0）代表專案結束。所有活動都可以平行進行，只受先後關係限制。</p>
+          <p>每個事件算兩個時間：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>符號</th><th>意思</th><th>怎麼算</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">ee[v]<small>（earliest event time，事件最早發生時間）</small></span></td><td>v 最早什麼時候能發生</td><td>前向：ee[起點] = 0，照拓撲順序 ee[v] = max<sub>&lt;u,v&gt;</sub>(ee[u] + dur(u, v))</td></tr>
+                <tr><td><span class="term">le[v]<small>（latest event time，事件最晚發生時間）</small></span></td><td>v 最晚可以拖到什麼時候，而不延誤整個專案</td><td>後向：le[終點] = ee[終點]，照拓撲順序反過來 le[u] = min<sub>&lt;u,v&gt;</sub>(le[v] − dur(u, v))</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="formula">ee[v] = max{ ee[u] + dur(u, v) : &lt;u, v&gt; 是指向 v 的活動 }      ← 等最慢的前置活動
+le[u] = min{ le[v] − dur(u, v) : &lt;u, v&gt; 是從 u 出發的活動 }   ← 不能耽誤任何一個後續事件</pre>
+          <p>為什麼是 max 和 min：事件要等<b>所有</b>進來的活動都做完才會發生，所以取最慢的那個（max）；u 最晚發生的時間要讓<b>每一個</b>後續事件都來得及，所以取最緊的那個（min）。考試最常把這兩個弄反（<a class="q-link" href="#q-ncu-111-software-10">例題</a>）。終點的 ee 就是<b>專案最短完成時間</b>，也等於起點到終點的<b>最長</b>路徑長度：最長的那串活動一個接一個做，沒辦法更快。</p>
+          <h3>完整例子</h3>
+          <p>圖 3 的 AOE network 有 8 個事件、12 個活動（動畫的「AOE 範例」）。拓撲順序取 0, 1, 2, 3, 4, 5, 6, 7。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>事件</th><th>前向 ee（取 max）</th><th>後向 le（取 min）</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>0</td><td>min(3 − 3, 6 − 5, 5 − 2) = 0</td></tr>
+                <tr><td>1</td><td>0 + 3 = 3</td><td>9 − 6 = 3</td></tr>
+                <tr><td>2</td><td>0 + 5 = 5</td><td>min(9 − 3, 10 − 4) = 6</td></tr>
+                <tr><td>3</td><td>0 + 2 = 2</td><td>10 − 5 = 5</td></tr>
+                <tr><td>4</td><td>max(3 + 6, 5 + 3) = 9</td><td>min(13 − 4, 16 − 5) = 9</td></tr>
+                <tr><td>5</td><td>max(5 + 4, 2 + 5) = 9</td><td>min(13 − 2, 16 − 6) = 10</td></tr>
+                <tr><td>6</td><td>max(9 + 4, 9 + 2) = 13</td><td>16 − 3 = 13</td></tr>
+                <tr><td>7</td><td>max(9 + 5, 9 + 6, 13 + 3) = 16</td><td>16（= ee[7]）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>專案最短完成時間是 16。事件 2 的 ee = 5、le = 6，表示它可以晚 1 個時間單位發生；事件 0、1、4、6、7 的 ee = le，沒有彈性。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="an-aoe-example"></div>
+            <figcaption><b>圖 3</b>：AOE 範例。每條邊標「活動名稱 = 時間」，頂點旁的數字是 ee / le；綠色是 slack 為 0 的關鍵活動，連成關鍵路徑 0 → 1 → 4 → 6 → 7。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：criticalPath()（前向 ee、後向 le）</summary>
+            <div class="code-block">
+              <div class="code-head">criticalPath()：先拓撲排序，再前向、後向各掃一次</div>
+              <pre class="code">int criticalPath(int order[]) {
+  if (!topoSort(order, 0)) return -1;     /* 有環：不是合法的 AOE network */
+  for (int v = 0; v &lt; n; v++) ee[v] = 0;
+  for (int i = 0; i &lt; n; i++) {           /* 前向：照拓撲順序，取最大 */
+    int u = order[i];
+    for (Node *p = g[u].link; p; p = p-&gt;link)
+      if (ee[u] + p-&gt;dur &gt; ee[p-&gt;vertex]) ee[p-&gt;vertex] = ee[u] + p-&gt;dur;
+  }
+  int finish = 0;
+  for (int v = 0; v &lt; n; v++)
+    if (ee[v] &gt; finish) finish = ee[v];   /* 最晚的事件 = 專案完成 */
+  for (int v = 0; v &lt; n; v++) le[v] = finish;
+  for (int i = n - 1; i &gt;= 0; i--) {      /* 後向：照拓撲順序反過來，取最小 */
+    int u = order[i];
+    for (Node *p = g[u].link; p; p = p-&gt;link)
+      if (le[p-&gt;vertex] - p-&gt;dur &lt; le[u]) le[u] = le[p-&gt;vertex] - p-&gt;dur;
+  }
+  return finish;
+}</pre>
+            </div>
+          </details>
+          <p>多個終點時，程式把所有 le 都設成最大的 ee，相當於接上一個時間 0 的虛擬終點；多個起點時 ee 一律從 0 開始，相當於虛擬起點。</p>
+        </div>
+      </section>
+
+      <section id="critical">
+        <h2>活動的 e、l、slack 與關鍵路徑</h2>
+        <div class="panel prose">
+          <p>事件算完之後，換算每個<b>活動</b> a = &lt;u, v&gt; 的時間：</p>
+          <pre class="formula">e(a) = ee[u]                最早開始時間：起點事件一發生就能開始
+l(a) = le[v] − dur(a)       最晚開始時間：再晚就趕不上終點事件的最晚時間
+slack(a) = l(a) − e(a)      可以延後開始多久而不影響工期</pre>
+          <p><span class="term">Critical Activity<small>（關鍵活動）</small></span> 是 slack = 0 的活動：它晚一點開始，整個專案就會延期。從起點到終點全由關鍵活動組成的路徑是 <span class="term">Critical Path<small>（關鍵路徑）</small></span>，長度就是專案最短完成時間。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>活動</th><th>&lt;u, v&gt;</th><th>時間</th><th>e = ee[u]</th><th>l = le[v] − 時間</th><th>slack</th></tr></thead>
+              <tbody>
+                <tr><td>a1</td><td>&lt;0,1&gt;</td><td>3</td><td>0</td><td>3 − 3 = 0</td><td><b>0</b></td></tr>
+                <tr><td>a2</td><td>&lt;0,2&gt;</td><td>5</td><td>0</td><td>6 − 5 = 1</td><td>1</td></tr>
+                <tr><td>a3</td><td>&lt;0,3&gt;</td><td>2</td><td>0</td><td>5 − 2 = 3</td><td>3</td></tr>
+                <tr><td>a4</td><td>&lt;1,4&gt;</td><td>6</td><td>3</td><td>9 − 6 = 3</td><td><b>0</b></td></tr>
+                <tr><td>a5</td><td>&lt;2,4&gt;</td><td>3</td><td>5</td><td>9 − 3 = 6</td><td>1</td></tr>
+                <tr><td>a6</td><td>&lt;2,5&gt;</td><td>4</td><td>5</td><td>10 − 4 = 6</td><td>1</td></tr>
+                <tr><td>a7</td><td>&lt;3,5&gt;</td><td>5</td><td>2</td><td>10 − 5 = 5</td><td>3</td></tr>
+                <tr><td>a8</td><td>&lt;4,6&gt;</td><td>4</td><td>9</td><td>13 − 4 = 9</td><td><b>0</b></td></tr>
+                <tr><td>a9</td><td>&lt;4,7&gt;</td><td>5</td><td>9</td><td>16 − 5 = 11</td><td>2</td></tr>
+                <tr><td>a10</td><td>&lt;5,6&gt;</td><td>2</td><td>9</td><td>13 − 2 = 11</td><td>2</td></tr>
+                <tr><td>a11</td><td>&lt;5,7&gt;</td><td>6</td><td>9</td><td>16 − 6 = 10</td><td>1</td></tr>
+                <tr><td>a12</td><td>&lt;6,7&gt;</td><td>3</td><td>13</td><td>16 − 3 = 13</td><td><b>0</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>關鍵活動 a1、a4、a8、a12 連成唯一的關鍵路徑 0 → 1 → 4 → 6 → 7，長度 3 + 6 + 4 + 3 = 16，和 ee[7] 相同。其他路徑都比較短，例如 0 → 2 → 4 → 6 → 7 = 5 + 3 + 4 + 3 = 15，所以 a2、a5 各有 1 的 slack。</p>
+          <h3>三個容易搞混的地方</h3>
+          <ul>
+            <li><b>關鍵路徑可能不只一條</b>。只要有兩條路徑長度都等於專案完成時間，兩條都是。動畫的「多條關鍵路徑」範例有 3 條（<a class="q-link" href="#q-ncu-110-software-10">例題</a>）。</li>
+            <li><b>判斷要看活動的 slack，不能只看事件</b>。兩端事件都是 ee = le，中間的活動仍然可能有 slack。圖 3 的 a9 = &lt;4,7&gt;：事件 4、7 都沒有彈性，但 a9 的 slack 是 2，因為 4 到 7 另有一條更長的路 4 → 6 → 7（長 7 &gt; 5）（<a class="q-link" href="#q-ds-activity-network-11">例題</a>）。</li>
+            <li><b>每個活動都 1 單位時間時</b>，關鍵路徑就是「邊數最多」的路徑（<a class="q-link" href="#q-ncu-115-software-11">例題</a>）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="an-slack-trap"></div>
+            <figcaption><b>圖 4</b>：三個事件都是 ee = le，但活動 c 的 slack 是 3，不是關鍵活動。只看「兩端事件是不是關鍵事件」會把 c 誤判成關鍵活動。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：listActivities()（e、l、slack）</summary>
+            <div class="code-block">
+              <div class="code-head">listActivities()：逐條邊算 e、l，slack = 0 的是關鍵活動</div>
+              <pre class="code">/* 列出每個活動 &lt;u, v&gt; 的 e、l、slack；slack = 0 的是 critical activity */
+void listActivities(void) {
+  int k = 0;
+  for (int u = 0; u &lt; n; u++)
+    for (Node *p = g[u].link; p; p = p-&gt;link) {
+      int e = ee[u];                      /* 最早開始：起點事件一發生就能開始 */
+      int l = le[p-&gt;vertex] - p-&gt;dur;     /* 最晚開始：不拖到終點事件的最晚時間 */
+      printf("  a%-2d &lt;%d,%d&gt; dur=%d e=%d l=%d slack=%d%s\n", ++k, u, p-&gt;vertex,
+             p-&gt;dur, e, l, l - e, l == e ? "  critical" : "");
+    }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>在輸入框用「u&gt;v」輸入有向邊（用空白隔開，頂點 0～9、最多 14 條邊）；AOE 要寫活動時間「u&gt;v:時間」。按 <b>AOV：Kahn</b> 逐步看 in-degree 陣列、容器和輸出順序，按 <b>容器</b> 在 queue 與 stack 之間切換；按 <b>AOE：關鍵路徑</b> 依序看拓撲順序、前向 ee、後向 le，最後逐一算每個活動的 e、l、slack，綠色是關鍵活動與關鍵路徑。「有環」範例會停在 queue 空了但還有頂點沒輸出的那一步，並指出環在哪裡。</p>
+        </div>
+        <div class="viz" data-viz="an-lab"></div>
+      </section>
+
+      <section id="speedup">
+        <h2>縮短工期：哪些活動值得加速</h2>
+        <div class="panel prose">
+          <p>知道關鍵路徑之後，管理上的結論很直接：</p>
+          <ul>
+            <li><b>加速非關鍵活動，工期不變</b>。圖 3 的 a2 從 5 縮成 4，最長路徑仍是 16。</li>
+            <li><b>非關鍵活動延誤不超過它的 slack，工期也不變</b>；超過 slack 就會變成關鍵，而且工期增加「超過的部分」。a11 的 slack 是 1，延長 2 時工期變 17。</li>
+            <li><b>加速關鍵活動，工期不一定縮短一樣多</b>。a4 從 6 縮成 4（少 2），路徑 0 → 1 → 4 → 6 → 7 變 14，但 0 → 2 → 4 → 6 → 7 還是 15，新工期是 <b>15</b>，只少 1；原本 slack 1 的 a2、a5 變成新的關鍵活動。</li>
+            <li><b>有多條關鍵路徑時</b>，只縮短其中一條上的活動，工期完全不變；要縮短所有關鍵路徑共用的活動，或每條都縮。</li>
+          </ul>
+          <p>所以「縮短關鍵活動 k 天，工期就少 k 天」只有在 k 不超過其他路徑的差距時才對（<a class="q-link" href="#q-ds-activity-network-08">例題</a>）。每次修改後，最保險的做法是重算 ee（或直接比較所有候選路徑的長度）。</p>
+          <h3>和最短路徑的關係</h3>
+          <p>ee 的前向計算其實就是「在 DAG 上照拓撲順序 relax，只是把 min 換成 max」，求的是最長路徑。照拓撲順序求 DAG 最短路徑的做法見 <a href="shortest-path.html#special">Shortest Path 最短路徑的特殊情況一節</a>。一般有環的圖上求最長簡單路徑是 NP-hard，DAG 因為沒有環才能 O(n + e) 解決；也不能把權重取負號丟給 Dijkstra，因為會產生負邊。</p>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>表示法與複雜度：count 欄位與 O(n + e)</h2>
+        <div class="panel prose">
+          <p>常見的實作用<b>相鄰串列</b>：每個頂點一個表頭，表頭有 <code>count</code> 欄（存 in-degree，也就是直接前行者的個數）和 <code>link</code>（指向出邊串列）；串列節點存 <code>vertex</code>（終點）、<code>dur</code>（活動時間）、<code>link</code>（下一個節點）。考題會畫出這種串列，要你從中讀出邊、算 count 或 ee、le（<a class="q-link" href="#q-ncu-111-software-10">例題</a>）。</p>
+          <ul>
+            <li><b>count 是 in-degree</b>，要數「有幾個串列節點的 vertex 是它」，不是它自己的串列有幾個節點（那是 out-degree）。</li>
+            <li>只存出邊時，後向算 le 不需要入邊串列：照拓撲順序<b>倒過來</b>處理每個 u，看 u 的出邊就夠了（上面的 <code>criticalPath()</code> 就是這樣）。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>工作</th><th>相鄰串列</th><th>相鄰矩陣</th></tr></thead>
+              <tbody>
+                <tr><td>算 in-degree</td><td>O(n + e)（或建圖時累計）</td><td>O(n²)</td></tr>
+                <tr><td>拓撲排序（Kahn 或 DFS）</td><td>O(n + e)</td><td>O(n²)</td></tr>
+                <tr><td>前向 ee、後向 le</td><td>各 O(n + e)</td><td>各 O(n²)</td></tr>
+                <tr><td>每個活動的 e、l、slack</td><td>O(e)</td><td>O(n²)</td></tr>
+                <tr><td>整個關鍵路徑分析</td><td><b>O(n + e)</b></td><td>O(n²)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每個步驟都只把每個頂點、每條邊看常數次，所以 AOE 分析和拓撲排序同級。和 BFS、DFS 一樣，稀疏圖（e 接近 n）用相鄰串列快很多：n = 1000、e = 3000 時，O(n + e) 大約 4000 步，O(n²) 是 10⁶ 步。</p>
+          <p>演算法科的 Topological Sort 拓撲排序（籌備中）會從 DFS 的白灰黑三色與邊的分類，更正式地證明 DFS 版的正確性；這一頁著重手算與考題的追蹤。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>關鍵路徑：選出哪一條、算長度、是否多條</td><td>很常考</td><td>前向算 ee 到終點，從終點倒推是誰給出 max；或算 slack，slack = 0 的活動連起來；長度 = ee[終點]</td><td><a class="q-link" href="#q-ccu-115-software-21">例題</a> <a class="q-link" href="#q-ccu-111-software-17">例題</a> <a class="q-link" href="#q-ncu-110-software-10">例題</a></td></tr>
+                <tr><td>ee / le / e / l / slack 表</td><td>很常考</td><td>拓撲順序前向取 max；終點 le = ee，倒序取 min；e = ee[u]、l = le[v] − dur</td><td><a class="q-link" href="#q-ncu-111-software-10">例題</a> <a class="q-link" href="#q-ds-activity-network-05">例題</a> <a class="q-link" href="#q-ds-activity-network-06">例題</a></td></tr>
+                <tr><td>判斷序列是否為合法拓撲順序</td><td>常考</td><td>逐條邊檢查 u 是否排在 v 前面，找一條反例就不合法</td><td><a class="q-link" href="#q-ncu-115-software-11">例題</a> <a class="q-link" href="#q-nycu-110-software-23">例題</a></td></tr>
+                <tr><td>依規則產生拓撲順序（最小編號優先、queue、stack、DFS）</td><td>常考</td><td>維護 in-degree 與容器，照規則取；DFS 版取結束時間反序</td><td><a class="q-link" href="#q-ccu-113-software-9">例題</a> <a class="q-link" href="#q-ds-activity-network-04">例題</a> <a class="q-link" href="#q-ds-activity-network-12">例題</a></td></tr>
+                <tr><td>加邊、反向後是否仍有拓撲順序；BFS 能不能拓撲排序</td><td>常考</td><td>新邊 u → v：原圖 v 走得到 u 就成環；BFS 依層數排，不依相依關係</td><td><a class="q-link" href="#q-nycu-115-software-10">例題</a> <a class="q-link" href="#q-nycu-110-software-23">例題</a></td></tr>
+                <tr><td>縮短或延長活動對工期的影響</td><td>偶爾</td><td>非關鍵活動在 slack 內不影響；關鍵活動縮短後重算，看第二長的路徑</td><td><a class="q-link" href="#q-ds-activity-network-08">例題</a> <a class="q-link" href="#q-ncu-115-software-11">例題</a></td></tr>
+                <tr><td>拓撲順序個數、唯一性、存在性證明</td><td>偶爾</td><td>分情況數可選的頂點；唯一 ⇔ 相鄰頂點間都有邊；DAG 必有 in-degree 0 的頂點</td><td><a class="q-link" href="#q-ds-activity-network-07">例題</a> <a class="q-link" href="#q-ds-activity-network-10">例題</a> <a class="q-link" href="#q-ds-activity-network-09">例題</a></td></tr>
+                <tr><td>表示法（count 欄）與複雜度</td><td>偶爾</td><td>count = in-degree；相鄰串列 O(n + e)、矩陣 O(n²)</td><td><a class="q-link" href="#q-ncu-111-software-10">例題</a> <a class="q-link" href="#q-ds-activity-network-02">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「拓撲順序是唯一的；兩個頂點總有固定的先後。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有路徑相連的頂點有固定先後；沒有路徑相連的頂點誰先都可以，queue、stack 會排出不同結果。<a class="q-link" href="#q-nycu-110-software-23">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「BFS 的走訪順序就是拓撲順序。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> BFS 依層數排，頂點可能在前置工作做完之前就被走到；要用 Kahn（in-degree 歸零才放進 queue）或 DFS 結束時間反序。<a class="q-link" href="#q-nycu-115-software-10">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「關鍵路徑是起點到終點最短的路。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是<b>最長</b>的路：所有活動都要做完，最長那串決定專案最快多久完成。<a class="q-link" href="#q-ccu-115-software-21">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「ee 取 min、le 取 max」或兩者用同一種。 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ee 取 max（等最慢的前置活動），le 取 min（不能耽誤任何一個後續事件）。<a class="q-link" href="#q-ncu-111-software-10">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「關鍵路徑只有一條。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 長度等於工期的路徑全都是關鍵路徑，題目常故意設計兩條。<a class="q-link" href="#q-ncu-110-software-10">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「兩端事件都是 ee = le，中間的活動就是關鍵活動。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要算活動的 slack = le[v] − dur − ee[u]；兩端之間若有更長的另一條路，這個活動仍有 slack。<a class="q-link" href="#q-ds-activity-network-11">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「關鍵活動縮短 k，工期就少 k。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 縮短到其他路徑變成最長時就停住了，工期只少到第二長路徑的長度為止。<a class="q-link" href="#q-ds-activity-network-08">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「相鄰串列的 count 欄是這個頂點串列裡的節點數。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> count 是 in-degree（直接前行者個數），要數其他串列中指向它的節點。<a class="q-link" href="#q-ncu-111-software-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="activity-network"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-25 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz-core.js?v=03c06b3d"></script>
+  <script src="../../../assets/js/viz/data-structures/activity-network.js?v=03c06b3d"></script>
+</body>
+</html>
