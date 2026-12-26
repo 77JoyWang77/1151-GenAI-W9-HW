@@ -12,7 +12,7 @@
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 13 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 15 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 9 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 12 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 11 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -70,14 +70,17 @@
 | 主題 | 互動動畫 |
 |---|---|
 | Propositional Logic（命題邏輯） | 輸入命題公式，逐列逐欄填真值表，判斷恆真／矛盾／可滿足；輸入第二式比較是否等價並標出反例 |
+| Predicates and Quantifiers（述詞與量詞） | 兩個動畫：在 1～6 個整數的論域上，從選單挑量詞式（∀、∃、∃!、四種巢狀與換序）與述詞，逐一代值（巢狀時畫成 n×n 表格），找到反例或見證就停；輸入量詞式，逐步把 ¬ 推進量詞與連接詞內並標出每一步用的規則 |
 | Functions（函數：一對一、映成） | 兩個動畫：兩排點輸入對應，逐關檢查是否為函數、一對一、映成並標出違反的點；三排點逐步算出 g∘f，比較 f、g、g∘f 的一對一／映成並標出反例 |
 | Basic Counting Principles（計數基本原理） | 輸入字元集、長度、開頭／結尾／至少一個等限制，逐步用加法、減法、乘法原理拆解並相乘，小規模時畫出樹狀圖，最後用暴力列舉驗算 |
+| Pigeonhole Principle（鴿籠原理） | 兩個動畫：輸入籠子數 k 與目標 r，對手平均分配放到每籠 r−1 個，再被迫湊滿一籠，得出 k(r−1)+1；輸入數列，逐一標上（最長遞增, 最長遞減）標籤，說明標籤兩兩不同所以必有單調子序列並高亮 |
 | Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Graph Terminology, Representation and Isomorphism（圖的術語、表示與同構） | 兩個動畫：輸入度數序列，逐步跑 Havel–Hakimi 判斷能否成圖並畫出一個實現；輸入兩張圖，先比對不變量再回溯找頂點對應，同構時把 H 對齊到 G |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
+| Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
 
 ### 線性代數已完成的主題
 

@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planar Graphs 平面圖 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="平面圖、面的度數與 Euler 公式；用 3v−6、2v−4 與 Kuratowski 定理判斷非平面，考研必考計算與證明。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2150e819">
+  <script src="../../../assets/js/theme.js?v=2150e819"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="graphs" data-chno="7" data-topic="discrete-math/graphs/planar-graphs" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch7 Graphs 圖論 › Planar Graphs 平面圖</nav>
+      <div class="topic-head">
+        <h1>Planar Graphs 平面圖<small>畫得出來嗎？數點、邊、面就知道</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">Euler's formula</span>
+          <span class="chip">faces</span>
+          <span class="chip">e ≤ 3v − 6</span>
+          <span class="chip">Kuratowski</span>
+          <span class="chip">dual graph</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要學平面圖：線路能不能不交叉</h2>
+        <div class="panel prose">
+          <p>設計單層電路板時，元件是頂點、導線是邊，導線一旦交叉就會短路；畫地鐵路線圖、畫流程圖時，也希望線條不要交錯。這些問題都在問同一件事：<b>一個圖能不能畫在平面上，讓邊只在端點相遇、彼此不交叉？</b></p>
+          <p>最有名的例子是「三間房子、三種公用設施」：三間房子都要各自接上水、電、瓦斯，管線能不能完全不交叉？把房子和設施當頂點，就是完全二分圖 K<sub>3,3</sub>（定義見 <a href="graph-basics.html#special-graphs">特殊圖</a>）。不管怎麼試都會剩一條管線非交叉不可，但「試不出來」不是證明。這一頁要學的就是：</p>
+          <ul>
+            <li>怎麼用 <b>Euler 公式</b> v − e + f = 2 把「畫得出來」變成可以計算的等式；</li>
+            <li>怎麼用它推出 <b>e ≤ 3v − 6</b>、<b>e ≤ 2v − 4</b> 這類邊數上界，一行就證明 K<sub>5</sub>、K<sub>3,3</sub> 畫不出來；</li>
+            <li>上界判不出來時，怎麼用 <b>Kuratowski 定理</b>找出藏在圖裡的 K<sub>5</sub> 或 K<sub>3,3</sub>。</li>
+          </ul>
+          <p>考研題幾乎都落在這三塊：給 v、e 或面的資料求其他量、證明某個圖不是平面圖、判斷觀念敘述的對錯。度數、握手定理等基本名詞在 <a href="graph-basics.html#degree">度數與握手定理</a> 已經講過，這裡直接使用。</p>
+        </div>
+      </section>
+
+      <section id="definitions">
+        <h2>平面圖與平面嵌入</h2>
+        <div class="panel prose">
+          <p>一個圖如果<b>存在</b>一種畫法，讓所有的邊只在端點相交，就叫 <span class="term">Planar Graph<small>（平面圖）</small></span>。那個不交叉的畫法叫 <span class="term">Planar Embedding<small>（平面嵌入）</small></span>，或稱 plane drawing、planar representation。重點在「存在」兩個字：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-k4-drawings"></div>
+            <figcaption><b>圖 1</b>：同一個 K<sub>4</sub> 的兩種畫法。(a) 畫成正方形加兩條對角線，對角線在中間交叉；(b) 把 D 搬進三角形 ABC 裡面，六條邊都不交叉。只要有 (b) 這種畫法，K<sub>4</sub> 就是平面圖。</figcaption>
+          </figure>
+          <ul>
+            <li><b>畫出來有交叉，不代表不是平面圖</b>：圖 1(a) 的交叉只是畫法的問題。要證明一個圖<b>是</b>平面圖，最直接的方法就是畫出一個平面嵌入。</li>
+            <li>要證明一個圖<b>不是</b>平面圖，不能只說「我畫不出來」，必須用後面的邊數上界或 Kuratowski 定理。</li>
+            <li>邊可以畫成曲線。不過有一個定理（Fáry's theorem）保證：簡單平面圖一定也能只用<b>直線</b>畫出不交叉的嵌入，所以手算時用直線畫就夠了。</li>
+            <li>平面圖的子圖還是平面圖（把嵌入裡多餘的邊擦掉就好）；反過來，<b>含有非平面子圖的圖一定不是平面圖</b>。這是 Kuratowski 定理的出發點。</li>
+          </ul>
+          <p>同一個圖可以有很多種平面嵌入，面的形狀會不同，但下一節的面數 f 永遠一樣，這正是 Euler 公式厲害的地方。</p>
+        </div>
+      </section>
+
+      <section id="faces">
+        <h2>面與面的度數</h2>
+        <div class="panel prose">
+          <p>平面嵌入會把平面切成好幾塊，每一塊叫一個 <span class="term">Face<small>（面）</small></span>，也叫 <span class="term">Region<small>（區域）</small></span>。被邊圍起來的是有界面；最外面那一塊延伸到無窮遠，叫 <span class="term">Unbounded Face<small>（外部面、無界面）</small></span>，<b>它也要算</b>。例如一個三角形把平面分成裡面、外面兩個面，f = 2；一棵樹沒有圍住任何區域，只有外部面，f = 1。</p>
+          <p>面 R 的 <span class="term">Degree of a Region<small>（面的度數）</small></span> deg(R) 是沿著 R 的邊界繞一圈經過的邊數。邊界上的一條邊如果<b>兩側都是同一個面</b>（例如懸掛在面裡的邊、連接兩塊的橋），繞的時候會來回各經過一次，要<b>算 2 次</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-faces"></div>
+            <figcaption><b>圖 2</b>：v = 5、e = 6 的平面嵌入有 3 個面。f2 裡懸掛著邊 CE，沿著 f2 的邊界繞一圈是 B → C → E → C → D → B，CE 走了兩次，所以 deg(f2) = 5。三個面的度數加起來 12，剛好是 2e。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>面的握手定理</b>：Σ deg(R) = 2e。每條邊有兩側，每一側屬於某個面，所以把所有面的度數加起來，每條邊剛好被數兩次。這和頂點的 Σ deg(v) = 2e 是同一種「雙重計數」。</p></div>
+          <p>這條式子是計算題的主角：題目常給「有幾個三角形面、幾個四邊形面」，用 Σ deg(R) = 2e 就能把面的資料換成邊數。也常用不等式的形式：簡單圖（v ≥ 3）每個面至少被 3 條邊圍住，所以 2e = Σ deg(R) ≥ 3f。</p>
+          <h3>例子：面的資料反推邊數</h3>
+          <p>某連通平面圖有 4 個三角形面、2 個四邊形面，沒有其他面。Σ deg(R) = 4 × 3 + 2 × 4 = 20 = 2e，所以 e = 10；再用下一節的 Euler 公式，v = 2 − f + e = 2 − 6 + 10 = 6。這張圖有 6 個頂點、10 條邊，比 3v − 6 = 12 少 2 條，因為有兩個面不是三角形。</p>
+        </div>
+      </section>
+
+      <section id="euler-formula">
+        <h2>Euler 公式：v − e + f = 2</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Euler's Formula<small>（Euler 公式）</small></span></b>：連通平面圖的任何平面嵌入都滿足 <b>v − e + f = 2</b>（f 包含外部面）。<br>有 k 個連通分量時：<b>v − e + f = k + 1</b>。</p></div>
+          <p>公式只要求<b>連通</b>和<b>平面嵌入</b>，不要求簡單圖：有重邊、迴圈也成立（一條迴圈多圍出一個面，e、f 各加 1）。這也說明了「面數 f 和畫法無關」：v、e 是圖本身決定的，f = e − v + 2 當然也是。</p>
+          <h3>為什麼成立：一次加一條邊</h3>
+          <ol>
+            <li><b>從一棵生成樹開始</b>：連通圖一定有生成樹，n 個點的樹有 n − 1 條邊、只有 1 個面，v − e + f = v − (v − 1) + 1 = 2 成立。</li>
+            <li><b>把其他邊一條一條加回去</b>：加入的邊兩端已經連通，所以它會和原有的路徑圍成一個圈，把它所在的面切成兩個，e 和 f 各加 1，v − e + f 不變。</li>
+            <li>所有邊都加回去後仍是 2。</li>
+          </ol>
+          <p>不連通時，每個連通分量各自滿足 v<sub>i</sub> − e<sub>i</sub> + f<sub>i</sub> = 2，但所有分量<b>共用同一個外部面</b>：把 k 個式子加起來，外部面被算了 k 次，扣掉多算的 k − 1 次，得到 v − e + f = 2k − (k − 1) = k + 1。孤立點也算一個連通分量。</p>
+          <h3>例子：三種常見問法</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>已知</th><th>做法</th><th>答案</th></tr></thead>
+              <tbody>
+                <tr><td>連通平面圖 v = 8、e = 12</td><td>f = e − v + 2</td><td>f = 6（立方體：6 個面）</td></tr>
+                <tr><td>連通平面圖 6 個頂點、每點度數 4</td><td>握手定理 e = 6 × 4 / 2 = 12，f = 12 − 6 + 2</td><td>f = 8（正八面體：8 個三角形面）</td></tr>
+                <tr><td>平面圖 v = 10、e = 12，有 3 個連通分量</td><td>f = e − v + k + 1</td><td>f = 6（套 2 會錯算成 4）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>五種正多面體都可以「壓扁」成平面圖（從一個面往下看，把那個面撐大當外部面），所以都滿足 v − e + f = 2：正四面體 4 − 6 + 4、立方體 8 − 12 + 6、正八面體 6 − 12 + 8、正十二面體 20 − 30 + 12、正二十面體 12 − 30 + 20。這也是 Euler 公式最早被發現的形式。</p>
+          <details class="code-fold">
+            <summary>看程式碼：eulerCheck() 與 facesByEuler()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="eulerCheck">
+                <div class="code-head">eulerCheck()：已知每個面的度數，驗算兩條式子</div>
+                <pre class="code">int eulerCheck(int f, const int fdeg[], int k) {
+  int sum = 0, e = edgeCount();
+  for (int i = 0; i &lt; f; i++) sum += fdeg[i];  /* 每條邊的兩側各算一次（橋的兩側是同一個面） */
+  if (sum != 2 * e) return 0;                  /* 面度數總和 = 2e */
+  return n - e + f == k + 1;                   /* 連通時 k = 1：v − e + f = 2 */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="facesByEuler 與 components">
+                <div class="code-head">facesByEuler()：不用畫圖，用 f = e − v + k + 1 算面數</div>
+                <pre class="code">int seen[N];
+void dfs(int v) {
+  seen[v] = 1;
+  for (int u = 0; u &lt; n; u++)
+    if (g[v][u] &amp;&amp; !seen[u]) dfs(u);
+}
+
+int components(void) {
+  int k = 0;
+  memset(seen, 0, sizeof seen);
+  for (int v = 0; v &lt; n; v++)
+    if (!seen[v]) { k++; dfs(v); }
+  return k;
+}
+
+int facesByEuler(void) {                       /* 不用畫圖：f = e − v + k + 1 */
+  return edgeCount() - n + components() + 1;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="edge-bounds">
+        <h2>推論：邊數上界與度數 ≤ 5 的頂點</h2>
+        <div class="panel prose">
+          <p>Euler 公式本身是等式，但配上「每個面至少有幾條邊」就變成不等式，可以用來證明某個圖<b>不是</b>平面圖。</p>
+          <h3>推論 1：e ≤ 3v − 6</h3>
+          <p>設 G 是<b>連通簡單</b>平面圖、v ≥ 3。簡單圖沒有迴圈和重邊，所以不會有 1 條邊或 2 條邊圍成的面；v ≥ 3 又保證不會只有一條邊（那時外部面的度數是 2）。因此每個面的度數 ≥ 3：</p>
+          <pre class="formula">2e = Σ deg(R) ≥ 3f   ⇒   f ≤ 2e / 3
+2 = v − e + f ≤ v − e + 2e / 3   ⇒   e ≤ 3v − 6</pre>
+          <p>等號成立 ⇔ 每個面都是三角形（稱為三角剖分，maximal planar）：再加任何一條邊都會破壞平面性。例如 12 個頂點的簡單平面圖最多 3 × 12 − 6 = 30 條邊，正二十面體剛好達到。不連通的簡單平面圖也滿足這個上界（在分量之間補邊連起來，邊只會變多、仍是平面圖）。</p>
+          <h3>推論 2：沒有三角形時 e ≤ 2v − 4</h3>
+          <p>如果 G 是連通簡單平面圖、v ≥ 3，而且<b>沒有長度 3 的 cycle</b>（例如所有二分圖，見 <a href="graph-basics.html#bipartite">二分圖</a>），每個面至少 4 條邊：2e ≥ 4f，代入 Euler 公式得 e ≤ 2v − 4。更一般地，若最短 cycle 長度（<span class="term">Girth<small>（圍長）</small></span>）是 g，每個面至少 g 條邊：</p>
+          <pre class="formula">2e ≥ g · f   ⇒   e ≤ g(v − 2) / (g − 2)        g = 3：3v − 6   g = 4：2v − 4   g = 5：5(v − 2)/3</pre>
+          <h3>推論 3：一定有度數 ≤ 5 的頂點</h3>
+          <p>連通簡單平面圖一定有某個頂點度數 ≤ 5。<b>反證</b>：若每個頂點度數都 ≥ 6，握手定理給 2e = Σ deg(v) ≥ 6v，即 e ≥ 3v，和 e ≤ 3v − 6 矛盾（v ≤ 2 時度數最多 1，顯然成立）。這是證明「平面圖可以用 6 種、甚至 5 種顏色著色」的關鍵：每次拿掉一個度數 ≤ 5 的頂點做歸納，詳見 Graph Coloring 圖的著色（籌備中）。對偶地，若每個頂點度數 ≥ 3，則一定有某個<b>面</b>的度數 ≤ 5。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-k5-k33"></div>
+            <figcaption><b>圖 3</b>：兩個最基本的非平面圖。K<sub>5</sub> 有 10 條邊，超過 3v − 6 = 9；K<sub>3,3</sub> 只有 9 條邊，沒超過 3v − 6 = 12，但它是二分圖、沒有三角形，要用 2v − 4 = 8 才判得出來。</figcaption>
+          </figure>
+          <h3>條件一定要看清楚</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>式子</th><th>需要的條件</th><th>條件不成立的反例</th></tr></thead>
+              <tbody>
+                <tr><td>v − e + f = 2</td><td>連通、平面嵌入（可以有重邊、迴圈）</td><td>2 個分量時是 k + 1 = 3</td></tr>
+                <tr><td>e ≤ 3v − 6</td><td>簡單圖、v ≥ 3</td><td>兩點之間 3 條平行邊：平面，但 e = 3 &gt; 0；單一條邊 v = 2：e = 1 &gt; 0</td></tr>
+                <tr><td>e ≤ 2v − 4</td><td>簡單圖、v ≥ 3、沒有三角形</td><td>K<sub>4</sub> 有三角形：e = 6 &gt; 2v − 4 = 4，但它是平面圖</td></tr>
+                <tr><td>有度數 ≤ 5 的頂點</td><td>簡單平面圖</td><td>多重圖不成立（每對相鄰點都接很多條平行邊）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 三個上界都只是<b>必要條件</b>：違反 ⇒ 一定不是平面圖；沒違反 ⇒ 什麼都不能說。Petersen 圖 e = 15 ≤ 2v − 4 = 16，但它不是平面圖；這時要改用 girth 版本（g = 5：15 &gt; 40 / 3）或下一節的 Kuratowski 定理。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：邊數上界、三角形與 girth</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="edgeBoundTest">
+                <div class="code-head">edgeBoundTest()：3v − 6 與 2v − 4</div>
+                <pre class="code">int edgeBoundTest(void) {
+  int v = n, e = edgeCount();
+  if (v &lt; 3) return 1;                         /* v &lt; 3 時上界不適用（也一定是平面圖） */
+  if (e &gt; 3 * v - 6) return 0;                 /* 簡單平面圖：e ≤ 3v − 6 */
+  if (!hasTriangle() &amp;&amp; e &gt; 2 * v - 4) return 0;   /* 沒有三角形：e ≤ 2v − 4 */
+  return 1;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="hasTriangle">
+                <div class="code-head">hasTriangle()：找三個兩兩相鄰的點</div>
+                <pre class="code">int hasTriangle(void) {
+  for (int a = 0; a &lt; n; a++)
+    for (int b = a + 1; b &lt; n; b++)
+      if (g[a][b])
+        for (int c = b + 1; c &lt; n; c++)
+          if (g[a][c] &amp;&amp; g[b][c]) return 1;    /* a、b、c 兩兩相鄰 */
+  return 0;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="girth 版本">
+                <div class="code-head">girth() 與 girthBoundTest()：e ≤ g(v − 2)/(g − 2)</div>
+                <pre class="code">int girth(void) {                              /* 沒有 cycle（森林）回傳 0 */
+  int best = 0, dist[N], par[N], q[N];
+  for (int s = 0; s &lt; n; s++) {                /* 從每個點做 BFS */
+    int head = 0, tail = 0;
+    for (int v = 0; v &lt; n; v++) dist[v] = -1;
+    dist[s] = 0; par[s] = -1; q[tail++] = s;
+    while (head &lt; tail) {
+      int x = q[head++];
+      for (int y = 0; y &lt; n; y++) {
+        if (!g[x][y]) continue;
+        if (dist[y] &lt; 0) { dist[y] = dist[x] + 1; par[y] = x; q[tail++] = y; }
+        else if (par[x] != y) {                /* 非樹邊：圍出一個長度 ≤ dist[x]+dist[y]+1 的 cycle */
+          int len = dist[x] + dist[y] + 1;
+          if (best == 0 || len &lt; best) best = len;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+int girthBoundTest(void) {                     /* girth g ≥ 3：e ≤ g(v − 2) / (g − 2) */
+  int v = n, e = edgeCount(), gg = girth();
+  if (v &lt; 3 || gg == 0) return 1;              /* 森林一定是平面圖 */
+  return e * (gg - 2) &lt;= gg * (v - 2);         /* 兩邊同乘 g − 2，避免小數 */
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="kuratowski">
+        <h2>Kuratowski 定理：細分與同胚</h2>
+        <div class="panel prose">
+          <p>在一條邊 u–v 中間插入一個新頂點 w，把它換成 u–w–v 兩條邊，叫做 <span class="term">Elementary Subdivision<small>（基本細分）</small></span>；做很多次得到的圖叫原圖的 <span class="term">Subdivision<small>（細分）</small></span>。細分不會改變能不能畫在平面上：插入的點只是畫在原來那條邊上。兩個圖如果可以由同一個圖細分得到，就說它們 <span class="term">Homeomorphic<small>（同胚）</small></span>；實際判斷時反過來做：把所有度數 2 的點「抹平」（兩條邊合成一條），看剩下的圖是不是同構（見 <a href="graph-basics.html#isomorphism">圖同構</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-subdivision"></div>
+            <figcaption><b>圖 4</b>：(b) 是 (a) 的細分：在 A–D 上插入 w、x，在 C–F 上插入 y，三個紫色點的度數都是 2。把這些點抹平又回到 K<sub>3,3</sub>，所以 (a)、(b) 同胚，兩個都不是平面圖。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Kuratowski's Theorem<small>（Kuratowski 定理）</small></span></b>：一個圖是平面圖 ⇔ 它<b>不含</b>和 K<sub>5</sub> 或 K<sub>3,3</sub> 同胚的子圖（也就是不含 K<sub>5</sub> 或 K<sub>3,3</sub> 的細分）。</p></div>
+          <p>「⇐」方向很難證，考試不考；「⇒」方向就是上一節的結論：K<sub>5</sub>、K<sub>3,3</sub> 不是平面圖，它們的細分也不是，含有它們的圖更不可能是。所以考題的用法是：<b>找到一個 K<sub>5</sub> 或 K<sub>3,3</sub> 的細分子圖，就證明了非平面</b>。另一個等價說法（Wagner 定理）用「縮邊」代替細分：平面圖 ⇔ 不能經由刪邊、刪點、縮邊得到 K<sub>5</sub> 或 K<sub>3,3</sub>。</p>
+          <h3>怎麼找 Kuratowski 子圖</h3>
+          <ol>
+            <li><b>先試邊數上界</b>：3v − 6 或（沒有三角形時）2v − 4 違反了就直接結束，比找子圖快很多。</li>
+            <li><b>選分支點</b>：K<sub>5</sub> 的細分需要 5 個度數 ≥ 4 的點；K<sub>3,3</sub> 的細分需要 6 個度數 ≥ 3 的點，分成兩組各 3 個。度數不夠的點只能當路徑的中間點。</li>
+            <li><b>接路徑</b>：K<sub>5</sub> 要把 5 個分支點兩兩接起來（10 條），K<sub>3,3</sub> 要把兩組之間每一對接起來（9 條）。路徑之間<b>不能共用中間點</b>，中間點也不能是分支點。</li>
+            <li><b>寫出答案</b>：列出分支點和每條路徑，說明「其餘邊刪掉、度數 2 的點抹平後就是 K<sub>5</sub>（K<sub>3,3</sub>）」。</li>
+          </ol>
+          <h3>例子：Petersen 圖</h3>
+          <p>Petersen 圖有 10 個頂點、15 條邊，每點度數 3，最短 cycle 長度 5。它沒有三角形，e = 15 ≤ 2v − 4 = 16，兩個基本上界都判不出來。每個點度數只有 3，不可能是 K<sub>5</sub> 的分支點，所以要找 K<sub>3,3</sub>：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-petersen"></div>
+            <figcaption><b>圖 5</b>：Petersen 圖拿掉 J 和它的 3 條邊後，剩下的圖就是 K<sub>3,3</sub> 的細分：橘色 A、C、I 和藍色 B、D、F 是分支點，A–E–D、C–H–F、I–G–B 三條路徑各經過一個度數 2 的點，其他 6 對直接相連。</figcaption>
+          </figure>
+          <p>這也說明「同胚」和「含有細分子圖」不一樣：Petersen 圖<b>含有</b> K<sub>3,3</sub> 的細分（所以非平面），但它本身每點度數 3、沒有度數 2 的點可以抹平，10 個點不可能抹成 6 個點，所以<b>不和</b> K<sub>3,3</sub> 同胚。</p>
+          <h3>常考的刪點、刪邊結論</h3>
+          <ul>
+            <li>K<sub>5</sub> 刪掉任一點變 K<sub>4</sub>、刪掉任一邊後 e = 9 = 3v − 6，兩者都是平面圖；K<sub>3,3</sub> 刪掉任一點變 K<sub>2,3</sub>、刪掉任一邊也都是平面圖。所以 K<sub>5</sub>、K<sub>3,3</sub> 是「最小」的非平面圖。</li>
+            <li>K<sub>2,n</sub> 對任何 n 都是平面圖：兩個點放左右兩端，n 個點排在中間一直線上。所以 K<sub>2,3</sub> 是平面圖，別和 K<sub>3,3</sub> 搞混。</li>
+            <li>K<sub>6</sub>、K<sub>3,4</sub> 不是平面圖，而且刪掉某些點之後仍然含有 K<sub>5</sub> 或 K<sub>3,3</sub>（K<sub>3,4</sub> 刪掉 4 個點那一側的任一點剩 K<sub>3,3</sub>）。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：planarCheck() 與 Kuratowski 子圖搜尋</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="planarCheck">
+                <div class="code-head">planarCheck()：先用邊數上界，判不出來再找 Kuratowski 子圖</div>
+                <pre class="code">int planarCheck(void) {                        /* 1：平面圖，0：不是 */
+  int v = n, e = edgeCount();
+  if (v &lt; 3) return 1;                         /* 1、2 個點一定畫得出來 */
+  if (e &gt; 3 * v - 6) return 0;                 /* 違反 e ≤ 3v − 6 */
+  if (!hasTriangle() &amp;&amp; e &gt; 2 * v - 4) return 0;   /* 沒有三角形卻違反 e ≤ 2v − 4 */
+  if (hasK5Subdivision() || hasK33Subdivision()) return 0;   /* Kuratowski 定理 */
+  return 1;                                    /* 沒有 K5、K3,3 細分 ⇔ 平面圖 */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="接路徑（回溯）">
+                <div class="code-head">walk() 與 linkPair()：替每一對分支點找互不共用中間點的路徑</div>
+                <pre class="code">int isBranch[N], inner[N];                     /* inner[v] = 1：v 已被某條路徑當中間點用掉 */
+int pa[10], pb[10], np;                        /* 要接起來的分支點對 */
+int route[10][N], rlen[10];                    /* 找到的路徑（只用來印出來） */
+
+int linkPair(int k);
+int walk(int x, int t, int k) {                /* 第 k 條路徑目前走到 x，目標 t */
+  route[k][rlen[k]++] = x;
+  if (g[x][t]) {                               /* 直接連到目標：這條路徑完成 */
+    route[k][rlen[k]] = t;
+    if (linkPair(k + 1)) return 1;
+  }
+  for (int y = 0; y &lt; n; y++)
+    if (g[x][y] &amp;&amp; !isBranch[y] &amp;&amp; !inner[y]) {    /* 中間點不能是分支點、不能和別的路徑共用 */
+      inner[y] = 1;
+      if (walk(y, t, k)) return 1;
+      inner[y] = 0;
+    }
+  rlen[k]--;
+  return 0;
+}
+
+int linkPair(int k) {                          /* 依序替第 k 對分支點找路徑 */
+  if (k == np) return 1;                       /* 每一對都接上了：找到細分 */
+  rlen[k] = 0;
+  return walk(pa[k], pb[k], k);
+}</pre>
+              </div>
+              <div class="code-block" data-tab="選分支點">
+                <div class="code-head">hasK33Subdivision()：選 6 個度數 ≥ 3 的點，分成兩組</div>
+                <pre class="code">int tryBranches(const int A[], int na, const int B[], int nb) {
+  memset(isBranch, 0, sizeof isBranch);
+  memset(inner, 0, sizeof inner);
+  np = 0;
+  for (int i = 0; i &lt; na; i++) isBranch[A[i]] = 1;
+  for (int j = 0; j &lt; nb; j++) isBranch[B[j]] = 1;
+  if (nb == 0) {                               /* K5：A 裡的 5 點兩兩相連 */
+    for (int i = 0; i &lt; na; i++)
+      for (int j = i + 1; j &lt; na; j++) { pa[np] = A[i]; pb[np] = A[j]; np++; }
+  } else {                                     /* K3,3：A 的每一點連到 B 的每一點 */
+    for (int i = 0; i &lt; na; i++)
+      for (int j = 0; j &lt; nb; j++) { pa[np] = A[i]; pb[np] = B[j]; np++; }
+  }
+  return linkPair(0);
+}
+
+int hasK33Subdivision(void) {                  /* 分支點度數至少 3 */
+  int s[6];
+  for (s[0] = 0; s[0] &lt; n; s[0]++) for (s[1] = s[0] + 1; s[1] &lt; n; s[1]++)
+  for (s[2] = s[1] + 1; s[2] &lt; n; s[2]++) for (s[3] = s[2] + 1; s[3] &lt; n; s[3]++)
+  for (s[4] = s[3] + 1; s[4] &lt; n; s[4]++) for (s[5] = s[4] + 1; s[5] &lt; n; s[5]++) {
+    int ok = 1;
+    for (int i = 0; i &lt; 6; i++) if (degree(s[i]) &lt; 3) ok = 0;
+    if (!ok) continue;
+    for (int m = 0; m &lt; 32; m++) {             /* s[0] 固定在 A，其餘 5 點選 2 個進 A */
+      int A[3], B[3], na = 1, nb = 0;
+      A[0] = s[0];
+      for (int i = 1; i &lt; 6; i++) {
+        if ((m &gt;&gt; (i - 1)) &amp; 1) { if (na &lt; 3) A[na++] = s[i]; else { na = 9; break; } }
+        else { if (nb &lt; 3) B[nb++] = s[i]; else { nb = 9; break; } }
+      }
+      if (na != 3 || nb != 3) continue;
+      if (tryBranches(A, 3, B, 3)) {
+        memcpy(found33, A, sizeof A); memcpy(found33 + 3, B, sizeof B);
+        return 1;
+      }
+    }
+  }
+  return 0;
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>這個搜尋是指數時間，只適合小圖。實務上判斷平面性有 O(v) 的演算法（例如 Hopcroft–Tarjan、Boyer–Myrvold），但考試只會考手算：上界 + 找子圖。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>動畫照考試的順序一步一步判斷：先數 v、e，代入 e ≤ 3v − 6；再找三角形，沒有三角形就代入 e ≤ 2v − 4；違反就直接判定非平面。上界判不出來時搜尋 Kuratowski 子圖，找到就把分支點和路徑標出來；找不到就是平面圖，動畫會把頂點搬成不交叉的畫法，逐一標出每個面和它的度數，最後驗算 Σ deg(R) = 2e 與 v − e + f = 2（k 個分量時是 k + 1）。可以點範例（K4、K5、K3,3、Petersen、立方體、3v−6 剛好、兩塊），或自己輸入邊，例如 <code>AB BC CA AD</code>（字母 A～J，只收簡單圖）。</p>
+        </div>
+        <div class="viz" data-viz="planar-check"></div>
+      </section>
+
+      <section id="dual">
+        <h2>對偶圖</h2>
+        <div class="panel prose">
+          <p>給一個平面嵌入 G，在每個面裡放一個新頂點，G 的每條邊 e 兩側的面之間連一條跨過 e 的新邊，得到的圖叫 <span class="term">Dual Graph<small>（對偶圖）</small></span> G*。邊一對一對應，面和頂點的角色互換：</p>
+          <pre class="formula">v* = f      e* = e      f* = v      面 R 的度數 = 對偶頂點 R* 的度數</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="planar-dual"></div>
+            <figcaption><b>圖 6</b>：K<sub>4</sub> 的平面嵌入有 4 個面（1、2、3 和外部面 4），每個面都和另外三個面共用一條邊，所以對偶圖也是 K<sub>4</sub>。外部面的點放在外面，連到它的虛線要繞過去跨過外圈的邊。</figcaption>
+          </figure>
+          <ul>
+            <li>立方體（8 點、12 邊、6 面）的對偶是正八面體（6 點、12 邊、8 面），正十二面體和正二十面體互為對偶，正四面體自己對偶自己。</li>
+            <li>對偶圖可能有重邊或迴圈：G 的橋兩側是同一個面，對偶後變成迴圈；兩個面共用兩條邊，對偶後就有兩條平行邊。</li>
+            <li>「地圖著色」（相鄰國家不同色）就是對偶圖的頂點著色，所以四色定理可以說成「平面圖可以用 4 色著色」，詳見 Graph Coloring 圖的著色（籌備中）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="special-graphs">
+        <h2>常見圖的平面性整理</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖</th><th>平面？</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>K<sub>n</sub></td><td>n ≤ 4 是</td><td>K<sub>4</sub> 畫成三角形加中心點；n ≥ 5 含 K<sub>5</sub></td></tr>
+                <tr><td>K<sub>m,n</sub>（m ≤ n）</td><td>m ≤ 2 是</td><td>K<sub>2,n</sub> 兩點放兩端；m ≥ 3 含 K<sub>3,3</sub></td></tr>
+                <tr><td>超立方體 Q<sub>n</sub></td><td>n ≤ 3 是</td><td>Q<sub>3</sub> 畫成大正方形套小正方形；Q<sub>4</sub>：v = 16、e = 32 &gt; 2v − 4 = 28</td></tr>
+                <tr><td>環 C<sub>n</sub>、樹、輪圖 W<sub>n</sub></td><td>是</td><td>直接畫得出來</td></tr>
+                <tr><td>Petersen 圖</td><td>否</td><td>含 K<sub>3,3</sub> 細分；或 girth 5：15 &gt; 5 × 8 / 3</td></tr>
+                <tr><td>二分圖</td><td>不一定</td><td>K<sub>2,n</sub> 是，K<sub>3,3</sub> 不是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>平面圖和其他性質<b>互不保證</b>：平面圖不一定有 Hamilton 迴路（例如星形 K<sub>1,3</sub>，見 <a href="euler-hamilton.html#hamilton">Hamilton 迴路</a>）、不一定連通（連通性的細節見 Connectivity 連通性（籌備中））；非平面圖也可以有 Euler 迴路（K<sub>5</sub> 每點 4 度）。</p>
+          <h3>應用</h3>
+          <ul>
+            <li><b>電路板與 VLSI 佈線</b>：同一層的導線不能交叉。非平面的電路要分多層，Kuratowski 子圖指出了「哪裡非交叉不可」。</li>
+            <li><b>地圖與著色</b>：國家相鄰關係是平面圖（對偶圖），所以 4 色就夠。</li>
+            <li><b>演算法</b>：平面圖 e ≤ 3v − 6 = O(v)，所以在平面圖上跑 BFS、DFS、最短路徑時，O(v + e) 其實就是 O(v)，比一般稠密圖快很多。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Euler 公式計算（求 v、e、f 或面的邊數）</td><td>很常考</td><td>先用握手定理（頂點或面）算出 e，再代 v − e + f = 2；面的邊數總和 = 2e</td><td><a class="q-link" href="#q-nycu-111-math-4">例題</a> <a class="q-link" href="#q-dm-planar-graphs-01">例題</a> <a class="q-link" href="#q-dm-planar-graphs-04">例題</a></td></tr>
+                <tr><td>用邊數上界證明非平面</td><td>很常考</td><td>有三角形用 3v − 6；沒有三角形（二分圖）用 2v − 4；girth = g 用 g(v − 2)/(g − 2)</td><td><a class="q-link" href="#q-ncku-115-math-2">例題</a> <a class="q-link" href="#q-nycu-110-math-7">例題</a> <a class="q-link" href="#q-dm-planar-graphs-08">例題</a></td></tr>
+                <tr><td>Kuratowski：找子圖、判斷同胚</td><td>很常考</td><td>選分支點（K<sub>5</sub>：5 個度數 ≥ 4；K<sub>3,3</sub>：6 個度數 ≥ 3），接互不共用中間點的路徑；同胚要先抹平度數 2 的點再比對</td><td><a class="q-link" href="#q-ccu-113-math-8">例題</a> <a class="q-link" href="#q-ncu-114-math-20">例題</a> <a class="q-link" href="#q-ncu-113-math-11">例題</a></td></tr>
+                <tr><td>觀念複選（公式形式、條件、K<sub>2,3</sub>、二分圖、Hamilton、四色）</td><td>很常考</td><td>逐項對照：r = e − v + 2、e ≤ 3v − 6 要 v ≥ 3 簡單圖、Kuratowski 是 K<sub>3,3</sub> 不是 K<sub>2,3</sub></td><td><a class="q-link" href="#q-ncu-111-math-4">例題</a> <a class="q-link" href="#q-ncu-115-math-20">例題</a> <a class="q-link" href="#q-ncu-115-math-19">例題</a></td></tr>
+                <tr><td>推論證明（度數 ≤ 5 的點、度數 ≤ 5 的面）</td><td>常考</td><td>反證：假設全部 ≥ 6，用握手定理得 e ≥ 3v，和 3v − 6 矛盾</td><td><a class="q-link" href="#q-nycu-113-math-6">例題</a> <a class="q-link" href="#q-dm-planar-graphs-09">例題</a></td></tr>
+                <tr><td>判斷給定的圖是不是平面圖</td><td>常考</td><td>先試上界；判不出來就試著畫嵌入（成功 ⇒ 平面），或找 Kuratowski 子圖（找到 ⇒ 非平面）</td><td><a class="q-link" href="#q-ncu-110-math-5">例題</a> <a class="q-link" href="#q-dm-planar-graphs-10">例題</a></td></tr>
+                <tr><td>最大邊數、三角剖分</td><td>偶爾</td><td>簡單平面圖最多 3v − 6 條邊，沒有三角形最多 2v − 4；等號 ⇔ 每個面都是三角形（四邊形）</td><td><a class="q-link" href="#q-dm-planar-graphs-05">例題</a></td></tr>
+                <tr><td>不連通的 Euler 公式、對偶圖</td><td>偶爾</td><td>v − e + f = k + 1；對偶 v* = f、e* = e、f* = v</td><td><a class="q-link" href="#q-dm-planar-graphs-03">例題</a> <a class="q-link" href="#q-dm-planar-graphs-07">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 滿足 e ≤ 3v − 6 就是平面圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 上界只是必要條件；e = 3v − 6 剛好沒違反的圖也可能含 K<sub>5</sub> 細分</span> <a class="q-link" href="#q-ccu-113-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 二分圖也用 3v − 6 證明非平面</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有三角形時 3v − 6 太鬆，要用 2v − 4 或 girth 版本，K<sub>3,3</sub>、C<sub>4</sub> × C<sub>5</sub> 都是這樣</span> <a class="q-link" href="#q-ncku-115-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 面數 r = e + v − 2</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> v − e + r = 2，所以 r = e − v + 2；記「點減邊加面等於 2」</span> <a class="q-link" href="#q-ncu-111-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 所有面的邊數加起來等於 e</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每條邊兩側各屬於一個面，總和是 2e</span> <a class="q-link" href="#q-nycu-111-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 面的度數 = 邊界上「不同」的邊數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩側是同一個面的邊（橋、懸掛邊）要算 2 次</span> <a class="q-link" href="#q-dm-planar-graphs-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 忘了外部面，或不連通也用 v − e + f = 2</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 外部面一定要算；k 個連通分量時是 k + 1</span> <a class="q-link" href="#q-dm-planar-graphs-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多重圖、v = 2 也能套 e ≤ 3v − 6</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 上界要簡單圖、v ≥ 3；兩點之間 3 條平行邊是平面圖卻違反</span> <a class="q-link" href="#q-dm-planar-graphs-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> K<sub>2,3</sub> 不是平面圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> K<sub>2,n</sub> 都是平面圖；Kuratowski 定理講的是 K<sub>3,3</sub></span> <a class="q-link" href="#q-nycu-110-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 含有 K<sub>3,3</sub> 細分就和 K<sub>3,3</sub> 同胚</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 同胚要整個圖抹平後同構；Petersen 圖只是「含有」細分子圖</span> <a class="q-link" href="#q-ncu-114-math-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 二分圖都是平面圖、平面圖都有 Hamilton 迴路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> K<sub>3,3</sub> 是二分圖但非平面；星形 K<sub>1,3</sub> 是平面圖但沒有迴路</span> <a class="q-link" href="#q-ncu-115-math-19">例題</a> <a class="q-link" href="#q-ncu-115-math-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> K<sub>3,4</sub> 刪掉一點就變成平面圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 刪 4 個點那一側的點剩 K<sub>3,3</sub>；「刪任一點都平面」只有 K<sub>5</sub>、K<sub>3,3</sub> 這種最小非平面圖</span> <a class="q-link" href="#q-ncu-113-math-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="planar-graphs"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-26 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2150e819"></script>
+  <script src="../../../assets/js/viz-core.js?v=2150e819"></script>
+  <script src="../../../assets/js/viz/discrete-math/planar-graphs.js?v=2150e819"></script>
+</body>
+</html>
