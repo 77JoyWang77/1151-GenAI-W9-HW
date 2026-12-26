@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interprocess Communication 行程間通訊 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="行程間通訊：shared memory、message passing、bounded buffer、pipe、socket 與 RPC">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=896f7455">
+  <script src="../../../assets/js/theme.js?v=896f7455"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="processes" data-chno="2" data-topic="operating-systems/processes/ipc" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch2 Processes and Threads 行程與執行緒 › Interprocess Communication 行程間通訊</nav>
+      <div class="topic-head">
+        <h1>Interprocess Communication 行程間通訊<small>共享記憶體、訊息傳遞、pipe 與 RPC：行程之間怎麼交換資料</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Processes and Threads</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">shared memory / message passing</span>
+          <span class="chip">bounded buffer</span>
+          <span class="chip">pipe</span>
+          <span class="chip">socket / RPC</span>
+        </div>
+      </div>
+
+      <section id="why-ipc">
+        <h2>為什麼需要行程間通訊</h2>
+        <div class="panel prose">
+          <p>fork 出來的 child 有自己的一份位址空間：child 改了變數，parent 看不到（細節在 <a href="process-concept.html#process-creation">Process Concept 行程與行程狀態</a>）。這是保護，也是限制：當好幾個行程要<b>合作</b>完成一件事，例如 shell 把 <code>ls</code> 的輸出交給 <code>wc</code>、瀏覽器的分頁行程把畫面交給繪圖行程，它們就需要 OS 幫忙交換資料。行程合作的四個理由（information sharing、computation speedup、modularity、convenience）在 <a href="process-concept.html#cooperating">獨立行程與合作行程</a>已經整理過，這一頁直接講「怎麼交換」。</p>
+          <p>OS 提供的這套機制叫 <span class="term">Interprocess Communication<small>（行程間通訊，IPC）</small></span>。所有 IPC 都可以歸成兩大模型：</p>
+          <ul>
+            <li><span class="term">Shared Memory<small>（共享記憶體）</small></span>：請 OS 開一塊兩個行程都映射得到的記憶體，之後兩邊直接讀寫，像在用普通變數。</li>
+            <li><span class="term">Message Passing<small>（訊息傳遞）</small></span>：行程之間不共用任何記憶體，資料包成訊息，用 <code>send()</code>、<code>receive()</code> 交給 kernel 轉送。pipe、socket、RPC 都屬於這一類。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ipc-models"></div>
+            <figcaption><b>圖 1</b>：(a) shared memory：kernel 只在建立時參與，之後 A、B 直接存取同一塊記憶體；(b) message passing：每則訊息都經過 kernel，從 A 的位址空間複製進 kernel、再複製到 B。</figcaption>
+          </figure>
+          <p>另外還有一種輕量的通知機制 <span class="term">Signal<small>（信號）</small></span>，只傳「發生了某件事」，不傳資料，放在本頁最後。</p>
+        </div>
+      </section>
+
+      <section id="two-models">
+        <h2>Shared Memory 與 Message Passing 比較</h2>
+        <div class="panel prose">
+          <p>兩種模型的差別，根源都在「kernel 參與多少」。下表固定比較同一件事（兩個行程在同一台機器上交換資料），一欄一個面向：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>面向</th><th>Shared Memory</th><th>Message Passing</th></tr></thead>
+              <tbody>
+                <tr><td>kernel 什麼時候參與</td><td>只在<b>建立、附加</b>那塊記憶體時（system call）；之後的讀寫就是一般的記憶體存取</td><td><b>每一次</b> send、receive 都是 system call</td></tr>
+                <tr><td>速度</td><td>快：沒有 system call、資料不用複製</td><td>較慢：每則訊息要切進 kernel、複製兩次（傳送者 → kernel → 接收者）</td></tr>
+                <tr><td>同步誰負責</td><td><b>程式設計師自己</b>：兩邊同時改同一格就是 race condition，要自己加 mutex、semaphore</td><td>kernel 幫忙排好訊息，receive 可以等到有訊息才返回，比較不用擔心衝突</td></tr>
+                <tr><td>適合的資料量</td><td>大量資料（影像、大陣列）</td><td>少量資料、控制訊息</td></tr>
+                <tr><td>跨機器</td><td>不行：不同機器沒有共同的實體記憶體</td><td>容易：訊息本來就可以走網路</td></tr>
+                <tr><td>例子</td><td>POSIX <code>shm_open</code>＋<code>mmap</code>、System V <code>shmget</code></td><td>pipe、message queue、socket、RPC、Mach message</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話：shared memory <b>快但要自己同步</b>；message passing <b>慢但好寫、能跨機器</b>。「shared memory 每次存取都要 system call」是錯的，只有建立時要。</div>
+          <p>「shared memory 一定比較快」在多核心上也有例外：好幾顆核心一直寫同一塊記憶體，cache coherence 協定會讓那幾條 cache line 在核心之間來回搬（細節屬於計算機組織的 <a href="../../computer-organization/parallel/multiprocessors.html">Multiprocessors 多處理器</a>）。核心很多時，各自持有資料、用訊息溝通反而可能更快，所以有些新的 OS 設計偏向 message passing。考試照上表回答即可，這一點當作申論的加分。</p>
+        </div>
+      </section>
+
+      <section id="producer-consumer">
+        <h2>生產者消費者與 Bounded Buffer</h2>
+        <div class="panel prose">
+          <p>用 shared memory 合作時最典型的模式是 <span class="term">Producer-Consumer Problem<small>（生產者消費者問題）</small></span>：producer 產生資料、consumer 使用資料，例如編譯器產生組合語言給組譯器、web server 產生網頁給瀏覽器。兩者速度不一樣，中間要一個緩衝區暫存。緩衝區大小有限時叫 <span class="term">Bounded Buffer<small>（有限緩衝區）</small></span>，producer 遇到滿要等；無限時叫 unbounded buffer，只有 consumer 遇到空要等。</p>
+          <h3>in、out 兩個指標</h3>
+          <p>buffer 是放在共享記憶體裡的陣列，大小 <code>BUFFER_SIZE</code>，當成環狀使用（最後一格的下一格是第 0 格，和 <a href="../../data-structures/stack-queue/circular-queue.html">Circular Queue 環狀佇列</a> 同一個想法）。兩個共享變數：</p>
+          <ul>
+            <li><code>in</code>：下一個<b>空位</b>，producer 寫在這裡，寫完 <code>in = (in + 1) % BUFFER_SIZE</code>。</li>
+            <li><code>out</code>：第一個<b>有資料</b>的位置，consumer 從這裡拿，拿完 <code>out = (out + 1) % BUFFER_SIZE</code>。</li>
+          </ul>
+          <p>判斷條件：<b>空是 <code>in == out</code></b>；<b>滿是 <code>(in + 1) % BUFFER_SIZE == out</code></b>。目前有幾個資料是 <code>(in − out + BUFFER_SIZE) % BUFFER_SIZE</code>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ipc-circular-buffer"></div>
+            <figcaption><b>圖 2</b>：BUFFER_SIZE = 5。(a) in == out 代表空；(b) 放了 4 個之後，in 再往前一格就會等於 out，和 (a) 長得一模一樣，所以 [1] 必須留空，這時就算「滿」。</figcaption>
+          </figure>
+          <h3>為什麼最多只能放 BUFFER_SIZE − 1 個</h3>
+          <p>如果把最後一格也放滿，in 會繞回來等於 out，這時 in == out 既可能是「全空」也可能是「全滿」，只看兩個指標分不出來。最簡單的解法是<b>永遠留一格不用</b>，代價是 5 格的 buffer 只能放 4 個。這題在考卷上常寫成「最多能同時存放幾個 item」，答案是 BUFFER_SIZE − 1，不是 BUFFER_SIZE。</p>
+          <p>這個版本還有一個好性質：<code>in</code> 只有 producer 會改、<code>out</code> 只有 consumer 會改，兩邊各自<b>只寫自己的變數</b>，一個 producer 配一個 consumer 時不需要額外的鎖（前提是寫入的順序不被硬體重排，見 <a href="../synchronization/critical-section.html#reordering">Peterson 在現代處理器為什麼會失效</a>）。while 迴圈「條件成立就一直轉」是 busy waiting，浪費 CPU，正式的做法會改用 semaphore 讓等待的人去睡覺。</p>
+          <details class="code-fold">
+            <summary>看程式碼：producer / consumer（in/out 版，最多 BUFFER_SIZE − 1 個）</summary>
+            <div class="code-block">
+              <div class="code-head">producer / consumer（in/out 版，最多 BUFFER_SIZE − 1 個）</div>
+              <pre class="code">#define BUFFER_SIZE 5
+
+typedef struct {
+  volatile int buffer[BUFFER_SIZE];
+  volatile int in;              /* 下一個空位 */
+  volatile int out;             /* 第一個有資料的位置 */
+  volatile int count;           /* count 版才用：目前有幾個 */
+} shared_t;
+
+shared_t *sh;                   /* 指向兩個行程都看得到的那塊記憶體 */
+
+void producer(int next_produced) {
+  while (((sh-&gt;in + 1) % BUFFER_SIZE) == sh-&gt;out)
+    ;                           /* 滿了：什麼都不做，一直等 */
+  sh-&gt;buffer[sh-&gt;in] = next_produced;
+  sh-&gt;in = (sh-&gt;in + 1) % BUFFER_SIZE;
+}
+
+int consumer(void) {
+  while (sh-&gt;in == sh-&gt;out)
+    ;                           /* 空了：什麼都不做，一直等 */
+  int next_consumed = sh-&gt;buffer[sh-&gt;out];
+  sh-&gt;out = (sh-&gt;out + 1) % BUFFER_SIZE;
+  return next_consumed;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="count-race">
+        <h2>用 count 放滿 N 格與 Race Condition</h2>
+        <div class="panel prose">
+          <p>想把 N 格都用上，可以多一個共享變數 <code>count</code> 記錄目前有幾個：空是 <code>count == 0</code>、滿是 <code>count == BUFFER_SIZE</code>。producer 放完 <code>count++</code>，consumer 取完 <code>count--</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：producer / consumer（count 版，N 格都能用）</summary>
+            <div class="code-block">
+              <div class="code-head">producer_count / consumer_count（count 版）</div>
+              <pre class="code">void producer_count(int next_produced) {
+  while (sh-&gt;count == BUFFER_SIZE)
+    ;                           /* 滿了 */
+  sh-&gt;buffer[sh-&gt;in] = next_produced;
+  sh-&gt;in = (sh-&gt;in + 1) % BUFFER_SIZE;
+  sh-&gt;count++;                  /* 不是原子操作！ */
+}
+
+int consumer_count(void) {
+  while (sh-&gt;count == 0)
+    ;                           /* 空了 */
+  int next_consumed = sh-&gt;buffer[sh-&gt;out];
+  sh-&gt;out = (sh-&gt;out + 1) % BUFFER_SIZE;
+  sh-&gt;count--;                  /* 不是原子操作！ */
+  return next_consumed;
+}</pre>
+            </div>
+          </details>
+          <p>程式看起來沒問題，分開跑也都對，但<b>一起跑</b>就會出錯：現在 <code>count</code> 是兩個行程都會寫的變數。<code>count++</code> 編譯後是三條機器指令：</p>
+          <pre class="formula">producer：  P1  register1 = count        consumer：  C1  register2 = count
+            P2  register1 = register1 + 1           C2  register2 = register2 − 1
+            P3  count = register1                   C3  count = register2</pre>
+          <p>設 count = 5，producer 和 consumer 各做一次，正確答案是 5。若 CPU 在中間切換，執行順序是 P1 P2 C1 C2 P3 C3：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>指令</th><th>register1</th><th>register2</th><th>count</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>P1</td><td>5</td><td>–</td><td>5</td><td>producer 讀到 5</td></tr>
+                <tr><td>2</td><td>P2</td><td>6</td><td>–</td><td>5</td><td>只改自己的暫存器</td></tr>
+                <tr><td>3</td><td>C1</td><td>6</td><td>5</td><td>5</td><td>consumer 也讀到舊值 5</td></tr>
+                <tr><td>4</td><td>C2</td><td>6</td><td>4</td><td>5</td><td></td></tr>
+                <tr><td>5</td><td>P3</td><td>6</td><td>4</td><td>6</td><td>producer 寫回 6</td></tr>
+                <tr><td>6</td><td>C3</td><td>6</td><td>4</td><td><b>4</b></td><td>consumer 寫回 4，蓋掉 6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果是 4（把 P3、C3 對調就是 6）。窮舉 3 個 P、3 個 C 的全部 20 種順序，只有「一邊三條完整做完、另一邊才開始」的 2 種得到正確的 5，其他 18 種一半得 4、一半得 6。結果取決於執行先後的情況叫 race condition，概念與解法在 <a href="../synchronization/critical-section.html#race-condition">The Critical-Section Problem 臨界區問題</a>；用三個 semaphore（mutex、empty、full）把 bounded buffer 寫對的方法在 <a href="../synchronization/semaphores.html#mistakes">Mutex Locks and Semaphores 互斥鎖與號誌</a>，完整的三種經典問題在 Classic Synchronization Problems 經典同步問題（籌備中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：模擬 count++／count-- 交錯的 race()</summary>
+            <div class="code-block">
+              <div class="code-head">race()：依 P／C 順序逐條執行，回傳最後的 count</div>
+              <pre class="code">int race(int count, const char *order) {
+  int register1 = 0, register2 = 0, p = 0, c = 0;
+  for (const char *s = order; *s; s++) {
+    if (*s == 'P') {
+      if (p == 0) register1 = count;              /* P1: register1 = count */
+      else if (p == 1) register1 = register1 + 1; /* P2: register1 = register1 + 1 */
+      else count = register1;                     /* P3: count = register1 */
+      p++;
+    } else {
+      if (c == 0) register2 = count;              /* C1: register2 = count */
+      else if (c == 1) register2 = register2 - 1; /* C2: register2 = register2 - 1 */
+      else count = register2;                     /* C3: count = register2 */
+      c++;
+    }
+  }
+  return count;
+}</pre>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>版本</th><th>空</th><th>滿</th><th>最多放幾個</th><th>共享且兩邊都寫的變數</th></tr></thead>
+              <tbody>
+                <tr><td>in/out 版</td><td><code>in == out</code></td><td><code>(in + 1) % N == out</code></td><td>N − 1</td><td>沒有（in 只有 producer 寫、out 只有 consumer 寫）</td></tr>
+                <tr><td>count 版</td><td><code>count == 0</code></td><td><code>count == N</code></td><td>N</td><td>count：不加鎖就有 race condition</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="viz-buffer">
+        <h2>動手操作：Bounded Buffer</h2>
+        <div class="panel prose">
+          <p>第一個輸入框是 <b>BUFFER_SIZE</b>（2～8），第二個是<b>操作序列</b>：P 代表 producer 放一個（數值自動是 1、2、3…）、C 代表 consumer 取一個，最多 16 個，按「執行」。滿了的 P、空了的 C 會變紅、卡在 while，等另一邊做完一次才繼續；同一個行程的後續操作排在它後面。「in/out 版」「count 版」切換兩種寫法，比較同一串操作能放幾個。最後一個輸入框排 3 個 P、3 個 C（例如 <code>PPCCPC</code>），按「race 交錯」看 count++ 和 count-- 的機器指令怎麼交錯出錯。</p>
+        </div>
+        <div class="viz" data-viz="ipc-bounded-buffer"></div>
+      </section>
+
+      <section id="posix-shm">
+        <h2>POSIX Shared Memory：shm_open 與 mmap</h2>
+        <div class="panel prose">
+          <p>上面的 buffer 要放在兩個行程都看得到的記憶體裡。POSIX 的做法分三步，全部都是 system call：</p>
+          <ol>
+            <li><code>shm_open(name, O_CREAT | O_RDWR, 0666)</code>：建立（或打開）一個有名字的共享記憶體物件，回傳 fd。名字像 <code>/ipc_demo_buffer</code>，別的行程用同一個名字就能打開，不需要親屬關係。</li>
+            <li><code>ftruncate(fd, size)</code>：設定大小，剛建立時是 0 bytes。</li>
+            <li><code>mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)</code>：映射進自己的位址空間，回傳指標。<code>MAP_SHARED</code> 讓寫入被其他映射同一物件的行程看到。</li>
+          </ol>
+          <p>之後 <code>sh-&gt;buffer[sh-&gt;in] = …</code> 就是一般的記憶體寫入，<b>不再進 kernel</b>。用完 <code>munmap</code>，最後 <code>shm_unlink(name)</code> 刪掉名字；和刪檔案一樣，已經映射的人還能繼續用，最後一個人 unmap 後才真的釋放。</p>
+          <details class="code-fold">
+            <summary>看程式碼：create_shared() 與 parent 當 producer、child 當 consumer</summary>
+            <div class="code-block">
+              <div class="code-head">create_shared()：shm_open + ftruncate + mmap；shm_demo()：跨行程傳 n 個數字</div>
+              <pre class="code">shared_t *create_shared(const char *name) {
+  int fd = shm_open(name, O_CREAT | O_RDWR, 0666);     /* 建立共享記憶體物件 */
+  if (fd == -1) return NULL;
+  if (ftruncate(fd, sizeof(shared_t)) == -1) return NULL;  /* 設定大小 */
+  void *p = mmap(NULL, sizeof(shared_t), PROT_READ | PROT_WRITE,
+                 MAP_SHARED, fd, 0);                    /* 映射進自己的位址空間 */
+  close(fd);                    /* 映射建好後 fd 就可以關了 */
+  return p == MAP_FAILED ? NULL : (shared_t *)p;
+}
+
+int shm_demo(int n) {
+  const char *name = "/ipc_demo_buffer";
+  sh = create_shared(name);
+  if (sh == NULL) return -1;
+  sh-&gt;in = sh-&gt;out = sh-&gt;count = 0;
+  pid_t pid = fork();
+  if (pid &lt; 0) return -1;
+  if (pid == 0) {                       /* child：consumer */
+    int sum = 0;
+    for (int i = 0; i &lt; n; i++) sum += consumer();
+    _exit(sum == n * (n + 1) / 2 ? 0 : 1);
+  }
+  for (int i = 1; i &lt;= n; i++) producer(i);   /* parent：producer */
+  int status;
+  waitpid(pid, &amp;status, 0);
+  munmap((void *)sh, sizeof(shared_t));
+  shm_unlink(name);                     /* 刪掉名字，最後一個人 unmap 後才真的釋放 */
+  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}</pre>
+            </div>
+          </details>
+          <h3>從分頁看共享記憶體</h3>
+          <p>「共享」實際上是兩個行程的 page table 都指到<b>同一批實體 frame</b>（分頁與保護位元見 <a href="../main-memory/paging.html">Paging and TLB 分頁與 TLB</a>）。由此可以推出幾個考點：</p>
+          <ul>
+            <li>兩邊的<b>虛擬位址不必相同</b>：各自的 page table 可以把同一個 frame 對映到不同的 page。所以共享記憶體裡不能存「指標」給對方用，要存相對於起點的 offset。</li>
+            <li>保護位元記在<b>各自的 PTE</b> 裡：X 用唯讀映射，不影響 Y 以讀寫映射。</li>
+            <li>它和一般的頁一樣受 demand paging 管理：沒碰過的頁還沒配 frame，64 MB 的共享區實際用的實體記憶體可能少很多，也可能被換出到 swap（見 <a href="../virtual-memory/demand-paging.html">Demand Paging 需求分頁與有效存取時間</a>）。</li>
+            <li>fork 之後，child 繼承 <code>MAP_SHARED</code> 的映射，寫入彼此看得到；一般的私有頁則是 copy-on-write，寫入後就各自一份。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="message-passing">
+        <h2>Message Passing 的設計選項</h2>
+        <div class="panel prose">
+          <p>message passing 至少要有兩個操作：<code>send(message)</code>、<code>receive(message)</code>。兩個行程要通訊，之間要有一條 <span class="term">Communication Link<small>（通訊連結）</small></span>。設計一套 message passing 要回答三個問題：怎麼指定對方（naming）、要不要等（synchronization）、訊息先放哪（buffering）。</p>
+          <h3>Naming：Direct 與 Indirect</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ipc-mailbox"></div>
+            <figcaption><b>圖 3</b>：(a) direct：send、receive 直接寫對方的名字，一條 link 只連一對行程；(b) indirect：訊息送進 mailbox，多個行程可以共用同一個 mailbox，誰收到要另外規定。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Direct communication（直接）</th><th>Indirect communication（間接）</th></tr></thead>
+              <tbody>
+                <tr><td>寫法</td><td><code>send(P, msg)</code>、<code>receive(Q, msg)</code>：寫出對方的行程名稱</td><td><code>send(A, msg)</code>、<code>receive(A, msg)</code>：A 是 <span class="term">Mailbox<small>（信箱，也叫 port）</small></span></td></tr>
+                <tr><td>link</td><td>自動建立；一條 link 剛好連<b>一對</b>行程；一對行程之間只有一條</td><td>共用同一個 mailbox 才有 link；一條 link 可以連<b>多個</b>行程；一對行程之間可以有多條（多個 mailbox）</td></tr>
+                <tr><td>需要的結構</td><td>不需要 mailbox 或 port</td><td>需要 mailbox（由 OS 或某個行程擁有）</td></tr>
+                <tr><td>缺點</td><td>寫死對方名字，對方改名或換行程就要改程式（模組化差）</td><td>多人 receive 同一個 mailbox 時要規定誰收到</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>direct 還有兩種：<b>對稱</b>（雙方都寫出對方）和<b>非對稱</b>（只有 sender 指名，receiver 寫 <code>receive(id, msg)</code>，收到後 id 被設成寄件者）。</p>
+          <p>P1 送進 mailbox A，P2、P3 都在 <code>receive(A)</code>，誰拿到？三種規定：只允許一個 link 最多連兩個行程；一次只允許一個行程執行 receive；或由系統任選一個（例如 round robin），並告訴 sender 是誰收到的。mailbox 由某個行程擁有時，只有擁有者能 receive，擁有者結束 mailbox 就消失；由 OS 擁有時，要提供建立、刪除 mailbox 的 system call。</p>
+          <h3>Synchronization：Blocking 與 Non-blocking</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Blocking（同步）</th><th>Non-blocking（非同步）</th></tr></thead>
+              <tbody>
+                <tr><td>send</td><td>等到訊息被接收者（或 mailbox）收下才返回</td><td>送出就返回，繼續做別的事</td></tr>
+                <tr><td>receive</td><td>沒有訊息就<b>一直等</b>，直到有訊息</td><td>立刻返回：有就拿到訊息，沒有就拿到 null</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>send、receive 都是 blocking 時，雙方會在交換訊息的那一刻「碰面」，叫 <span class="term">Rendezvous<small>（會合）</small></span>。用 blocking send＋blocking receive，生產者消費者問題變得很簡單：producer 呼叫 send 等著被收下，consumer 呼叫 receive 等著有東西，不需要自己寫 while。</p>
+          <p>判斷題的關鍵：<b>blocking receive 永遠不會漏掉訊息</b>。不管 receive 在 send 之前還是之後呼叫，它都會等到訊息為止；會「這次沒拿到」的只有 <b>non-blocking receive 先執行</b>的情況（立刻回傳 null）。</p>
+          <h3>Buffering：link 能暫存幾則訊息</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>容量</th><th>sender 什麼時候要等</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>Zero capacity（零容量）</td><td><b>每次</b>都要等到 receiver 收走</td><td>link 不能暫存任何訊息，等於強迫 rendezvous；也叫「沒有緩衝」</td></tr>
+                <tr><td>Bounded capacity（有限容量 n）</td><td>queue 滿了（已有 n 則）才等</td><td>還沒滿時 send 放進去就返回</td></tr>
+                <tr><td>Unbounded capacity（無限容量）</td><td>永遠不用等</td><td>理論上的模型；後兩種合稱自動緩衝（automatic buffering）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>例子：先送後收的三個行程</h3>
+          <p>P、Q、R 都是「先 send 給下一個，再 receive 上一個」：P 送 Q、Q 送 R、R 送 P。如果 send 是 blocking（或 zero capacity），P 等 Q 收、Q 等 R 收、R 等 P 收，但三個人都卡在 send，沒人走到 receive：循環等待，<b>死結</b>（四個必要條件見 <a href="../deadlocks/deadlock-characterization.html#four-conditions">四個必要條件</a>）。改成 non-blocking send（或 link 至少能暫存 1 則），三則訊息都先放進去，接著每個 receive 都收得到。要保證每個行程<b>收到訊息後才往下</b>，receive 要用 blocking。</p>
+        </div>
+      </section>
+
+      <section id="pipes">
+        <h2>Ordinary Pipe 與 Named Pipe</h2>
+        <div class="panel prose">
+          <p><span class="term">Pipe<small>（管線）</small></span>是 UNIX 最早的 IPC 之一，本質是 kernel 裡的一塊 buffer，一端寫、一端讀，資料像 byte 流一樣先進先出。shell 的 <code>ls | wc -l</code> 就是用它。</p>
+          <h3>Ordinary pipe</h3>
+          <p><code>int fd[2]; pipe(fd);</code> 建立一個 pipe，回傳兩個 fd：<b><code>fd[0]</code> 是讀端、<code>fd[1]</code> 是寫端</b>（記法：0 像 stdin 用來讀，1 像 stdout 用來寫）。它是<b>單向</b>的：要雙向就建兩個 pipe。ordinary pipe 沒有名字，別的行程拿不到這兩個 fd，唯一的分享方法是 fork：child 複製 parent 的 fd 表，兩邊的 fd 指向同一個 pipe。所以 ordinary pipe 只能用在<b>有親屬關係</b>的行程之間（通常是父子），而且只能在同一台機器上，行程結束 pipe 就消失。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ipc-pipe-fd"></div>
+            <figcaption><b>圖 4</b>：fork 之後 parent 關掉讀端（fd 3）、child 關掉寫端（fd 4）。資料只能從 parent 的 fd 4 流進 pipe，再從 child 的 fd 3 讀出。</figcaption>
+          </figure>
+          <p>fork 之後兩邊都有讀端和寫端，要各自 <b>close 用不到的那一端</b>。這不只是整潔：讀的那一邊要靠「寫端全部關掉」才會讀到 EOF。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>pipe 有資料時 read</td><td>拿到資料，回傳讀到的 byte 數（可能少於要求的數量）</td></tr>
+                <tr><td>pipe 空、<b>還有</b>寫端開著時 read</td><td><b>卡住</b>，等有人寫（設成 O_NONBLOCK 時回傳 −1、errno = EAGAIN）</td></tr>
+                <tr><td>pipe 空、寫端<b>全部</b>關了時 read</td><td>回傳 <b>0</b>，代表 EOF</td></tr>
+                <tr><td>讀端全部關了還 write</td><td>收到 <code>SIGPIPE</code>（預設會結束行程）；忽略它則 write 回傳 −1、errno = EPIPE</td></tr>
+                <tr><td>pipe buffer 滿了還 write</td><td>卡住，等讀的人讀走（Linux 預設容量 64 KB）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最常見的 bug：讀的那一邊<b>忘了關自己手上的寫端</b>。parent 寫完關掉了，但 child 自己的 fd 4 還開著，kernel 認為「之後還可能有人寫」，child 的 read 永遠卡住，parent 又在 wait 它，兩個一起停住。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pipe_demo()：parent 寫、child 讀到 EOF</summary>
+            <div class="code-block">
+              <div class="code-head">pipe_demo()：parent 寫、child 讀到 EOF</div>
+              <pre class="code">int pipe_demo(const char *msg) {
+  int fd[2];
+  char buf[64];
+  if (pipe(fd) == -1) return -1;        /* fd[0] 讀端、fd[1] 寫端 */
+  pid_t pid = fork();
+  if (pid &lt; 0) return -1;
+  if (pid &gt; 0) {                        /* parent：寫 */
+    close(fd[0]);                       /* 關掉用不到的讀端 */
+    write(fd[1], msg, strlen(msg));
+    close(fd[1]);                       /* 寫完就關：reader 才讀得到 EOF */
+    wait(NULL);
+  } else {                              /* child：讀 */
+    close(fd[1]);                       /* 關掉用不到的寫端 */
+    ssize_t n;
+    while ((n = read(fd[0], buf, sizeof buf - 1)) &gt; 0) {
+      buf[n] = '\0';
+      printf("child 讀到 %zd bytes：%s\n", n, buf);
+    }
+    printf("read 回傳 0：寫端全關了，EOF\n");
+    close(fd[0]);
+    fflush(stdout);
+    _exit(0);
+  }
+  return 0;
+}</pre>
+            </div>
+          </details>
+          <h3>dup2：把 pipe 接到 stdin、stdout</h3>
+          <p>shell 做 <code>a | b</code> 時，要讓 a 寫 stdout 時其實寫進 pipe、b 讀 stdin 時其實讀 pipe。工具是 <code>dup2(oldfd, newfd)</code>：先關掉 newfd，再讓 newfd 指向 oldfd 指的東西。舊寫法是 <code>close(1); dup(fd[1]);</code>，因為 <code>dup</code> 永遠回傳<b>最小的空號碼</b>，剛關掉的 1 就被拿走。exec 換掉整個程式，但<b>fd 表會保留</b>，所以 exec 之後的 echo 不知不覺就寫進了 pipe。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pipe_redirect()：像 shell 的 echo hello pipe | parent</summary>
+            <div class="code-block">
+              <div class="code-head">pipe_redirect()：child 的 stdout、parent 的 stdin 都接到 pipe</div>
+              <pre class="code">int pipe_redirect(char *line, int size) {
+  int fd[2];
+  if (pipe(fd) == -1) return -1;
+  pid_t pid = fork();
+  if (pid &lt; 0) return -1;
+  if (pid == 0) {                       /* child */
+    close(fd[0]);
+    dup2(fd[1], STDOUT_FILENO);         /* fd 1 改成指向 pipe 的寫端 */
+    close(fd[1]);                       /* 原本的 fd[1] 用不到了 */
+    execlp("echo", "echo", "hello", "pipe", (char *)NULL);
+    _exit(127);                         /* exec 失敗才會走到這裡 */
+  }
+  close(fd[1]);                         /* parent 不寫：一定要關，否則讀不到 EOF */
+  dup2(fd[0], STDIN_FILENO);            /* fd 0 改成指向 pipe 的讀端 */
+  close(fd[0]);
+  if (fgets(line, size, stdin) == NULL) line[0] = '\0';
+  wait(NULL);
+  return 0;
+}</pre>
+            </div>
+          </details>
+          <h3>Named pipe（FIFO）</h3>
+          <p><span class="term">Named Pipe<small>（具名管線，UNIX 稱 FIFO）</small></span>在檔案系統裡有一個名字，用 <code>mkfifo(path, mode)</code> 建立，之後任何有權限的行程用 <code>open</code> 打開就能讀寫，<b>不需要親屬關係</b>；通訊結束後它還留在檔案系統，要自己 <code>unlink</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fifo_demo()：mkfifo 建立具名管線</summary>
+            <div class="code-block">
+              <div class="code-head">fifo_demo()：mkfifo 建立具名管線</div>
+              <pre class="code">int fifo_demo(void) {
+  const char *path = "/tmp/ipc_demo_fifo";
+  unlink(path);
+  if (mkfifo(path, 0666) == -1) return -1;    /* 在檔案系統建立一個有名字的 pipe */
+  pid_t pid = fork();
+  if (pid &lt; 0) return -1;
+  if (pid == 0) {                             /* 寫的一方：任何有權限的行程都能 open */
+    int wfd = open(path, O_WRONLY);           /* 會等到有人用讀的方式 open */
+    write(wfd, "via fifo", 8);
+    close(wfd);
+    _exit(0);
+  }
+  int rfd = open(path, O_RDONLY);
+  char buf[16] = {0};
+  ssize_t n = read(rfd, buf, sizeof buf - 1);
+  close(rfd);
+  wait(NULL);
+  unlink(path);                               /* FIFO 不會自己消失，要刪掉 */
+  return (n == 8 &amp;&amp; strcmp(buf, "via fifo") == 0) ? 0 : 1;
+}</pre>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Ordinary pipe</th><th>UNIX named pipe（FIFO）</th><th>Windows named pipe</th></tr></thead>
+              <tbody>
+                <tr><td>建立</td><td><code>pipe()</code>（Windows 叫 anonymous pipe，<code>CreatePipe()</code>）</td><td><code>mkfifo()</code>，之後用 <code>open/read/write</code></td><td><code>CreateNamedPipe()</code></td></tr>
+                <tr><td>方向</td><td>單向</td><td>雙向但 <b>half-duplex</b>（同一時間一個方向），通常開兩個</td><td><b>full-duplex</b>（可以同時雙向）</td></tr>
+                <tr><td>親屬關係</td><td>需要（靠 fork 繼承 fd）</td><td>不需要</td><td>不需要</td></tr>
+                <tr><td>範圍</td><td>同一台機器</td><td>同一台機器</td><td>可跨機器</td></tr>
+                <tr><td>資料</td><td>byte stream</td><td><b>只有 byte stream</b></td><td>byte 或 message</td></tr>
+                <tr><td>生命週期</td><td>行程都結束就消失</td><td>留在檔案系統直到被刪除</td><td>最後一個 handle 關閉就消失</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>因為 pipe 綁在同一台機器的 kernel 裡，行程被搬到另一台機器（process migration）之後，原本的 pipe 就斷了；要跨機器得用 socket。</p>
+        </div>
+      </section>
+
+      <section id="viz-pipe">
+        <h2>動手操作：pipe 與 fd 表</h2>
+        <div class="panel prose">
+          <p>輸入要傳的字串（1～12 個英數字或符號），選一種情境按「執行」：「父寫子讀」是正確寫法；「忘了關寫端」示範 child 沒有 close(fd[1]) 時 read 永遠等不到 EOF；「dup2：接 stdin/stdout」示範 child exec 成 echo、輸出經過 pipe 變成 parent 的 stdin（字串當成 echo 的參數）。注意看下方「寫端被幾個 fd 開著」：它變成 0，read 才會回傳 EOF。</p>
+        </div>
+        <div class="viz" data-viz="ipc-pipe"></div>
+      </section>
+
+      <section id="fork-pipe-trace">
+        <h2>fork 與 pipe 的輸出追蹤題</h2>
+        <div class="panel prose">
+          <p>fork 的計數技巧（2<sup>n</sup>、短路求值）在 <a href="process-concept.html#fork-counting">fork 輸出題怎麼算</a>已經講過；加上 pipe 之後，多了「資料怎麼流、誰會卡住」。追蹤步驟：</p>
+          <ol>
+            <li><b>畫出行程樹</b>：哪些行程存在、各自從哪一行開始跑。變數在 fork 後各自一份，child 改了 parent 看不到。</li>
+            <li><b>畫每個行程的 fd 表</b>：pipe 在 fork 前建立才會被共享；fork 之後建立的 pipe 只有自己有。</li>
+            <li><b>追 dup／close</b>：dup 拿最小的空號碼；記下每個 pipe 的寫端還被幾個 fd 開著。</li>
+            <li><b>看讀的人何時停</b>：讀到想要的 byte 數就停；讀到「寫端全關」才會 EOF；有寫端沒關就會卡住。</li>
+            <li><b>最後看輸出格式</b>：<code>scanf("%s")</code> 讀到空白就停、回傳成功轉換的<b>項目數</b>（不是字元數）；寫進 pipe 的東西不會出現在螢幕上。</li>
+          </ol>
+          <p>例：parent 先 <code>pipe(fd)</code>，再用迴圈 <code>for (i = 1; i &lt;= 3; i++)</code> fork 三個 child，每個 child 做 <code>x += i</code> 之後把 x 寫進 pipe 並 exit。child 一 exit 就不會繼續迴圈，所以總共只有 3 個 child；每個 child 的 x 都從 parent 的 0 開始，分別寫入 1、2、3。parent 關掉自己的寫端後讀到 EOF，讀到 3 個整數、總和 6，而 parent 自己的 x 還是 0。若 parent 漏掉 <code>close(fd[1])</code>，讀完 3 個整數後 read 會永遠卡住，程式不會結束（題目在 <a class="q-link" href="#q-os-ipc-08">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="sockets-rpc">
+        <h2>Socket 與 RPC</h2>
+        <div class="panel prose">
+          <h3>Socket：通訊的端點</h3>
+          <p>跨機器的 message passing 最常用 <span class="term">Socket<small>（通訊端）</small></span>。一個 socket 由 <b>IP 位址＋port 號碼</b>決定，例如 <code>161.25.19.8:1625</code>；一條連線由兩端的 socket 唯一決定。server 在固定的 port 上 listen，client 連過來時，client 那一端的 port 由自己的作業系統自動指定一個<b>大於 1024</b> 的任意號碼。</p>
+          <ul>
+            <li><b>1024 以下是 well-known port</b>，保留給標準服務：21 FTP、22 SSH、23 telnet、80 HTTP、443 HTTPS。client 不會被分到這些號碼。</li>
+            <li>同一台機器上的連線可以用 loopback 位址 <code>127.0.0.1</code>。</li>
+            <li>TCP 是 connection-oriented（可靠、有順序，像打電話）；UDP 是 connectionless（不保證送到，像寄明信片）。</li>
+          </ul>
+          <p>socket 傳的是<b>沒有結構的 byte 流</b>，資料的格式要由 client、server 自己約定，所以 socket 屬於比較低階的通訊方式。</p>
+          <h3>RPC：像呼叫函式一樣呼叫遠端</h3>
+          <p><span class="term">Remote Procedure Call<small>（遠端程序呼叫，RPC）</small></span>把 message passing 包裝成函式呼叫：client 寫 <code>add(3, 4)</code>，實際上 add 在另一台機器執行。訊息是有結構的（要呼叫哪個函式、參數是什麼），送到遠端機器上某個 port 的 RPC daemon。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ipc-rpc"></div>
+            <figcaption><b>圖 5</b>：client 呼叫的其實是本地的 client stub；stub 把參數 marshal 成訊息送到 server，server stub unmarshal 後呼叫真正的 add()，回傳值沿原路回來。</figcaption>
+          </figure>
+          <ul>
+            <li><span class="term">Stub<small>（存根）</small></span>：client 端的 stub 代替遠端函式，負責找到 server 的 port、打包參數、送出、等回覆、拆開回傳值；server 端也有對應的 stub。</li>
+            <li><span class="term">Marshalling<small>（參數封送）</small></span>：把參數轉成可以在網路上傳的格式。不同機器的資料表示可能不同（big-endian 與 little-endian），所以 RPC 定義一種與機器無關的表示法 <span class="term">XDR<small>（External Data Representation，外部資料表示）</small></span>：送出前轉成 XDR，收到後轉回自己的格式。</li>
+            <li><b>指標不能直接傳</b>：位址只在自己的位址空間有意義，要把指到的資料整份複製過去。</li>
+            <li><b>Binding（找到 server 的 port）</b>：可以在編譯時寫死固定的 port，或在執行時問 server 上的 <span class="term">Matchmaker<small>（媒介程式，rendezvous daemon）</small></span>，它在一個固定的 port 上回答「某個 RPC 在哪個 port」。</li>
+          </ul>
+          <h3>呼叫語意：網路會掉訊息</h3>
+          <p>本地函式呼叫只會執行一次，RPC 不一定：請求或回覆在網路上遺失，client 逾時重送，server 可能執行兩次。像「提款 100 元」這種不能重做的操作，執行兩次就出事。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>語意</th><th>保證</th><th>做法</th></tr></thead>
+              <tbody>
+                <tr><td>At most once（最多一次）</td><td>不會重複執行，但可能一次都沒執行</td><td>每則訊息附<b>時間戳記</b>（或序號）；server 保留已處理訊息的紀錄，收到重複的就不再執行（只回傳上次的結果）</td></tr>
+                <tr><td>Exactly once（剛好一次）</td><td>一定執行，而且只執行一次</td><td>at most once ＋ server 執行後回 <b>ACK</b>；client 沒收到 ACK 就定期重送，直到收到為止</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>沒做任何處理、client 一直重送的情況是 at least once：保證至少一次，但可能重複。</p>
+          <p>RPC 也可以用在同一台機器上：Android 的 binder 讓不同 app 的行程互相呼叫服務；分散式檔案系統 NFS 也是建在 RPC 上（Distributed Systems 分散式系統與檔案系統（籌備中））。</p>
+        </div>
+      </section>
+
+      <section id="signals">
+        <h2>Signal：非同步的通知</h2>
+        <div class="panel prose">
+          <p>signal 只告訴行程「某件事發生了」，不帶資料。例如按 Ctrl-C 送 <code>SIGINT</code>、非法存取記憶體觸發 <code>SIGSEGV</code>、child 結束時 parent 收到 <code>SIGCHLD</code>、寫進沒人讀的 pipe 收到 <code>SIGPIPE</code>。每個 signal 有預設動作（多半是結束行程），行程可以改成忽略或自訂 <span class="term">Signal Handler<small>（信號處理函式）</small></span>（<code>SIGKILL</code>、<code>SIGSTOP</code> 不能被攔截）。多執行緒的行程收到 signal 要交給哪個 thread，見 <a href="threads.html#threading-issues">多執行緒的麻煩：fork、signal、取消</a>。</p>
+          <h3>signal mask 與考題常見的三個呼叫</h3>
+          <ul>
+            <li><code>sigaction(sig, &amp;act, &amp;old)</code>：裝 handler。進入 handler 時，mask 會變成「原本的 mask ∪ <code>act.sa_mask</code> ∪ <b>正在處理的這個 signal</b>」，避免 handler 被同一個 signal 重入；handler 返回後 mask 還原。</li>
+            <li><code>sigprocmask(SIG_BLOCK, &amp;set, &amp;old)</code>：把 set 加進 mask。被 block 的 signal 不會遺失，而是 pending，等解除 block 才送達。</li>
+            <li><code>sigsuspend(&amp;waitmask)</code>：<b>原子地</b>把 mask 換成 waitmask 並睡著，直到某個沒被擋的 signal 送達、handler 執行完才返回（回傳 −1、errno = EINTR），同時把 mask 換回呼叫前的值。原子很重要：如果先解除 block 再 pause，signal 剛好在兩步之間送達就會錯過，pause 永遠睡下去。</li>
+          </ul>
+          <p>傳統的 <code>signal()</code> 在不同系統語意不同：舊的 System V 語意進 handler 時<b>不會</b>自動擋住該 signal（還會把處理方式重設成預設值），BSD 與 Linux glibc 的 <code>signal()</code> 則和 sigaction 一樣會擋。可攜的程式一律用 sigaction。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>shared memory 與 message passing 比較</td><td>很常考</td><td>從「kernel 參與多少」推：shm 快、要自己同步、只在建立時 system call；message passing 慢、好寫、能跨機器</td><td><a class="q-link" href="#q-ncku-113-hardware-1-2">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-2">例題</a> <a class="q-link" href="#q-nsysu-114-software-6-b">例題</a> <a class="q-link" href="#q-os-ipc-01">例題</a></td></tr>
+                <tr><td>pipe 的性質（方向、親屬、FIFO）</td><td>很常考</td><td>ordinary：單向、要親屬、同機器；UNIX FIFO：不需親屬、half-duplex、只傳 byte；Windows named pipe：full-duplex、可傳 message</td><td><a class="q-link" href="#q-ncu-112-hardware-12">例題</a> <a class="q-link" href="#q-ncu-112-hardware-15">例題</a> <a class="q-link" href="#q-ncku-113-hardware-2">例題</a> <a class="q-link" href="#q-os-ipc-03">例題</a></td></tr>
+                <tr><td>blocking／non-blocking send、receive 組合</td><td>常考</td><td>blocking receive 一定等到訊息；只有 non-blocking receive 先執行才拿到 null；先送後收的環狀等待在 blocking send 下死結</td><td><a class="q-link" href="#q-nycu-110-hardware-8">例題</a> <a class="q-link" href="#q-nycu-112-hardware-24-27">例題</a> <a class="q-link" href="#q-os-ipc-10">例題</a></td></tr>
+                <tr><td>naming、mailbox、buffering capacity</td><td>常考</td><td>direct 指名、不需 mailbox；indirect 用 mailbox、可多對多；zero capacity = 每次都要等 = rendezvous</td><td><a class="q-link" href="#q-nycu-112-hardware-24-27">例題</a> <a class="q-link" href="#q-os-ipc-02">例題</a> <a class="q-link" href="#q-os-ipc-07">例題</a></td></tr>
+                <tr><td>fork＋pipe＋dup 輸出追蹤</td><td>常考</td><td>畫行程樹與各自的 fd 表；dup 拿最小空號碼；寫端全關才 EOF；scanf %s 讀到空白停、回傳項目數</td><td><a class="q-link" href="#q-nsysu-110-software-1">例題</a> <a class="q-link" href="#q-os-ipc-08">例題</a> <a class="q-link" href="#q-os-ipc-06">例題</a></td></tr>
+                <tr><td>bounded buffer：in/out、count、race</td><td>常考</td><td>空 in == out、滿 (in+1)%N == out、最多 N−1 個、個數 (in−out+N)%N；count++ 拆三條指令找交錯</td><td><a class="q-link" href="#q-os-ipc-04">例題</a> <a class="q-link" href="#q-os-ipc-05">例題</a> <a class="q-link" href="#q-os-ipc-11">例題</a></td></tr>
+                <tr><td>shared memory 與分頁、POSIX API</td><td>偶爾</td><td>兩邊 page table 指同一批 frame：虛擬位址可不同、保護位元各自、可換出、demand paging；建立後存取不需 system call</td><td><a class="q-link" href="#q-nycu-112-hardware-2">例題</a> <a class="q-link" href="#q-os-ipc-12">例題</a></td></tr>
+                <tr><td>socket port、RPC 語意</td><td>偶爾</td><td>1024 以下是 well-known、client 被分配 &gt; 1024；RPC：stub、marshalling、XDR、at most once 用時間戳記、exactly once 再加 ACK</td><td><a class="q-link" href="#q-ncu-110-hardware-16">例題</a> <a class="q-link" href="#q-os-ipc-09">例題</a></td></tr>
+                <tr><td>signal mask 追蹤（sigaction、sigsuspend）</td><td>偶爾</td><td>handler 內 mask = 當下 ∪ sa_mask ∪ 本身；sigsuspend 原子換 mask、被中斷回傳 −1 後還原</td><td><a class="q-link" href="#q-ntu-110-hardware-5">例題</a></td></tr>
+                <tr><td>合作理由、process migration</td><td>偶爾</td><td>合作：information sharing、speedup、modularity、convenience；UNIX pipe 不能跨機器</td><td><a class="q-link" href="#q-ncu-111-hardware-20">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> message passing 比 shared memory 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> message passing 每則訊息都要 system call 和複製，通常比較慢；它的優點是好寫、能跨機器</span> <a class="q-link" href="#q-ncku-113-hardware-1-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> shared memory 的每次存取都要 system call</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 shm_open、mmap 這些建立步驟要；之後就是一般的記憶體讀寫，主要缺點是要自己同步</span> <a class="q-link" href="#q-ccu-111-hardware-1-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 共享記憶體在兩個行程裡一定映射到相同的虛擬位址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 共享的是實體 frame，各自的 page table 可以放在不同位址，保護位元也各自設定</span> <a class="q-link" href="#q-nycu-112-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> named pipe 也需要父子關係</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 需要親屬關係的是 ordinary pipe；named pipe 有名字，任何有權限的行程都能打開</span> <a class="q-link" href="#q-ncu-112-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> pipe() 建立的是雙向通道</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ordinary pipe 單向：fd[0] 讀、fd[1] 寫，要雙向就建兩個</span> <a class="q-link" href="#q-ncu-112-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> receive 在 send 之前呼叫就會漏掉訊息</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> blocking receive 會等到訊息為止；只有 non-blocking receive 先執行時才會拿到 null</span> <a class="q-link" href="#q-nycu-110-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> direct communication 也需要 mailbox 或 port</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> direct 直接指名對方行程；mailbox（port）是 indirect 才需要的結構</span> <a class="q-link" href="#q-nycu-112-hardware-24-27">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> BUFFER_SIZE = n 的 in/out 版 buffer 可以放 n 個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 滿的條件是 (in + 1) % n == out，要留一格分辨空與滿，最多 n − 1 個；要用滿 n 格得加 count</span> <a class="q-link" href="#q-os-ipc-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> count++ 只有一行，不會被打斷</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是讀、加、寫回三條指令，和 count-- 交錯會得到 n − 1 或 n + 1</span> <a class="q-link" href="#q-os-ipc-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> parent 寫完關了寫端，child 的 read 就會回傳 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要「所有」寫端都關掉才是 EOF，包括 child 自己手上的那一個</span> <a class="q-link" href="#q-os-ipc-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> scanf("%s") 回傳讀到的字元數，而且會讀整行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> %s 讀到空白就停，回傳值是成功轉換的項目數</span> <a class="q-link" href="#q-nsysu-110-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> client 連線時可能被分配到 80 這種 port</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 1024 以下保留給 well-known 服務，client 端拿到的是大於 1024 的任意 port</span> <a class="q-link" href="#q-ncu-110-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RPC 有 at most once 就保證一定執行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> at most once 只保證不重複；一定執行要 exactly once：再加 ACK 與重送</span> <a class="q-link" href="#q-os-ipc-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> sigsuspend 期間，原本 block 的 signal 仍然被擋</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> sigsuspend 把 mask 整個換成參數給的 waitmask，返回時才換回原本的</span> <a class="q-link" href="#q-ntu-110-hardware-5">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="ipc"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=896f7455"></script>
+  <script src="../../../assets/js/viz-core.js?v=896f7455"></script>
+  <script src="../../../assets/js/viz/operating-systems/ipc.js?v=896f7455"></script>
+</body>
+</html>

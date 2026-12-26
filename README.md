@@ -11,9 +11,9 @@
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 17 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 12 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 13 個 | Leon《Linear Algebra with Applications》 |
+| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 18 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 13 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 14 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -72,6 +72,7 @@
 |---|---|
 | Propositional Logic（命題邏輯） | 輸入命題公式，逐列逐欄填真值表，判斷恆真／矛盾／可滿足；輸入第二式比較是否等價並標出反例 |
 | Predicates and Quantifiers（述詞與量詞） | 兩個動畫：在 1～6 個整數的論域上，從選單挑量詞式（∀、∃、∃!、四種巢狀與換序）與述詞，逐一代值（巢狀時畫成 n×n 表格），找到反例或見證就停；輸入量詞式，逐步把 ¬ 推進量詞與連接詞內並標出每一步用的規則 |
+| Rules of Inference and Proof Methods（推論規則與證明方法） | 輸入前提與結論（p q r s 的命題式），三種模式：真值表逐列檢查（前提全真的列標出，判斷有效或找出反例列）、內建例題的推論鏈（每步標規則與引用行號）、自動化成 CNF 做 resolution 推出空子句 |
 | Functions（函數：一對一、映成） | 兩個動畫：兩排點輸入對應，逐關檢查是否為函數、一對一、映成並標出違反的點；三排點逐步算出 g∘f，比較 f、g、g∘f 的一對一／映成並標出反例 |
 | Basic Counting Principles（計數基本原理） | 輸入字元集、長度、開頭／結尾／至少一個等限制，逐步用加法、減法、乘法原理拆解並相乘，小規模時畫出樹狀圖，最後用暴力列舉驗算 |
 | Pigeonhole Principle（鴿籠原理） | 兩個動畫：輸入籠子數 k 與目標 r，對手平均分配放到每籠 r−1 個，再被迫湊滿一籠，得出 k(r−1)+1；輸入數列，逐一標上（最長遞增, 最長遞減）標籤，說明標籤兩兩不同所以必有單調子序列並高亮 |
@@ -90,6 +91,7 @@
 | Gaussian Elimination（高斯消去法與列梯形） | 自己輸入增廣矩陣（可用分數），逐步列運算化成 RREF，判斷唯一解／無限多解／無解並寫出通解 |
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
+| Linear Independence（線性獨立） | 輸入 2～4 個向量（可用分數，精確計算），逐步化簡解 Ac=0，相依時解出非零係數並寫出關係式，ℝ²／ℝ³ 時畫出向量與 span；向量含參數 k 時算出 det(k) 並因式分解，解出使向量相依的 k 值 |
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
 | Inner Products and Projections（內積與投影） | 兩個動畫：輸入向量（可用分數），逐步算投影係數、投影與誤差並驗證垂直，可切換投影到平面（不正交時先示範錯誤做法再解 Gram 方程組）；輸入 2×2 矩陣 M 檢查 uᵀMv 是否為內積並給反例，畫出 ⟨u,u⟩=1 的形狀 |
@@ -127,6 +129,7 @@
 |---|---|
 | Interrupts and Dual-Mode Operation（中斷與雙重模式） | 兩個動畫：輸入一串指令或事件（system call、timer、除以零、特權指令…），逐步顯示 mode bit、PC、中斷開關、kernel stack、interrupt vector 與 system call table 的變化（timer 可選是否 context switch）；挑一種指令並切換 user／kernel mode，看特權指令的判斷流程 |
 | Process Concept（行程與行程狀態） | 兩個動畫：輸入事件序列看五狀態／七狀態轉移（非法轉移會標出並說明）；5 種 fork 程式逐輪畫出行程樹並統計輸出次數 |
+| Interprocess Communication（行程間通訊） | 兩個動畫：輸入 BUFFER_SIZE 與 P/C 序列，畫出環狀 bounded buffer 與 in/out 指標，滿或空時卡住等待（可切換 count 版，另有 3P3C 交錯示範 count 的 race）；pipe 三種情境（父寫子讀、忘了關寫端、dup2 接 stdin/stdout），逐步顯示父子的 fd 表與讀寫端引用數 |
 | Threads and Multithreading Models（執行緒與多執行緒模型） | 選擇 many-to-one／one-to-one／many-to-many／two-level，設定 user thread、LWP、CPU 數，看某個 thread 做 blocking system call 時哪些 thread 會跟著卡住、同時有幾個在跑 |
 | CPU Scheduling Algorithms（CPU 排程演算法） | 自己輸入行程（到達、burst、優先權），切換 FCFS／SJF／SRTF／Priority／RR，逐步看 ready queue 與甘特圖，算出平均等待、周轉、回應時間 |
 | Multiprocessor and Real-Time Scheduling（多處理器與即時排程） | 輸入 2～4 個週期任務（t p），切換 RM／EDF，畫出每個任務的時間軸與 CPU 甘特圖，標出釋放、搶占、完成與 deadline miss，並計算使用率 U、RM 上限，判斷可排程性 |

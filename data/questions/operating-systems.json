@@ -11542,6 +11542,219 @@
       "question": "一台 2 個 NUMA 節點、每節點 4 核心的伺服器，作業系統為每顆 CPU 維護各自的 run queue。某個資料庫 thread 一直在節點 0 的 CPU1 上執行，它的資料也配置在節點 0 的記憶體。現在 CPU1 很忙，而節點 1 的 CPU6 閒置。(1) 若 load balancer 把這個 thread 搬到 CPU6，會付出哪些代價？(2) 請說明 soft affinity、hard affinity 與 push／pull migration 在這個情境下的角色，並提出一個兼顧負載平衡與 affinity 的策略。",
       "answer": "(1) cache／TLB 要重新熱、記憶體變成遠端存取；(2) soft affinity 讓 OS 盡量不搬，hard affinity 可指定只在節點 0；CPU6 可用 pull、背景工作可用 push；策略：先在同節點內平衡、負載差距超過門檻才跨節點，或連記憶體一起搬",
       "explanation": "<p>(1) 代價有兩層：<b>cache 與 TLB 冷掉</b>：thread 在 CPU1 累積的 warm cache 全部用不到，到了 CPU6 要從頭 miss；<b>NUMA 遠端存取</b>：資料仍在節點 0，thread 在節點 1 執行時，每次 cache miss 都要跨節點存取，延遲比本地記憶體長。所以搬過去之後短期內可能反而更慢。</p><p>(2) <b>Soft affinity</b>：OS 預設盡量讓 thread 留在 CPU1（或至少節點 0），但負載差距太大時仍可能搬。<b>Hard affinity</b>：資料庫可以用 sched_setaffinity() 這類 system call 把 thread 限定在節點 0 的 CPU0～3，OS 就不會把它搬到 CPU6。<b>Pull migration</b>：閒置的 CPU6 主動從忙的 queue 拉工作；<b>push migration</b>：定期檢查的工作把忙碌 CPU 上的行程推出去。兩者可以並用，但都是靠搬移行程，會抵消 affinity。</p><p>兼顧的策略（言之成理即可）：(a) <b>分層平衡</b>：先在共用 cache 的核心、同一個 NUMA 節點內平衡，負載差距超過門檻才跨節點；(b) 跨節點時優先搬 cache 已經冷掉、記憶體用量小的 thread，例如短的背景工作，把資料庫 thread 留在原節點；(c) 真的要長期搬，就連記憶體頁一起遷移到新節點。</p>"
+    },
+    {
+      "id": "os-ipc-01",
+      "topics": [
+        "ipc"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於兩種 IPC 模型，下列哪一個敘述正確？",
+      "choices": [
+        "(A) message passing 不經過 kernel，所以比 shared memory 快",
+        "(B) shared memory 建立之後，讀寫共享區不需要再呼叫 system call",
+        "(C) shared memory 由 kernel 自動處理同步，不會有 race condition",
+        "(D) 不同電腦之間的行程，用 shared memory 比 message passing 容易實作"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>shared memory 只有建立與映射（<code>shm_open</code>、<code>ftruncate</code>、<code>mmap</code>）時要進 kernel，之後就是一般的記憶體讀寫，所以 (B) 對，這也是它快的原因。</p><ul><li>(A) 錯：message passing 每次 send、receive 都是 system call，還要複製資料，通常比較慢。</li><li>(C) 錯：kernel 不管你怎麼讀寫那塊記憶體，同步要程式設計師自己用 mutex、semaphore 處理，這正是 shared memory 的主要缺點。</li><li>(D) 錯：不同電腦沒有共同的實體記憶體，跨機器要用 message passing（socket、RPC）。</li></ul>"
+    },
+    {
+      "id": "os-ipc-02",
+      "topics": [
+        "ipc"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "message passing 的 link 若是 <b>zero capacity</b>（不能暫存任何訊息），下列何者正確？",
+      "choices": [
+        "(A) sender 送出後立刻返回，訊息由 kernel 暫存",
+        "(B) sender 必須等到 receiver 收走訊息才能繼續，雙方形成 rendezvous",
+        "(C) receiver 呼叫 receive 時若沒有訊息，會立刻拿到 null",
+        "(D) 只能用在 indirect communication"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>zero capacity 代表 link 上不能有任何等待中的訊息，所以 sender 每次都必須等 receiver 真的收下，send 和 receive 在同一時刻「碰面」，叫 rendezvous → (B)。</p><ul><li>(A) 是有緩衝（bounded／unbounded capacity）且 queue 未滿時的行為。</li><li>(C) 是 non-blocking receive 的行為，和 buffering 容量是兩個獨立的設計選項。</li><li>(D) 錯：容量和 naming（direct／indirect）無關。</li></ul>"
+    },
+    {
+      "id": "os-ipc-03",
+      "topics": [
+        "ipc"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 UNIX 的 pipe，下列哪些正確？",
+      "choices": [
+        "(A) pipe(fd) 之後，fd[0] 是讀端、fd[1] 是寫端",
+        "(B) 兩個沒有親屬關係的行程可以共用同一個 ordinary pipe",
+        "(C) named pipe（FIFO）通訊結束後仍留在檔案系統中，要自己刪除",
+        "(D) 在 UNIX 上，ordinary pipe 可以讓兩台不同電腦的行程通訊",
+        "(E) 所有寫端都關閉後，讀端的 read 會回傳 0"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<ul><li>(A) 對：記法是 0 像 stdin 用來讀、1 像 stdout 用來寫。</li><li>(B) 錯：ordinary pipe 沒有名字，只能靠 fork 繼承 fd 表來分享，所以要有親屬關係（通常是父子）。</li><li>(C) 對：FIFO 用 mkfifo 建在檔案系統裡，行程結束它也不會消失，要 unlink。</li><li>(D) 錯：pipe 是同一台機器 kernel 裡的 buffer，跨機器要用 socket。</li><li>(E) 對：pipe 空且寫端全關，代表不可能再有資料，read 回傳 0 表示 EOF；還有寫端開著時則會卡住。</li></ul>"
+    },
+    {
+      "id": "os-ipc-04",
+      "topics": [
+        "ipc"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "共享記憶體上的 bounded buffer 使用 in/out 版的寫法（空：<code>in == out</code>；滿：<code>(in + 1) % BUFFER_SIZE == out</code>），BUFFER_SIZE = 6，一開始 in = out = 0。consumer 還沒開始執行，producer 連續呼叫 7 次 producer()。<br>(1) 有幾個 item 成功放進 buffer？此時 in、out 各是多少？<br>(2) 若改用 count 版（滿：<code>count == BUFFER_SIZE</code>），答案又是多少？",
+      "answer": "(1) 5 個，in = 5、out = 0，第 6 次呼叫卡在 while；(2) 6 個，in = 0、out = 0、count = 6，第 7 次卡住",
+      "explanation": "<p>(1) 每放一個 in 加一：放完第 5 個時 in = 5，第 6 次檢查 (5 + 1) % 6 = 0 == out，判定為滿，producer 卡在 while 空轉。6 格只能用 5 格，因為若第 6 格也放，in 會繞回 0 等於 out，和「空」分不出來。</p><p>(2) count 版用 count 判斷，6 格都能放：放完第 6 個時 in = (5 + 1) % 6 = 0，in 和 out 又相等，但 count = 6 說明它是滿的，第 7 次因 count == 6 卡住。</p><p>常見錯誤：(1) 答 6 個。驗算：.work/verify.py 模擬兩種版本。</p>"
+    },
+    {
+      "id": "os-ipc-05",
+      "topics": [
+        "ipc"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "共享變數 count = 10。producer 執行 count++，consumer 執行 count--，兩者在機器層級分別是<br><code>P1: r1 = count　P2: r1 = r1 + 1　P3: count = r1</code><br><code>C1: r2 = count　C2: r2 = r2 − 1　C3: count = r2</code><br>(1) 執行順序 P1 C1 C2 P2 P3 C3 時，count 最後是多少？<br>(2) 6 條指令的所有合法交錯中，count 可能出現哪些最終值？",
+      "answer": "(1) 9；(2) 9、10、11",
+      "explanation": "<p>(1) 逐步：P1 r1 = 10；C1 r2 = 10；C2 r2 = 9；P2 r1 = 11；P3 count = 11；C3 count = 9。consumer 最後寫回，蓋掉 producer 的 11，結果 9（少了一次加一）。</p><p>(2) 兩邊都先讀 count、最後才寫，最終值取決於<b>誰最後寫</b>、以及最後寫的人讀到的是不是對方已寫回的值：</p><ul><li>一邊完整做完另一邊才讀（P1P2P3C1C2C3 或 C1C2C3P1P2P3）→ 10，正確。</li><li>兩邊讀到同一個舊值，producer 最後寫 → 11；consumer 最後寫 → 9。</li></ul><p>窮舉 20 種交錯（.work/verify.py）：10 有 2 種、9 有 9 種、11 有 9 種。不可能出現 8 或 12，因為每一邊只加或減 1。</p>"
+    },
+    {
+      "id": "os-ipc-06",
+      "topics": [
+        "ipc"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "parent 呼叫 pipe(fd) 後 fork。parent 執行 <code>close(fd[0]); write(fd[1], \"hi\", 2); close(fd[1]); wait(NULL);</code>，child 執行 <code>while ((n = read(fd[0], buf, 64)) &gt; 0) printf(...);</code> 之後結束，但 child <b>沒有</b>呼叫 close(fd[1])。會發生什麼事？",
+      "choices": [
+        "(A) child 印出 hi 後讀到 EOF，正常結束",
+        "(B) child 印出 hi，之後 read 一直卡住；parent 卡在 wait，程式不會結束",
+        "(C) child 的 read 第一次就回傳 0，什麼都不印",
+        "(D) parent 的 write 收到 SIGPIPE 而結束"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>child 第一次 read 拿到 2 bytes 並印出。之後 pipe 空了，parent 雖然關了它的寫端，但 <b>child 自己的 fd[1] 還開著</b>，kernel 認為仍可能有人寫，read 不會回傳 0 而是卡住。child 不結束，parent 的 wait(NULL) 也一直等 → (B)。</p><ul><li>(A) 是 child 有 close(fd[1]) 時的正確行為。</li><li>(D) 錯：SIGPIPE 是寫進「讀端全關」的 pipe 才會發生，這裡 child 的讀端開著。</li></ul><p>可以在本頁的 pipe 動畫按「忘了關寫端」看到 fd 表的變化。</p>"
+    },
+    {
+      "id": "os-ipc-07",
+      "topics": [
+        "ipc"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "P1 用 <code>send(A, m)</code> 送一則訊息到 mailbox A，P2、P3 同時執行 <code>receive(A, m)</code>。下列哪一種<b>不是</b>系統可以採用的處理方式？",
+      "choices": [
+        "(A) 規定一條 link 最多只能連兩個行程，所以這種情況不允許出現",
+        "(B) 規定同一時間只有一個行程能執行 receive",
+        "(C) 由系統任選一個接收者（例如輪流），並告訴 sender 是誰收到",
+        "(D) 把訊息複製兩份，讓 P2、P3 都收到同一則訊息"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>多個接收者共用一個 mailbox 時，一則訊息只能被一個行程取走。系統可以：(A) 限制 link 最多連兩個行程；(B) 一次只讓一個行程 receive；(C) 由系統選一個（例如 round robin），並通知 sender。(D) 把一則訊息送給所有人是 broadcast 的語意，不是 mailbox 的 receive，所以不是答案。</p>"
+    },
+    {
+      "id": "os-ipc-08",
+      "topics": [
+        "ipc"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>寫出下列程式的輸出（假設 pipe、fork 都成功）。若把標示 (*) 的那一行刪掉，結果會變成怎樣？</p><pre class=\"code\">int main(void) {\n  int fd[2], x = 0;\n  pipe(fd);\n  for (int i = 1; i &lt;= 3; i++) {\n    if (fork() == 0) {\n      x += i;\n      write(fd[1], &amp;x, sizeof x);\n      exit(0);\n    }\n  }\n  close(fd[1]);                       /* (*) */\n  int v, sum = 0, cnt = 0;\n  while (read(fd[0], &amp;v, sizeof v) &gt; 0) { sum += v; cnt++; }\n  printf(\"x=%d cnt=%d sum=%d\\n\", x, cnt, sum);\n  return 0;\n}</pre>",
+      "answer": "輸出 x=0 cnt=3 sum=6；刪掉 (*) 後讀完 3 個整數 read 會永遠卡住，什麼都不印、程式不結束",
+      "explanation": "<ol><li><b>行程樹</b>：child 在 if 裡就 exit，不會繼續跑迴圈，所以只有 parent fork 了 3 次，總共 3 個 child（不是 2<sup>3</sup>）。</li><li><b>變數</b>：每個 child 的 x 都是 fork 當下 parent 的 0，各自加上 i，寫入 1、2、3。parent 的 x 沒被改過，仍是 0。</li><li><b>pipe</b>：pipe 在 fork 前建立，3 個 child 都繼承寫端。child exit 時 kernel 關掉它們的 fd；parent 執行 (*) 關掉自己的寫端後，寫端全部關閉。parent 讀完 3 個整數後 read 回傳 0（EOF），跳出迴圈。</li></ol><p>所以印出 <b>x=0 cnt=3 sum=6</b>（三個 child 寫入的順序可能不同，但總和、個數固定）。</p><p>刪掉 (*)：parent 自己手上還有一個寫端，pipe 空了之後 read 不會回傳 0 而是卡住，printf 永遠不會執行。驗算：.work/q08.c 實際執行得到 x=0 cnt=3 sum=6。</p>"
+    },
+    {
+      "id": "os-ipc-09",
+      "topics": [
+        "ipc"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "帳戶餘額 1000 元。client 用 RPC 呼叫 <code>withdraw(100)</code>。server 每次收到請求都會成功執行，但前兩次的<b>回覆</b>都在網路上遺失，client 逾時重送，第三次才收到回覆（server 共收到 3 次相同的請求）。<br>(1) 若 RPC 沒有任何去重複機制（client 重送到成功為止），最後餘額是多少？這種語意叫什麼？<br>(2) 若 RPC 實作 at most once 語意，最後餘額是多少？server 是怎麼做到的？<br>(3) exactly once 比 at most once 多了什麼？",
+      "answer": "(1) 700 元，at least once；(2) 900 元，用時間戳記（序號）記錄已處理的請求，重複的不再執行；(3) 加上 ACK 與重送，保證一定執行一次",
+      "explanation": "<p>(1) 三次請求都被執行，扣了 3 × 100 = 300，餘額 1000 − 300 = <b>700</b>。重送到成功為止、server 不去重複，保證「至少一次」，叫 at least once，對提款這種不能重做的操作是錯的。</p><p>(2) at most once：每則請求附上時間戳記（或序號），server 保留已處理請求的紀錄；第 2、3 次收到同一個戳記，就不再執行、只把第一次的結果再回傳一次。只扣一次，餘額 <b>900</b>。</p><p>(3) at most once 只保證「不重複」，請求本身遺失時可能一次都沒執行。exactly once 在 at most once 之上，要求 server 執行後回 ACK，client 沒收到 ACK 就定期重送，直到收到為止，因此「一定執行、而且只執行一次」。</p>"
+    },
+    {
+      "id": "os-ipc-10",
+      "topics": [
+        "ipc"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）兩個行程使用 direct message passing：<br>P：<code>send(Q, a); receive(Q, b);</code><br>Q：<code>send(P, c); receive(P, d);</code><br>下列哪些設定<b>一定會</b>造成死結？",
+      "choices": [
+        "(A) blocking send、blocking receive，link 為 zero capacity",
+        "(B) blocking send、blocking receive，link 容量至少 1（send 放進 queue 就算完成）",
+        "(C) non-blocking send、blocking receive",
+        "(D) non-blocking send、non-blocking receive",
+        "(E) 以上皆不會"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>兩個行程都是「先送再收」。</p><ul><li>(A) zero capacity 的 blocking send 要等對方 receive 才返回；P 卡在 send 等 Q 收、Q 卡在 send 等 P 收，兩人都到不了 receive，形成循環等待 → <b>一定死結</b>。</li><li>(B) 有容量時，send 把訊息放進 queue 就返回，兩人接著 receive 都拿得到對方的訊息，不會死結。</li><li>(C) non-blocking send 立刻返回，blocking receive 一定等得到對方已送出的訊息，不會死結。</li><li>(D) 不會死結，但 non-blocking receive 若在對方 send 之前執行會拿到 null，可能漏收訊息（這是正確性問題，不是死結）。</li></ul><p>和三個行程 P→Q→R→P 的考古題同一個道理：環狀的「先送後收」加上 blocking send（沒有緩衝），就是死結。</p>"
+    },
+    {
+      "id": "os-ipc-11",
+      "topics": [
+        "ipc"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "in/out 版的 bounded buffer，BUFFER_SIZE = 8。某時刻 in = 2、out = 5。<br>(1) buffer 裡目前有幾個 item？分別在哪幾格？<br>(2) 在 consumer 不動的情況下，producer 最多還能再放幾個？<br>(3) 若改用 count 版並且同一時刻 count = 5，producer 最多還能放幾個？",
+      "answer": "(1) 5 個，在 [5] [6] [7] [0] [1]；(2) 2 個；(3) 3 個",
+      "explanation": "<p>(1) 個數 = (in − out + 8) % 8 = (2 − 5 + 8) % 8 = <b>5</b>。資料從 out 開始往後繞：[5] [6] [7]，再繞回 [0] [1]，in = 2 是下一個空位。直接算 in − out = −3 是錯的，要先加 BUFFER_SIZE。</p><p>(2) in/out 版最多放 8 − 1 = 7 個，已有 5 個，還能放 <b>2</b> 個：放進 [2]、[3] 後 in = 4，(4 + 1) % 8 = 5 == out，滿了（[4] 必須留空）。</p><p>(3) count 版 8 格都能用，還能放 8 − 5 = <b>3</b> 個。驗算：.work/verify.py。</p>"
+    },
+    {
+      "id": "os-ipc-12",
+      "topics": [
+        "ipc"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）行程 X 用 <code>shm_open</code>、<code>ftruncate</code>、<code>mmap(..., MAP_SHARED, ...)</code> 建立 4 KB 共享記憶體後呼叫 fork 產生 Y。下列哪些正確？",
+      "choices": [
+        "(A) Y 寫入這塊共享記憶體後，X 讀得到 Y 寫的值",
+        "(B) X 呼叫 shm_unlink 之後，X、Y 已建立的映射立刻失效，再存取就會出錯",
+        "(C) 若另一個沒有親屬關係的行程 Z 用同一個名字 shm_open 並 mmap，也能看到同一塊資料（在 shm_unlink 之前）",
+        "(D) X、Y 之後每次讀寫共享記憶體都要經過 system call，由 kernel 保證不會有 race condition",
+        "(E) Z 映射到的虛擬位址不一定和 X 相同"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<ul><li>(A) 對：MAP_SHARED 的映射在 fork 後被 child 繼承，兩邊指向同一批實體 frame（不是 copy-on-write）。</li><li>(B) 錯：shm_unlink 只刪掉名字，和刪除已開啟的檔案一樣，已映射的人照常使用，最後一個 unmap 後才釋放。（.work/q12.c 實測：unlink 後 child 寫入 42，parent 讀到 42。）</li><li>(C) 對：共享記憶體物件有名字，任何有權限的行程都能打開，不需要親屬關係。</li><li>(D) 錯：建立後的讀寫就是一般記憶體存取，kernel 不介入，也不負責同步。</li><li>(E) 對：共享的是實體 frame，每個行程的 page table 可以把它放在不同的虛擬位址（fork 出來的 Y 因為複製了 X 的位址空間，位址剛好相同；Z 自己 mmap 就不一定）。所以共享區裡不能存絕對指標，要存相對於起點的 offset。</li></ul>"
     }
   ]
 }

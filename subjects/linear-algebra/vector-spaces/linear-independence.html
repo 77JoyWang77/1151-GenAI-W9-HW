@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linear Independence 線性獨立 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="線性獨立的定義與判斷法、相依關係、參數 k、多項式與矩陣、Wronskian、變換題">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=896f7455">
+  <script src="../../../assets/js/theme.js?v=896f7455"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="vector-spaces" data-chno="3" data-topic="linear-algebra/vector-spaces/linear-independence" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch3 Vector Spaces 向量空間 › Linear Independence 線性獨立</nav>
+      <div class="topic-head">
+        <h1>Linear Independence 線性獨立<small>只有 trivial 解才叫獨立；化簡看 pivot、方陣看 det，找出相依關係、求參數 k、判斷函數與變換後的獨立性</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Vector Spaces</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">linear independence</span>
+          <span class="chip">span</span>
+          <span class="chip">Wronskian</span>
+          <span class="chip">參數 k</span>
+          <span class="chip">相依關係</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要線性獨立</h2>
+        <div class="panel prose">
+          <p>給你一組向量，第一個會問的問題通常是：<b>它們之中有沒有多餘的？</b>例如 v<sub>1</sub> = (1, 0, 2)、v<sub>2</sub> = (2, 1, 3)、v<sub>3</sub> = (0, 1, −1)。乍看三個方向都不一樣，但 v<sub>3</sub> = v<sub>2</sub> − 2v<sub>1</sub>，v<sub>3</sub> 能用前兩個組出來，留著它不會讓「組得出來的向量」變多。</p>
+          <p>「多餘」會帶來兩個麻煩：</p>
+          <ul>
+            <li><b>浪費</b>：要描述 span{v<sub>1</sub>, v<sub>2</sub>, v<sub>3</sub>}，其實兩個向量就夠了，空間的大小（維度）被高估。</li>
+            <li><b>表示法不唯一</b>：同一個向量會有好幾種組合方式。例如 v<sub>2</sub> = 1·v<sub>2</sub>，也 = 2v<sub>1</sub> + v<sub>3</sub>。係數不唯一，就沒辦法把係數當成「座標」。</li>
+          </ul>
+          <p><span class="term">Linear Independence<small>（線性獨立）</small></span> 就是「沒有多餘的向量」這件事的精確說法。它是後面所有主題的地基：基底＝獨立＋生成、rank＝獨立的行數、可對角化＝有 n 個獨立的特徵向量、Gram–Schmidt 的輸入要獨立……考研題目則最常考：判斷一組向量（或多項式、矩陣、函數）是否獨立、相依時找出具體的關係、求使向量相依的參數 k，以及「{u + v, v + w, w + u} 是否獨立」這類變換題。這一頁依序講完。</p>
+        </div>
+      </section>
+
+      <section id="combination-span">
+        <h2>線性組合與 span</h2>
+        <div class="panel prose">
+          <p>v<sub>1</sub>, …, v<sub>k</sub> 是向量空間 V 中的向量，c<sub>1</sub>, …, c<sub>k</sub> 是純量。</p>
+          <ul>
+            <li><span class="term">Linear Combination<small>（線性組合）</small></span>：c<sub>1</sub>v<sub>1</sub> + c<sub>2</sub>v<sub>2</sub> + ⋯ + c<sub>k</sub>v<sub>k</sub>。</li>
+            <li><span class="term">Span<small>（生成的空間）</small></span>：span{v<sub>1</sub>, …, v<sub>k</sub>} = 所有線性組合的集合。它一定是 V 的子空間（含 0，對加法和純量乘法封閉），子空間的完整討論在 Vector Spaces and Subspaces 向量空間與子空間（籌備中）。</li>
+          </ul>
+          <h3>判斷 b 在不在 span 裡：解 Ac = b</h3>
+          <p>在 ℝ<sup>n</sup> 中，把 v<sub>1</sub>, …, v<sub>k</sub> 當成<b>行</b>排成 n×k 矩陣 A = [v<sub>1</sub> ⋯ v<sub>k</sub>]，則</p>
+          <pre class="formula">c1·v1 + c2·v2 + ⋯ + ck·vk = A c,    c = (c1, …, ck)ᵀ</pre>
+          <p>所以「b 是不是 v 們的線性組合」就是「Ac = b 有沒有解」：對增廣矩陣 [A | b] 化簡，增廣行出現 pivot（得到 0 = 非零）就無解。整套判斷解的方法在 <a href="../linear-systems/gaussian-elimination.html#solution-types">從 RREF 判斷解的情況</a>。</p>
+          <p><b>例子</b>：b = (3, 1, 7) 在不在 span{(1, 0, 2), (1, 1, 1)} 裡？解 c<sub>1</sub>(1, 0, 2) + c<sub>2</sub>(1, 1, 1) = (3, 1, 7)：第 2 分量 c<sub>2</sub> = 1，第 1 分量 c<sub>1</sub> = 2，代進第 3 分量 2·2 + 1 = 5 ≠ 7，<b>不在</b>。如果題目把第 3 分量換成未知數 k，就是「求 k 使 b 在 span 裡」，答案是 k = 5。</p>
+          <p>多項式、矩陣、函數空間也一樣：比較同次項的係數（或每一格），就變成解方程組。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：只有 trivial 解</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> v<sub>1</sub>, …, v<sub>k</sub> <b>線性獨立</b>：若 c<sub>1</sub>v<sub>1</sub> + ⋯ + c<sub>k</sub>v<sub>k</sub> = 0，則<b>一定</b> c<sub>1</sub> = c<sub>2</sub> = ⋯ = c<sub>k</sub> = 0。<br>否則（存在不全為 0 的 c 使組合 = 0）叫做 <span class="term">Linearly Dependent<small>（線性相依）</small></span>。</p></div>
+          <p>c<sub>1</sub> = ⋯ = c<sub>k</sub> = 0 一定是解，叫做 <span class="term">Trivial Solution<small>（顯然解）</small></span>。定義的重點是「<b>只有</b>」這組解：獨立 ⇔ 零向量只有一種寫法；相依 ⇔ 存在 <span class="term">Nontrivial Solution<small>（非顯然解）</small></span>，這組非零的 c 叫做一個<b>相依關係</b>。</p>
+          <p>寫成矩陣：A = [v<sub>1</sub> ⋯ v<sub>k</sub>]，</p>
+          <pre class="formula">v1, …, vk 線性獨立  ⇔  Ac = 0 只有 c = 0  ⇔  N(A) = {0}  ⇔  rank A = k</pre>
+          <h3>小集合直接看</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>集合</th><th>獨立的條件</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>空集合 ∅</td><td>永遠獨立</td><td>沒有係數可以不為 0（這也是 {0} 的基底是 ∅ 的原因）</td></tr>
+                <tr><td>一個向量 {v}</td><td>v ≠ 0</td><td>cv = 0 且 v ≠ 0 ⇒ c = 0；v = 0 時 1·0 = 0 是非零解</td></tr>
+                <tr><td>兩個向量 {u, v}</td><td><b>不平行</b>（不成比例）</td><td>相依 ⇔ 某一個是另一個的倍數，見下一節</td></tr>
+                <tr><td>三個以上</td><td>要算</td><td><b>兩兩不平行不夠</b>：三個向量可能落在同一個平面上</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="li-geometry"></div>
+            <figcaption><b>圖 1</b>：(a) ℝ<sup>2</sup> 中 u、v 不平行，獨立；(b) v = −1.5u，兩個向量在同一條直線（青色）上，相依；(c) ℝ<sup>3</sup> 中 u、v、w 兩兩不平行，但 w 落在 u、v 生成的平面（青色虛線框）上，w = 0.75u + 0.75v，相依；(d) w 不在那個平面上，三個向量獨立，span 是整個 ℝ<sup>3</sup>。</figcaption>
+          </figure>
+          <p>幾何直覺：在 ℝ<sup>2</sup>、ℝ<sup>3</sup> 中，<b>獨立 ⇔ 每加一個向量，span 的維度就 +1</b>：一個非零向量張出直線、第二個不在線上就張出平面、第三個不在平面上就張出整個空間。只要某個向量落在前面向量的 span 裡，維度沒有增加，就是相依。</p>
+        </div>
+      </section>
+
+      <section id="dependence-relation">
+        <h2>相依 ⇔ 某個向量是其他向量的組合</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> k ≥ 2 時，v<sub>1</sub>, …, v<sub>k</sub> 線性相依 ⇔ <b>至少有一個</b> v<sub>j</sub> 是其他向量的線性組合。更強的說法：⇔ 某個 v<sub>j</sub> 是<b>它前面</b> v<sub>1</sub>, …, v<sub>j−1</sub> 的線性組合（v<sub>1</sub> = 0 時算 j = 1）。</p></div>
+          <p><b>證明</b>：(⇐) 若 v<sub>j</sub> = Σ<sub>i≠j</sub> a<sub>i</sub>v<sub>i</sub>，移項得 a<sub>1</sub>v<sub>1</sub> + ⋯ + (−1)v<sub>j</sub> + ⋯ + a<sub>k</sub>v<sub>k</sub> = 0，v<sub>j</sub> 的係數是 −1 ≠ 0，所以是非零解。(⇒) 設 Σ c<sub>i</sub>v<sub>i</sub> = 0 且 c 不全為 0，取 j 為<b>最後一個</b>不為 0 的係數，c<sub>j</sub>v<sub>j</sub> = −(c<sub>1</sub>v<sub>1</sub> + ⋯ + c<sub>j−1</sub>v<sub>j−1</sub>)，兩邊除以 c<sub>j</sub> 就得到 v<sub>j</sub> 是前面向量的組合。</p>
+          <p>注意兩個「某」：</p>
+          <ul>
+            <li>是「<b>某一個</b>」向量是其他的組合，<b>不是每一個</b>。例如 {(1, 0), (2, 0), (0, 1)} 相依（第 2 個 = 2 × 第 1 個），但 (0, 1) 不是另外兩個的組合。</li>
+            <li>能被移到等號另一邊的，只有<b>係數不為 0</b> 的向量。上例的關係式是 2v<sub>1</sub> − v<sub>2</sub> + 0·v<sub>3</sub> = 0，v<sub>3</sub> 的係數是 0，不能拿來解出 v<sub>3</sub>。</li>
+          </ul>
+          <h3>找出具體的相依關係</h3>
+          <p>題目常問「若相依，寫出一個相依關係」或「把 v<sub>3</sub> 寫成 v<sub>1</sub>、v<sub>2</sub> 的組合」。做法就是解 Ac = 0：</p>
+          <ol>
+            <li>A = [v<sub>1</sub> ⋯ v<sub>k</sub>]（向量當<b>行</b>），化成 RREF。</li>
+            <li>沒有 pivot 的行對應<b>自由變數</b>。取一個自由變數 = 1、其他自由變數 = 0。</li>
+            <li>RREF 每個非零列寫著「pivot 變數 + (自由變數那一行的數) × 1 = 0」，所以 <b>pivot 變數 = −(那一行的數)</b>。</li>
+            <li>得到的 c 就是相依關係；係數為 1 的那個自由變數對應的向量，可以寫成其他向量的組合。</li>
+          </ol>
+          <p>開頭的例子：</p>
+          <pre class="formula">        v1  v2  v3                 v1  v2  v3
+      [  1   2   0 ]             [  1   0  −2 ]
+  A = [  0   1   1 ]    RREF →   [  0   1   1 ]
+      [  2   3  −1 ]             [  0   0   0 ]</pre>
+          <p>c<sub>3</sub> 是自由變數，令 c<sub>3</sub> = 1：第 1 列 c<sub>1</sub> − 2 = 0 → c<sub>1</sub> = 2；第 2 列 c<sub>2</sub> + 1 = 0 → c<sub>2</sub> = −1。相依關係 <b>2v<sub>1</sub> − v<sub>2</sub> + v<sub>3</sub> = 0</b>，也就是 v<sub>3</sub> = v<sub>2</sub> − 2v<sub>1</sub>。驗算：(2, 1, 3) − (2, 0, 4) = (0, 1, −1)。</p>
+          <p>更快的讀法：RREF 中非 pivot 行的數字，<b>直接就是它用 pivot 行（原向量）組合的係數</b>：第 3 行 (−2, 1) 讀成 v<sub>3</sub> = −2v<sub>1</sub> + 1·v<sub>2</sub>。這是因為列運算不改變 Ac = 0 的解，所以<b>行與行之間的線性關係在列運算前後完全一樣</b>。考題常反過來用：給你 RREF 和原矩陣的部分行，還原其他行（例如 <a class="q-link" href="#q-ncu-113-math-3">例題</a>），或問「列運算能不能把獨立的行變成相依」（不能，<a class="q-link" href="#q-ncu-114-math-9">例題</a>）。用 pivot 行挑出基底的做法在 <a href="basis-dimension.html#extract-basis">從生成集挑出基底</a>，這裡不重複。</p>
+        </div>
+      </section>
+
+      <section id="test">
+        <h2>判斷法：化簡看 pivot、方陣看行列式</h2>
+        <div class="panel prose">
+          <p>三種說法其實是同一件事，依題目選最快的：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>適用</th><th>獨立 ⇔</th><th>相依時順便得到</th></tr></thead>
+              <tbody>
+                <tr><td>化簡 A = [v<sub>1</sub> ⋯ v<sub>k</sub>]</td><td>任何 n×k</td><td><b>pivot 數 = k</b>（每一行都有 pivot）</td><td>自由變數 → 具體的相依關係</td></tr>
+                <tr><td>行列式</td><td>k = n（方陣）</td><td><b>det A ≠ 0</b></td><td>只知道相依，關係要另外解</td></tr>
+                <tr><td>齊次方程組</td><td>任何</td><td>Ac = 0 <b>只有零解</b>，N(A) = {0}</td><td>N(A) 的每個非零向量都是一個關係</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="li-criteria"></div>
+            <figcaption><b>圖 2</b>：先比較向量個數 k 和維度 n。k &gt; n 直接相依；k = n 用行列式最快；k &lt; n 不能算行列式，要化簡數 pivot。化簡法在三種情況都能用。</figcaption>
+          </figure>
+          <p><b>為什麼 k = n 時 det 可以用</b>：方陣 A 的 rank = n ⇔ A 可逆 ⇔ det A ≠ 0（見 <a href="../determinants/determinant-properties.html#zero-determinant">一眼看出 det = 0</a>）。這時「獨立」和「生成 ℝ<sup>n</sup>」同時成立，n 個向量就是一組基底，見 <a href="basis-dimension.html#n-vectors">n 維空間中：n 個向量獨立 ⇔ 生成</a>。</p>
+          <p><b>排成行還是排成列？</b>判斷獨立與否，排成列也可以（row rank = column rank），但排成列化簡時做的是「向量之間的加減」，想讀出相依關係就得把每一步列運算記下來。<b>排成行</b>化簡，關係直接從 RREF 讀出，所以考試建議一律排成行。</p>
+          <p><b>例子</b>：v<sub>1</sub> = (1, 1, 0, 1)、v<sub>2</sub> = (0, 1, 1, 1)、v<sub>3</sub> = (1, 0, 1, 1) 在 ℝ<sup>4</sup> 中，4×3 不能算行列式，只能化簡：pivot 在第 1、2、3 行，rank = 3 = 向量個數，<b>獨立</b>。再加入 v<sub>4</sub> = (0, 2, 0, 1)：4×4 可以算 det = 0，相依；化簡後 c<sub>4</sub> 是自由變數，令 c<sub>4</sub> = 1 得 c = (−1, −1, 1, 1)，也就是 <b>v<sub>4</sub> = v<sub>1</sub> + v<sub>2</sub> − v<sub>3</sub></b>。可以把這四個向量輸入下面的動畫驗證。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rref() / findRelation()：解 Ac = 0 找相依關係</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="rref">
+                <div class="code-head">rref()：向量排成行，化成 RREF，記下 pivot 行</div>
+                <pre class="code">/* A = [v1 ... vk]（向量當成行，n×k），化成 RREF；回傳 rank，pivotCol[] 記下 pivot 所在的行 */
+int rref(int n, int k, Frac a[][MAXK], int pivotCol[]) {
+  int r = 0;
+  for (int c = 0; c &lt; k &amp;&amp; r &lt; n; c++) {
+    int p = r;
+    while (p &lt; n &amp;&amp; isZero(a[p][c])) p++;      /* 這一行往下找非零 */
+    if (p == n) continue;                      /* 找不到：c_(c+1) 是自由變數 */
+    if (p != r) swapRows(a, k, r, p);          /* 列交換：把 pivot 換到第 r 列 */
+    Frac piv = a[r][c];
+    for (int j = 0; j &lt; k; j++) a[r][j] = fdiv(a[r][j], piv);   /* pivot 變成 1 */
+    for (int i = 0; i &lt; n; i++)                /* 同一行其他列都消成 0 */
+      if (i != r &amp;&amp; !isZero(a[i][c])) {
+        Frac f = a[i][c];
+        for (int j = 0; j &lt; k; j++) a[i][j] = fsub(a[i][j], fmul(f, a[r][j]));
+      }
+    pivotCol[r++] = c;                         /* c_(c+1) 是 pivot 變數 */
+  }
+  return r;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="findRelation">
+                <div class="code-head">findRelation()：自由變數設 1，讀出非零的 c</div>
+                <pre class="code">/* 解 Ac = 0：獨立回傳 0；相依回傳 1，並在 c[] 放一組非零解（第一個自由變數設 1） */
+int findRelation(int n, int k, Frac V[][MAXK], Frac c[]) {
+  Frac a[MAXN][MAXK];
+  int pc[MAXK], isPivot[MAXK] = {0};
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; k; j++) a[i][j] = V[i][j];
+  int r = rref(n, k, a, pc);
+  if (r == k) return 0;                        /* 每一行都有 pivot：只有 c = 0，線性獨立 */
+  for (int t = 0; t &lt; r; t++) isPivot[pc[t]] = 1;
+  int f = 0;
+  while (isPivot[f]) f++;                      /* 第一個自由變數 */
+  for (int j = 0; j &lt; k; j++) c[j] = mk(0, 1); /* 其他自由變數設 0 */
+  c[f] = mk(1, 1);                             /* 自由變數 c_f = 1 */
+  for (int t = 0; t &lt; r; t++) c[pc[t]] = fneg(a[t][f]);   /* 第 t 列：c_p + a[t][f]·c_f = 0 */
+  return 1;
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>下面的動畫可以輸入 2～4 個向量（可用分數），一步一步化簡；相依時會解出非零的 c、寫出關係式並驗算。ℝ<sup>2</sup>、ℝ<sup>3</sup> 的向量會畫在右邊，最後畫出 span 是直線、平面還是整個空間。向量含參數 k 時會切換成下一節的行列式做法。</p>
+        </div>
+        <div class="viz" data-viz="li-checker"></div>
+      </section>
+
+      <section id="quick-rules">
+        <h2>一眼看出相依的情況</h2>
+        <div class="panel prose">
+          <p>是非題、選擇題常常不用算，先檢查這幾種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>結論</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>含零向量</td><td>一定相依</td><td>1·0 + 0·v<sub>2</sub> + ⋯ = 0 是非零解</td></tr>
+                <tr><td>向量個數 &gt; 空間維度（例如 ℝ<sup>3</sup> 中 4 個）</td><td>一定相依</td><td>A 是 n×k、k &gt; n，pivot 最多 n 個，一定有自由變數</td></tr>
+                <tr><td>有兩個向量成比例（含重複）</td><td>一定相依</td><td>v<sub>2</sub> = av<sub>1</sub> ⇒ av<sub>1</sub> − v<sub>2</sub> = 0</td></tr>
+                <tr><td>看得出某些向量的和撞在一起</td><td>一定相依</td><td>例如 M<sub>1</sub> + M<sub>2</sub> + M<sub>3</sub> = M<sub>4</sub> + M<sub>5</sub></td></tr>
+                <tr><td>每個向量都有一個「只有它不是 0」的分量</td><td>一定獨立</td><td>看那個分量，係數只能是 0（逐一消去法）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列很好用：例如 (1, 0, 0, 3)、(0, 1, 0, 5)、(0, 0, 1, 7)，第 1、2、3 分量各自只有一個向量不是 0，係數一個一個被逼成 0。臺大考過的矩陣空間題（<a class="q-link" href="#q-ntu-114-math-7">例題</a>）就要這樣快速判斷；它的 (C) 選項是反例：五個 3×2 矩陣看起來每個都只有「一條」1，很像標準基底，但前三個（每一列的 1）加起來和後兩個（每一行的 1）加起來都是全 1 矩陣，相依。</p>
+          <h3>子集與超集：傳遞方向</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="li-subset-superset"></div>
+            <figcaption><b>圖 3</b>：T ⊆ S。獨立往小的方向傳（獨立集的子集都獨立），相依往大的方向傳（含相依子集的集合都相依）。反方向都不成立。</figcaption>
+          </figure>
+          <ul>
+            <li><b>獨立集的子集獨立</b>：若子集有非零關係，其他向量的係數補 0，就是整組的非零關係，矛盾。</li>
+            <li><b>相依集的超集相依</b>：同一個理由，關係式補 0 照樣成立。</li>
+            <li><b>反方向不成立</b>：{(1, 0), (0, 0)} 相依，但子集 {(1, 0)} 獨立；{(1, 0), (0, 1)} 獨立，但加入 (1, 1) 就相依。陽明交大考過「u<sub>1</sub>, …, u<sub>n</sub> 相依 ⇒ u<sub>1</sub>, …, u<sub>n−1</sub> 相依」，是錯的（<a class="q-link" href="#q-nycu-110-math-8">例題</a>）。</li>
+          </ul>
+          <h3>加一個向量什麼時候還獨立</h3>
+          <p>{v<sub>1</sub>, …, v<sub>k</sub>} 獨立時，加入 w：</p>
+          <pre class="formula">{v1, …, vk, w} 獨立  ⇔  w ∉ span{v1, …, vk}</pre>
+          <p>(⇐) 設 c<sub>1</sub>v<sub>1</sub> + ⋯ + c<sub>k</sub>v<sub>k</sub> + dw = 0。若 d ≠ 0，w 就能寫成 v 們的組合，矛盾；所以 d = 0，剩下的式子由 v 們獨立得到 c<sub>i</sub> = 0。(⇒) 若 w 在 span 裡，w − Σ a<sub>i</sub>v<sub>i</sub> = 0 是非零關係。這就是「把獨立集擴充成基底」每一步在做的事（<a href="basis-dimension.html#extend-basis">把線性獨立集擴充成基底</a>），也是常考的證明題（<a class="q-link" href="#q-la-linear-independence-12">例題</a>）。</p>
+          <h3>獨立 vs 生成</h3>
+          <p>獨立是「不多餘」，生成是「夠用」，兩者互不保證：生成集可能有多餘的向量（{(1, 0), (0, 1), (1, 1)} 生成 ℝ<sup>2</sup> 但相依），獨立集也可能不夠（{(1, 0, 0)} 獨立但只生成一條線）。在 n 維空間中，獨立集最多 n 個、生成集最少 n 個，剛好 n 個時兩個條件等價（<a class="q-link" href="#q-ncu-115-math-2">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="parameter">
+        <h2>帶參數的題目：求使向量相依的 k</h2>
+        <div class="panel prose">
+          <h3>方陣：解 det A(k) = 0</h3>
+          <p>n 個 ℝ<sup>n</sup> 向量含參數 k 時，相依 ⇔ det A(k) = 0。把行列式展開成 k 的多項式，解方程式即可。<b>不要先化簡</b>：化簡時如果除以含 k 的式子（例如除以 k − 1），就默默假設了 k ≠ 1，很容易漏掉答案。</p>
+          <p><b>例子</b>：v<sub>1</sub> = (1, 1, k)、v<sub>2</sub> = (1, k, 1)、v<sub>3</sub> = (k, 1, 1)，求使它們相依的 k。</p>
+          <pre class="formula">        | 1  1  k |
+det A = | 1  k  1 | = 1·(k − 1) − 1·(1 − k) + k·(1 − k²)
+        | k  1  1 |
+      = −k³ + 3k − 2 = −(k − 1)²(k + 2)</pre>
+          <p>det = 0 ⇔ <b>k = 1 或 k = −2</b>。代回去找關係：</p>
+          <ul>
+            <li>k = 1：三個向量都是 (1, 1, 1)，v<sub>1</sub> = v<sub>2</sub> = v<sub>3</sub>，rank 只有 1（兩重根對應「掉了 2 維」）。</li>
+            <li>k = −2：v<sub>1</sub> + v<sub>2</sub> + v<sub>3</sub> = (0, 0, 0)，rank 2，三個向量落在平面 x + y + z = 0 上。</li>
+          </ul>
+          <p>其他 k 值 det ≠ 0，三個向量獨立，而且是 ℝ<sup>3</sup> 的基底。找有理根的技巧：整係數多項式的有理根一定是 ±(常數項的因數)/(領導係數的因數)，−k<sup>3</sup> + 3k − 2 的候選只有 ±1、±2，試一下就找到。</p>
+          <h3>非方陣：化簡時分情況</h3>
+          <p>k 個 ℝ<sup>n</sup> 向量、k &lt; n 時不能算行列式，只能化簡。原則是：<b>要除以含 k 的式子之前，先把「它等於 0」的情況拆出來另外討論</b>。也可以用「所有 k×k 子行列式都是 0 ⇔ rank &lt; k」來找候選值，再代回去驗證。完整的含參數 rank 討論在 <a href="rank-nullity.html#parameter">含參數矩陣的 rank 討論</a>。</p>
+          <p><b>例子</b>：v<sub>1</sub> = (1, 1, 0, 1)、v<sub>2</sub> = (0, 1, 1, 2)、v<sub>3</sub> = (1, k, 1, 3)。v<sub>1</sub>、v<sub>2</sub> 不平行，所以相依 ⇔ v<sub>3</sub> = av<sub>1</sub> + bv<sub>2</sub>。看第 1 分量 a = 1、第 3 分量 b = 1，代回去 v<sub>3</sub> − v<sub>1</sub> − v<sub>2</sub> = (0, k − 2, 0, 0)，所以只有 <b>k = 2</b> 時相依（v<sub>3</sub> = v<sub>1</sub> + v<sub>2</sub>），其他 k 都獨立。用化簡做也一樣：消到最後第 3 行剩下含 k − 2 的位置，k = 2 和 k ≠ 2 要分開寫（<a class="q-link" href="#q-la-linear-independence-11">例題</a>）。</p>
+          <h3>線性組合的參數題</h3>
+          <p>「求 k 使 b 是 v<sub>1</sub>、v<sub>2</sub> 的線性組合」是另一種常見問法，等價於 [v<sub>1</sub> v<sub>2</sub> | b] 的 rank 不增加。b 是 ℝ<sup>3</sup> 向量、v<sub>1</sub>、v<sub>2</sub> 獨立時，就是 det[v<sub>1</sub> v<sub>2</sub> b] = 0（三個向量相依）。（<a class="q-link" href="#q-nycu-114-math-6">例題</a>）</p>
+          <details class="code-fold">
+            <summary>看程式碼：detPoly() / rationalRoots()：含 k 的行列式與有理根</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="detPoly">
+                <div class="code-head">detPoly()：第一列餘因子展開，算出 det A(k)</div>
+                <pre class="code">/* det A(k)：n = 2 直接 ad − bc；n = 3 沿第一列餘因子展開，正負號 + − + */
+Poly detPoly(int n, Poly M[][3]) {
+  if (n == 2) return psub(pmul(M[0][0], M[1][1]), pmul(M[0][1], M[1][0]));
+  Poly det = pzero();
+  for (int j = 0; j &lt; 3; j++) {
+    int c1 = j == 0 ? 1 : 0, c2 = j == 2 ? 1 : 2;           /* 刪掉第 1 列、第 j 行後剩下的兩行 */
+    Poly minor = psub(pmul(M[1][c1], M[2][c2]), pmul(M[1][c2], M[2][c1]));
+    Poly term = pmul(M[0][j], minor);
+    det = (j % 2 == 0) ? padd(det, term) : psub(det, term);  /* 餘因子正負號 (−1)^(1+j) */
+  }
+  return det;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="rationalRoots">
+                <div class="code-head">rationalRoots()：有理根定理＋綜合除法</div>
+                <pre class="code">/* 有理根定理：先把係數通分成整數，根 = ±(常數項因數)/(領導係數因數)；回傳根的個數 */
+int rationalRoots(Poly p, Frac roots[], int mult[]) {
+  int d = pdeg(p), cnt = 0;
+  if (d &lt;= 0) return 0;                        /* 常數：det ≡ 0（永遠相依）或 ≠ 0（永遠獨立） */
+  while (pdeg(p) &gt; 0 &amp;&amp; isZero(p.c[0])) {      /* k = 0 是根：先除掉 k */
+    for (int i = 0; i + 1 &lt; MAXD; i++) p.c[i] = p.c[i + 1];
+    p.c[MAXD - 1] = mk(0, 1);
+    if (cnt == 0 || !isZero(roots[cnt - 1])) { roots[cnt] = mk(0, 1); mult[cnt++] = 0; }
+    mult[cnt - 1]++;
+  }
+  d = pdeg(p);
+  long long L = 1;
+  for (int i = 0; i &lt;= d; i++) L = L / gcdll(L, p.c[i].d) * p.c[i].d;   /* 分母的最小公倍數 */
+  long long a0 = llabs(p.c[0].n * (L / p.c[0].d)), ad = llabs(p.c[d].n * (L / p.c[d].d));
+  for (long long q = 1; q &lt;= ad; q++) {
+    if (ad % q) continue;
+    for (long long s = 1; s &lt;= a0; s++) {
+      if (a0 % s) continue;
+      for (int sg = 1; sg &gt;= -1; sg -= 2) {
+        Frac x = mk(sg * s, q);
+        int dup = 0;
+        for (int t = 0; t &lt; cnt; t++) if (roots[t].n == x.n &amp;&amp; roots[t].d == x.d) dup = 1;
+        if (dup || !isZero(peval(p, x))) continue;
+        int m = 0;
+        while (pdeg(p) &gt; 0 &amp;&amp; isZero(peval(p, x))) {           /* 綜合除法除掉 (k − x)，數重根 */
+          Poly qt = pzero();
+          Frac carry = mk(0, 1);
+          for (int i = pdeg(p); i &gt;= 1; i--) { carry = fadd(p.c[i], fmul(carry, x)); qt.c[i - 1] = carry; }
+          p = qt;
+          m++;
+        }
+        roots[cnt] = x;
+        mult[cnt++] = m;
+      }
+    }
+  }
+  return cnt;
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>padd、psub、pmul、peval 是多項式的加、減、乘與代值（Horner 法），pdeg 回傳次數。上面的動畫按「k：(1,1,k)…」就是這個例子；「k：無理根」的 det = k(k<sup>2</sup> − 2) 只有一個有理根 0，另外兩個根 ±√2 要用公式解；「k：恆相依」因為 v<sub>2</sub> = kv<sub>1</sub>，det ≡ 0。</p>
+        </div>
+      </section>
+
+      <section id="other-spaces">
+        <h2>多項式與矩陣空間：轉成座標向量</h2>
+        <div class="panel prose">
+          <p>多項式、矩陣也是向量，定義完全一樣：c<sub>1</sub>p<sub>1</sub> + ⋯ + c<sub>k</sub>p<sub>k</sub> = 0（零多項式／零矩陣）只有零解。實際計算時，對一組固定的基底取<b>座標向量</b>，問題就搬回 ℝ<sup>n</sup>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>空間</th><th>座標怎麼取</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>P<sub>n</sub>（次數 ≤ n）</td><td>係數 (a<sub>0</sub>, a<sub>1</sub>, …, a<sub>n</sub>)</td><td>3 − x + 2x<sup>2</sup> → (3, −1, 2)</td></tr>
+                <tr><td>M<sub>m×n</sub></td><td>mn 格依序排成一列</td><td>[[1, 2], [3, 4]] → (1, 2, 3, 4)</td></tr>
+                <tr><td>2×2 對稱矩陣</td><td>(a, b, d)，對應 [[a, b], [b, d]]</td><td>3 維，不是 4 維</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>為什麼可以：取座標 x ↦ [x]<sub>B</sub> 是一對一、保持線性組合的對應，所以 Σ c<sub>i</sub>p<sub>i</sub> = 0 ⇔ Σ c<sub>i</sub>[p<sub>i</sub>]<sub>B</sub> = 0，<b>獨立性完全一樣</b>（座標的詳細說明見 <a href="basis-dimension.html#coordinates">座標表示的唯一性</a>）。</p>
+          <h3>例子：P<sub>2</sub></h3>
+          <ul>
+            <li>{1 + x, x + 2x<sup>2</sup>, 3 + x<sup>2</sup>}：座標 (1, 1, 0)、(0, 1, 2)、(3, 0, 1)，排成行的 det = 7 ≠ 0，<b>獨立</b>。</li>
+            <li>{1 + x<sup>2</sup>, x − x<sup>2</sup>, 1 + x}：(1 + x<sup>2</sup>) + (x − x<sup>2</sup>) = 1 + x，<b>相依</b>。</li>
+            <li>P<sub>2</sub> 中任意 4 個多項式：P<sub>2</sub> 是 3 維，一定相依，不用算。</li>
+          </ul>
+          <h3>例子：矩陣空間</h3>
+          <p>2×2 對稱矩陣 [[1, 1], [1, 1]]、[[1, 1], [1, 0]]、[[−2, −2], [−2, 1]]：座標 (1, 1, 1)、(1, 1, 0)、(−2, −2, 1)，三個都有 a = b，第 1、2 分量永遠相同，rank ≤ 2，相依，所以不是 3 維對稱矩陣空間的基底（<a class="q-link" href="#q-ccu-112-math-1-e">例題</a>）。多項式的挑基底題（<a class="q-link" href="#q-ccu-114-math-2">例題</a>）、判斷多項式在不在 span 裡（<a class="q-link" href="#q-ccu-115-math-3">例題</a>）都是同一套：先寫座標，再排成行化簡。</p>
+          <p>小提醒：寫座標時<b>每個向量都要用同一組基底、同樣的順序</b>，缺的次數補 0。例如 P<sub>3</sub> 中 x<sup>3</sup> + 2 要寫成 (2, 0, 0, 1)，不能寫成 (2, 1)。</p>
+        </div>
+      </section>
+
+      <section id="functions">
+        <h2>函數空間：Wronskian 與代值法</h2>
+        <div class="panel prose">
+          <p>函數 f<sub>1</sub>, …, f<sub>n</sub>（定義在區間 I 上）線性獨立，意思是：若 c<sub>1</sub>f<sub>1</sub>(x) + ⋯ + c<sub>n</sub>f<sub>n</sub>(x) = 0 <b>對 I 上每個 x 都成立</b>，則所有 c<sub>i</sub> = 0。「= 0」是<b>恆等於零函數</b>，不是只在某個點等於 0。</p>
+          <h3>證明相依：找恆等式</h3>
+          <p>相依要找出一組固定的係數，讓組合對所有 x 都是 0，常用三角或指數恆等式：</p>
+          <ul>
+            <li>{1, sin<sup>2</sup>x, cos<sup>2</sup>x}：1 − sin<sup>2</sup>x − cos<sup>2</sup>x ≡ 0，<b>相依</b>。</li>
+            <li>{1, sin<sup>2</sup>x, cos 2x}：cos 2x = 1 − 2sin<sup>2</sup>x，<b>相依</b>。</li>
+            <li>{e<sup>x</sup>, e<sup>−x</sup>, cosh x}：cosh x = (e<sup>x</sup> + e<sup>−x</sup>)/2，<b>相依</b>。</li>
+          </ul>
+          <p>反過來問「g 在不在 span{f<sub>1</sub>, f<sub>2</sub>} 裡」也是同樣的想法：span{cos<sup>2</sup>x, sin<sup>2</sup>x} 裡的函數 a cos<sup>2</sup>x + b sin<sup>2</sup>x 都是有界的，所以無界的 1 + x<sup>2</sup> 不可能在裡面（<a class="q-link" href="#q-nycu-114-math-6">例題</a>）。</p>
+          <h3>證明獨立 1：Wronskian</h3>
+          <p>f<sub>1</sub>, …, f<sub>n</sub> 可微 n − 1 次時，定義 <span class="term">Wronskian<small>（朗斯基行列式）</small></span>：</p>
+          <pre class="formula">                  | f1         f2         ...   fn         |
+W(f1, ..., fn) =  | f1'        f2'        ...   fn'        |
+                  | ...                                    |
+                  | f1^(n-1)   f2^(n-1)   ...   fn^(n-1)   |</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>若存在某一點 x<sub>0</sub> 使 W(x<sub>0</sub>) ≠ 0，則 f<sub>1</sub>, …, f<sub>n</sub> 線性獨立。</b>反之<b>不成立</b>：W ≡ 0 不代表相依。</p></div>
+          <p><b>證明</b>：若 Σ c<sub>i</sub>f<sub>i</sub>(x) ≡ 0，對 x 微分 0, 1, …, n − 1 次，每條都對所有 x 成立。在 x = x<sub>0</sub> 寫成矩陣就是 W 矩陣 × c = 0；W(x<sub>0</sub>) ≠ 0 表示這個矩陣可逆，所以 c = 0。</p>
+          <p><b>例子</b>：{e<sup>x</sup>, e<sup>2x</sup>, e<sup>3x</sup>}：</p>
+          <pre class="formula">    | e^x   e^2x    e^3x  |             | 1  1  1 |
+W = | e^x   2e^2x   3e^3x | = e^(6x) *  | 1  2  3 | = 2e^(6x), 永遠 ≠ 0  →  獨立
+    | e^x   4e^2x   9e^3x |             | 1  4  9 |</pre>
+          <p>每一行提出 e<sup>x</sup>、e<sup>2x</sup>、e<sup>3x</sup> 後剩下 Vandermonde 行列式 (2 − 1)(3 − 1)(3 − 2) = 2。一般地，指數 e<sup>a<sub>1</sub>x</sup>, …, e<sup>a<sub>n</sub>x</sup> 在 a<sub>i</sub> 互不相同時一定獨立。</p>
+          <h3>反例：W ≡ 0 卻獨立</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="li-wronskian"></div>
+            <figcaption><b>圖 4</b>：f(x) = x<sup>2</sup>、g(x) = x|x|。x ≥ 0 時 g = f（兩條重合），x &lt; 0 時 g = −f。在每一個點附近，g 都是 f 的倍數，所以 W(x) = fg′ − f′g 處處為 0；但整條實數線上，g = cf 要 c = 1（看 x &gt; 0）又要 c = −1（看 x &lt; 0），不可能，所以 f、g 獨立。</figcaption>
+          </figure>
+          <p>計算：x ≥ 0 時 g = x<sup>2</sup>、g′ = 2x，W = x<sup>2</sup>·2x − 2x·x<sup>2</sup> = 0；x &lt; 0 時 g = −x<sup>2</sup>、g′ = −2x，W = x<sup>2</sup>(−2x) − 2x(−x<sup>2</sup>) = 0。g 在 x = 0 可微（g′(0) = 0），所以 W 在整條線上都有定義而且都是 0。（<a class="q-link" href="#q-la-linear-independence-10">例題</a>）</p>
+          <p>補充：如果 f<sub>1</sub>, …, f<sub>n</sub> 都是<b>同一個</b> n 階線性齊次微分方程（係數連續）的解，Wronskian 只有「恆為 0」或「處處不為 0」兩種情況，而且相依 ⇔ W ≡ 0。上面的 x<sup>2</sup>、x|x| 不是這種情況，所以不矛盾。這個結果在 Systems of Linear Differential Equations 線性微分方程組（籌備中）會用到。</p>
+          <h3>證明獨立 2：代值法</h3>
+          <p>不想微分時，挑 n 個點 x<sub>1</sub>, …, x<sub>n</sub> 代進 Σ c<sub>j</sub>f<sub>j</sub>(x) = 0，得到 n 條方程式。若矩陣 [f<sub>j</sub>(x<sub>i</sub>)] 可逆，c 只能是 0，<b>獨立</b>。</p>
+          <p>例：{1, x, sin x}：代 x = 0, π/2, π 得矩陣 [[1, 0, 0], [1, π/2, 1], [1, π, 0]]，det = −π ≠ 0，獨立。<b>注意方向</b>：代值得到的矩陣奇異，只代表點挑得不好，<b>不能</b>推出相依（例如 {x, x<sup>2</sup>} 代 x = 0 和任何一點 a，矩陣 [[0, 0], [a, a<sup>2</sup>]] 的第一列全是 0，一定奇異，但 x、x<sup>2</sup> 是獨立的）。代值法和 Wronskian 一樣，只能用來證明獨立；相依要找恆等式。（<a class="q-link" href="#q-la-linear-independence-06">例題</a>）</p>
+        </div>
+      </section>
+
+      <section id="transformations">
+        <h2>變換題：{u + v, v + w, w + u} 與線性變換</h2>
+        <div class="panel prose">
+          <h3>新向量是舊向量的組合：看係數矩陣</h3>
+          <p>已知 {u, v, w} 線性獨立，問 {u + v, v + w, w + u} 是否獨立。設 a(u + v) + b(v + w) + c(w + u) = 0，按 u、v、w 整理：</p>
+          <pre class="formula">(a + c)u + (a + b)v + (b + c)w = 0
+u, v, w 獨立  ⇒  a + c = 0,  a + b = 0,  b + c = 0</pre>
+          <p>這是 3 個未知數的齊次方程組，係數矩陣（每一行是一個新向量用 u、v、w 表示的係數）：</p>
+          <pre class="formula">     u+v  v+w  w+u
+    [ 1    0    1 ]   ← u 的係數
+C = [ 1    1    0 ]   ← v 的係數        det C = 2 ≠ 0  →  只有 a = b = c = 0，獨立
+    [ 0    1    1 ]   ← w 的係數</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 若 {u<sub>1</sub>, …, u<sub>n</sub>} 獨立，且新向量 [w<sub>1</sub> ⋯ w<sub>m</sub>] = [u<sub>1</sub> ⋯ u<sub>n</sub>] C（C 的第 j 行是 w<sub>j</sub> 的係數），則 <b>w<sub>1</sub>, …, w<sub>m</sub> 獨立 ⇔ C 的行獨立</b>（m = n 時 ⇔ det C ≠ 0）。</p></div>
+          <p>理由：Σ a<sub>j</sub>w<sub>j</sub> = [u<sub>1</sub> ⋯ u<sub>n</sub>](Ca)，又 u 們獨立，所以 Σ a<sub>j</sub>w<sub>j</sub> = 0 ⇔ Ca = 0。問題完全變成 C 的行獨立不獨立，<b>和 u、v、w 本身是什麼向量無關</b>。</p>
+          <ul>
+            <li>{u − v, v − w, w − u}：三個加起來是 0，相依（C 的 det = 0）。</li>
+            <li>{u + av, v + aw, w + au}：det C = 1 + a<sup>3</sup>，實數中只有 a = −1 相依（<a class="q-link" href="#q-la-linear-independence-08">例題</a>）。</li>
+          </ul>
+          <p>動畫可以直接用：把 C 的三行 (1, 1, 0)、(0, 1, 1)、(1, 0, 1) 輸入，看它們獨立不獨立。</p>
+          <h3>線性變換什麼時候保持獨立</h3>
+          <p>T：V → W 是線性變換，{v<sub>1</sub>, …, v<sub>k</sub>} ⊆ V。</p>
+          <ul>
+            <li><b>{T(v<sub>i</sub>)} 獨立 ⇒ {v<sub>i</sub>} 獨立</b>（永遠成立）：若 Σ c<sub>i</sub>v<sub>i</sub> = 0，套 T 得 Σ c<sub>i</sub>T(v<sub>i</sub>) = T(0) = 0，所以 c = 0。</li>
+            <li><b>{v<sub>i</sub>} 獨立 ⇒ {T(v<sub>i</sub>)} 獨立</b>：<b>不一定</b>，T = 0 就是反例。它成立 ⇔ T 在 span{v<sub>i</sub>} 上是 <span class="term">One-to-one<small>（一對一）</small></span>；所以 <b>T 一對一（N(T) = {0}）時，T 把每一組獨立集都送到獨立集</b>。證明：Σ c<sub>i</sub>T(v<sub>i</sub>) = 0 ⇒ T(Σ c<sub>i</sub>v<sub>i</sub>) = 0 ⇒ Σ c<sub>i</sub>v<sub>i</sub> ∈ N(T) = {0} ⇒ c = 0。</li>
+            <li>矩陣版：A 是 m×n，A 的行獨立（N(A) = {0}）時，ℝ<sup>n</sup> 中任何獨立集 {x<sub>i</sub>} 的像 {Ax<sub>i</sub>} 都獨立；A 是可逆方陣時當然也成立（<a class="q-link" href="#q-la-linear-independence-09">例題</a>）。線性變換的完整內容在 Linear Transformations 線性變換（籌備中）。</li>
+          </ul>
+          <h3>證明題的固定開頭</h3>
+          <p>「證明某組向量獨立」幾乎都這樣寫：<b>設 c<sub>1</sub>x<sub>1</sub> + ⋯ + c<sub>k</sub>x<sub>k</sub> = 0，想辦法推出每個 c<sub>i</sub> = 0</b>。手段通常是套一個線性變換（乘 A、乘 A − λI、取內積）把某些項消掉。最經典的是「相異特徵值的特徵向量線性獨立」：用 (A − λ<sub>k</sub>I) 消去最後一項再歸納，完整證明在 <a href="../eigenvalues/eigenvalues-eigenvectors.html#independence">相異特徵值的特徵向量線性獨立</a>（<a class="q-link" href="#q-nycu-110-math-10-c">例題</a>）。兩兩正交的非零向量一定獨立也是同一招：對 Σ c<sub>i</sub>v<sub>i</sub> = 0 兩邊和 v<sub>j</sub> 取內積，得 c<sub>j</sub>‖v<sub>j</sub>‖<sup>2</sup> = 0。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>判斷 ℝ<sup>n</sup> 向量是否獨立／是否為基底</td><td>很常考</td><td>先看個數 vs 維度、零向量、成比例；k = n 算 det；否則排成行化簡數 pivot</td><td><a class="q-link" href="#q-ncu-110-math-38">例題</a> <a class="q-link" href="#q-ntu-114-math-7">例題</a> <a class="q-link" href="#q-la-linear-independence-01">例題</a></td></tr>
+                <tr><td>多項式、矩陣空間的獨立</td><td>很常考</td><td>取座標向量（同一組基底、補 0）→ 排成行化簡或算 det；注意對稱矩陣空間只有 3 維</td><td><a class="q-link" href="#q-ntu-114-math-7">例題</a> <a class="q-link" href="#q-ccu-112-math-1-e">例題</a> <a class="q-link" href="#q-ccu-114-math-2">例題</a> <a class="q-link" href="#q-la-linear-independence-07">例題</a></td></tr>
+                <tr><td>找出相依關係、還原行</td><td>常考</td><td>排成行 → RREF → 自由變數設 1 讀出 c；非 pivot 行的數字就是組合係數，列運算不改變行關係</td><td><a class="q-link" href="#q-ncu-113-math-3">例題</a> <a class="q-link" href="#q-ncu-114-math-9">例題</a> <a class="q-link" href="#q-ccu-110-math-2">例題</a> <a class="q-link" href="#q-la-linear-independence-04">例題</a></td></tr>
+                <tr><td>b 在不在 span 裡</td><td>常考</td><td>解 [A | b]，增廣行有 pivot 就不在；函數空間用有界性、恆等式</td><td><a class="q-link" href="#q-ccu-115-math-3">例題</a> <a class="q-link" href="#q-nycu-114-math-6">例題</a></td></tr>
+                <tr><td>求使向量相依的 k</td><td>常考</td><td>方陣：det A(k) = 0 因式分解，代回去求關係；非方陣：化簡時除以含 k 的數前先分情況</td><td><a class="q-link" href="#q-nycu-114-math-6">例題</a> <a class="q-link" href="#q-la-linear-independence-03">例題</a> <a class="q-link" href="#q-la-linear-independence-05">例題</a> <a class="q-link" href="#q-la-linear-independence-11">例題</a></td></tr>
+                <tr><td>獨立／相依的觀念是非</td><td>常考</td><td>子集傳獨立、超集傳相依；相依只要「某一個」是組合；生成 ≠ 獨立</td><td><a class="q-link" href="#q-nycu-110-math-8">例題</a> <a class="q-link" href="#q-ncu-115-math-2">例題</a> <a class="q-link" href="#q-la-linear-independence-02">例題</a></td></tr>
+                <tr><td>變換題 {u + v, …}、線性變換</td><td>偶爾</td><td>寫出係數矩陣 C，新向量獨立 ⇔ det C ≠ 0；T 一對一才保持獨立</td><td><a class="q-link" href="#q-nycu-110-math-10-c">例題</a> <a class="q-link" href="#q-la-linear-independence-08">例題</a> <a class="q-link" href="#q-la-linear-independence-09">例題</a></td></tr>
+                <tr><td>函數空間：Wronskian、恆等式</td><td>偶爾</td><td>證獨立：某點 W ≠ 0 或代值矩陣可逆；證相依：找恆等式；W ≡ 0 不能下結論</td><td><a class="q-link" href="#q-nycu-114-math-6">例題</a> <a class="q-link" href="#q-la-linear-independence-06">例題</a> <a class="q-link" href="#q-la-linear-independence-10">例題</a></td></tr>
+                <tr><td>獨立性的證明</td><td>偶爾</td><td>設 Σ c<sub>i</sub>x<sub>i</sub> = 0，套線性變換或內積消項，推出 c<sub>i</sub> = 0</td><td><a class="q-link" href="#q-nycu-110-math-10-c">例題</a> <a class="q-link" href="#q-la-linear-independence-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 相依 = 每個向量都是其他向量的組合</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要「某一個」是；而且只有係數不為 0 的向量才能被解出來</span> <a class="q-link" href="#q-la-linear-independence-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 整組相依，拿掉一個還是相依</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相依只往超集傳，獨立只往子集傳；{(1, 0), (0, 0)} 相依但 {(1, 0)} 獨立</span> <a class="q-link" href="#q-nycu-110-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三個向量兩兩不平行就獨立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩兩不平行只保證任兩個獨立，三個可能共面，要算 det 或 rank</span> <a class="q-link" href="#q-la-linear-independence-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把向量排成列化簡，從 RREF 讀出組合係數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 排成列只看得出相依與否；要讀出關係就排成行，行關係在列運算下不變</span> <a class="q-link" href="#q-ncu-113-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 求 k 時先化簡，直接除以 k − 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 方陣直接算 det(k) 因式分解；非方陣要先把除數 = 0 的情況拆出來</span> <a class="q-link" href="#q-la-linear-independence-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 生成整個空間的集合就是獨立的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 生成和獨立互不保證，只有個數剛好等於維度時才等價</span> <a class="q-link" href="#q-ncu-115-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多項式寫座標時漏掉缺的次數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個多項式都要對同一組基底、同樣順序寫，缺的次數補 0</span> <a class="q-link" href="#q-ntu-114-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> u、v、w 獨立，所以 {u − v, v − w, w − u} 也獨立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 新向量的獨立性由係數矩陣決定，這組三個相加是 0，相依</span> <a class="q-link" href="#q-la-linear-independence-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 線性變換一定把獨立集送到獨立集</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 T 一對一；反方向「像獨立 ⇒ 原來獨立」才永遠成立</span> <a class="q-link" href="#q-la-linear-independence-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Wronskian 處處為 0 就相依</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有「某點 W ≠ 0 ⇒ 獨立」這個方向；x<sup>2</sup>、x|x| 的 W ≡ 0 但獨立</span> <a class="q-link" href="#q-la-linear-independence-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 函數代幾個點得到奇異矩陣，就是相依</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 代值只能證獨立；相依要找出對所有 x 都成立的恆等式</span> <a class="q-link" href="#q-la-linear-independence-06">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="linear-independence"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=896f7455"></script>
+  <script src="../../../assets/js/viz-core.js?v=896f7455"></script>
+  <script src="../../../assets/js/viz/linear-algebra/linear-independence.js?v=896f7455"></script>
+</body>
+</html>
