@@ -11,9 +11,9 @@
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 18 個 | Silberschatz《Operating System Concepts》 |
+| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 19 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 13 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 14 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 16 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -91,6 +91,7 @@
 | Gaussian Elimination（高斯消去法與列梯形） | 自己輸入增廣矩陣（可用分數），逐步列運算化成 RREF，判斷唯一解／無限多解／無解並寫出通解 |
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
+| Vector Spaces and Subspaces（向量空間與子空間） | 子空間檢查器：從 21 個集合（ℝ²、ℝ³、M₂ₓ₂、P₂ 中由條件定義）挑一個，逐步檢查零向量、加法封閉、純量乘法封閉（或一步檢查 c·u+v），失敗時停在具體反例，ℝ² 時畫出集合與向量 |
 | Linear Independence（線性獨立） | 輸入 2～4 個向量（可用分數，精確計算），逐步化簡解 Ac=0，相依時解出非零係數並寫出關係式，ℝ²／ℝ³ 時畫出向量與 span；向量含參數 k 時算出 det(k) 並因式分解，解出使向量相依的 k 值 |
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
@@ -101,6 +102,7 @@
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
 | Diagonalization（對角化） | 輸入 2×2／3×3 矩陣（可用分數），逐步求特徵值與各特徵空間維度、判斷能否對角化、組出 P 與 D 並驗算 AP = PD，再算 Aᵏ = PDᵏP⁻¹ 並看 k → ∞ 的行為 |
 | Symmetric and Hermitian Matrices（對稱矩陣與譜定理） | 兩個動畫：輸入 2×2／3×3 對稱矩陣，逐步求特徵值與特徵空間、重根時正交化、單位化，組出 Q、Λ 並驗算 QᵀAQ = Λ 與譜分解；2×2 時看單位圓經 Qᵀ、Λ、Q 變成橢圓 |
+| Singular Value Decomposition（奇異值分解） | 兩個動畫：輸入 2×2／2×3／3×2 整數矩陣，逐步算 AᵀA、特徵值與 V、Σ、U＝Av/σ 並補齊 U，驗算 Σσuvᵀ＝A 並讀出四大子空間（整數特徵值時精確到根式）；2×2 時畫出單位圓經 Vᵀ 旋轉、Σ 拉伸、U 旋轉變成橢圓，標出 σ₁、σ₂ |
 | Quadratic Forms and Positive Definite Matrices（二次型與正定矩陣） | 兩個動畫：輸入 2×2／3×3 矩陣（可用分數），依序用 leading minors、pivot（LDLᵀ）、所有 principal minors、特徵值正負、Cholesky 判斷正定性並填出對照表；輸入 ax₁²+bx₁x₂+cx₂²，平分交叉項成矩陣，畫出主軸與 xᵀAx=1（橢圓／雙曲線／平行線） |
 
 ### 計算機組織已完成的主題
@@ -128,6 +130,7 @@
 | 主題 | 互動動畫 |
 |---|---|
 | Interrupts and Dual-Mode Operation（中斷與雙重模式） | 兩個動畫：輸入一串指令或事件（system call、timer、除以零、特權指令…），逐步顯示 mode bit、PC、中斷開關、kernel stack、interrupt vector 與 system call table 的變化（timer 可選是否 context switch）；挑一種指令並切換 user／kernel mode，看特權指令的判斷流程 |
+| System Calls and OS Structures（系統呼叫與作業系統結構） | 兩個動畫：同一個請求（讀磁碟／快取命中／getpid）在 monolithic、layered、microkernel、modules 四種結構下逐步經過的元件，累計模式切換、訊息與 context switch 並排比較；挑一個函式查它屬於哪一類 system call 與 POSIX／Win32 名稱 |
 | Process Concept（行程與行程狀態） | 兩個動畫：輸入事件序列看五狀態／七狀態轉移（非法轉移會標出並說明）；5 種 fork 程式逐輪畫出行程樹並統計輸出次數 |
 | Interprocess Communication（行程間通訊） | 兩個動畫：輸入 BUFFER_SIZE 與 P/C 序列，畫出環狀 bounded buffer 與 in/out 指標，滿或空時卡住等待（可切換 count 版，另有 3P3C 交錯示範 count 的 race）；pipe 三種情境（父寫子讀、忘了關寫端、dup2 接 stdin/stdout），逐步顯示父子的 fd 表與讀寫端引用數 |
 | Threads and Multithreading Models（執行緒與多執行緒模型） | 選擇 many-to-one／one-to-one／many-to-many／two-level，設定 user thread、LWP、CPU 數，看某個 thread 做 blocking system call 時哪些 thread 會跟著卡住、同時有幾個在跑 |

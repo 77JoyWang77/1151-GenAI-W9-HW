@@ -11755,6 +11755,217 @@
       ],
       "answer": "(A)(C)(E)",
       "explanation": "<ul><li>(A) 對：MAP_SHARED 的映射在 fork 後被 child 繼承，兩邊指向同一批實體 frame（不是 copy-on-write）。</li><li>(B) 錯：shm_unlink 只刪掉名字，和刪除已開啟的檔案一樣，已映射的人照常使用，最後一個 unmap 後才釋放。（.work/q12.c 實測：unlink 後 child 寫入 42，parent 讀到 42。）</li><li>(C) 對：共享記憶體物件有名字，任何有權限的行程都能打開，不需要親屬關係。</li><li>(D) 錯：建立後的讀寫就是一般記憶體存取，kernel 不介入，也不負責同步。</li><li>(E) 對：共享的是實體 frame，每個行程的 page table 可以把它放在不同的虛擬位址（fork 出來的 Y 因為複製了 X 的位址空間，位址剛好相同；Z 自己 mmap 就不一定）。所以共享區裡不能存絕對指標，要存相對於起點的 offset。</li></ul>"
+    },
+    {
+      "id": "os-os-structures-01",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "程式設計師在 C 程式裡呼叫下列函式。哪一個本身就是 system call 的包裝，一定會進 kernel？",
+      "choices": [
+        "(A) strlen()",
+        "(B) printf()",
+        "(C) fork()",
+        "(D) malloc()"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>API（應用程式介面）不等於 system call。程式呼叫的是函式庫提供的 API，函式庫再決定要不要、要幾次進 kernel：</p><ul><li>(A) strlen 只是在自己的記憶體裡數字元，完全不進 kernel。</li><li>(B) printf 先在 user space 格式化、放進緩衝區，緩衝滿了或遇到換行（輸出到終端機時）才呼叫 write，所以一次 printf 可能 0 次也可能多次 system call。</li><li>(C) fork 要建立新的 process，需要 kernel 配置 PCB、複製位址空間，libc 的 fork() 就是 system call 的薄包裝，一定進 kernel。</li><li>(D) malloc 在 user space 管理 heap，空間不夠時才呼叫 brk 或 mmap 向 OS 要記憶體。</li></ul>"
+    },
+    {
+      "id": "os-os-structures-02",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<code>ioctl()</code> 屬於 system call 的哪一類？",
+      "choices": [
+        "(A) 行程控制（process control）",
+        "(B) 檔案管理（file management）",
+        "(C) 裝置管理（device management）",
+        "(D) 通訊（communication）"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>ioctl 對裝置下「讀寫以外」的控制命令，例如設定終端機的模式、退出光碟、查詢網卡設定，所以歸<b>裝置管理</b>，Windows 對應的是 DeviceIoControl()。</p><p>容易混淆的是：對裝置讀寫用的也是 read()、write()，和檔案同一套介面（UNIX 把裝置也當成檔案），所以 read／write 同時出現在檔案管理和裝置管理兩類；ioctl 則是裝置專屬的。</p>"
+    },
+    {
+      "id": "os-os-structures-03",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 microkernel 結構，下列敘述何者正確？",
+      "choices": [
+        "(A) device driver 和檔案系統都在 kernel 裡執行，所以比 monolithic 快",
+        "(B) kernel 只保留 IPC、排程、低階記憶體管理等最少功能，檔案系統、driver 以 user space 的 server 執行，彼此靠 message passing 溝通",
+        "(C) Linux 是 microkernel 的代表",
+        "(D) 因為 kernel 很小，所以系統呼叫的成本比 monolithic 低"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>(B) 就是 microkernel 的定義，代表是 Mach、QNX、MINIX 3。</p><ul><li>(A) 錯：driver 在 kernel 裡是 monolithic 的做法；microkernel 把它們搬到 user space。</li><li>(C) 錯：Linux 是 monolithic（加上 loadable modules）。</li><li>(D) 錯：kernel 小不代表快。要用到 server 的服務時，請求和回覆都是訊息，每則訊息要進出 kernel 兩次並複製資料，成本反而比 monolithic 的函式呼叫高。</li></ul>"
+    },
+    {
+      "id": "os-os-structures-04",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）在「policy 與 mechanism 分離」的設計原則下，下列哪些屬於 <b>policy</b>？",
+      "choices": [
+        "(A) timer 硬體能在倒數到 0 時中斷 CPU",
+        "(B) 每個 process 的時間片定為 10 ms",
+        "(C) context switch 時保存、還原暫存器的程式",
+        "(D) 互動型的 process 優先於批次工作"
+      ],
+      "answer": "(B)(D)",
+      "explanation": "<p>mechanism 決定「<b>怎麼做</b>」，policy 決定「<b>做什麼、選誰、多少</b>」。</p><ul><li>(A) timer 能中斷 CPU，是讓 OS 拿回控制權的機制。</li><li>(C) 保存、還原暫存器是切換 process 的機制，不管換給誰都一樣。</li><li>(B)(D) 時間片多長、誰優先，是政策；同一套機制可以搭配不同政策。</li></ul><p>分開的好處是改政策時不必改機制，系統容易修改、能依需求調整（例如同一個 kernel 在伺服器和桌機用不同的排程參數）。</p>"
+    },
+    {
+      "id": "os-os-structures-05",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 microkernel 系統中，檔案系統（file server）與磁碟 driver 都是 user space 的 server。假設：每則訊息從送出到被對方收到，都要「送出時 user → kernel、遞送時 kernel → 對方 user」各一次模式切換；driver 不能直接碰裝置暫存器，每次讀磁碟要再做 1 次 kernel call（進出 kernel 各一次）。應用程式呼叫一次 read()：<br>(1) 資料不在 file server 的快取時，共幾則訊息、幾次模式切換？<br>(2) 資料已在快取時呢？<br>(3) 同樣讀磁碟，monolithic kernel 要幾次模式切換？(1) 是它的幾倍？",
+      "answer": "(1) 4 則訊息、10 次模式切換　(2) 2 則訊息、4 次模式切換　(3) 2 次，(1) 是它的 5 倍",
+      "explanation": "<p><b>(1)</b> 訊息路線：app → file server（請求）→ disk driver（請它讀）→ file server（資料好了）→ app（回覆），共 4 則，每則 2 次模式切換 = 8 次；driver 讀磁碟時的 kernel call 再加 2 次，合計 <b>10 次</b>。每則訊息還會引起一次 context switch（換到收訊息的 process），共 4 次。</p><p><b>(2)</b> file server 自己的快取命中，就不必找 driver：請求、回覆 2 則訊息，<b>4 次</b>模式切換。</p><p><b>(3)</b> monolithic 只有 syscall 進 kernel、回傳時回 user 這 <b>2 次</b>，檔案系統和 driver 之間是 kernel 內的函式呼叫。10 ÷ 2 = <b>5 倍</b>，這就是「microkernel 效能較差」的具體來源；數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-structures-06",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 Linux 的 loadable kernel module（LKM），下列哪些正確？",
+      "choices": [
+        "(A) 模組載入後在 kernel 位址空間執行，kernel 呼叫模組的函式和呼叫自己的函式一樣，不需要 message passing",
+        "(B) 要支援新的檔案系統或 driver，可以在執行中載入模組，不必重新編譯 kernel 或重新開機",
+        "(C) 模組在 user mode 執行，所以模組出錯不會讓 kernel 當掉",
+        "(D) 因此 Linux 常被描述為「monolithic kernel 加上可動態載入的模組」"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<p>loadable modules 結合了兩種結構的優點：像 layered 一樣有清楚的介面（模組要向核心註冊），像 microkernel 一樣核心只放基本功能、其他功能可以加減；但模組在 <b>kernel 位址空間</b>裡直接呼叫，沒有訊息傳遞的成本 (A)(B)。</p><p>(C) 錯：正因為模組在 kernel mode 執行，一個有 bug 的 driver 模組照樣能讓整個 kernel 當掉（kernel panic），這是它和 microkernel 的 user-level server 最大的差別。(D) 對。</p>"
+    },
+    {
+      "id": "os-os-structures-07",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "advanced",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把下列 POSIX 呼叫依「行程控制、檔案管理、裝置管理、資訊維護、通訊、保護」分類，並寫出 Windows（Win32）中功能對應的函式：<br>(1) wait()　(2) shm_open()　(3) umask()　(4) alarm()　(5) lseek()　(6) ioctl()",
+      "answer": "(1) 行程控制，WaitForSingleObject()　(2) 通訊，CreateFileMapping()　(3) 保護，InitializeSecurityDescriptor()　(4) 資訊維護，SetTimer()　(5) 檔案管理，SetFilePointer()　(6) 裝置管理，DeviceIoControl()",
+      "explanation": "<ul><li>(1) wait 等子行程結束、取回狀態，屬行程控制；Windows 用等待任何物件的通用函式 WaitForSingleObject。</li><li>(2) shm_open 建立共享記憶體物件，是 shared memory 型的通訊；Windows 用 CreateFileMapping 建立可共享的映射物件。</li><li>(3) umask 設定新檔案預設要拿掉哪些權限，屬保護；Windows 的權限是 security descriptor。</li><li>(4) alarm 設定多久之後送 SIGALRM，和時間有關的呼叫歸資訊維護（同類還有 getpid、time、sleep）。</li><li>(5) lseek 移動檔案的讀寫位置，屬檔案管理。</li><li>(6) ioctl 是裝置的控制命令。常見的對照表也有寫成 SetConsoleMode（設定主控台模式，是 ioctl 的一種用途）；DeviceIoControl 是一般裝置的對應。</li></ul><p>答案已和頁面上分類工具使用的表逐一比對。</p>"
+    },
+    {
+      "id": "os-os-structures-08",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 trap-and-emulate 實作虛擬機器時，guest OS 的 kernel 實際上在 user mode 執行，它的特權指令會 trap 給 VMM 模擬。早期的 x86 為什麼不能只靠這個方法？",
+      "choices": [
+        "(A) x86 沒有 kernel mode 與 user mode 之分",
+        "(B) x86 有些 sensitive 指令（例如 popf）在 user mode 執行時不會 trap，而是默默地做出不同的結果，VMM 根本不知道它被執行了",
+        "(C) trap 指令在 x86 上是特權指令，guest 無法執行",
+        "(D) x86 沒有 MMU，無法隔離不同的 guest"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>trap-and-emulate 的前提是：所有會影響系統狀態的 <b>sensitive</b> 指令都是特權指令，在 user mode 執行就會 trap。早期 x86 不符合：例如 popf 在 kernel mode 會改中斷旗標，在 user mode 卻只是安靜地忽略那個位元、不 trap，guest kernel 以為自己關了中斷，其實沒有。</p><p>解法有兩種：<b>binary translation</b>（VMM 在執行前掃描 guest kernel 的程式碼，把這類指令換成等效的指令序列）、<b>paravirtualization</b>（修改 guest OS，改用 hypercall 主動請 VMM 處理）。後來 Intel VT-x、AMD-V 在硬體加入新的模式，才讓這類指令也能被攔下。(A)(D) 錯：x86 有 ring 0～3 與分頁 MMU；(C) 錯：trap 指令本來就要在 user mode 能執行。</p>"
+    },
+    {
+      "id": "os-os-structures-09",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "比較 monolithic 與 microkernel 處理一次「資料已在快取」的 4 KB read()。假設：每次模式切換 0.1 μs；每次 context switch 2 μs；資料每複製一次 4 KB 花 1 μs（請求訊息很小，不計複製）。monolithic 只需 2 次模式切換、從 buffer cache 複製到 user 1 次；microkernel 需要請求、回覆 2 則訊息，每則 2 次模式切換、1 次 context switch，回覆時資料由 file server 複製到應用程式 1 次。<br>(1) 兩者每次 read() 各花多少時間？差幾倍？<br>(2) 若每秒有 1000 次這種 read()，microkernel 多花的時間佔一顆 CPU 的百分之幾？每秒 10<sup>5</sup> 次呢？",
+      "answer": "(1) monolithic 1.2 μs、microkernel 5.4 μs，4.5 倍　(2) 每秒 1000 次多 4.2 ms，約 0.42%；每秒 10<sup>5</sup> 次多 0.42 s，約 42%",
+      "explanation": "<p><b>(1)</b> monolithic：2 × 0.1 + 1 × 1 = <b>1.2 μs</b>。microkernel：模式切換 4 × 0.1 = 0.4、context switch 2 × 2 = 4、複製 1，合計 <b>5.4 μs</b>，是 5.4 ÷ 1.2 = <b>4.5 倍</b>。大部分差距來自 context switch，不是模式切換本身。</p><p><b>(2)</b> 每次多 5.4 − 1.2 = 4.2 μs。每秒 1000 次 → 4.2 ms，只佔 1 秒的 0.42%，一般使用感覺不出來；每秒 10<sup>5</sup> 次（高負載的檔案伺服器）→ 0.42 s，等於多花 42% 的 CPU，差距就很明顯。這說明 microkernel 的代價取決於「訊息有多頻繁」，也是 Windows NT 早期把部分服務從 user space 搬回 kernel 的原因。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-os-structures-10",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於虛擬機器與 container，下列哪些正確？",
+      "choices": [
+        "(A) Type 1 hypervisor 直接在硬體上執行，本身就扮演 OS 的角色，例如 VMware ESXi、Xen",
+        "(B) Type 2 hypervisor 借用 host OS 的 driver 與排程，因此效能通常比 Type 1 好",
+        "(C) paravirtualization 的 guest OS 必須修改，改用 hypercall 請 VMM 代為執行特權操作",
+        "(D) container 裡的 process 呼叫 system call 時，直接由 host 的 kernel 處理",
+        "(E) 使用 trap-and-emulate 時，guest 的 user 程式每執行一條指令都要 trap 給 VMM"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：Type 1（bare-metal）hypervisor 直接管理硬體。</li><li>(B) 錯：Type 2（hosted，例如 VirtualBox、VMware Workstation）是 host OS 上的一個程式，guest 的 I/O 要多經過 host OS 一層，效能通常<b>比較差</b>；好處是安裝方便。</li><li>(C) 對：paravirtualization 給 guest 的是「類似但不完全相同」的硬體，guest 要修改，Xen 是代表。</li><li>(D) 對：container 沒有自己的 kernel，所有 container 共用 host kernel，靠 namespace、cgroup 隔離，所以比 VM 輕量。</li><li>(E) 錯：一般指令（加減、讀寫自己的記憶體）直接在 CPU 上執行，只有 guest kernel 的特權指令才 trap，這也是 VM 能接近原生速度的原因。</li></ul>"
+    },
+    {
+      "id": "os-os-structures-11",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 OS 要設計成嚴格的 layered 結構（每一層只能使用比它低的層）。已知各元件的依賴：檔案系統 FS 會用到記憶體管理 MM 與磁碟 driver DRV；MM 換頁時要用 DRV；DRV 等待 I/O 完成時要讓出 CPU，用到 CPU 排程器 SCHED；SCHED 只用硬體。<br>(1) 從最低層（L0 硬體）往上排出各層。<br>(2) 若改成 SCHED 在記憶體不足時要把整個 process 換出到磁碟，因此會用到 MM，還排得出嚴格分層嗎？為什麼？<br>(3) 提出一個修改方式。",
+      "answer": "(1) L0 硬體、L1 SCHED、L2 DRV、L3 MM、L4 FS　(2) 不行：SCHED → MM → DRV → SCHED 形成循環依賴　(3) 把 SCHED 拆成最底層的 dispatcher 與高層的 swapper（或放寬分層、改用模組化設計）",
+      "explanation": "<p><b>(1)</b> 嚴格分層等於把依賴關係做拓撲排序：SCHED 只靠硬體放 L1；DRV 用 SCHED 放 L2；MM 用 DRV 放 L3；FS 用 MM 和 DRV 放 L4，user 程式在最上層。</p><p><b>(2)</b> 排不出來。SCHED 用 MM、MM 用 DRV、DRV 又用 SCHED，三者形成循環，不管怎麼排，總有一層要呼叫比它高的層。這正是 layered 結構最大的困難：<b>很難恰當地定義各層</b>，現實的 OS 元件常常互相需要。</p><p><b>(3)</b> 把 SCHED 拆開：只負責切換 CPU 的 dispatcher 放在 L1（DRV 用它 block），負責換出 process 的 swapper 放在 MM 之上；拆完的依賴沒有環，可以重新分層。另一種做法是不採嚴格分層，改成 monolithic 加模組，元件之間可以互相呼叫，代價是失去「一層一層驗證、除錯」的好處。三種情況都已用拓撲排序程式驗證。</p>"
+    },
+    {
+      "id": "os-os-structures-12",
+      "topics": [
+        "os-structures"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某程式在實體機器上執行需要 2 s。放到虛擬機器裡執行時，guest kernel 一共執行了 4 × 10<sup>6</sup> 次特權指令，其餘指令都直接在 CPU 上執行、沒有額外成本。<br>(1) 用 trap-and-emulate，每次 trap 給 VMM 模擬額外花 1.5 μs，總執行時間是多少？是原生的幾倍？<br>(2) 改用 binary translation，其中 75% 的特權指令事先被換成不需 trap 的等效指令序列，每次只額外花 0.1 μs；其餘 25% 仍需 trap-and-emulate。總時間是多少？",
+      "answer": "(1) 8 s，原生的 4 倍　(2) 3.8 s，原生的 1.9 倍",
+      "explanation": "<p><b>(1)</b> 額外時間 = 4 × 10<sup>6</sup> × 1.5 μs = 6 s，總時間 2 + 6 = <b>8 s</b>，是原生的 <b>4 倍</b>。程式本身只跑 2 s，卻有 6 s 花在進出 VMM，可見特權指令很頻繁時 trap 的成本會主宰效能。</p><p><b>(2)</b> 翻譯掉的 3 × 10<sup>6</sup> 次 × 0.1 μs = 0.3 s；剩下 10<sup>6</sup> 次 × 1.5 μs = 1.5 s；總時間 2 + 0.3 + 1.5 = <b>3.8 s</b>，是原生的 <b>1.9 倍</b>，比 (1) 少了一半以上。這也說明為什麼 VMware 早期會對 guest kernel 做 binary translation，以及後來硬體加入虛擬化支援（減少 trap 次數）的動機。數字已用程式驗算。</p>"
     }
   ]
 }

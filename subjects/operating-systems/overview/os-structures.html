@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System Calls and OS Structures 系統呼叫與作業系統結構 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="system call 分類與 API、policy／mechanism、各種 OS 結構、虛擬機與 container">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=8cca922e">
+  <script src="../../../assets/js/theme.js?v=8cca922e"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="overview" data-chno="1" data-topic="operating-systems/overview/os-structures" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch1 Overview 作業系統概論 › System Calls and OS Structures 系統呼叫與作業系統結構</nav>
+      <div class="topic-head">
+        <h1>System Calls and OS Structures 系統呼叫與作業系統結構<small>OS 提供哪些服務、system call 怎麼分類、kernel 怎麼組織，以及一台機器怎麼同時跑好幾個 OS</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Overview</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">system call 分類</span>
+          <span class="chip">API / POSIX</span>
+          <span class="chip">monolithic / microkernel</span>
+          <span class="chip">loadable module</span>
+          <span class="chip">virtual machine</span>
+        </div>
+      </div>
+
+      <section id="os-services">
+        <h2>作業系統提供哪些服務</h2>
+        <div class="panel prose">
+          <p>上一個主題 <a href="os-basics.html">Interrupts and Dual-Mode Operation 中斷與雙重模式</a>講的是 OS 怎麼靠硬體「守住」系統：中斷、mode bit、特權指令、system call 的 trap 流程與參數傳遞、開機。這一頁換個角度，從「OS 替程式做了什麼」往上看，再往下看「kernel 內部怎麼組織」，最後看「一台機器怎麼同時跑好幾個 OS」。</p>
+          <p>不同的 OS 長得很不一樣，但提供的服務大致相同，可以分成兩群：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-structures-services"></div>
+            <figcaption><b>圖 1</b>：OS 服務的全貌。使用者透過介面、程式透過 system call 使用服務；綠色的服務直接幫使用者，紫色的讓系統本身有效率、安全地運作。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>服務</th><th>內容</th><th>對應的主題</th></tr></thead>
+              <tbody>
+                <tr><td colspan="3"><b>幫使用者（和程式）</b></td></tr>
+                <tr><td>使用者介面</td><td>CLI、GUI、觸控</td><td>下一節</td></tr>
+                <tr><td>程式執行</td><td>把程式載入記憶體、執行、正常或異常結束</td><td><a href="../processes/process-concept.html">Process Concept 行程與行程狀態</a></td></tr>
+                <tr><td>I/O 操作</td><td>程式不能直接碰裝置，由 OS 代勞</td><td><a href="../io-systems/io-systems.html">I/O Hardware and DMA I/O 硬體與 DMA</a></td></tr>
+                <tr><td>檔案系統</td><td>建立、刪除、讀寫、搜尋檔案與目錄，權限管理</td><td><a href="../file-systems/file-system-interface.html">File-System Interface 檔案系統介面與目錄結構</a></td></tr>
+                <tr><td>通訊</td><td>同一台或不同機器上的 process 交換資料：shared memory、message passing</td><td><a href="../processes/ipc.html">Interprocess Communication 行程間通訊</a></td></tr>
+                <tr><td>錯誤偵測</td><td>硬體（記憶體錯誤、斷電）、I/O（讀取失敗）、程式（除以零、非法位址）的錯誤都要偵測並處理</td><td><a href="os-basics.html#interrupt-kinds">中斷、trap 與例外</a></td></tr>
+                <tr><td colspan="3"><b>讓系統本身有效率地運作</b></td></tr>
+                <tr><td>資源配置</td><td>多個 process 同時跑時，分配 CPU、記憶體、檔案、裝置</td><td><a href="../cpu-scheduling/cpu-scheduling.html">CPU Scheduling Algorithms CPU 排程演算法</a></td></tr>
+                <tr><td>記帳／日誌（logging）</td><td>記錄誰用了多少資源，可用來收費或統計</td><td></td></tr>
+                <tr><td>保護與安全</td><td>process 之間互不干擾；使用者要驗證身分才能使用系統</td><td>Protection and Access Matrix 保護與存取矩陣（籌備中）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>kernel、系統程式、應用程式</h3>
+          <p>「OS」這個詞有廣、狹兩種說法。狹義的 OS 就是 <span class="term">Kernel<small>（核心）</small></span>：開機後<b>一直常駐在記憶體、一直在執行（等事件）</b>的那個程式 <a class="q-link" href="#q-ccu-111-hardware-1-13">例題</a>。廣義的 OS 還包括隨 OS 一起提供的 <span class="term">System Program<small>（系統程式）</small></span>（shell、檔案管理工具、編譯器……）和 <span class="term">Middleware<small>（中介軟體）</small></span>（例如手機 OS 的資料庫、多媒體、圖形框架）。shell 雖然是 OS 附帶的，但它只是一個普通的 user 程式，可以結束、可以換成別的 shell，不屬於 kernel。</p>
+        </div>
+      </section>
+
+      <section id="user-interface">
+        <h2>使用者介面：CLI、GUI 與觸控</h2>
+        <div class="panel prose">
+          <ul>
+            <li><span class="term">Command-Line Interface<small>（命令列介面，CLI）</small></span>：使用者打字下指令，由 <span class="term">Command Interpreter<small>（命令直譯器）</small></span>讀進來執行。UNIX 上的 command interpreter 叫 <b>shell</b>（bash、zsh），它是 user space 的程式，不在 kernel 裡。</li>
+            <li><span class="term">Graphical User Interface<small>（圖形介面，GUI）</small></span>：視窗、圖示、滑鼠，例如 Windows、macOS 的 Aqua、Linux 的 GNOME／KDE。</li>
+            <li><b>觸控介面</b>：手機、平板用手勢操作，沒有實體鍵盤滑鼠。</li>
+          </ul>
+          <h3>shell 怎麼實作指令</h3>
+          <p>shell 有兩種做法：</p>
+          <ol>
+            <li><b>內建指令</b>：指令的程式碼寫在 shell 裡（例如 <code>cd</code>，因為要改的是 shell 自己的工作目錄，不能交給別的 process）。</li>
+            <li><b>外部程式</b>：大部分指令（例如 <code>rm file.txt</code>）shell 根本不懂意思，只是找到名為 <code>rm</code> 的執行檔，用 fork、exec 建立 process 執行它，把 <code>file.txt</code> 當參數傳過去（流程見 <a href="../processes/process-concept.html#process-creation">建立行程：fork、exec、wait</a>）。好處是加新指令只要放一個新的執行檔，不用改 shell。</li>
+          </ol>
+          <p>不管哪一種介面，最後都是透過 system call 請 kernel 做事；介面只是「使用者怎麼表達需求」的不同。</p>
+        </div>
+      </section>
+
+      <section id="api">
+        <h2>API 與 System-Call Interface</h2>
+        <div class="panel prose">
+          <p>system call 本身的進入流程（編號放 rax、trap、查 system call table、參數用暫存器／記憶體區塊／stack 傳）在<a href="os-basics.html#system-call">System Call：進 kernel 的合法入口</a>講過，這裡只看程式設計師這一端。</p>
+          <p>程式設計師幾乎不會直接下 trap 指令，而是呼叫 <span class="term">Application Programming Interface<small>（應用程式介面，API）</small></span>。最常見的三套：</p>
+          <ul>
+            <li><b>POSIX API</b>：UNIX、Linux、macOS 共通的標準，C 程式透過 <b>libc</b>（C 函式庫）使用，例如 <code>open()</code>、<code>read()</code>、<code>fork()</code>。</li>
+            <li><b>Windows API</b>（Win32）：例如 <code>CreateFile()</code>、<code>ReadFile()</code>、<code>CreateProcess()</code>。</li>
+            <li><b>Java API</b>：在 Java Virtual Machine 上執行，JVM 再去呼叫底層 OS 的 API。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-structures-api"></div>
+            <figcaption><b>圖 2</b>：一次 <code>open()</code>。程式呼叫的是 API；libc 把它變成編號 2 的 system call，由 kernel 裡的 system-call interface 查表找到 <code>sys_open()</code>。程式只認得 API，不需要知道編號或 trap 怎麼做。</figcaption>
+          </figure>
+          <p>kernel 這一端的入口叫 <span class="term">System-Call Interface<small>（系統呼叫介面）</small></span>：它維護一張以編號為索引的表，收到 trap 後用編號找到服務函式、呼叫它、把結果（和錯誤碼）傳回去。呼叫者完全不需要知道 system call 怎麼實作，只要照 API 的規定呼叫、看回傳值，這就是一種黑箱的抽象。</p>
+          <h3>為什麼要多一層 API</h3>
+          <ul>
+            <li><b>可移植性</b>：只用 POSIX API 寫的程式，可以在任何支援 POSIX 的系統上重新編譯執行；system call 的編號、參數慣例每個 OS、每種 CPU 都不一樣。</li>
+            <li><b>比較好用</b>：真正的 system call 往往比較細瑣，API 可以把幾個 system call 包成一個好用的函式，或在 user space 先做緩衝。</li>
+          </ul>
+          <h3>API 函式和 system call 不是一對一</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>API 函式</th><th>進 kernel 幾次</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td><code>read()</code>、<code>fork()</code></td><td>1 次</td><td>libc 的薄包裝，幾乎直接對應一個 system call</td></tr>
+                <tr><td><code>printf()</code></td><td>0 次或多次</td><td>先在 user space 格式化、緩衝，滿了或換行時才 <code>write()</code></td></tr>
+                <tr><td><code>malloc()</code></td><td>通常 0 次</td><td>在 user space 管理 heap，不夠時才 <code>brk()</code>／<code>mmap()</code></td></tr>
+                <tr><td><code>strlen()</code>、<code>abs()</code></td><td>0 次</td><td>純計算，不需要任何特權</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以「呼叫一個 API 函式就是一次 system call」是錯的 <a class="q-link" href="#q-os-os-structures-01">例題</a>。和 API 相對的是 <span class="term">Application Binary Interface<small>（應用程式二進位介面，ABI）</small></span>：規定編譯好的機器碼層級怎麼傳參數、system call 編號、資料型態的大小。同一份原始碼在不同 OS 上要重新編譯，就是因為 ABI 和 system call 都不同。</p>
+        </div>
+      </section>
+
+      <section id="syscall-types">
+        <h2>System Call 的六大類</h2>
+        <div class="panel prose">
+          <p>依「替 process 管理什麼資源」，system call 可以分成六類。考題常給一個函式問屬於哪一類，或給一類問 POSIX 與 Windows 各叫什麼：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>類別</th><th>做什麼</th><th>POSIX（UNIX）</th><th>Windows</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Process Control<small>（行程控制）</small></span></td><td>建立、結束、等待 process；載入執行程式；配置、釋放記憶體；除錯（傾印記憶體、單步執行）</td><td>fork()、exec()、exit()、wait()、kill()</td><td>CreateProcess()、ExitProcess()、WaitForSingleObject()、TerminateProcess()</td></tr>
+                <tr><td><span class="term">File Management<small>（檔案管理）</small></span></td><td>建立、刪除、開關、讀寫、移動位置、取得或設定屬性</td><td>open()、read()、write()、close()、lseek()、unlink()</td><td>CreateFile()、ReadFile()、WriteFile()、CloseHandle()、SetFilePointer()、DeleteFile()</td></tr>
+                <tr><td><span class="term">Device Management<small>（裝置管理）</small></span></td><td>要求、釋放裝置；讀寫；控制命令</td><td>ioctl()、read()、write()</td><td>DeviceIoControl()、ReadConsole()、WriteConsole()</td></tr>
+                <tr><td><span class="term">Information Maintenance<small>（資訊維護）</small></span></td><td>取得或設定時間、日期、系統資料、process 屬性</td><td>getpid()、alarm()、sleep()</td><td>GetCurrentProcessId()、SetTimer()、Sleep()</td></tr>
+                <tr><td><span class="term">Communication<small>（通訊）</small></span></td><td>建立連線、收送訊息；建立、映射共享記憶體</td><td>pipe()、shm_open()、shmget()、mmap()</td><td>CreatePipe()、CreateFileMapping()、MapViewOfFile()</td></tr>
+                <tr><td><span class="term">Protection<small>（保護）</small></span></td><td>取得或設定檔案、資源的存取權限</td><td>chmod()、umask()、chown()</td><td>SetFileSecurity()、InitializeSecurityDescriptor()、SetSecurityDescriptorGroup()</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個容易分錯的地方：</p>
+          <ul>
+            <li><b>裝置和檔案合併</b>：很多 OS（UNIX 最典型）把 I/O 裝置當成特殊的檔案，開關、讀寫都用同一組 <code>open()</code>、<code>read()</code>、<code>write()</code>，因為兩者的 system call 本來就很像 <a class="q-link" href="#q-ncku-113-hardware-2">例題</a>。所以 read／write 同時出現在檔案和裝置兩類；<code>ioctl()</code> 才是裝置專屬的控制命令 <a class="q-link" href="#q-os-os-structures-02">例題</a>。裝置介面的分類（block、character、network）見<a href="../io-systems/io-systems.html#app-interface">應用程式看到的 I/O 介面</a>。</li>
+            <li><b>配置記憶體</b>（brk）歸在行程控制，不是另外一類。</li>
+            <li><b>kill()</b> 名稱像「殺掉」，實際上是送 signal；最常見的用途是終止 process，所以歸行程控制，signal 本身也是一種通知（<a href="../processes/ipc.html#signals">Signal：非同步的通知</a>）。</li>
+            <li><b>mmap()</b> 放在通訊（建立共享記憶體），但它也是一般的記憶體映射工具；考題通常依共享記憶體歸類。</li>
+            <li><b>alarm()、sleep()</b> 和時間有關，歸資訊維護，不是行程控制。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：分類表與 classify()（節錄）</summary>
+            <div class="code-block">
+              <div class="code-head">SysEntry 表與查表函式</div>
+              <pre class="code">enum Cat { PROC, FILEM, DEV, INFO, COMM, PROT, LIB };
+typedef struct { const char *name; enum Cat cat; const char *posix; const char *win32; } SysEntry;
+const SysEntry TABLE[] = {
+  { "fork",     PROC,  "fork()",       "CreateProcess()" },
+  { "open",     FILEM, "open()",       "CreateFile()" },
+  { "ioctl",    DEV,   "ioctl()",      "DeviceIoControl()" },
+  { "getpid",   INFO,  "getpid()",     "GetCurrentProcessId()" },
+  { "pipe",     COMM,  "pipe()",       "CreatePipe()" },
+  { "chmod",    PROT,  "chmod()",      "SetFileSecurity()" },
+  { "printf",   LIB,   "printf()",     "（C 函式庫，內部呼叫 write）" },
+};
+
+const SysEntry *classify(const char *name) {
+  for (int i = 0; i &lt; NTABLE; i++)          /* 依名稱查表 */
+    if (strcmp(TABLE[i].name, name) == 0)
+      return &amp;TABLE[i];
+  return NULL;                               /* 查不到：不在表中 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的工具可以從清單挑一個函式，或直接輸入名稱，看它屬於哪一類、POSIX 與 Win32 各叫什麼；「隨機測驗」和「常考的 9 個」會先停在題目，想好再按下一步看答案。表裡也收了三個常被誤認為 system call 的 C 函式庫函式。</p>
+        </div>
+        <div class="viz" data-viz="os-structures-classify"></div>
+      </section>
+
+      <section id="system-programs">
+        <h2>系統程式、Linker 與 Loader</h2>
+        <div class="panel prose">
+          <p>大多數使用者看到的「OS」其實是系統程式，不是 system call。它們是一般的 user 程式，只是隨 OS 一起提供：</p>
+          <ul>
+            <li><b>檔案管理</b>：建立、刪除、複製、列出檔案（cp、ls、檔案總管）。</li>
+            <li><b>狀態資訊</b>：日期時間、剩餘空間、效能、日誌（date、df、top）；有些系統用 registry 存設定。</li>
+            <li><b>檔案修改</b>：文字編輯器、搜尋與轉換工具（vi、grep、sed）。</li>
+            <li><b>程式語言支援</b>：compiler、assembler、debugger、直譯器。</li>
+            <li><b>程式載入與執行</b>：linker、loader。</li>
+            <li><b>通訊</b>：瀏覽器、電子郵件、遠端登入、檔案傳輸。</li>
+            <li><b>背景服務</b>：開機後一直在背景跑的 <span class="term">Daemon<small>（常駐服務，Windows 叫 service）</small></span>，例如網路服務、排程工作、印表機佇列。</li>
+          </ul>
+          <h3>從原始碼到執行</h3>
+          <ol>
+            <li>compiler 把每個 <code>.c</code> 編成 <span class="term">Relocatable Object File<small>（可重定位目的檔）</small></span>：位址還沒定，可以放在記憶體任何位置。</li>
+            <li><span class="term">Linker<small>（連結器）</small></span>把多個目的檔和函式庫合成一個執行檔，解決跨檔案的函式、變數引用。</li>
+            <li>使用者執行它時（例如在 shell 打 <code>./main</code>，shell 會 fork 再 exec），<span class="term">Loader<small>（載入器）</small></span>把執行檔載入記憶體，必要時調整位址（relocation），再交給 CPU 執行。</li>
+          </ol>
+          <p>執行檔有固定的格式：Linux 用 <b>ELF</b>、Windows 用 <b>PE</b>、macOS 用 <b>Mach-O</b>，這也是編譯好的程式不能直接拿到別的 OS 執行的原因之一。Linux kernel 裡有一串「執行檔格式 handler」（binfmt），exec 時<b>逐一詢問</b>每個 handler 認不認得這個檔案（ELF 看開頭的 <code>0x7f 'E' 'L' 'F'</code>，script 看 <code>#!</code>），直到有人接手；新的格式可以用模組加進這串列表 <a class="q-link" href="#q-nycu-111-hardware-10">例題</a>。程式碼放在後面的 <a href="#modules">Loadable Kernel Modules</a>。</p>
+          <p>靜態連結、dynamic loading（呼叫到才載入，不需要 OS 支援）與 dynamic linking（stub、共享函式庫，需要 OS 支援）的比較在 <a href="../main-memory/contiguous-allocation.html#loading-linking">動態載入與動態連結</a>，這裡不重複 <a class="q-link" href="#q-nycu-115-hardware-1">例題</a>。共享函式庫要能被載入到每個 process 的不同位址，所以編譯成 <b>position-independent code</b>（位置無關程式碼）：指令裡不寫死絕對位址，改用 PC-relative 定址（見計組的 <a href="../../computer-organization/instructions/addressing-modes.html#mips-modes">定址模式</a>）。只用暫存器、立即值的指令，以及 <code>INT 0x80</code> 這種用中斷編號跳到 kernel 的指令，本來就和程式放在哪裡無關 <a class="q-link" href="#q-nycu-113-hardware-2">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="policy-mechanism">
+        <h2>設計原則：Policy 與 Mechanism 分離</h2>
+        <div class="panel prose">
+          <p>設計 OS 時，最重要的原則之一是把 <span class="term">Mechanism<small>（機制）</small></span>和 <span class="term">Policy<small>（政策）</small></span>分開：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話：<b>mechanism 決定「怎麼做」，policy 決定「做什麼」</b>（選誰、給多少、多久）。</p></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>例子</th><th>Mechanism</th><th>Policy</th></tr></thead>
+              <tbody>
+                <tr><td>CPU 保護</td><td>timer 能在時間到時中斷 CPU</td><td>每個 process 的時間片多長</td></tr>
+                <tr><td>CPU 排程</td><td>把一個 process 從 ready queue 拿出來、做 context switch</td><td>挑哪一個：FCFS、priority、RR……</td></tr>
+                <tr><td>分頁替換</td><td>把一頁寫回磁碟、讀入新的一頁</td><td>挑哪一頁換出：FIFO、LRU……</td></tr>
+                <tr><td>檔案權限</td><td>每次存取都檢查權限位元</td><td>誰可以讀寫哪個檔案</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>政策會隨時間、場合改變（伺服器要 throughput、桌機要回應快），如果機制和政策綁在一起，每換一次政策就得改底層程式。分開之後，改政策只要換一個參數或一小段程式，機制不用動，所以分離的目的是 <b>系統容易修改</b>、<b>能彈性符合不同需求</b> <a class="q-link" href="#q-ncu-113-hardware-15">例題</a> <a class="q-link" href="#q-ncu-114-hardware-17">例題</a>；它本身不是為了提高效能、利用率或回應速度，那些是某個政策才會追求的目標。下面的程式中，<code>dispatch()</code> 是機制，只負責「把選中的 process 拿出來」；選誰由傳進來的函式指標決定，FCFS 選出 P1、P3、P2，換成 priority 就變成 P2、P3、P1，dispatch 一行都不用改 <a class="q-link" href="#q-os-os-structures-04">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dispatch() 與兩種政策</summary>
+            <div class="code-block">
+              <div class="code-head">Policy 函式指標、fcfsPolicy()、priorityPolicy()、dispatch()</div>
+              <pre class="code">typedef struct { int pid, priority, arrival; } Task;
+typedef int (*Policy)(const Task *q, int n);   /* 政策：決定「選誰」 */
+
+int fcfsPolicy(const Task *q, int n) {           /* 最早到的先 */
+  int best = 0;
+  for (int i = 1; i &lt; n; i++)
+    if (q[i].arrival &lt; q[best].arrival) best = i;
+  return best;
+}
+
+int priorityPolicy(const Task *q, int n) {       /* 數字小的優先權高 */
+  int best = 0;
+  for (int i = 1; i &lt; n; i++)
+    if (q[i].priority &lt; q[best].priority) best = i;
+  return best;
+}
+
+int dispatch(Task *q, int *n, Policy pick) {     /* 機制：「怎麼換」，不管選誰 */
+  int k = pick(q, *n);                           /* 問政策要選哪一個 */
+  int pid = q[k].pid;
+  q[k] = q[--*n];                                /* 從 ready queue 移除 */
+  return pid;                                    /* 接著做 context switch（省略） */
+}</pre>
+            </div>
+          </details>
+          <p>microkernel 把這個原則推到極致：kernel 只提供最基本的機制，政策都交給 user space 的 server；Windows、macOS 則把機制和政策都做進系統，讓所有程式看起來一致。</p>
+        </div>
+      </section>
+
+      <section id="monolithic">
+        <h2>Simple 與 Monolithic 結構</h2>
+        <div class="panel prose">
+          <p>OS 是很大的程式，怎麼切成元件、元件之間怎麼溝通，叫做 OS 的<b>結構</b>。下面幾種結構依歷史順序介紹，每一種都在解決前一種的問題。</p>
+          <h3>Simple 結構：MS-DOS</h3>
+          <p>早期的 MS-DOS 為了塞進很小的記憶體，沒有清楚的模組劃分，應用程式可以<b>直接</b>呼叫 BIOS 的 driver、直接寫裝置。加上它跑的 Intel 8088 沒有 dual mode（見 <a href="os-basics.html#dual-mode">雙重模式與 Mode Bit</a>），一個程式出錯就能讓整台機器當掉。</p>
+          <h3>Monolithic 結構：UNIX、Linux</h3>
+          <p><span class="term">Monolithic Kernel<small>（單體式核心）</small></span>把檔案系統、CPU 排程、記憶體管理、driver 全部編成<b>一個大程式</b>，跑在同一個 kernel 位址空間。傳統 UNIX 就分成兩大塊：kernel（system-call interface 以下、硬體以上的全部功能）和系統程式。Linux 也是 monolithic，再加上可動態載入的模組（後面會講）<a class="q-link" href="#q-ccu-113-hardware-1-3">例題</a>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>優點</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td><b>快</b>：元件之間是普通的函式呼叫，一次 system call 只有進、出 kernel 兩次模式切換</td><td><b>難實作、難擴充</b>：所有東西擠在一起，改一處可能牽動很多地方</td></tr>
+                <tr><td>元件可以直接共用 kernel 的資料結構</td><td><b>可靠度差</b>：任何一個元件（例如一個 driver）有 bug，都可能讓整個 kernel 當掉</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>monolithic 是考題「把子系統放在哪一層」的基準：記憶體管理、排程、driver 都在 kernel 層；標準 I/O 函式庫（stdio）則是 user space 的 library，在 system-call interface 之上 <a class="q-link" href="#q-ntu-110-hardware-1">例題</a>。</p>
+          <h3>kernel 裡的資料結構：intrusive linked list</h3>
+          <p>monolithic kernel 的效能來自很多細節，串列就是一例。一般的串列是「節點另外配置，節點裡放一個指向資料的指標」；Linux kernel 改用 <span class="term">Intrusive Linked List<small>（侵入式串列）</small></span>：把 link 直接嵌在物件裡（Linux 的 <code>struct list_head</code>），走訪時用 <code>container_of</code> 從 link 的位址減掉固定位移，算回物件開頭。記憶體上的好處 <a class="q-link" href="#q-ntu-113-hardware-11">例題</a>：</p>
+          <ul>
+            <li><b>少一次配置</b>：插入時不用另外配置節點，kernel 裡配置記憶體可能失敗、不能睡眠，少一次配置就少一個失敗點。</li>
+            <li><b>少一層間接存取、cache 區域性好</b>：拿到 link 就等於拿到物件，link 和資料通常在同一條 cache line。</li>
+            <li><b>一個物件可以同時在多條串列</b>：嵌入多個 link 即可（例如一個 task 同時在 run queue 和等待佇列）；已有物件指標時，雙向的 list_head 可以 O(1) 把自己拿掉。</li>
+          </ul>
+          <p>串列本身的操作見資料結構的 <a href="../../data-structures/lists/singly-linked-list.html">Singly Linked List 單向鏈結串列</a>。下面的程式中，links 在 item 裡的位移是 8 bytes，container_of 就是把 link 的位址減 8。</p>
+          <details class="code-fold">
+            <summary>看程式碼：intrusive list 與 container_of</summary>
+            <div class="code-block">
+              <div class="code-head">list、item、container_of、sumList()</div>
+              <pre class="code">typedef struct list { struct list *next; } list;
+typedef struct item { int val; list links; } item;
+
+#define container_of(ptr, type, member) ((type *)((char *)(ptr) - offsetof(type, member)))
+
+int sumList(list *head) {
+  int s = 0;
+  for (list *p = head-&gt;next; p; p = p-&gt;next)
+    s += container_of(p, item, links)-&gt;val;      /* 由 link 的位址減回物件開頭 */
+  return s;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="layered">
+        <h2>Layered：分層結構</h2>
+        <div class="panel prose">
+          <p><span class="term">Layered Approach<small>（分層法）</small></span>把 OS 切成好幾層：最底層 L0 是硬體，最上層是使用者介面，<b>每一層只能使用比它低的層</b>提供的服務，並把自己的資料結構與實作藏起來，只露出介面給上一層。</p>
+          <ul>
+            <li><b>優點：容易建構與除錯</b>。先把 L1 寫好、測好，它只用到硬體；再寫 L2，L2 出錯時，因為 L1 已經驗證過，錯一定在 L2。一層一層往上，驗證也容易。</li>
+            <li><b>缺點 1：很難恰當地定義各層</b>。這是最主要的困難 <a class="q-link" href="#q-ncku-113-hardware-1-3">例題</a>：例如 backing store（換頁用的磁碟）的 driver 等 I/O 時要讓 CPU 排程器把自己 block，所以 driver 要在排程器之上；但排程器在記憶體不夠時可能要把 process 換出到 backing store，又需要 driver。元件互相需要時，就排不出嚴格的上下關係 <a class="q-link" href="#q-os-os-structures-11">例題</a>。</li>
+            <li><b>缺點 2：效能較差</b>。一個請求要一層一層往下轉，每層都要檢查參數、傳遞資料，層數越多負擔越大。</li>
+          </ul>
+          <p>所以純粹的分層系統很少見，現代 OS 只在局部採用分層的想法（例如網路協定堆疊、檔案系統的 VFS 層）。注意考題有時把 Linux 稱為「layered」，指的是 user 程式、system library、kernel、硬體這種粗略的上下關係，不是本節這種嚴格的多層設計。</p>
+        </div>
+      </section>
+
+      <section id="microkernel">
+        <h2>Microkernel：微核心</h2>
+        <div class="panel prose">
+          <p>monolithic 越長越大，1980 年代卡內基美隆大學開發的 <b>Mach</b> 提出另一種想法：<span class="term">Microkernel<small>（微核心）</small></span>只保留<b>一定要在 kernel 裡做的最少功能</b>，通常是行程間通訊（IPC）、CPU 排程、低階記憶體管理；檔案系統、device driver、網路協定這些服務都搬到 user space，各自是一個 <b>server</b>（user process）。應用程式要讀檔，就送訊息給 file server，由 microkernel 轉送。代表系統有 Mach、QNX（車用、嵌入式常見）、MINIX 3、seL4。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-structures-microkernel"></div>
+            <figcaption><b>圖 3</b>：microkernel 結構。file server、device driver 都在 user mode；應用程式和 server 之間不能直接呼叫，只能透過 microkernel 傳訊息（虛線）。</figcaption>
+          </figure>
+          <p>所以「microkernel 的 driver 放在哪裡？」答案是 kernel 之上的 user space（系統服務層），不在 kernel 裡 <a class="q-link" href="#q-ntu-110-hardware-1">例題</a> <a class="q-link" href="#q-os-os-structures-03">例題</a>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>優點</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>容易擴充</td><td>加新服務只要在 user space 多跑一個 server，不用改 kernel</td></tr>
+                <tr><td>容易移植</td><td>和硬體相關的部分集中在很小的 kernel，換一種 CPU 只要改它</td></tr>
+                <tr><td>可靠、安全</td><td>大部分程式碼在 user mode 執行：driver 當掉只是一個 process 結束，可以重新啟動，kernel 不受影響；kernel 小，也比較能完整驗證（seL4 甚至有正式證明）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>代價：訊息傳遞的效能</h3>
+          <p>monolithic 讀一次檔只要進、出 kernel 各一次。microkernel 卻要：應用程式送訊息給 file server（送出要進 kernel、遞送給 file server 要回 user），file server 沒有資料時再送訊息給 driver、driver 回覆、file server 再回覆應用程式。每則訊息都伴隨兩次模式切換、一次 context switch，還要在不同位址空間之間<b>複製訊息內容</b>。同樣讀一次磁碟，microkernel 要 4 則訊息、8 次模式切換，是 monolithic 的 4 倍 <a class="q-link" href="#q-os-os-structures-05">例題</a> <a class="q-link" href="#q-os-os-structures-09">例題</a>。</p>
+          <p>這也是為什麼 Windows NT 早期是 microkernel 風格，後來為了效能把圖形等服務搬回 kernel，變成比較接近 monolithic 的設計。</p>
+          <details class="code-fold">
+            <summary>看程式碼：三種結構下一次 read() 的成本</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Monolithic"><div class="code-head">monoRead()：kernel 內部都是函式呼叫</div><pre class="code">typedef struct { int modeSwitch, msgs, calls, ctxSwitch; } Cost;
+
+void trapIn(Cost *c)  { c-&gt;modeSwitch++; }      /* user → kernel */
+void trapOut(Cost *c) { c-&gt;modeSwitch++; }      /* kernel → user */
+
+void monoDriver(Cost *c) { c-&gt;calls++; }         /* 對磁碟控制器下命令 */
+void monoFs(Cost *c, int cached) {
+  c-&gt;calls++;                                    /* 檔案系統：先查 buffer cache */
+  if (!cached) monoDriver(c);                    /* 沒命中才叫 driver */
+}
+Cost monoRead(int cached) {
+  Cost c = { 0, 0, 0, 0 };
+  trapIn(&amp;c);                                    /* syscall 進 kernel */
+  c.calls++;                                     /* system-call interface → sys_read */
+  monoFs(&amp;c, cached);
+  trapOut(&amp;c);                                   /* 回傳，回 user */
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="Layered"><div class="code-head">layeredRead()：一層一層往下</div><pre class="code">/* layered：L5 使用者、L4 檔案系統、L3 I/O 緩衝、L2 記憶體、L1 CPU 排程、L0 硬體 */
+#define TOP 5
+Cost layeredRead(int target) {                   /* target：最低要用到哪一層 */
+  Cost c = { 0, 0, 0, 0 };
+  trapIn(&amp;c);
+  for (int k = TOP - 1; k &gt;= target &amp;&amp; k &gt;= 1; k--)
+    c.calls++;                                   /* 每層只能呼叫下一層：一層一層往下 */
+  trapOut(&amp;c);
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="Microkernel"><div class="code-head">sendMsg()、microRead()：每則訊息進出 kernel 兩次</div><pre class="code">void sendMsg(Cost *c) {
+  c-&gt;modeSwitch += 2;                            /* 送出：user → kernel；遞送：kernel → 對方 user */
+  c-&gt;msgs++;
+  c-&gt;ctxSwitch++;                                /* 換到接收的那個 process 執行 */
+}
+
+Cost microRead(int cached) {
+  Cost c = { 0, 0, 0, 0 };
+  sendMsg(&amp;c);                                   /* app → file server：請求 */
+  if (!cached) {
+    sendMsg(&amp;c);                                 /* file server → disk driver */
+    sendMsg(&amp;c);                                 /* disk driver → file server：資料好了 */
+  }
+  sendMsg(&amp;c);                                   /* file server → app：回覆 */
+  return c;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz-compare">
+        <h2>動手操作：同一個請求走不同結構</h2>
+        <div class="panel prose">
+          <p>選一種請求（讀磁碟、快取命中、getpid），再按結構的按鈕，動畫會逐步畫出請求經過哪些元件，右側累計四種成本：</p>
+          <ul>
+            <li><b>模式切換</b>：user ↔ kernel 的切換次數。</li>
+            <li><b>訊息</b>：microkernel 中 process 之間的訊息則數。</li>
+            <li><b>層間呼叫</b>：kernel 裡元件（或層）之間的函式呼叫次數。</li>
+            <li><b>context switch</b>：因為訊息遞送而換到另一個 process 執行的次數。</li>
+          </ul>
+          <p>等待磁碟的時間三種結構都一樣，不計入。layered 用 6 層：L5 使用者程式、L4 檔案系統、L3 I/O 緩衝與裝置管理、L2 記憶體管理、L1 CPU 排程（PCB 在這層）、L0 硬體。最後按「並排比較」看四種結構的總數。</p>
+        </div>
+        <div class="viz" data-viz="os-structures-compare"></div>
+      </section>
+
+      <section id="modules">
+        <h2>Loadable Kernel Modules：可載入模組</h2>
+        <div class="panel prose">
+          <p>現在最常見的做法是 <span class="term">Loadable Kernel Module<small>（可載入核心模組，LKM）</small></span>：kernel 只有一個核心（core），其他功能寫成模組，<b>開機時或執行中</b>需要才動態連結進 kernel <a class="q-link" href="#q-ncku-113-hardware-1-5">例題</a>。Linux、Solaris、macOS、Windows 都這樣做。Linux 用 <code>insmod</code>／<code>modprobe</code> 載入、<code>rmmod</code> 卸載；module 要被明確要求才會卸載，kernel 不會自己把它丟掉 <a class="q-link" href="#q-nycu-111-hardware-10">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-structures-modules"></div>
+            <figcaption><b>圖 4</b>：核心加上模組。排程類別、檔案系統、driver、執行檔格式等都可以是模組；插上去之後就在 kernel 位址空間裡，和核心直接互相呼叫。</figcaption>
+          </figure>
+          <p>它同時借用了前面兩種結構的優點：</p>
+          <ul>
+            <li><b>像 layered</b>：每個模組有定義好、受保護的介面（例如 driver 要提供 open、read、write 等函式），但比 layered 有彈性：任何模組都可以呼叫任何其他模組，不受上下層限制。</li>
+            <li><b>像 microkernel</b>：核心只放基本功能，其他功能可以加減；但模組<b>不需要訊息傳遞</b>，在 kernel 裡直接函式呼叫，所以效能和 monolithic 一樣（動畫中 Modules 的成本和 Monolithic 完全相同）。</li>
+          </ul>
+          <p>反過來說，模組在 kernel mode 執行，一個有 bug 的 driver 模組一樣會讓 kernel 當掉，這點和 microkernel 的 user-level server 不同 <a class="q-link" href="#q-os-os-structures-06">例題</a>。下面的程式模擬 Linux 的執行檔格式表：載入 script 模組前，<code>#!</code> 開頭的檔案沒有人認得（ENOEXEC）；<code>registerFormat()</code> 之後 exec 逐一嘗試就能找到它；<code>rmmod</code> 呼叫 <code>unregisterFormat()</code> 後又認不得。</p>
+          <details class="code-fold">
+            <summary>看程式碼：執行檔格式的註冊與 exec</summary>
+            <div class="code-block">
+              <div class="code-head">BinFmt、registerFormat()、unregisterFormat()、execBinary()</div>
+              <pre class="code">typedef struct BinFmt {
+  const char *name;
+  int (*load)(const unsigned char *head);      /* 認得這種格式就載入並回傳 1 */
+  struct BinFmt *next;
+} BinFmt;
+
+BinFmt *formats = NULL;                          /* kernel 裡的格式串列 */
+
+void registerFormat(BinFmt *f) {                 /* 模組載入（insmod）時呼叫 */
+  f-&gt;next = formats;
+  formats = f;
+}
+
+void unregisterFormat(BinFmt *f) {               /* 模組明確卸載（rmmod）時才呼叫 */
+  for (BinFmt **p = &amp;formats; *p; p = &amp;(*p)-&gt;next)
+    if (*p == f) { *p = f-&gt;next; return; }
+}
+
+const char *execBinary(const unsigned char *head) {
+  for (BinFmt *f = formats; f; f = f-&gt;next)      /* 逐一嘗試每個已註冊的格式 */
+    if (f-&gt;load(head)) return f-&gt;name;
+  return NULL;                                   /* 沒有人認得：-ENOEXEC */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="hybrid">
+        <h2>Hybrid 結構與整理比較</h2>
+        <div class="panel prose">
+          <p>實際的 OS 很少只用一種結構，而是混合起來兼顧效能、安全與好用，稱為 <span class="term">Hybrid System<small>（混合式系統）</small></span>：</p>
+          <ul>
+            <li><b>Linux</b>：monolithic（為了效能，整個 kernel 在同一個位址空間）＋loadable modules（動態加入功能）。</li>
+            <li><b>Windows</b>：大致是 monolithic（同樣為了效能），但保留一些 microkernel 的特徵，例如以 user-mode process 執行的子系統（personalities），並支援動態載入的 kernel 模組。</li>
+            <li><b>macOS、iOS</b>：kernel 叫 <b>XNU</b>（屬於 Darwin），由 <b>Mach microkernel</b> 和 <b>BSD UNIX</b> 組成：Mach 負責記憶體管理、IPC、排程，BSD 提供 POSIX system call、檔案系統與網路；兩者為了效能合在同一個位址空間，並支援 kernel extension（kext）模組。所以「Mac OS X 是 Mach microkernel 和 BSD UNIX 組成的 hybrid 系統」是對的 <a class="q-link" href="#q-ncku-113-hardware-2">例題</a>。</li>
+            <li><b>Android</b>：最底層是修改過的 Linux kernel，上面是硬體抽象層（HAL）、Google 自己的 C 函式庫 Bionic，再上面是 Android Runtime（ART）與應用程式框架；App 用 Java／Kotlin 寫。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>driver、檔案系統在哪</th><th>溝通方式與效能</th><th>可靠度與擴充</th><th>代表</th></tr></thead>
+              <tbody>
+                <tr><td>Simple</td><td>沒有明確劃分，程式可直接碰硬體</td><td>直接呼叫，快</td><td>差：一個程式就能拖垮系統</td><td>MS-DOS</td></tr>
+                <tr><td>Monolithic</td><td>kernel 裡</td><td>函式呼叫，快</td><td>差：一處出錯全部當；難擴充</td><td>傳統 UNIX、Linux</td></tr>
+                <tr><td>Layered</td><td>kernel 裡的某一層</td><td>只能呼叫下一層，層層轉呼叫較慢</td><td>好除錯、好驗證；難定義層次</td><td>THE 系統（教學範例）</td></tr>
+                <tr><td>Microkernel</td><td>user space 的 server</td><td>message passing，模式切換與複製多，慢</td><td>好：server 當掉不影響 kernel；易移植、易擴充</td><td>Mach、QNX、MINIX 3</td></tr>
+                <tr><td>Modules</td><td>kernel 裡，可動態載入</td><td>函式呼叫，快</td><td>易擴充；模組出錯仍會拖垮 kernel</td><td>Linux、Solaris</td></tr>
+                <tr><td>Hybrid</td><td>大多在 kernel 裡</td><td>混合，大多是函式呼叫</td><td>兼顧</td><td>Windows、macOS（XNU）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結構之外，OS 的設計目標也會依環境不同（手機省電、伺服器重 throughput、即時系統重 worst-case），那部分整理在<a href="os-basics.html#design-goals">不同環境的作業系統設計目標</a>。</p>
+        </div>
+      </section>
+
+      <section id="virtual-machines">
+        <h2>Virtual Machine 與 Hypervisor</h2>
+        <div class="panel prose">
+          <p>把「抽象化」再往下推一層：如果 OS 能把一顆 CPU 虛擬成好幾個 process，能不能把<b>整台機器</b>虛擬成好幾台，每一台各跑自己的 OS？這就是 <span class="term">Virtual Machine<small>（虛擬機器，VM）</small></span>：讓同一台實體機器同時執行多個 OS。</p>
+          <ul>
+            <li><b>host</b>：實體的硬體（以及 Type 2 時底下那個 OS）。</li>
+            <li><span class="term">Virtual Machine Manager<small>（虛擬機器管理程式，VMM，又稱 hypervisor）</small></span>：建立、執行 VM，管理各 VM 的資源使用，並保護每個 guest 不被其他 guest 影響。</li>
+            <li><b>guest</b>：跑在 VM 裡的 OS，它以為自己獨佔一台機器。</li>
+          </ul>
+          <p>好處：不同 guest 彼此隔離（一個中毒不影響別人）、可以在同一台機器上開發測試多種 OS、資料中心把很多台低使用率的伺服器合併到少數實體機器（consolidation）、VM 可以整個暫停、複製、搬到另一台機器（live migration），雲端運算就建立在這上面。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="os-structures-vm-stacks"></div>
+            <figcaption><b>圖 5</b>：三種堆疊由下往上看。Type 1 的 hypervisor 直接在硬體上；Type 2 的 hypervisor 是 host OS 上的一個程式；container 沒有 guest kernel，大家共用 host 的 kernel。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>種類</th><th>hypervisor 跑在哪</th><th>例子</th><th>特點</th></tr></thead>
+              <tbody>
+                <tr><td>Type 0</td><td>硬體（韌體）直接切割</td><td>IBM LPAR、Oracle LDOM</td><td>每個 guest 分到專屬的 CPU、記憶體；功能較少</td></tr>
+                <tr><td><span class="term">Type 1 Hypervisor<small>（bare-metal，裸機型）</small></span></td><td>直接在硬體上，本身就像一個 OS</td><td>VMware ESXi、Xen、Microsoft Hyper-V、KVM</td><td>效能好，資料中心與雲端用</td></tr>
+                <tr><td><span class="term">Type 2 Hypervisor<small>（hosted，寄居型）</small></span></td><td>host OS 上的一個應用程式</td><td>VirtualBox、VMware Workstation、Parallels Desktop</td><td>安裝方便；guest 的 I/O 要多經過 host OS，效能較差</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>KVM 是 Linux kernel 的模組，載入後 Linux 本身就成為 hypervisor，一般歸在 Type 1（也有人認為介於兩者之間）。「什麼技術能讓一台機器同時跑多個 OS？」答案就是 VM；network OS、distributed OS 是多台機器合作，方向相反。</p>
+          <h3>其他「虛擬機器」</h3>
+          <ul>
+            <li><b>程式語言的虛擬機</b>：Java Virtual Machine（JVM）、.NET CLR 不虛擬硬體，而是提供一個抽象的執行環境：載入 bytecode、檢查安全性、用直譯或 JIT 編譯執行，還內建 garbage collection 自動回收不用的物件。</li>
+            <li><b>Emulation（模擬）</b>：guest 的 CPU 指令集和 host 不同時（例如在 x86 上跑 ARM 程式），每條指令都要翻譯，速度比 VM 慢很多。</li>
+            <li><b>Sandbox</b>：讓不信任的程式在受控制、權限受限的環境（例如 VM 或 JVM）中執行。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="vm-implementation">
+        <h2>VM 怎麼實作：Trap-and-Emulate、Binary Translation、Paravirtualization</h2>
+        <div class="panel prose">
+          <p>難題在於：guest OS 的 kernel 以為自己在 kernel mode，可以執行特權指令；但真正的 kernel mode 屬於 VMM，不能交給 guest，否則一個 guest 就能控制整台機器。</p>
+          <h3>Trap-and-Emulate</h3>
+          <p>讓 guest 的 kernel 實際上在 <b>user mode</b> 執行，VMM 替每個 guest 記錄一個<b>虛擬的 mode</b>（virtual user mode、virtual kernel mode）：</p>
+          <ol>
+            <li>guest 的一般指令（運算、讀寫自己的記憶體）直接在 CPU 上執行，沒有額外成本。</li>
+            <li>guest kernel 執行特權指令（例如關中斷 cli）時，因為 CPU 實際在 user mode，硬體會 trap（特權指令的檢查見 <a href="os-basics.html#privileged">哪些指令必須是特權指令</a>）。</li>
+            <li>trap 進到 VMM，VMM 看這個 guest 的虛擬 mode：是 virtual kernel mode，就<b>替它模擬</b>這條指令的效果（例如把這個 guest 的「虛擬」中斷旗標關掉），再回到 guest；是 virtual user mode，就照真的機器一樣把例外轉給 guest OS 處理。</li>
+          </ol>
+          <p>代價是每條特權指令都要進出 VMM 一次，guest kernel 的特權指令很頻繁時，效能會明顯變差 <a class="q-link" href="#q-os-os-structures-12">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：trap-and-emulate 模擬 cli</summary>
+            <div class="code-block">
+              <div class="code-head">Vcpu、vmmEmulateCli()、guestCli()</div>
+              <pre class="code">enum Vmode { VUSER, VKERNEL };
+typedef struct { enum Vmode vmode; int ifl; int traps; } Vcpu;
+
+void vmmEmulateCli(Vcpu *v) {
+  if (v-&gt;vmode == VKERNEL) v-&gt;ifl = 0;           /* guest 以為自己在 kernel mode：替它改「虛擬」的 IF */
+  v-&gt;traps++;                                    /* 每次模擬都要進出 VMM 一次 */
+}
+
+void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（實際上 CPU 在 user mode） */
+  vmmEmulateCli(v);                              /* 特權指令在 user mode → trap 給 VMM */
+}</pre>
+            </div>
+          </details>
+          <h3>Binary Translation</h3>
+          <p>trap-and-emulate 的前提是「所有 sensitive 指令都是特權指令、在 user mode 會 trap」。早期 x86 不符合：有些指令（例如 <code>popf</code>）在 user mode 執行時<b>不會 trap</b>，只是默默地做出不同的結果，VMM 根本不知道 <a class="q-link" href="#q-os-os-structures-08">例題</a>。<span class="term">Binary Translation<small>（二進位轉譯）</small></span>的做法：guest 在 virtual user mode 時照樣直接執行；在 virtual kernel mode 時，VMM 先掃描接下來要執行的程式碼，把這類指令換成等效的指令序列再執行，翻譯結果存在快取裡重複使用。VMware 早期就靠這個在 x86 上做虛擬化。</p>
+          <h3>Paravirtualization</h3>
+          <p><span class="term">Paravirtualization<small>（半虛擬化）</small></span>不假裝和真的硬體一模一樣，而是給 guest 一個「類似但不相同」的虛擬硬體，所以 <b>guest OS 必須修改</b>：原本要執行特權指令的地方，改成主動呼叫 VMM 的 <b>hypercall</b>，請 VMM 代為操作硬體。guest 並沒有直接控制硬體；因為 guest 和 VMM 合作，效能好，也不需要 binary translation 就能在舊的 x86 上虛擬化。代表是 Xen。相對地，guest 完全不用修改、看到和真實硬體一樣的介面，叫 <b>full virtualization</b>。</p>
+          <h3>硬體輔助</h3>
+          <p>後來 Intel VT-x、AMD-V 在 CPU 加入給 VMM 用的新模式（權限比 guest 的 kernel mode 更高，見 <a href="os-basics.html#dual-mode">超過兩種模式</a>），guest kernel 可以真的在 kernel mode 跑，需要攔截的事件由硬體直接切到 VMM，trap-and-emulate 和 binary translation 大多不再需要。記憶體方面，硬體提供 nested page table（EPT／NPT）做兩段式位址轉換，代價是 TLB miss 時的走表次數變多，見計組 <a href="../../computer-organization/memory-hierarchy/virtual-memory.html#tlb">TLB 的組織</a>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>guest 要修改嗎</th><th>特權指令怎麼處理</th><th>主要成本</th></tr></thead>
+              <tbody>
+                <tr><td>Trap-and-emulate</td><td>不用</td><td>trap 給 VMM 模擬</td><td>每次 trap 進出 VMM</td></tr>
+                <tr><td>Binary translation</td><td>不用</td><td>執行前改寫成等效序列</td><td>翻譯本身（有快取）</td></tr>
+                <tr><td>Paravirtualization</td><td><b>要</b></td><td>guest 主動 hypercall</td><td>要維護修改過的 guest</td></tr>
+                <tr><td>硬體輔助（VT-x、AMD-V）</td><td>不用</td><td>硬體直接切到 VMM</td><td>最低</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>VM 的記憶體管理（ballooning、共用相同頁面）、I/O 虛擬化與 live migration 的細節，放在 Virtual Machines 虛擬機器（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="containers">
+        <h2>Container：共用 kernel 的虛擬化</h2>
+        <div class="panel prose">
+          <p>很多時候我們只是想讓幾個應用程式彼此隔離，不需要每個都帶一整個 OS。<span class="term">Container<small>（容器）</small></span>做的是 <b>OS-level virtualization</b>：所有 container 共用 host 的<b>同一個 kernel</b>，kernel 替每個 container 隔出一份獨立的檔案系統視圖、process 編號、網路、使用者（Linux 的 <b>namespace</b>），並限制它能用的 CPU、記憶體（<b>cgroup</b>）。container 裡只包應用程式和它需要的 binaries、libraries。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Virtual Machine</th><th>Container</th></tr></thead>
+              <tbody>
+                <tr><td>虛擬什麼</td><td>硬體：每個 VM 有自己的 kernel</td><td>OS：共用 host kernel</td></tr>
+                <tr><td>裡面包什麼</td><td>完整的 guest OS＋應用程式</td><td>應用程式＋需要的函式庫</td></tr>
+                <tr><td>在 host 上看起來</td><td>hypervisor 管理的一台機器</td><td>一組被隔離的普通 process</td></tr>
+                <tr><td>啟動時間、資源</td><td>要開機一整個 OS：慢、佔記憶體</td><td>只是啟動 process：快、輕量</td></tr>
+                <tr><td>隔離程度</td><td>強：guest kernel 出事不影響別人</td><td>較弱：kernel 的漏洞所有 container 都受影響</td></tr>
+                <tr><td>能跑不同的 OS 嗎</td><td>可以（Linux 上跑 Windows）</td><td>不行，只能用 host 的 kernel</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>常見考法：「container 帶著完整的 guest OS」錯，那是 VM；「同一台機器上的 container 共用同一個 kernel」對；「在 host OS 的 user space 以隔離的 process 執行」描述的是 container，不是 VM；「container 比 VM 輕量」對。也因為沒有自己的 kernel，container 裡的程式呼叫 system call 時，直接由 host kernel 處理，排程也由 host kernel 負責 <a class="q-link" href="#q-ntu-110-hardware-1">例題</a> <a class="q-link" href="#q-os-os-structures-10">例題</a>。</p>
+          <p><b>Docker</b> 是最常見的 container 工具（它不虛擬硬體）；<b>Kubernetes</b>（K8s）負責在一群機器上自動部署、擴展、管理大量 container。需要直接使用 GPU driver、追求低 overhead 的 AI 部署，也多半用 container 而不是完整的 VM。</p>
+        </div>
+      </section>
+
+      <section id="build-debug">
+        <h2>OS 的建置與除錯</h2>
+        <div class="panel prose">
+          <h3>建置與開機</h3>
+          <p>同一份 OS 原始碼要能裝在不同的機器上，所以要先設定、建置：選擇 CPU 種類、記憶體大小、要哪些 driver 和功能，再編譯出 kernel（Linux 是 <code>make menuconfig</code> 後編譯，也可以把 driver 編成模組，開機後才載入）。建好的 kernel 怎麼被韌體、bootloader 一段一段載入，見<a href="os-basics.html#boot">開機流程：從韌體到第一個 Process</a>。</p>
+          <h3>除錯</h3>
+          <ul>
+            <li><b>log 檔</b>：process 出錯時，OS 把錯誤資訊寫進 log。</li>
+            <li><span class="term">Core Dump<small>（核心傾印）</small></span>：<b>user process</b> 當掉時，把它的記憶體內容存成檔案，之後用 debugger（例如 gdb）分析當時的變數與呼叫堆疊。</li>
+            <li><span class="term">Crash Dump<small>（當機傾印）</small></span>：<b>kernel</b> 當掉時，把 kernel 的記憶體存下來。這時候 kernel 的檔案系統可能已經不可靠，所以通常寫到磁碟上一塊保留區，下次開機再搬成檔案分析。</li>
+            <li><b>效能監控與追蹤</b>：計數器型工具看整體數字（top、vmstat、netstat）；<b>tracing</b> 工具記錄每一次事件，例如 <code>strace</code> 列出一個程式做的每一個 system call（開了哪個 fd、讀到幾個 byte），<code>gdb</code> 逐行除錯，<code>perf</code> 取樣找熱點；Linux 的 <b>BCC／eBPF</b> 可以在不停機的情況下，把小程式安全地掛進 kernel 追蹤任何事件。</li>
+          </ul>
+          <p>kernel 除錯比一般程式難：程式碼在 kernel mode 執行，出錯時沒有更底層的東西可以接手，很多工具本身也依賴 kernel。這也是 microkernel「把服務搬到 user space」的另一個好處：server 當掉時可以像一般程式一樣用 core dump 和 debugger 分析。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>OS 結構辨識與優缺點</td><td>很常考</td><td>先判斷 driver、檔案系統在 kernel 還是 user space；元件怎麼溝通（函式呼叫、只呼叫下一層、訊息）；Linux = monolithic＋模組、macOS = Mach＋BSD 的 hybrid</td><td><a class="q-link" href="#q-ccu-113-hardware-1-3">例題</a> <a class="q-link" href="#q-ncku-113-hardware-2">例題</a> <a class="q-link" href="#q-os-os-structures-03">例題</a></td></tr>
+                <tr><td>子系統放在哪一層</td><td>常考</td><td>monolithic 的記憶體管理、排程、driver 在 kernel；stdio 在 system library；container 的排程在 host kernel；microkernel 的 driver 在 user space</td><td><a class="q-link" href="#q-ntu-110-hardware-1">例題</a></td></tr>
+                <tr><td>policy 與 mechanism</td><td>常考</td><td>mechanism = 怎麼做、policy = 做什麼；分離的目的是易修改、有彈性，不是效能</td><td><a class="q-link" href="#q-ncu-113-hardware-15">例題</a> <a class="q-link" href="#q-ncu-114-hardware-17">例題</a> <a class="q-link" href="#q-os-os-structures-04">例題</a></td></tr>
+                <tr><td>loadable kernel module</td><td>常考</td><td>動態載入 OS 服務；在 kernel 位址空間直接呼叫，不用訊息；要明確卸載；出錯仍會拖垮 kernel</td><td><a class="q-link" href="#q-ncku-113-hardware-1-5">例題</a> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a> <a class="q-link" href="#q-os-os-structures-06">例題</a></td></tr>
+                <tr><td>layered 的優缺點與分層</td><td>常考</td><td>優點：一層一層建構、除錯；最大困難：定義層次（元件互相依賴）；依賴圖做拓撲排序，有環就要拆元件</td><td><a class="q-link" href="#q-ncku-113-hardware-1-3">例題</a> <a class="q-link" href="#q-os-os-structures-11">例題</a></td></tr>
+                <tr><td>microkernel 的效能代價</td><td>常考</td><td>數訊息路線 → 每則訊息 2 次模式切換、1 次 context switch、資料複製 → 和 monolithic 的 2 次比較</td><td><a class="q-link" href="#q-os-os-structures-05">例題</a> <a class="q-link" href="#q-os-os-structures-09">例題</a></td></tr>
+                <tr><td>VM、hypervisor、container</td><td>很常考</td><td>Type 1 在硬體上、Type 2 在 host OS 上；paravirtualization 要改 guest；container 共用 host kernel、比 VM 輕量；Docker 不虛擬硬體</td><td><a class="q-link" href="#q-os-os-structures-10">例題</a> <a class="q-link" href="#q-os-os-structures-08">例題</a> <a class="q-link" href="#q-os-os-structures-12">例題</a></td></tr>
+                <tr><td>API、system call 分類</td><td>偶爾</td><td>API 經函式庫轉成 system call，不一定一對一；依管理的資源分六類；裝置與檔案共用 read／write</td><td><a class="q-link" href="#q-os-os-structures-01">例題</a> <a class="q-link" href="#q-os-os-structures-02">例題</a> <a class="q-link" href="#q-os-os-structures-07">例題</a></td></tr>
+                <tr><td>linker、loader、位置無關程式碼</td><td>偶爾</td><td>dynamic loading 呼叫才載入、不需 OS 支援；共享函式庫只有一份；只用暫存器、立即值、中斷編號的指令與位置無關</td><td><a class="q-link" href="#q-nycu-115-hardware-1">例題</a> <a class="q-link" href="#q-nycu-113-hardware-2">例題</a> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a></td></tr>
+                <tr><td>kernel 的定義與資料結構</td><td>偶爾</td><td>開機後常駐記憶體的是 kernel，shell 是 user 程式；intrusive list：少一次配置、少一層間接、cache 好、可同時掛多條串列</td><td><a class="q-link" href="#q-ccu-111-hardware-1-13">例題</a> <a class="q-link" href="#q-ntu-113-hardware-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個 API 函式都是一次 system call</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> strlen 不進 kernel、printf 可能 0 次或多次 write、malloc 不夠才 brk</span> <a class="q-link" href="#q-os-os-structures-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> read／write 只屬於檔案管理，ioctl 也是檔案操作</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 裝置與檔案共用 read／write；ioctl 是裝置管理</span> <a class="q-link" href="#q-os-os-structures-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> shell 是 kernel 的一部分</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> shell 是 user 程式；開機後一直常駐的是 kernel</span> <a class="q-link" href="#q-ccu-111-hardware-1-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> policy 與 mechanism 分離是為了加快回應、提高使用率</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 目的是讓系統容易修改、能彈性符合需求</span> <a class="q-link" href="#q-ncu-113-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> timer 的時間片長度是 mechanism</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> timer 能中斷是 mechanism，時間片多長是 policy</span> <a class="q-link" href="#q-os-os-structures-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Linux 是 microkernel，或只是單純的 monolithic</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> monolithic＋可動態載入的模組</span> <a class="q-link" href="#q-ccu-113-hardware-1-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> layered 最大的困難是除錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一層一層除錯正是優點；最大困難是恰當地定義各層</span> <a class="q-link" href="#q-ncku-113-hardware-1-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 元件互相需要時，嚴格分層一樣排得出來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 依賴有環就排不出來，要拆元件或放寬分層</span> <a class="q-link" href="#q-os-os-structures-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> microkernel 的 device driver 在 kernel 裡</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> driver、檔案系統是 user space 的 server</span> <a class="q-link" href="#q-ntu-110-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> microkernel 的 kernel 小，所以比 monolithic 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每則訊息要進出 kernel 兩次、context switch、複製資料，用到 server 時比較慢</span> <a class="q-link" href="#q-os-os-structures-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> loadable module 之間用 message passing，模組出錯不會拖垮 kernel</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 模組在 kernel 位址空間直接呼叫；出錯一樣會讓 kernel 當掉</span> <a class="q-link" href="#q-os-os-structures-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> kernel 會自動卸載不用的模組</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要明確要求（rmmod）才卸載</span> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> macOS 是純 microkernel</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> XNU 是 Mach microkernel 加 BSD UNIX 的 hybrid</span> <a class="q-link" href="#q-ncku-113-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Type 2 hypervisor 借用 host OS，效能比 Type 1 好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Type 2 多經過 host OS 一層，效能通常較差</span> <a class="q-link" href="#q-os-os-structures-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> container 帶著完整的 guest OS、有自己的排程器</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> container 共用 host kernel，排程由 host kernel 負責</span> <a class="q-link" href="#q-ntu-110-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> trap-and-emulate 時 guest 每條指令都要 trap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 guest kernel 的特權指令才 trap，一般指令直接執行</span> <a class="q-link" href="#q-os-os-structures-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> x86 的 sensitive 指令在 user mode 一定會 trap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 早期 x86 的 popf 等指令不會 trap，才需要 binary translation 或 paravirtualization</span> <a class="q-link" href="#q-os-os-structures-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dynamic loading 需要 kernel 特別支援</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 程式自己（或函式庫）就能做；dynamic linking 才需要 OS 支援</span> <a class="q-link" href="#q-nycu-115-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> INT 0x80 跳到 kernel，所以和程式所在位址有關</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它用中斷編號查表，和程式放在哪裡無關，是位置無關的</span> <a class="q-link" href="#q-nycu-113-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> intrusive list 只是寫法不同，效能一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 少一次配置、少一層間接存取、cache 區域性較好</span> <a class="q-link" href="#q-ntu-113-hardware-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="os-structures"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=8cca922e"></script>
+  <script src="../../../assets/js/viz-core.js?v=8cca922e"></script>
+  <script src="../../../assets/js/viz/operating-systems/os-structures.js?v=8cca922e"></script>
+</body>
+</html>
