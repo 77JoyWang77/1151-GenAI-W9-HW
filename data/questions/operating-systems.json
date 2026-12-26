@@ -11150,6 +11150,200 @@
       "question": "block 大小 4 KB。一個 10,000 bytes 的檔案要配置幾個 block？internal fragmentation 浪費多少 bytes？若改用 linked allocation（每塊 8 bytes 指標），要幾個 block？",
       "answer": "3 個，浪費 2,288 bytes；linked 也是 3 個",
       "explanation": "<p>⌈10,000 ÷ 4,096⌉ = 3 個 block，共 12,288 bytes，最後一塊只用了 10,000 − 8,192 = 1,808 bytes，浪費 12,288 − 10,000 = <b>2,288 bytes</b>，這就是內部碎片：配置粒度（block）和檔案大小不吻合。</p><p>linked 每塊放 4,096 − 8 = 4,088 bytes，⌈10,000 ÷ 4,088⌉ = ⌈2.45⌉ = <b>3</b> 個，仍是 3 塊。linked 沒有外部碎片，但內部碎片照樣存在。</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-01",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一種位址繫結（address binding）方式，能讓作業系統在行程<b>執行到一半</b>時把它搬到記憶體的另一個位置？",
+      "choices": [
+        "(A) Compile-time binding",
+        "(B) Load-time binding",
+        "(C) Execution-time binding",
+        "(D) Coding-time binding"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>只有 <b>execution-time binding</b> 到每次存取時才把邏輯位址轉成實體位址（由 MMU 的 relocation 暫存器做），搬家後只要改 relocation 的值，程式本身不用改，所以能在執行中搬移，也才能做 compaction。</p><ul><li>(A) compile time：編譯器產生 absolute code，位置寫死，要換位置得重新編譯。</li><li>(B) load time：載入時決定起點，之後位址就固定在程式裡了，要換位置得重新載入，不能在執行中搬。</li><li>(D) coding 時只有變數名稱，不是繫結時機。</li></ul>"
+    },
+    {
+      "id": "os-contiguous-allocation-02",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統 A 把使用者區切成數個 100 KB 的固定分割，一個 70 KB 的行程放進其中一個分割。系統 B 用可變分割，目前有 40、45、50 KB 三個不相鄰的空洞，一個 100 KB 的行程放不進去。這兩種浪費分別是？",
+      "choices": [
+        "(A) A 是外部碎片，B 是內部碎片",
+        "(B) A 是內部碎片，B 是外部碎片",
+        "(C) 兩者都是內部碎片",
+        "(D) 兩者都是外部碎片"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>判斷法：浪費的空間<b>有沒有分給某個行程</b>。</p><ul><li>系統 A：100 KB 的分割整個給了這個行程，它只用 70 KB，多出的 30 KB 在分割<b>內部</b>、別人不能用 → <b>內部碎片</b>。</li><li>系統 B：空洞沒有分給任何人，總共 40 + 45 + 50 = 135 KB ≥ 100 KB，總量夠，但沒有一個洞 ≥ 100 KB → <b>外部碎片</b>。</li></ul><p>常見錯誤是把「空間不夠用」都叫外部碎片；系統 A 的浪費是被行程占住的，屬於內部碎片。</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-03",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某行程的 segment table 如下（STLR = 5）：<div class=\"table-scroll\"><table><tr><th>segment</th><th>base</th><th>limit</th></tr><tr><td>0</td><td>1200</td><td>500</td></tr><tr><td>1</td><td>3000</td><td>200</td></tr><tr><td>2</td><td>600</td><td>300</td></tr><tr><td>3</td><td>2000</td><td>800</td></tr><tr><td>4</td><td>4200</td><td>150</td></tr></table></div>求下列邏輯位址的實體位址，不合法的寫 trap：(1) &lt;2, 99&gt;　(2) &lt;1, 250&gt;　(3) &lt;3, 799&gt;",
+      "answer": "(1) 699　(2) trap　(3) 2799",
+      "explanation": "<p>每個位址先檢查 d &lt; limit，合法才算 base + d：</p><ol><li>&lt;2, 99&gt;：99 &lt; 300 合法，600 + 99 = <b>699</b>。</li><li>&lt;1, 250&gt;：segment 1 的 limit 是 200，合法 offset 只有 0～199，250 ≥ 200 → <b>trap</b>（segmentation fault），不會算出實體位址。</li><li>&lt;3, 799&gt;：799 &lt; 800，剛好是最後一個合法 offset，2000 + 799 = <b>2799</b>。若是 &lt;3, 800&gt; 就越界了。</li></ol><p>注意是 base <b>加</b> d，不是把兩個數字的位元接起來。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-12",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 dynamic loading 與 dynamic linking，下列何者<b>正確</b>？",
+      "choices": [
+        "(A) Dynamic loading 必須由作業系統核心提供特別支援才能使用",
+        "(B) Dynamic loading 讓多個行程共用記憶體中同一份函式庫",
+        "(C) Dynamic linking 用 stub 在執行時才找到函式庫，需要作業系統支援",
+        "(D) 靜態連結的函式庫被多個程式使用時，記憶體中只有一份"
+      ],
+      "answer": "(C)",
+      "explanation": "<ul><li>(A) 錯：dynamic loading 是程式設計者自己安排「呼叫到才載入」，不需要 OS 的特別支援。</li><li>(B) 錯：讓多個行程共用同一份函式庫的是 <b>dynamic linking</b>（shared library）；dynamic loading 只是延後載入沒用到的 routine。</li><li>(C) 對：dynamic linking 在執行檔中放 stub，第一次呼叫時找到記憶體裡的函式庫並換成真正的位址；因為要讓不同行程共用同一塊記憶體，需要 OS 支援。</li><li>(D) 錯：靜態連結把函式庫複製進每個執行檔，n 個程式在記憶體裡就有 n 份。</li></ul>"
+    },
+    {
+      "id": "os-contiguous-allocation-04",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "記憶體依位址由低到高有 5 個空洞：400、600、600、100、150 KB（空洞之間隔著已被占用的區塊）。行程依序要求 P1 = 220、P2 = 460、P3 = 320、P4 = 330 KB。分別用 first fit、best fit、worst fit 配置（大小相同的空洞取位址低的），寫出每個行程放進哪個空洞；哪些策略會有行程配置失敗？失敗時是不是外部碎片？",
+      "answer": "first fit、best fit 的 P4 失敗（外部碎片：空閒共 850 KB，最大 280 KB）；只有 worst fit 全部放得下",
+      "explanation": "<p>用「空洞（剩餘）」記錄，空洞依位址編為 H1～H5。</p><div class=\"table-scroll\"><table><tr><th>請求</th><th>First fit</th><th>Best fit</th><th>Worst fit</th></tr><tr><td>P1 220</td><td>H1 400（剩 180）</td><td>≥ 220 的有 400、600、600，最小是 H1 400（剩 180）</td><td>最大是 H2 600（剩 380）</td></tr><tr><td>P2 460</td><td>180 太小 → H2 600（剩 140）</td><td>只有兩個 600，取 H2（剩 140）</td><td>最大是 H3 600（剩 140）</td></tr><tr><td>P3 320</td><td>180、140 太小 → H3 600（剩 280）</td><td>只有 H3 600 夠（剩 280）</td><td>最大是 H1 400（剩 80）</td></tr><tr><td>P4 330</td><td><b>失敗</b></td><td><b>失敗</b></td><td>H2 剩的 380（剩 50）</td></tr></table></div><p>first fit 和 best fit 這次走法完全相同。P4 失敗時空洞是 180、140、280、100、150，總共 <b>850 KB</b>，是 330 KB 的兩倍多，但最大只有 280 KB → <b>外部碎片</b>（若可以 compaction 就放得下）。</p><p>這題也說明「worst fit 平均利用率最差」只是統計結論：它先把大洞切開，剩下的 380 KB 正好容得下 P4。個別序列中哪種策略贏都有可能。（已用程式模擬三種策略驗算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-05",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統以 first fit 配置可變分割的記憶體。根據 50% 規則，目前已配置了 1200 個區塊，(1) 大約有多少個區塊大小的空間會因外部碎片浪費？(2) 這相當於全部記憶體的幾分之幾可能無法使用？",
+      "answer": "(1) 約 600 個區塊　(2) 約 1/3",
+      "explanation": "<p>50% 規則：配置了 N 個區塊時，約有 <b>0.5N</b> 個區塊大小的空間因外部碎片浪費。</p><ol><li>N = 1200 → 0.5 × 1200 = <b>600</b> 個區塊。</li><li>用到的加浪費的共 1200 + 600 = 1800 個區塊大小，浪費佔 600 ÷ 1800 = <b>1/3</b>。</li></ol><p>常見錯誤：以為「50% 規則」是浪費一半的記憶體。0.5N 是和<b>已配置的量</b>相比，換成佔全部記憶體的比例是 1/3。</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-06",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "kernel 用 buddy system 管理一段 1024 KB 的實體連續記憶體（位址 0 起，一開始整塊空閒；切開時左半先用）。依序：A 要 70 KB、B 要 35 KB、C 要 80 KB，然後釋放 A。(1) A、B、C 各拿到多大的區塊、起點在哪？三者的內部碎片共多少？(2) 釋放 A 後，A 的區塊能不能和它的 buddy 合併？最後各大小的空閒區塊有哪些？",
+      "answer": "(1) A：128 KB @0、B：64 KB @128、C：128 KB @256，內部碎片 58 + 29 + 48 = 135 KB　(2) 不能合併（buddy 被 B 那半用著）；空閒：128 KB @0、64 KB @192、128 KB @384、512 KB @512",
+      "explanation": "<p>(1) 大小都向上取到 2 的次方：</p><ul><li>A 70 → 128。1024 切成 512 + 512，左 512 切成 256 + 256，左 256 切成 128 + 128，A 拿 <b>128 KB @0</b>。空閒：128 @128、256 @256、512 @512。</li><li>B 35 → 64。沒有 64 的空閒區塊，把 128 @128 切成 64 @128 + 64 @192，B 拿 <b>64 KB @128</b>。</li><li>C 80 → 128。沒有 128 的空閒區塊，把 256 @256 切成 128 @256 + 128 @384，C 拿 <b>128 KB @256</b>。</li></ul><p>內部碎片：(128 − 70) + (64 − 35) + (128 − 80) = 58 + 29 + 48 = <b>135 KB</b>，相對於實際需要的 185 KB，浪費了七成以上，這就是 buddy system 的主要缺點。</p><p>(2) A 的區塊 128 @0，它的 buddy 是 0 XOR 128 = <b>128 @128</b>，但那一塊已被切成 64 + 64、其中 64 @128 給了 B，不是一整塊空閒的 128，所以<b>不能合併</b>。最後空閒：128 KB @0、64 KB @192、128 KB @384、512 KB @512，共 832 KB = 1024 − 64 − 128。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-07",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某行程的 segment table 如下，STLR = 4：<div class=\"table-scroll\"><table><tr><th>segment</th><th>base</th><th>limit</th></tr><tr><td>0</td><td>2400</td><td>600</td></tr><tr><td>1</td><td>800</td><td>140</td></tr><tr><td>2</td><td>5000</td><td>1024</td></tr><tr><td>3</td><td>3100</td><td>450</td></tr></table></div>求下列邏輯位址的實體位址，不合法的寫出是哪一項檢查不通過：(1) &lt;0, 599&gt;　(2) &lt;1, 140&gt;　(3) &lt;2, 1000&gt;　(4) &lt;3, 500&gt;　(5) &lt;4, 20&gt;",
+      "answer": "(1) 2999　(2) trap（d = limit）　(3) 6000　(4) trap（d > limit）　(5) trap（s ≥ STLR）",
+      "explanation": "<p>步驟：s &lt; STLR？→ 讀 base、limit → d &lt; limit？→ 實體 = base + d。</p><ol><li>&lt;0, 599&gt;：599 &lt; 600（最後一個合法 offset），2400 + 599 = <b>2999</b>。</li><li>&lt;1, 140&gt;：limit = 140，合法 offset 是 0～139，d = 140 剛好等於 limit → <b>trap</b>。這是最常錯的地方。</li><li>&lt;2, 1000&gt;：1000 &lt; 1024，5000 + 1000 = <b>6000</b>。不要因為 1024 是 2 的次方就把 5000 和 1000 的位元接起來，分段一律用加法。</li><li>&lt;3, 500&gt;：500 ≥ 450 → <b>trap</b>。</li><li>&lt;4, 20&gt;：s = 4 ≥ STLR = 4，這個行程沒有 segment 4，連 segment table 都不用讀就 <b>trap</b>。</li></ol><p>（已用程式驗算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-08",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統使用可變分割與 execution-time binding。為了消除外部碎片要做 compaction，需要搬動的行程共 24 MB。記憶體每次複製 4 bytes，要讀一次、寫一次，各花 10 ns。(1) 這次 compaction 約要多久？(2) 若系統改用 load-time binding，還能做 compaction 嗎？為什麼？",
+      "answer": "(1) 約 125.8 ms　(2) 不能：位址在載入時已寫進程式，搬了之後程式裡的位址全錯，除非重新載入",
+      "explanation": "<ol><li>要複製的 word 數 = 24 × 2<sup>20</sup> ÷ 4 = 6,291,456 個；每個 word 讀 + 寫 = 20 ns。總時間 = 6,291,456 × 20 ns ≈ 125,829,120 ns ≈ <b>125.8 ms</b>。以 10 ms 的 time quantum 計，相當於十幾個 quantum 都不能執行使用者程式，這就是 compaction 很少頻繁做的原因。</li><li><b>不能</b>。compaction 會改變行程的實體位置；只有 execution-time binding（有 relocation 暫存器）才能在搬完後只改暫存器就繼續執行。load-time 或 compile-time binding 的程式裡已經是實體位址，搬家等於要重新載入（或重新編譯）。</li></ol><p>（時間已用程式計算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-09",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統有 512 MB 記憶體，以 2 KB 為配置單位。(1) 用 bitmap 記錄每個單位是否空閒，bitmap 要多少 KB？(2) 若改用串列，每個節點（一個行程或一個空洞）佔 16 bytes，目前記憶體被切成 3000 段，串列要多少 KB？哪個比較省？(3) 說出 bitmap 的一個主要缺點。",
+      "answer": "(1) 32 KB　(2) 46.875 KB，bitmap 較省　(3) 要配置 k 個單位時得搜尋 k 個連續的 0，很慢",
+      "explanation": "<ol><li>單位數 = 2<sup>29</sup> ÷ 2<sup>11</sup> = 2<sup>18</sup> = 262,144 個，每單位 1 bit → 2<sup>18</sup> ÷ 8 = 32,768 bytes = <b>32 KB</b>，只佔記憶體的 1/16384。</li><li>3000 × 16 = 48,000 bytes = 48,000 ÷ 1024 ≈ <b>46.875 KB</b>，比 bitmap 大，這個情況 bitmap 較省。串列的大小隨「段數」變化，段數少時串列反而小；bitmap 的大小只和記憶體大小、單位大小有關，固定不變。</li><li>bitmap 要配置 k 個單位時必須在圖中找<b>連續 k 個 0</b>，是線性搜尋，速度慢；另外單位越大 bitmap 越小，但每個行程最後一個單位的內部碎片也越大。</li></ol><p>（已用程式計算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-10",
+      "topics": [
+        "contiguous-allocation",
+        "paging"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某系統使用分段加分頁：16 位元邏輯位址，最高 2 位元是 segment 編號、低 14 位元是 segment offset；segment table 給出 base，base + offset 得到 linear address，再以 1 KB 的頁做單層分頁。已知 segment 2 的 base = 0x2000、limit = 8000，頁表第 14 格對應 frame 5。對邏輯位址 0x9A3C，求 (1) segment 編號與 offset　(2) linear address　(3) 頁號與頁內 offset　(4) 實體位址（十六進位）。",
+      "answer": "(1) s = 2，offset = 0x1A3C = 6716　(2) 0x3A3C　(3) 頁號 14，offset 572（0x23C）　(4) 0x163C",
+      "explanation": "<ol><li>0x9A3C = 1001 1010 0011 1100。最高 2 位元 <b>10 = 2</b>；低 14 位元 01 1010 0011 1100 = <b>0x1A3C = 6716</b>。檢查 6716 &lt; limit 8000，合法。</li><li>linear = base + offset = 0x2000 + 0x1A3C = <b>0x3A3C</b> = 14908。這一步是加法。</li><li>頁大小 1 KB = 2<sup>10</sup>，低 10 位元是 offset：14908 = 14 × 1024 + 572 → 頁號 <b>14</b>、offset <b>572 = 0x23C</b>。</li><li>頁 14 → frame 5：實體 = 5 × 1024 + 572 = 5692 = <b>0x163C</b>。這一步是把 frame 號接上 offset。</li></ol><p>常見錯誤是把 segment offset 直接拿去切頁號（0x1A3C → 頁 6），漏掉加 base 的那一步。（已用程式驗算。）</p>"
+    },
+    {
+      "id": "os-contiguous-allocation-11",
+      "topics": [
+        "contiguous-allocation"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於連續配置、碎片與分段，下列敘述哪些<b>正確</b>？",
+      "choices": [
+        "(A) Best fit 留下的剩餘空洞最小，但容易產生許多無法再利用的小空洞",
+        "(B) Worst fit 留下的剩餘空洞最大，因此平均空間利用率最好",
+        "(C) Segmentation 沒有內部碎片，但有外部碎片",
+        "(D) Paging 同時消除了內部碎片與外部碎片",
+        "(E) 只要使用 load-time binding 就可以進行 compaction"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<ul><li>(A) 對：best fit 選夠大的空洞中最小的，切完剩下的洞最小；常常小到沒人能用，反而累積一堆小碎片。</li><li>(B) 錯：worst fit 雖然剩下的洞最大，但模擬研究顯示它的空間利用率比 first fit、best fit 差；first fit 和 best fit 差不多，first fit 通常最快。</li><li>(C) 對：分段每段要多少給多少，沒有內部碎片；但每段要一段連續空間，會有外部碎片。</li><li>(D) 錯：分頁沒有外部碎片，但最後一頁用不滿有內部碎片；兩者都沒有的說法錯。</li><li>(E) 錯：compaction 會改變行程的實體位置，只有 execution-time binding 才能做。</li></ul>"
     }
   ]
 }

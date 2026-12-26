@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Single-Cycle Datapath 單一週期資料路徑 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="MIPS 單一週期資料路徑：元件、控制訊號表、ALU control、關鍵路徑、stuck-at 與新增指令。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2c7e6fe0">
+  <script src="../../../assets/js/theme.js?v=2c7e6fe0"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="processor" data-chno="4" data-topic="computer-organization/processor/single-cycle-datapath" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch4 The Processor 處理器 › Single-Cycle Datapath 單一週期資料路徑</nav>
+      <div class="topic-head">
+        <h1>Single-Cycle Datapath 單一週期資料路徑<small>一個時脈週期做完一條指令：元件、控制訊號與關鍵路徑</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 The Processor</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">datapath</span>
+          <span class="chip">control signals</span>
+          <span class="chip">ALU control</span>
+          <span class="chip">critical path</span>
+          <span class="chip">stuck-at</span>
+        </div>
+      </div>
+
+      <section id="why-datapath">
+        <h2>從指令到硬體：資料路徑與控制</h2>
+        <div class="panel prose">
+          <p>前面學 MIPS 指令時，我們只關心「指令做什麼」：<code>add $t2, $t0, $t1</code> 把兩個暫存器相加、<code>lw</code> 從記憶體讀一個 word。這一頁要回答下一個問題：<b>硬體要長什麼樣子，才能真的把一條指令執行完？</b></p>
+          <p>處理器可以拆成兩部分：</p>
+          <ul>
+            <li><span class="term">Datapath<small>（資料路徑）</small></span>：資料流過的硬體，包括 PC、記憶體、暫存器檔、ALU、加法器，以及把它們接起來的線和 <span class="term">Multiplexer<small>（多工器，mux）</small></span>。</li>
+            <li><span class="term">Control<small>（控制）</small></span>：看指令的 opcode，決定每個 mux 選哪一路、ALU 做什麼運算、暫存器和記憶體要不要寫。</li>
+          </ul>
+          <p>這頁先做最簡單的實作：<span class="term">Single-Cycle Implementation<small>（單一週期實作）</small></span>，<b>每一條指令都在一個時脈週期內從頭做到尾</b>。它的 CPI 剛好是 1，設計也最直觀，是後面多週期與管線化的起點；缺點是時脈週期得配合最慢的那條指令，下面會算給你看。</p>
+          <p>我們只實作 MIPS 的一個小子集，但已經涵蓋三種指令格式（格式與欄位見 <a href="../instructions/mips-instruction-formats.html#three-formats">MIPS Instruction Formats 指令格式</a>）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>類別</th><th>指令</th><th>格式</th><th>做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>算術邏輯</td><td><code>add sub and or slt</code></td><td>R</td><td>R[rd] = R[rs] op R[rt]</td></tr>
+                <tr><td>載入</td><td><code>lw rt, imm(rs)</code></td><td>I</td><td>R[rt] = Mem[R[rs] + 符號延伸(imm)]</td></tr>
+                <tr><td>儲存</td><td><code>sw rt, imm(rs)</code></td><td>I</td><td>Mem[R[rs] + 符號延伸(imm)] = R[rt]</td></tr>
+                <tr><td>條件分支</td><td><code>beq rs, rt, imm</code></td><td>I</td><td>若 R[rs] == R[rt]，PC = PC + 4 + imm × 4</td></tr>
+                <tr><td>跳躍</td><td><code>j address</code></td><td>J</td><td>PC = (PC + 4)[31:28] ∥ address × 4</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>不管哪一條，前兩步都一樣：<b>用 PC 從指令記憶體取出指令</b>、<b>讀出一個或兩個暫存器</b>（MIPS 的 rs、rt 欄位位置固定，所以解碼前就能先讀）。之後幾乎每類指令都會用到 ALU：R-type 做運算、lw/sw 算位址、beq 相減比較。這種規律性就是 MIPS 好實作的原因。</p>
+        </div>
+      </section>
+
+      <section id="building-blocks">
+        <h2>積木：組合元件、狀態元件與時脈</h2>
+        <div class="panel prose">
+          <p>資料路徑的元件分成兩種，這個區分是後面「時脈週期怎麼算」「哪些元件需要時脈」這類題目的基礎：</p>
+          <ul>
+            <li><span class="term">Combinational Element<small>（組合元件）</small></span>：輸出只由「現在的輸入」決定，沒有記憶。ALU、加法器、mux、符號延伸、左移 2 都是。</li>
+            <li><span class="term">State Element<small>（狀態元件）</small></span>：有記憶，內容只在時脈邊緣改變。PC、暫存器檔、資料記憶體都是；指令記憶體在單週期裡只讀不寫，可以當成組合邏輯看待。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="single-cycle-datapath-elements"></div>
+            <figcaption><b>圖 1</b>：(a) 狀態元件（橘）在時脈邊緣更新；(b) 組合元件（藍）沒有時脈；(c) 一個週期內，訊號從狀態元件出發、穿過組合邏輯、在下一個邊緣前抵達下一個狀態元件。</figcaption>
+          </figure>
+          <h3>Edge-Triggered：一個週期內「先讀後寫」</h3>
+          <p>這頁採用 <span class="term">Edge-Triggered Clocking<small>（邊緣觸發）</small></span>：所有狀態元件只在時脈邊緣（例如上升緣）寫入。所以同一個週期內可以<b>讀出暫存器的舊值、算出新值，在週期結束的邊緣才寫回同一個暫存器</b>，不會互相干擾。<code>add $t0, $t0, $t1</code> 讀到的 $t0 是舊值，寫回的新值要到下一條指令才看得到。</p>
+          <p>這也說明了兩件常考的事：</p>
+          <ul>
+            <li><b>時脈不是用來告訴 ALU 做加法或減法</b>。ALU、mux 是組合邏輯，做什麼由控制訊號（ALU 控制碼、ALUSrc…）決定；時脈只決定狀態元件<b>什麼時候</b>更新。</li>
+            <li><b>暫存器檔的寫入一定要同步</b>（等時脈邊緣）。如果算出來就立刻寫，新值會馬上回饋到同一週期的讀取埠與 ALU，結果就亂了。相反地，讀取不需要時脈，給暫存器編號就輸出。</li>
+          </ul>
+          <p>時脈週期至少要容納「clk-to-q（狀態元件輸出穩定）＋ 最長的組合邏輯 ＋ setup（下一個狀態元件寫入前要穩定的時間）」。這頁計算延遲時，把 PC 的 clk-to-q 併進指令記憶體的時間，寫入暫存器檔或 PC 前再加一段 setup。</p>
+          <pre class="formula">時脈週期 ≥ t_clk-to-q + t_最長組合路徑 + t_setup</pre>
+          <h3>需要哪些元件</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元件</th><th>種類</th><th>輸入 → 輸出</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td>PC</td><td>狀態</td><td>下一個位址 → 目前位址</td><td>每個週期結束時更新</td></tr>
+                <tr><td>指令記憶體</td><td>（只讀）</td><td>位址 → 32 位元指令</td><td>取指令</td></tr>
+                <tr><td>加法器（PC + 4）</td><td>組合</td><td>PC、4 → PC + 4</td><td>算下一條指令位址</td></tr>
+                <tr><td><span class="term">Register File<small>（暫存器檔）</small></span></td><td>狀態</td><td>兩個讀取編號 → 兩個值；一個寫入編號＋資料＋RegWrite</td><td>兩個讀取埠、一個寫入埠</td></tr>
+                <tr><td><span class="term">Sign Extension<small>（符號延伸）</small></span></td><td>組合</td><td>16 位元 → 32 位元</td><td>imm 補上最高位元（見 <a href="../instructions/mips-instruction-formats.html#immediates">立即值的延伸</a>）</td></tr>
+                <tr><td>ALU</td><td>組合</td><td>兩個 32 位元＋4 位元控制碼 → 結果、Zero</td><td>運算、算位址、比較</td></tr>
+                <tr><td>資料記憶體</td><td>狀態</td><td>位址、寫入資料、MemRead、MemWrite → 讀出資料</td><td>lw、sw</td></tr>
+                <tr><td>左移 2 ＋ 加法器</td><td>組合</td><td>PC + 4、imm → 分支目標</td><td>beq 的目標位址</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>為什麼要<b>兩個記憶體</b>、<b>ALU 之外再多兩個加法器</b>？因為一個週期內同一個元件只能做一件事：取指令和 lw 讀資料發生在同一個週期，所以指令記憶體與資料記憶體要分開；ALU 正在算 R-type 的結果或 beq 的比較時，PC + 4 和分支目標只能交給另外的加法器。這是單週期「硬體多、但每個都很單純」的代價，多週期實作就是為了重複使用這些元件。</p>
+        </div>
+      </section>
+
+      <section id="instruction-paths">
+        <h2>把元件接起來：每類指令走哪條路</h2>
+        <div class="panel prose">
+          <p>把每類指令需要的元件疊在一起，衝突的地方（同一個輸入有兩種來源）放一個 mux，就得到完整的資料路徑。圖 2 中橘色方框是五個 mux，上方標的是控制它的訊號名稱。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="single-cycle-datapath-full"></div>
+            <figcaption><b>圖 2</b>：完整的單一週期資料路徑。指令從指令記憶體出來後拆成欄位：op 給控制單元，rs、rt 給暫存器檔，rd 和 rt 由 RegDst mux 選一個當寫入編號，imm 經符號延伸給 ALU 和分支加法器，funct 給 ALU 控制；最上面那條線把下一個 PC 送回 PC。</figcaption>
+          </figure>
+          <p>五個 mux 各自解決一個「二選一」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>mux（控制訊號）</th><th>選 0</th><th>選 1</th><th>為什麼需要</th></tr></thead>
+              <tbody>
+                <tr><td>RegDst</td><td>rt [20:16]</td><td>rd [15:11]</td><td>R-type 寫 rd，lw 沒有 rd 欄位、寫 rt</td></tr>
+                <tr><td>ALUSrc</td><td>暫存器 rt 的值</td><td>符號延伸後的 imm</td><td>R-type、beq 用兩個暫存器；lw/sw 用 rs + imm 算位址</td></tr>
+                <tr><td>MemtoReg</td><td>ALU 結果</td><td>記憶體讀出的資料</td><td>R-type 寫回運算結果，lw 寫回記憶體資料</td></tr>
+                <tr><td>PCSrc（= Branch AND Zero）</td><td>PC + 4</td><td>分支目標</td><td>beq 成立才跳</td></tr>
+                <tr><td>Jump</td><td>PCSrc mux 的輸出</td><td>跳躍位址</td><td>j 直接換掉 PC</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>每類指令用到的元件</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元件</th><th>R-type</th><th>lw</th><th>sw</th><th>beq</th><th>j</th></tr></thead>
+              <tbody>
+                <tr><td>指令記憶體、PC + 4</td><td>用</td><td>用</td><td>用</td><td>用</td><td>用</td></tr>
+                <tr><td>讀暫存器</td><td>rs、rt</td><td>rs</td><td>rs、rt</td><td>rs、rt</td><td>—</td></tr>
+                <tr><td>符號延伸</td><td>—</td><td>用</td><td>用</td><td>用</td><td>—</td></tr>
+                <tr><td>ALU</td><td>運算</td><td>算位址（加）</td><td>算位址（加）</td><td>比較（減）</td><td>—</td></tr>
+                <tr><td>資料記憶體</td><td>—</td><td>讀</td><td>寫</td><td>—</td><td>—</td></tr>
+                <tr><td>寫暫存器</td><td>rd</td><td>rt</td><td>—</td><td>—</td><td>—</td></tr>
+                <tr><td>分支加法器</td><td>—</td><td>—</td><td>—</td><td>用</td><td>—</td></tr>
+                <tr><td>跳躍位址（左移 2）</td><td>—</td><td>—</td><td>—</td><td>—</td><td>用</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>lw 走的路最長：指令記憶體 → 暫存器檔 → ALU → <b>資料記憶體</b> → 寫回暫存器檔，五種主要元件都用到了，所以它幾乎一定是決定時脈週期的指令。</p>
+          <h3>beq 與 j 的目標位址</h3>
+          <p>兩個目標位址都靠「左移 2」把以 word 為單位的欄位換成 byte 位址：</p>
+          <pre class="formula">分支目標 = (PC + 4) + 符號延伸(imm) × 4
+跳躍位址 = (PC + 4)[31:28] ∥ address[25:0] ∥ 00</pre>
+          <p>最常見的錯誤是忘了「+ 4」（基準是下一條指令，不是 beq 自己），或忘了乘 4。beq 是否成立由 ALU 的 <b>Zero</b> 輸出判斷：ALU 算 R[rs] − R[rt]，結果為 0 代表相等。注意圖上 AND gate 做的是 <b>Branch AND Zero</b>，它決定「這條 branch 要不要跳」；判斷「這是不是 branch」是控制單元看 opcode 的工作。位址範圍與更多例子見 <a href="../instructions/mips-instruction-formats.html#branch-jump">Branch 與 Jump 的目標位址</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：step()：一個時脈週期做完一條指令</summary>
+            <div class="code-block"><div class="code-head">step()：取指令 → 解碼讀暫存器 → ALU → 記憶體 → 寫回 → 更新 PC</div><pre class="code">void step(CPU *m) {
+  uint32_t inst = m-&gt;imem[(m-&gt;pc / 4) % 64];       /* 用 PC 讀指令記憶體 */
+  uint32_t pc4 = m-&gt;pc + 4;                        /* PC + 4 加法器 */
+  int op = inst &gt;&gt; 26, rs = (inst &gt;&gt; 21) &amp; 31, rt = (inst &gt;&gt; 16) &amp; 31;
+  int rd = (inst &gt;&gt; 11) &amp; 31, funct = inst &amp; 63;
+  int32_t imm = (int16_t)(inst &amp; 0xffff);          /* 符號延伸 16 → 32 位元 */
+  Ctrl c = mainControl(op);                        /* 主控制單元解碼 opcode */
+  if (stuckSig &gt;= 0) *field(&amp;c, stuckSig) = stuckVal;
+  int32_t a = m-&gt;reg[rs], b = m-&gt;reg[rt];          /* 讀暫存器檔（兩個讀取埠） */
+  int32_t aluB = MUX(c.aluSrc, imm, b);            /* ALUSrc mux：rt 或立即值 */
+  int zero;
+  int32_t res = alu(aluControl(c.aluOp, funct), a, aluB, &amp;zero);
+  int32_t rdata = 0;
+  if (c.memRead) rdata = m-&gt;dmem[((uint32_t)res / 4) % 64];   /* 讀資料記憶體 */
+  if (c.memWrite) m-&gt;dmem[((uint32_t)res / 4) % 64] = b;      /* 寫資料記憶體 */
+  int wreg = MUX(c.regDst, rd, rt);                /* RegDst mux：寫回 rd 或 rt */
+  int32_t wdata = MUX(c.memtoReg, rdata, res);     /* MemtoReg mux：記憶體或 ALU */
+  if (c.regWrite == 1 &amp;&amp; wreg != 0) m-&gt;reg[wreg] = wdata;
+  uint32_t btarget = pc4 + ((uint32_t)imm &lt;&lt; 2);   /* 分支目標 = PC+4 + imm×4 */
+  uint32_t jtarget = (pc4 &amp; 0xf0000000u) | ((inst &amp; 0x03ffffffu) &lt;&lt; 2);
+  uint32_t next = MUX(c.branch &amp; zero, btarget, pc4);   /* PCSrc = Branch AND Zero */
+  m-&gt;pc = MUX(c.jump, jtarget, next);              /* Jump mux；時脈邊緣才寫進 PC */
+}</pre></div>
+          </details>
+          <p>程式裡的 <code>MUX(sel, in1, in0)</code> 就是二選一多工器；狀態元件（暫存器、記憶體、PC）的寫入都放在最後，對應「時脈邊緣才更新」。<code>stuckSig</code> 那一行是後面故障分析用的，正常執行時不會作用。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：一條指令走過資料路徑</h2>
+        <div class="panel prose">
+          <p>第一個欄位輸入指令（例如 <code>add $t2,$t0,$t1</code>、<code>lw $t1,8($t0)</code>、<code>beq $t0,$t1,3</code>、<code>j 0x00400100</code>），第二個欄位輸入三個數字：<b>R[rs], R[rt], 記憶體內容</b>（lw 讀到的值）。PC 固定從 0x00400020 開始。</p>
+          <ul>
+            <li>每一步高亮這個階段工作的元件（藍）與傳遞中的線（橘），mux 方框裡的數字是它選了哪一路，元件下方是輸出值；底下一排是控制訊號（橘色 = 1、灰色 = X）。</li>
+            <li>按「延遲：開」會多一步：依延遲欄的數值（ps）算出每個元件輸出穩定的時間、這條指令需要多久、關鍵路徑是哪一條。「延遲範例 2」切換成只有五大元件的簡化數值。</li>
+            <li>故障欄輸入例如 <code>MemtoReg=0</code>，模擬那個控制訊號卡在 0，最後一步會和正常結果比較。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="datapath-walk"></div>
+      </section>
+
+      <section id="main-control">
+        <h2>主控制單元：控制訊號表與 don't care</h2>
+        <div class="panel prose">
+          <p>單週期的 <span class="term">Main Control Unit<small>（主控制單元）</small></span>只看指令的 opcode（[31:26]），輸出一組控制訊號。因為每條指令在一個週期內做完、不需要記住「現在做到第幾步」，它是<b>純組合邏輯</b>（一張真值表）。各訊號的意義：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>訊號</th><th>= 0 時</th><th>= 1 時</th></tr></thead>
+              <tbody>
+                <tr><td>RegDst</td><td>寫入編號取 rt</td><td>寫入編號取 rd</td></tr>
+                <tr><td>ALUSrc</td><td>ALU 第二運算元 = R[rt]</td><td>= 符號延伸(imm)</td></tr>
+                <tr><td>MemtoReg</td><td>寫回資料 = ALU 結果</td><td>= 記憶體讀出值</td></tr>
+                <tr><td>RegWrite</td><td>不寫暫存器檔</td><td>週期結束時寫入</td></tr>
+                <tr><td>MemRead</td><td>不讀資料記憶體</td><td>讀資料記憶體</td></tr>
+                <tr><td>MemWrite</td><td>不寫資料記憶體</td><td>週期結束時寫入</td></tr>
+                <tr><td>Branch</td><td>不是 beq</td><td>是 beq，和 Zero 做 AND 得到 PCSrc</td></tr>
+                <tr><td>Jump</td><td>PC 來自 PCSrc mux</td><td>PC = 跳躍位址</td></tr>
+                <tr><td>ALUOp（2 位元）</td><td colspan="2">00：做加法；01：做減法；10：看 funct 決定</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>完整的控制訊號表（X 代表 don't care）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>opcode</th><th>RegDst</th><th>ALUSrc</th><th>MemtoReg</th><th>RegWrite</th><th>MemRead</th><th>MemWrite</th><th>Branch</th><th>Jump</th><th>ALUOp</th></tr></thead>
+              <tbody>
+                <tr><td>R-type</td><td>000000</td><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td><td>0</td><td>10</td></tr>
+                <tr><td>lw</td><td>100011</td><td>0</td><td>1</td><td>1</td><td>1</td><td>1</td><td>0</td><td>0</td><td>0</td><td>00</td></tr>
+                <tr><td>sw</td><td>101011</td><td>X</td><td>1</td><td>X</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>00</td></tr>
+                <tr><td>beq</td><td>000100</td><td>X</td><td>0</td><td>X</td><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>01</td></tr>
+                <tr><td>j</td><td>000010</td><td>X</td><td>X</td><td>X</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td><td>XX</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：<b>R 寫 rd、lw 寫 rt；lw/sw 用立即值；lw 從記憶體寫回；beq 用減法比較</b>。其他欄位照「這條指令會不會改變狀態」推，不用死背。</div>
+          <h3>哪些訊號可以是 X</h3>
+          <p>X 的意思是「設 0 或設 1，執行結果都一樣」，硬體設計時可以拿來化簡邏輯。判斷原則：</p>
+          <ol>
+            <li><b>mux 的選擇訊號</b>，如果這個 mux 的輸出最後沒有被寫進任何地方，就是 X。sw、beq 不寫暫存器，所以決定「寫哪個暫存器」的 RegDst、決定「寫什麼」的 MemtoReg 都是 X；j 連 ALU 的結果都沒人用，ALUSrc、ALUOp 也是 X。</li>
+            <li><b>寫入致能訊號（RegWrite、MemWrite）絕對不能是 X</b>：設成 1 就會真的寫進去，破壞狀態。</li>
+            <li><b>Branch、Jump 也不能隨便 X</b>：它們直接決定下一個 PC。例如 R-type 的 Branch 若是 1，只要 ALU 結果剛好是 0 就會誤跳。</li>
+            <li>MemRead 在 R-type、beq 設成 1 其實不會改變任何狀態（讀出來的值沒人用），但讀到不存在的位址可能引發例外、也多耗電，所以習慣設 0。</li>
+          </ol>
+          <h3>RegDst 和 RegWrite 不一樣</h3>
+          <p>這是看圖題最常見的陷阱：RegDst 只決定<b>寫哪一個</b>暫存器（rt 還是 rd），RegWrite 才決定<b>寫不寫</b>。sw 的 RegDst 是 X，但 RegWrite 一定是 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mainControl()：opcode → 控制訊號</summary>
+            <div class="code-block"><div class="code-head">mainControl()：控制訊號表寫成程式（X 定義成 −1）</div><pre class="code">Ctrl mainControl(int op) {
+  Ctrl c = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  switch (op) {
+  /*                RegDst ALUSrc MemtoReg RegWrite MemRead MemWrite Branch Jump ALUOp */
+  case R_TYPE: c = (Ctrl){1, 0, 0, 1, 0, 0, 0, 0, 2}; break;
+  case LW:     c = (Ctrl){0, 1, 1, 1, 1, 0, 0, 0, 0}; break;
+  case SW:     c = (Ctrl){X, 1, X, 0, 0, 1, 0, 0, 0}; break;
+  case BEQ:    c = (Ctrl){X, 0, X, 0, 0, 0, 1, 0, 1}; break;
+  case J:      c = (Ctrl){X, X, X, 0, 0, 0, 0, 1, X}; break;
+  }
+  return c;
+}</pre></div>
+          </details>
+          <p>控制單元怎麼從真值表化簡成邏輯閘、多週期時怎麼變成有限狀態機，在 Control Unit and ALU Control 控制單元與 ALU 控制（籌備中）會再深入。</p>
+        </div>
+      </section>
+
+      <section id="alu-control">
+        <h2>ALU control：兩層解碼</h2>
+        <div class="panel prose">
+          <p>ALU 需要一個 4 位元的控制碼。這個碼不是由主控制單元直接產生，而是分兩層：主控制單元只送出 2 位元的 <b>ALUOp</b> 說「大方向」，再由一個小的 <span class="term">ALU Control<small>（ALU 控制單元）</small></span>結合 ALUOp 與 funct 欄位（[5:0]）決定實際的運算：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>ALUOp</th><th>funct</th><th>要做的運算</th><th>ALU 控制碼</th></tr></thead>
+              <tbody>
+                <tr><td>lw / sw</td><td>00</td><td>XXXXXX</td><td>add（算位址）</td><td>0010</td></tr>
+                <tr><td>beq</td><td>01</td><td>XXXXXX</td><td>sub（比較）</td><td>0110</td></tr>
+                <tr><td>add</td><td>10</td><td>100000</td><td>add</td><td>0010</td></tr>
+                <tr><td>sub</td><td>10</td><td>100010</td><td>sub</td><td>0110</td></tr>
+                <tr><td>and</td><td>10</td><td>100100</td><td>and</td><td>0000</td></tr>
+                <tr><td>or</td><td>10</td><td>100101</td><td>or</td><td>0001</td></tr>
+                <tr><td>slt</td><td>10</td><td>101010</td><td>set on less than</td><td>0111</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>4 位元控制碼可以拆成「Ainvert、Bnegate、運算選擇 2 位元」：運算選擇 00 = AND、01 = OR、10 = 加法、11 = slt 的結果；Bnegate = 1 時把 B 取反並讓最低位進位為 1，加法就變成減法。所以 0110 = 「B 取負 + 加法」= 減法，0111 = 「B 取負 + 取 slt 結果」（slt 本身也要先做減法看正負號）。</p>
+          <p>為什麼要分兩層？</p>
+          <ul>
+            <li><b>主控制單元變小</b>：它只要看 6 位元 opcode，不必再看 funct；所有 R-type 的 opcode 都是 0，交給 ALU 控制區分。</li>
+            <li><b>ALU 控制也很小</b>：只看 2 + 6 = 8 個輸入，而且 ALUOp = 00、01 時 funct 全是 X，真值表很好化簡。</li>
+            <li>小電路比較快，控制訊號比較早穩定，對時脈週期有幫助。</li>
+          </ul>
+          <p>注意 lw/sw/beq 的 funct 欄位其實是 imm 的低 6 位，不是真正的 funct，所以 ALUOp = 00、01 時 ALU 控制<b>必須忽略</b> funct，否則 <code>lw $t0, 32($s1)</code>（imm 低 6 位 = 100000）會被誤認成 add 以外的東西。</p>
+          <details class="code-fold">
+            <summary>看程式碼：aluControl() 與 alu()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="aluControl"><div class="code-head">aluControl()：ALUOp + funct → 4 位元控制碼</div><pre class="code">int aluControl(int aluOp, int funct) {
+  if (aluOp == 0) return 2;             /* 0010 add：lw / sw 算位址 */
+  if (aluOp == 1) return 6;             /* 0110 sub：beq 相減看是不是 0 */
+  switch (funct) {                      /* ALUOp = 10：R-type，由 funct 決定 */
+  case 0x20: return 2;                  /* add → 0010 */
+  case 0x22: return 6;                  /* sub → 0110 */
+  case 0x24: return 0;                  /* and → 0000 */
+  case 0x25: return 1;                  /* or  → 0001 */
+  case 0x2a: return 7;                  /* slt → 0111 */
+  }
+  return -1;                            /* 不支援的 funct */
+}</pre></div>
+              <div class="code-block" data-tab="alu"><div class="code-head">alu()：依控制碼運算並輸出 Zero</div><pre class="code">int32_t alu(int ctl, int32_t a, int32_t b, int *zero) {
+  int32_t r = 0;
+  switch (ctl) {
+  case 0: r = a &amp; b; break;
+  case 1: r = a | b; break;
+  case 2: r = (int32_t)((uint32_t)a + (uint32_t)b); break;
+  case 6: r = (int32_t)((uint32_t)a - (uint32_t)b); break;
+  case 7: r = a &lt; b; break;
+  }
+  *zero = (r == 0);                     /* beq 用 Zero 判斷 rs == rt */
+  return r;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="critical-path">
+        <h2>時脈週期：最慢的指令說了算</h2>
+        <div class="panel prose">
+          <p>單週期的時脈週期是固定的，<b>每一條指令都必須在這個週期內做完</b>，所以週期長度 = 所有指令中最長的那條路徑（<span class="term">Critical Path<small>（關鍵路徑）</small></span>）。算法是沿著這條指令實際用到的元件把延遲加起來；同時進行的路徑（例如讀暫存器和符號延伸）取比較晚的那個。</p>
+          <h3>只給五大元件時</h3>
+          <p>考題最常給「指令記憶體、讀暫存器、ALU、資料記憶體、寫暫存器」五個時間（或直接叫 IF、ID、EX、MEM、WB），其他元件當成 0。以 250、150、200、300、100 ps 為例：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="single-cycle-datapath-delays"></div>
+            <figcaption><b>圖 3</b>：各類指令實際需要的時間。lw 用滿 1000 ps，其他指令用不到的部分只能空等（虛線方框），因為時脈週期對所有指令都一樣。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>路徑</th><th>時間</th><th>佔週期</th></tr></thead>
+              <tbody>
+                <tr><td>lw</td><td>IM + Reg + ALU + Mem + 寫回</td><td>250 + 150 + 200 + 300 + 100 = 1000 ps</td><td>100%</td></tr>
+                <tr><td>sw</td><td>IM + Reg + ALU + Mem</td><td>900 ps</td><td>90%</td></tr>
+                <tr><td>R-type</td><td>IM + Reg + ALU + 寫回</td><td>700 ps</td><td>70%</td></tr>
+                <tr><td>beq</td><td>IM + Reg + ALU</td><td>600 ps</td><td>60%</td></tr>
+                <tr><td>j</td><td>IM</td><td>250 ps</td><td>25%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>時脈週期 = 1000 ps（1 GHz）。<b>sw 雖然只要 900 ps，在單週期裡仍然花 1000 ps</b>，這是考題最愛問的點：問「sw 在單週期 CPU 的執行時間」答 1000，不是 900。題目若問「sw 的 latency（路徑長度）」才答 900，看清楚問法。</p>
+          <h3>把 mux、加法器、控制都算進去</h3>
+          <p>完整一點的題目會給每個元件的延遲。以動畫的預設值為例：指令記憶體 250、讀暫存器 120、控制單元 60、符號延伸 30、左移 2 為 5、加法器 100、mux 25、ALU 180、資料記憶體 300、寫入 setup 20（ps）。lw 的計算：</p>
+          <ol>
+            <li>指令讀出：t = 250。</li>
+            <li>ALU 的兩個輸入：rs 讀出 250 + 120 = 370；另一邊是符號延伸 250 + 30 = 280，還要等控制訊號 250 + 60 = 310 決定 ALUSrc，再過 mux：max(280, 310) + 25 = 335。兩者取晚的：370。</li>
+            <li>ALU：370 + 180 = 550。資料記憶體：550 + 300 = 850。</li>
+            <li>MemtoReg mux：850 + 25 = 875；寫入暫存器檔前的 setup：875 + 20 = <b>895 ps</b>。</li>
+          </ol>
+          <p>同樣算法得到 R-type 620（ALUSrc mux 的輸入是暫存器 370，過 mux 變 395）、sw 850（寫進記憶體就結束，不用 MemtoReg 和 setup）、beq 645（ALU 575 之後經過 PCSrc、Jump 兩個 mux 再加 setup；分支加法器那條 385 比較早）、j 355（只要等控制訊號 310 決定 Jump）。時脈週期 = 895 ps，R-type 只用到 620 / 895 ≈ 69%。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 算關鍵路徑的三個細節：(1) 讀暫存器與符號延伸<b>平行</b>，取 max 不是相加；(2) mux 的輸出要等「選到的輸入」和「選擇訊號」都到齊；(3) sw 不經過 MemtoReg mux、beq 不經過資料記憶體，只算這條指令實際用到的元件。</div>
+          <details class="code-fold">
+            <summary>看程式碼：instDelay()：每類指令的延遲</summary>
+            <div class="code-block"><div class="code-head">instDelay()：沿著用到的元件取 max、相加</div><pre class="code">static int mx(int a, int b) { return a &gt; b ? a : b; }
+
+int instDelay(const Delay *d, int op) {
+  int tIns = d-&gt;im;                                /* 指令從指令記憶體讀出 */
+  int tCtl = tIns + d-&gt;ctl;                        /* 控制訊號（含 ALU control）穩定 */
+  int tRs = tIns + d-&gt;reg, tImm = tIns + d-&gt;se;    /* 讀暫存器與符號延伸同時進行 */
+  int tB = mx(op == LW || op == SW ? tImm : tRs, tCtl) + d-&gt;mux;   /* ALUSrc mux */
+  int tAlu = mx(tRs, tB) + d-&gt;alu;
+  int tPc4 = d-&gt;add;                               /* PC + 4 一開始就能算 */
+  int tPcNext = mx(tPc4, tCtl) + 2 * d-&gt;mux;       /* 經過 PCSrc、Jump 兩個 mux */
+  switch (op) {
+  case R_TYPE: return mx(mx(tAlu, tCtl) + d-&gt;mux, tPcNext) + d-&gt;setup;
+  case LW:     return mx(mx(tAlu + d-&gt;dm, tCtl) + d-&gt;mux, tPcNext) + d-&gt;setup;
+  case SW:     return mx(tAlu + d-&gt;dm, tPcNext + d-&gt;setup);   /* 寫記憶體在 dm 內完成 */
+  case BEQ: {
+    int tTarget = mx(tImm + d-&gt;sh, tPc4) + d-&gt;add;            /* 分支目標加法器 */
+    return mx(mx(tAlu, tTarget), tCtl) + 2 * d-&gt;mux + d-&gt;setup;
+  }
+  case J:      return mx(mx(tIns + d-&gt;sh, tPc4), tCtl) + d-&gt;mux + d-&gt;setup;
+  }
+  return 0;
+}</pre></div>
+          </details>
+          <h3>如果時脈可以跟著指令變長變短？</h3>
+          <p>假設程式中 lw 25%、sw 10%、R-type 45%、beq 15%、j 5%，用上面五大元件的數字（1000、900、700、600、250 ps）：</p>
+          <pre class="formula">固定時脈：每條 1000 ps
+可變時脈：0.25×1000 + 0.10×900 + 0.45×700 + 0.15×600 + 0.05×250 = 757.5 ps
+加速 = 1000 ÷ 757.5 ≈ 1.32 倍</pre>
+          <p>也就是單週期浪費了約 24% 的時間在空等。但實際上時脈不可能每條指令改變長度，所以真正的解法是<b>把指令切成幾個短步驟</b>：簡單的指令少走幾步（多週期），或讓多條指令的不同步驟重疊（管線化），見下面的比較。</p>
+        </div>
+      </section>
+
+      <section id="stuck-at">
+        <h2>控制訊號故障：哪些指令會出錯</h2>
+        <div class="panel prose">
+          <p><span class="term">Stuck-at Fault<small>（固定型故障）</small></span>是指某條訊號線壞掉、永遠是 0（stuck-at-0）或永遠是 1（stuck-at-1）。題目常問「某個控制訊號卡住時，哪些指令還能正常執行」，或要你設計一段程式把故障測出來。</p>
+          <h3>判斷方法</h3>
+          <ol>
+            <li>查控制訊號表，找出這個訊號在每條指令<b>本來</b>是多少。</li>
+            <li>本來就等於卡住的值、或本來是 X → 這條指令不受影響。</li>
+            <li>本來是相反的值 → 會出錯；再想一下錯誤是不是<b>依資料而定</b>（例如只有 ALU 結果為 0 時才出錯），以及會不會剛好被遮蔽（寫進 $zero、寫進去的值剛好相同）。</li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>訊號</th><th>卡在 0：出錯的指令</th><th>卡在 1：出錯的指令</th></tr></thead>
+              <tbody>
+                <tr><td>RegDst</td><td>R-type（結果寫進 rt）</td><td>lw（寫進 imm[15:11] 指到的暫存器）</td></tr>
+                <tr><td>ALUSrc</td><td>lw、sw（位址變成 R[rs] + R[rt]）</td><td>R-type、beq（第二運算元變成 imm）</td></tr>
+                <tr><td>MemtoReg</td><td>lw（寫回的是位址）</td><td>R-type（寫回記憶體讀出的值）</td></tr>
+                <tr><td>RegWrite</td><td>R-type、lw（沒寫回）</td><td>sw、beq、j（多寫了一個暫存器）</td></tr>
+                <tr><td>MemRead</td><td>lw（讀不到資料）</td><td>功能上都不出錯（多讀的值沒人用）</td></tr>
+                <tr><td>MemWrite</td><td>sw（沒寫進去）</td><td>R-type、lw、beq、j（亂寫記憶體）</td></tr>
+                <tr><td>Branch</td><td>beq（成立時也不跳）</td><td>R-type、lw、sw，<b>只在 ALU 結果為 0 時</b>誤跳</td></tr>
+                <tr><td>Jump</td><td>j（不會跳）</td><td>R-type、lw、sw、beq（全部跳到亂七八糟的位址）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個要特別小心的格子：</p>
+          <ul>
+            <li><b>Branch 卡 1</b>：錯誤依資料而定。<code>sub $t2,$t0,$t0</code> 結果一定是 0，會跳到 PC + 4 + imm × 4（imm 是 R-type 指令的低 16 位元，非 0），一定出錯；但 <code>lw $t1,0($zero)</code> 雖然位址是 0（Zero = 1），imm 也是 0，跳到的地方剛好就是 PC + 4，結果看不出錯。</li>
+            <li><b>RegWrite 卡 1</b>：sw、beq 會把 ALU 結果寫進某個暫存器（寫哪一個取決於 X 實作成什麼，例如 RegDst 的 X 實作成 0 時寫進 rt）；j 寫進的暫存器由 address 欄位決定，那幾個位元剛好是 0 時寫進 $zero，就看不出錯。</li>
+            <li><b>MemRead 卡 1</b>：讀記憶體不改變任何狀態，MemtoReg 又選 ALU，所以功能上不出錯；這也是 MemRead 在表中「可以近似 X」的原因。</li>
+          </ul>
+          <h3>設計測試程式</h3>
+          <p>要測出一個故障，測試程式必須做到三件事：(1) <b>啟動</b>：執行一條該訊號本來是相反值的指令；(2) <b>傳播</b>：錯誤要影響到之後看得到的值；(3) <b>可區分</b>：正常與故障的結果不同，且沒有被資料遮蔽。例如測 RegDst 卡 0：</p>
+          <pre class="formula">add $t2, $t0, $t1    # rd = $t2、rt = $t1，兩者不同
+                     # 正常：$t2 = $t0 + $t1；故障：結果寫進 $t1，$t2 不變</pre>
+          <p>若寫成 <code>add $t1, $t0, $t1</code>，rd 和 rt 同一個暫存器，故障時也寫進 $t1，結果完全一樣，就測不出來。可以用動畫的故障欄自己試試。</p>
+          <details class="code-fold">
+            <summary>看程式碼：故障注入與逐指令比較</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="注入"><div class="code-head">field() 與 stuckSig：把某個控制訊號強制成 0 或 1</div><pre class="code">int stuckSig = -1, stuckVal = 0;
+
+int *field(Ctrl *c, int k) {
+  int *f[NSIG] = {&amp;c-&gt;regDst, &amp;c-&gt;aluSrc, &amp;c-&gt;memtoReg, &amp;c-&gt;regWrite,
+                  &amp;c-&gt;memRead, &amp;c-&gt;memWrite, &amp;c-&gt;branch, &amp;c-&gt;jump};
+  return f[k];
+}</pre></div>
+              <div class="code-block" data-tab="比較"><div class="code-head">runCase()：同一條指令、同一組資料，正常與故障各跑一次</div><pre class="code">int runCase(uint32_t inst, int32_t vs, int32_t vt, int32_t memv, int sig, int val) {
+  CPU g, f;
+  reset(&amp;g);
+  g.pc = 8;                              /* 指令放在位址 8，beq 可以跳 */
+  g.imem[2] = inst;
+  for (int i = 1; i &lt; 32; i++) g.reg[i] = 1000 + i;   /* 每個暫存器的值都不同，避免巧合遮蔽 */
+  g.reg[8] = vs; g.reg[9] = vt;          /* rs = $t0、rt = $t1 */
+  for (int i = 0; i &lt; 64; i++) g.dmem[i] = memv + i;
+  f = g;
+  stuckSig = -1; step(&amp;g);
+  stuckSig = sig; stuckVal = val; step(&amp;f);
+  stuckSig = -1;
+  return memcmp(&amp;g, &amp;f, sizeof g) != 0;
+}</pre></div>
+            </div>
+          </details>
+          <p>上表就是 <code>runCase()</code> 對每個訊號、每類指令跑三組資料（結果為 0、不為 0、位址為 0）得到的；只跑一組資料可能剛好被遮蔽，例如 Branch 卡 1 只有結果為 0 時才看得出來。</p>
+        </div>
+      </section>
+
+      <section id="new-instructions">
+        <h2>新增指令：要改哪些元件與訊號</h2>
+        <div class="panel prose">
+          <p>另一種常見題型是「要讓這個資料路徑多支援一條指令，需要加什麼硬體、控制訊號怎麼設」。解題步驟：</p>
+          <ol>
+            <li>寫出這條指令的 <b>RTL</b>（例如 R[rt] = R[rs] + 符號延伸(imm)）。</li>
+            <li>逐一檢查每個值從哪裡來、要送到哪裡：現有資料路徑有這條線嗎？mux 有這個輸入嗎？ALU 會這個運算嗎？</li>
+            <li>缺的就加：新的線、mux 多一個輸入（選擇訊號變寬）、新的控制訊號、ALU 新功能。</li>
+            <li>在控制訊號表加一列，沒用到的 mux 填 X，寫入致能填 0 或 1。</li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>做什麼</th><th>硬體改動</th><th>控制訊號</th></tr></thead>
+              <tbody>
+                <tr><td><code>addi rt, rs, imm</code></td><td>R[rt] = R[rs] + SE(imm)</td><td><b>不用加硬體</b>，和 lw 前半段一樣</td><td>RegDst 0、ALUSrc 1、MemtoReg 0、RegWrite 1、MemRead 0、MemWrite 0、Branch 0、Jump 0、ALUOp 00</td></tr>
+                <tr><td><code>bne rs, rt, imm</code></td><td>不相等才跳</td><td>新增控制訊號 BranchNE，PCSrc 改成 (Branch · Zero) + (BranchNE · Zero′)</td><td>ALUSrc 0、ALUOp 01、Branch 0、BranchNE 1、RegWrite 0、MemWrite 0、RegDst X、MemtoReg X</td></tr>
+                <tr><td><code>jal address</code></td><td>R[31] = PC + 4；PC = 跳躍位址</td><td>RegDst mux 多一個常數 31 的輸入；MemtoReg mux 多一個 PC + 4 的輸入（兩個訊號都變 2 位元）</td><td>RegDst 選 31、MemtoReg 選 PC + 4、RegWrite 1、Jump 1、MemWrite 0、ALUSrc X、ALUOp XX</td></tr>
+                <tr><td><code>lui rt, imm</code></td><td>R[rt] = imm ∥ 16 個 0</td><td>新增「imm 左移 16」的路徑，例如 MemtoReg mux 多一個輸入（或 ALU 加移位功能）</td><td>RegDst 0、RegWrite 1、MemtoReg 選 imm&lt;&lt;16、MemWrite 0、Branch 0、Jump 0、ALUSrc X</td></tr>
+                <tr><td><code>andi / ori</code></td><td>R[rt] = R[rs] and/or ZE(imm)</td><td>立即值要<b>零延伸</b>：加零延伸單元與選擇訊號；ALUOp 多一種編碼（例如 11）讓 ALU 控制知道要做 and/or</td><td>RegDst 0、ALUSrc 1、MemtoReg 0、RegWrite 1、ALUOp 新編碼</td></tr>
+                <tr><td><code>jr rs</code></td><td>PC = R[rs]</td><td>PC 前再加一路 R[rs]；jr 是 R-type（opcode 0），要靠 funct 解碼出新訊號</td><td>RegWrite 0、MemWrite 0、新訊號 JumpReg 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>addi 是最常被拿來問「需不需要改硬體」的：答案是不需要，只要控制單元認得它的 opcode（001000），在表中加一列即可。相對地，jal 要寫 $ra，現有的寫入編號只能來自 rt 或 rd，寫入資料只能來自 ALU 或記憶體，所以兩個 mux 都要擴充。</p>
+          <p>jal 和 jr 搭配起來就是函式呼叫與返回，堆疊與暫存器保存的規則在 Procedure Calls and the Stack 程序呼叫與堆疊（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>單一週期、多週期與管線</h2>
+        <div class="panel prose">
+          <p>單週期的問題是時脈被最慢的指令拖累、硬體也無法重複使用。兩種改良：</p>
+          <ul>
+            <li><span class="term">Multi-Cycle Implementation<small>（多週期實作）</small></span>：把指令切成幾個步驟，每步一個（較短的）週期；簡單的指令走較少步（beq 3 步、R-type 4 步、lw 5 步）。不同步驟可以重複使用同一個 ALU 和同一個記憶體，只要在步驟之間加暫存器保存中間結果（指令暫存器、ALUOut 等），所以硬體最省；控制單元要記住「現在第幾步」，變成<b>有限狀態機</b>。</li>
+            <li><span class="term">Pipelining<small>（管線化）</small></span>：沿用單週期「每個元件各自獨立」的資料路徑，切成五級、中間夾管線暫存器，讓多條指令重疊執行。詳見 <a href="pipelining.html#five-stages">Pipelining 管線化</a>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="single-cycle-datapath-multicycle"></div>
+            <figcaption><b>圖 4</b>：同樣是 lw、add、beq 三條指令，各步驟 250／150／200／300／100 ps。單週期每條 1000 ps；多週期時脈取最慢的一步 300 ps，總共 5 + 4 + 3 = 12 個週期，反而比較慢。</figcaption>
+          </figure>
+          <p>圖 4 說明多週期<b>不一定</b>比單週期快：它的週期是最慢那一步，步驟不平衡時，lw 要 5 × 300 = 1500 ps，比單週期的 1000 還久。多週期的好處要在「各步驟很平衡、指令組合中簡單指令很多」或「有很慢的指令（例如浮點除法）」時才明顯：單週期得把所有指令的週期都拉長到那條慢指令，多週期只讓它多花幾個週期。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>單一週期</th><th>多週期</th><th>管線（五級）</th></tr></thead>
+              <tbody>
+                <tr><td>CPI</td><td>1</td><td>3～5，依指令而不同</td><td>理想 1，有 stall 時大於 1</td></tr>
+                <tr><td>時脈週期</td><td>最慢指令走完全程</td><td>最慢的一步</td><td>最慢的一級＋管線暫存器延遲</td></tr>
+                <tr><td>功能單元</td><td>不能重複使用：兩個記憶體、ALU＋兩個加法器</td><td>可重複使用：一個記憶體、一個 ALU</td><td>同單週期（各自獨立）＋管線暫存器</td></tr>
+                <tr><td>控制單元</td><td>組合邏輯</td><td>有限狀態機</td><td>組合邏輯，控制訊號跟著管線暫存器往後傳</td></tr>
+                <tr><td>危障</td><td>沒有（一條做完才下一條）</td><td>沒有</td><td>有 structural、data、control hazard</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較效能時一定要用 <b>CPU time = 指令數 × CPI × 時脈週期</b>（見 <a href="../performance/cpu-performance.html#cpu-time">CPU time 公式</a>），只看 CPI 會以為單週期最好，只看時脈會以為多週期和管線一樣好。例如各步驟 200／100／150／250／100 ps、指令組合 lw 20%、sw 10%、R-type 50%、beq 20%：</p>
+          <pre class="formula">單週期：CPI 1 × 800 ps = 800 ps／指令
+多週期：CPI 0.2×5 + 0.1×4 + 0.5×4 + 0.2×3 = 4.0，× 250 ps = 1000 ps／指令
+管線（理想）：CPI 1 × 250 ps = 250 ps／指令，比單週期快 3.2 倍</pre>
+          <p>從單週期改成管線時，要注意「同一條指令的資訊要跟著指令走」：寫入暫存器的編號、控制訊號都得放進管線暫存器一路傳到 WB，否則會寫到別條指令的暫存器（見 <a href="pipelining.html#five-stages">管線暫存器</a>）。管線的危障處理見 <a href="data-hazards.html">Data Hazards 資料危障</a> 與 <a href="control-hazards.html">Control Hazards 控制危障</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>算時脈週期與各指令時間</td><td>很常考</td><td>列出每類指令用到的元件；平行的取 max、串接的相加；時脈 = 最大值（通常是 lw）；單週期中每條指令都花一個完整週期</td><td><a class="q-link" href="#q-ncu-110-hardware-4">例題</a> <a class="q-link" href="#q-ncku-112-hardware-5-3-4">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-06">例題</a></td></tr>
+                <tr><td>單週期、多週期、管線比較</td><td>很常考</td><td>CPI：1 vs 3～5 vs 理想 1；時脈：全程 vs 最慢一步 vs 最慢一級；硬體重用、控制單元型態；比效能用 IC × CPI × 週期</td><td><a class="q-link" href="#q-ncu-115-hardware-2">例題</a> <a class="q-link" href="#q-ncu-112-hardware-4">例題</a> <a class="q-link" href="#q-nycu-112-hardware-11">例題</a> <a class="q-link" href="#q-ntu-113-hardware-2">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-12">例題</a></td></tr>
+                <tr><td>寫出某指令的控制訊號與 ALU 控制碼</td><td>常考</td><td>先判斷格式；RegDst／ALUSrc／MemtoReg 依「寫誰、第二運算元、寫回什麼」；不寫就 X；寫入致能不能 X；ALUOp + funct 查表</td><td><a class="q-link" href="#q-nycu-110-hardware-17">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-02">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-05">例題</a></td></tr>
+                <tr><td>看資料路徑圖判斷元件功能</td><td>常考</td><td>PC 加法器算 PC + 4；符號延伸 16 → 32；RegDst 選寫哪個、RegWrite 決定寫不寫；Zero AND Branch 決定跳不跳</td><td><a class="q-link" href="#q-ncu-111-hardware-9">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-01">例題</a></td></tr>
+                <tr><td>時脈與元件特性觀念</td><td>常考</td><td>時脈只管狀態元件何時更新；單週期要分開的指令／資料記憶體；指令記憶體可為組合邏輯；暫存器寫入要同步；週期 ≥ clk-to-q + 組合 + setup</td><td><a class="q-link" href="#q-nycu-110-hardware-16">例題</a> <a class="q-link" href="#q-ccu-110-hardware-6">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-04">例題</a></td></tr>
+                <tr><td>控制訊號 stuck-at 故障</td><td>偶爾</td><td>查表找本來的值；相反且非 X 才出錯；注意依資料而定（Branch 卡 1）與遮蔽；測試程式要啟動、傳播、可區分</td><td><a class="q-link" href="#q-nycu-112-hardware-14">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-07">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-08">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-14">例題</a></td></tr>
+                <tr><td>新增指令要改什麼</td><td>偶爾</td><td>寫 RTL；檢查每個值的來源與去處；缺線就加、mux 加輸入、加新訊號；控制表加一列</td><td><a class="q-link" href="#q-co-single-cycle-datapath-10">例題</a> <a class="q-link" href="#q-co-single-cycle-datapath-11">例題</a></td></tr>
+                <tr><td>分支目標與單週期改管線</td><td>偶爾</td><td>目標 = PC + 4 + imm × 4；改管線時寫入編號與控制訊號要跟著指令經過管線暫存器</td><td><a class="q-link" href="#q-co-single-cycle-datapath-13">例題</a> <a class="q-link" href="#q-ncku-112-hardware-5-2">例題</a> <a class="q-link" href="#q-ncu-111-hardware-13">例題</a></td></tr>
+                <tr><td>可變時脈的理想加速</td><td>偶爾</td><td>加權平均各類指令時間，和固定時脈（最慢指令）相比</td><td><a class="q-link" href="#q-co-single-cycle-datapath-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> sw、beq 用不到寫回，所以在單週期裡比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單週期每條指令都花一個完整週期（由 lw 決定）；只有問「路徑長度」時才扣掉沒用的元件</span> <a class="q-link" href="#q-ncu-110-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多週期的 CPI 比較低，所以比單週期好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單週期 CPI = 1，多週期 3～5；多週期的優勢是週期短、簡單指令少走幾步，而且步驟不平衡時甚至更慢</span> <a class="q-link" href="#q-ncu-115-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RegDst 決定要不要寫暫存器</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RegDst 選寫 rt 還是 rd，要不要寫是 RegWrite</span> <a class="q-link" href="#q-ncu-111-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒用到的訊號都可以填 X</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有輸出沒人用的 mux 選擇訊號能是 X；RegWrite、MemWrite、Branch、Jump 必須明確給 0 或 1</span> <a class="q-link" href="#q-co-single-cycle-datapath-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分支目標 = beq 的位址 + imm</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 分支目標 = (PC + 4) + 符號延伸(imm) × 4</span> <a class="q-link" href="#q-nycu-110-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 時脈控制 ALU 做哪種運算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時脈只決定狀態元件什麼時候寫入；ALU 做什麼由 ALU 控制碼決定</span> <a class="q-link" href="#q-nycu-110-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 關鍵路徑就是把所有元件延遲加起來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只加這條指令用到的元件；讀暫存器和符號延伸平行要取 max；mux 要等選擇訊號</span> <a class="q-link" href="#q-co-single-cycle-datapath-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Branch 卡在 1 時所有非 beq 指令都會出錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只在 ALU 結果為 0 時誤跳，而且 imm = 0 時跳到的剛好是 PC + 4</span> <a class="q-link" href="#q-co-single-cycle-datapath-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 支援 addi 要加新的硬體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> addi 和 lw 的前半段一樣，只要控制表加一列；jal、lui、bne 才要改硬體</span> <a class="q-link" href="#q-co-single-cycle-datapath-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="single-cycle-datapath"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-26 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2c7e6fe0"></script>
+  <script src="../../../assets/js/viz-core.js?v=2c7e6fe0"></script>
+  <script src="../../../assets/js/viz/computer-organization/single-cycle-datapath.js?v=2c7e6fe0"></script>
+</body>
+</html>

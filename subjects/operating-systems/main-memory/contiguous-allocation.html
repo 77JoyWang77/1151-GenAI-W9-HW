@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contiguous Allocation, Fragmentation and Segmentation 連續配置、碎片與分段 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="位址繫結、relocation/limit、四種配置策略、內外部碎片、buddy/slab 與分段位址轉換。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2c7e6fe0">
+  <script src="../../../assets/js/theme.js?v=2c7e6fe0"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="main-memory" data-chno="6" data-topic="operating-systems/main-memory/contiguous-allocation" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch6 Main Memory 主記憶體 › Contiguous Allocation, Fragmentation and Segmentation 連續配置、碎片與分段</nav>
+      <div class="topic-head">
+        <h1>Contiguous Allocation, Fragmentation and Segmentation 連續配置、碎片與分段<small>從位址繫結到分段：行程怎麼放進一段連續的記憶體</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Main Memory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">address binding</span>
+          <span class="chip">first/best/worst fit</span>
+          <span class="chip">fragmentation</span>
+          <span class="chip">buddy/slab</span>
+          <span class="chip">segmentation</span>
+        </div>
+      </div>
+
+      <section id="address-binding">
+        <h2>位址繫結：程式裡的位址何時變成真的位址</h2>
+        <div class="panel prose">
+          <p>原始碼裡的變數和函式只有名字（符號位址），程式要執行，這些名字最後都得對應到記憶體裡的某個位置。把程式的位址對應到實際記憶體位址的過程叫 <span class="term">Address Binding<small>（位址繫結）</small></span>。整條路是：原始碼 → 編譯器產生目的檔 → 連結器接上函式庫 → 載入器放進記憶體 → 執行。繫結可以發生在三個時間點，差別在<b>多晚才決定實體位址</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Compile time（編譯時）</th><th>Load time（載入時）</th><th>Execution time（執行時）</th></tr></thead>
+              <tbody>
+                <tr><td>何時決定</td><td>編譯時就知道程式會放在哪</td><td>載入記憶體時才決定起點</td><td>每一次存取時才轉換</td></tr>
+                <tr><td>編譯器產生</td><td><span class="term">Absolute Code<small>（絕對碼）</small></span></td><td><span class="term">Relocatable Code<small>（可重定位碼）</small></span></td><td>只用邏輯位址的程式</td></tr>
+                <tr><td>起點改變時</td><td>必須<b>重新編譯</b></td><td>重新<b>載入</b>即可</td><td>執行中也能搬</td></tr>
+                <tr><td>需要硬體</td><td>不用</td><td>不用</td><td>需要 MMU</td></tr>
+                <tr><td>邏輯位址 = 實體位址？</td><td>相同</td><td>相同</td><td><b>不同</b></td></tr>
+                <tr><td>例子</td><td>MS-DOS 的 .COM 檔、韌體</td><td>早期批次系統</td><td>現代 OS（分頁、分段）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>compile time 和 load time 都在執行前就固定，合稱 <b>static binding（靜態繫結）</b>；execution time 才決定的叫 <b>dynamic binding（動態繫結）</b>，也是唯一能在執行中把行程搬到別處（例如 compaction、swap 回不同位置）的方式。「寫程式（coding）時」不算繫結時機，那時只有變數名稱，還沒有任何位址。</p>
+          <h3>邏輯位址與實體位址</h3>
+          <ul>
+            <li><span class="term">Logical Address<small>（邏輯位址）</small></span>：CPU 產生的位址，也叫 virtual address。一個行程能產生的所有邏輯位址叫它的 logical address space。</li>
+            <li><span class="term">Physical Address<small>（實體位址）</small></span>：真正送到記憶體單元（記憶體位址暫存器）的位址。</li>
+          </ul>
+          <p>execution-time binding 時兩者不同，中間的轉換由硬體 <span class="term">MMU<small>（Memory-Management Unit，記憶體管理單元）</small></span>負責。最簡單的 MMU 只有一個 <span class="term">Relocation Register<small>（重定位暫存器）</small></span>：CPU 送出的每個邏輯位址都加上它，才變成實體位址（圖 1）。使用者程式從頭到尾只看到邏輯位址 0～1199，<b>永遠碰不到真正的實體位址</b>，自然也就不在乎自己被放在哪裡。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-mmu"></div>
+            <figcaption><b>圖 1</b>：relocation＋limit 暫存器。邏輯位址 730 先和 limit 1200 比較，合法才加上 relocation 5000，得到實體位址 5730；超過 limit 就 trap，根本不會送到記憶體。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：mmuTranslate()（relocation＋limit 檢查）</summary>
+            <div class="code-block">
+              <div class="code-head">mmuTranslate()：relocation＋limit 檢查</div>
+              <pre class="code">int relocReg = 5000;   /* relocation register：行程在實體記憶體的起點 */
+int limitReg = 1200;   /* limit register：行程邏輯位址空間的大小 */
+int mmuTranslate(int logical) {
+  if (logical &lt; 0 || logical &gt;= limitReg)
+    return -1;                       /* 越界：trap 給作業系統 */
+  return logical + relocReg;         /* 實體位址 = 邏輯位址 + relocation */
+}</pre>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>越晚繫結越有彈性，但越需要硬體</b>。只有 execution time 需要 MMU、邏輯和實體位址不同、可以在執行中搬移。</p></div>
+        </div>
+      </section>
+
+      <section id="loading-linking">
+        <h2>動態載入與動態連結</h2>
+        <div class="panel prose">
+          <p>連續配置時整個行程都要放進記憶體，程式越大越難找到地方放。兩個技巧可以讓「實際放進記憶體的東西」變少，名字很像，常被拿來比較：</p>
+          <ul>
+            <li><span class="term">Dynamic Loading<small>（動態載入）</small></span>：routine 平常以 relocatable 格式留在磁碟上，<b>第一次被呼叫時才載入</b>。很少用到的程式碼（例如大量的錯誤處理）就永遠不佔記憶體。這是程式設計者自己的設計，<b>不需要 OS 的特別支援</b>（OS 頂多提供函式庫，例如 <code>dlopen</code>）。</li>
+            <li><span class="term">Dynamic Linking<small>（動態連結）</small></span>：把「連結」延後到執行時。執行檔裡不放函式庫的程式碼，只放一小段 <span class="term">Stub<small>（替身程式碼）</small></span>；第一次呼叫時 stub 找出函式庫在記憶體的位置，把自己換成真正的位址。好處是記憶體裡<b>同一份函式庫可以給很多行程共用</b>（<span class="term">Shared Library<small>（共享函式庫）</small></span>，例如 Linux 的 .so、Windows 的 DLL），函式庫更新也不用重新連結程式。因為要讓不同行程共用同一塊記憶體、要檢查那份函式庫是否已載入，<b>需要 OS 支援</b>。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Static linking（靜態連結）</th><th>Dynamic loading</th><th>Dynamic linking</th></tr></thead>
+              <tbody>
+                <tr><td>延後什麼</td><td>不延後，連結時就把函式庫複製進執行檔</td><td><b>載入</b>延到第一次呼叫</td><td><b>連結</b>延到執行時</td></tr>
+                <tr><td>記憶體中的函式庫</td><td>每個程式各一份</td><td>（和共享無關）只載入用到的 routine</td><td>全系統一份，行程共用</td></tr>
+                <tr><td>OS 支援</td><td>不需要</td><td>不需要</td><td>需要</td></tr>
+                <tr><td>啟動速度</td><td>大程式要整個讀進來，比較慢</td><td>只讀需要的部分，比較快</td><td>第一次呼叫多一次解析</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 分辨方法：dynamic <b>loading</b> 省的是「沒被呼叫的程式碼」，自己做就好；dynamic <b>linking</b> 省的是「重複的函式庫副本」，要 OS 幫忙讓大家共用。</p></div>
+        </div>
+      </section>
+
+      <section id="relocation-protection">
+        <h2>Relocation 與 Limit：保護與 Swapping</h2>
+        <div class="panel prose">
+          <p><span class="term">Contiguous Memory Allocation<small>（連續記憶體配置）</small></span>是最早的記憶體管理方式：記憶體分成兩部分，一部分給 OS，其餘給使用者行程，<b>每個行程佔一整段連續的空間</b>。保護的需求是：行程不能碰 OS，也不能碰別的行程。</p>
+          <p>做法就是圖 1 的兩個暫存器：<b>limit register</b> 記行程邏輯空間的大小，<b>relocation register</b> 記它在實體記憶體的起點。MMU 對每個邏輯位址 a 做：</p>
+          <pre class="formula">若 a ≥ limit → trap（定址錯誤，交給 OS）
+否則 實體位址 = a + relocation</pre>
+          <ul>
+            <li>這兩個暫存器只有 kernel mode 能改（載入它們是特權指令）。CPU 排程器切換到某個行程時，dispatcher 把那個行程的值載入，所以每個行程只看得到自己那一段。</li>
+            <li>另一種常見寫法是 base／limit 都用實體位址：檢查 base ≤ 位址 &lt; base + limit，見 <a href="../overview/os-basics.html#hw-protection">Interrupts and Dual-Mode Operation 中斷與雙重模式</a>。兩種只是記法不同；relocation 版的好處是行程用 0 開始的邏輯位址，搬家時只要改 relocation 的值。</li>
+            <li>行程只要能被搬家，OS 本身的大小也可以變動（例如沒用到的裝置驅動程式可以移出記憶體），這類可變動的 OS 程式碼叫 transient code。</li>
+          </ul>
+          <h3>Swapping 簡介</h3>
+          <p><span class="term">Swapping<small>（置換）</small></span>是把整個行程暫時搬到磁碟上的 <span class="term">Backing Store<small>（後備儲存區）</small></span>，騰出記憶體給別人，之後再搬回來。搭配 execution-time binding，搬回來時可以放在不同位置。成本主要是傳輸時間：100 MB 的行程、磁碟 50 MB/s，換出 2 秒、換入 2 秒，一來一回就 4 秒，比一般的 time quantum 長上千倍，所以整個行程的標準 swapping 現在很少用，現代系統改成一頁一頁地換（見 <a href="../virtual-memory/demand-paging.html#backing-store">Demand Paging 需求分頁與有效存取時間</a>）。另外，正在做 I/O（DMA 正要寫進行程緩衝區）的行程不能換出，否則資料會寫進別人的記憶體；解法是不換出這種行程，或 I/O 一律先進 OS 的緩衝區。</p>
+        </div>
+      </section>
+
+      <section id="partitions">
+        <h2>固定分割與可變分割</h2>
+        <div class="panel prose">
+          <p>連續配置要決定「每個行程分到哪一段」。有兩種切法：</p>
+          <ul>
+            <li><span class="term">Fixed Partition<small>（固定分割，也叫 MFT）</small></span>：開機時就把使用者區切成幾塊固定大小的分割，一個分割放一個行程。分割數就是 multiprogramming 的上限。行程比分割小時，<b>分割內多出來的空間別人不能用</b>。</li>
+            <li><span class="term">Variable Partition<small>（可變分割，也叫 MVT）</small></span>：要多少給多少。OS 維護一張表記錄哪些區域被用、哪些是 <span class="term">Hole<small>（空洞）</small></span>。一開始整塊是一個大洞，行程來了從某個夠大的洞切一段給它；行程結束，它的區域變回空洞，如果和相鄰的空洞接在一起就<b>合併</b>成一個大洞。</li>
+          </ul>
+          <p>兩種切法分別帶來兩種浪費（圖 2）：</p>
+          <ul>
+            <li><span class="term">Internal Fragmentation<small>（內部碎片）</small></span>：分配出去的區塊比要求的大，多出來的部分在<b>區塊內部</b>，被占著卻沒用到。固定分割、分頁的最後一頁、buddy system 都有。</li>
+            <li><span class="term">External Fragmentation<small>（外部碎片）</small></span>：空洞的<b>總量夠</b>，但被切成許多不相連的小洞，<b>沒有任何一個洞夠大</b>，請求還是放不進去。可變分割、分段、檔案的連續配置都有。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-partitions"></div>
+            <figcaption><b>圖 2</b>：(a) 固定分割：P1、P2、P3 各占一個 100 KB 分割，用不到的 95 KB 是內部碎片；(b) 可變分割：沒有內部碎片，但 135 KB 的空閒被切成 3 個洞，100 KB 的 P5 還是放不進去，這是外部碎片。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 判斷法：浪費的空間<b>有沒有分給某個行程</b>？有（在區塊裡面）→ 內部碎片；沒有（是空洞，只是太小）→ 外部碎片。</p></div>
+        </div>
+      </section>
+
+      <section id="fit-strategies">
+        <h2>動態配置策略：First／Best／Worst／Next Fit</h2>
+        <div class="panel prose">
+          <p>可變分割時，一個大小 n 的請求來了，可能有好幾個洞都 ≥ n，要挑哪一個？這叫 <span class="term">Dynamic Storage-Allocation Problem<small>（動態配置問題）</small></span>，常見四種策略：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>策略</th><th>挑哪個洞</th><th>要掃多少</th><th>特色</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">First Fit<small>（最先配合）</small></span></td><td>從頭找，第一個 ≥ n 的</td><td>找到就停</td><td>最快；小碎片集中在低位址</td></tr>
+                <tr><td><span class="term">Best Fit<small>（最佳配合）</small></span></td><td>≥ n 的洞中<b>最小</b>的</td><td>整個串列（除非依大小排序）</td><td>剩下的洞最小；容易留下一堆用不到的小碎片</td></tr>
+                <tr><td><span class="term">Worst Fit<small>（最差配合）</small></span></td><td><b>最大</b>的洞</td><td>整個串列（除非依大小排序）</td><td>剩下的洞最大、比較可能再利用；但大洞很快被吃光</td></tr>
+                <tr><td><span class="term">Next Fit<small>（下次配合）</small></span></td><td>從<b>上次配置結束的位置</b>往後找第一個 ≥ n 的，到底繞回開頭</td><td>找到就停</td><td>first fit 的變形，配置平均分散在整個記憶體</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>模擬研究的結論（考題常直接問）：<b>first fit 和 best fit 的空間利用率差不多，都比 worst fit 好</b>；時間上 <b>first fit 通常最快</b>。所以「worst fit 利用率最好」「best fit 在時間和空間上都明顯優於 first fit」都是錯的。不過這只是平均情況，個別的請求序列裡任何一種都可能贏（見下面的例子和動畫的「Best Fit 也會輸」）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-fit-compare"></div>
+            <figcaption><b>圖 3</b>：同樣的 4 個空洞、同一個 170 KB 請求：first fit 停在第一個夠大的 250、best fit 選剩最少的 180（只剩 10 KB，幾乎沒用）、worst fit 選最大的 400（剩 230 KB，還能再用）。</figcaption>
+          </figure>
+          <h3>完整走一遍</h3>
+          <p>記憶體依位址順序有 4 個空洞 450、150、350、200 KB，中間各隔著一塊已被占用的區域。依序處理：P1 要 280、P2 要 200、P3 要 110、釋放 P1、P4 要 140、P5 要 360（表中「剩」是那個洞切完剩下的大小）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>請求</th><th>First Fit</th><th>Best Fit</th><th>Worst Fit</th><th>Next Fit</th></tr></thead>
+              <tbody>
+                <tr><td>P1 280</td><td>450（剩 170）</td><td>350（剩 70）</td><td>450（剩 170）</td><td>450（剩 170）</td></tr>
+                <tr><td>P2 200</td><td>170、150 太小 → 350（剩 150）</td><td>200（剩 0）</td><td>350（剩 150）</td><td>從 P1 後面的 170 開始找 → 350（剩 150）</td></tr>
+                <tr><td>P3 110</td><td>170（剩 60）</td><td>150（剩 40）</td><td>200（剩 90）</td><td>從 P2 後面開始 → 150（剩 40）</td></tr>
+                <tr><td>free P1</td><td>變回 280 的洞（右邊是 P3，不能合併）</td><td>280 和右邊的 70 合併成 350</td><td>280 和右邊的 170 合併成 450</td><td>280 和右邊的 170 合併成 450</td></tr>
+                <tr><td>P4 140</td><td>280（剩 140）</td><td>350（剩 210）</td><td>450（剩 310）</td><td>從 P3 後面開始：40 太小 → 200（剩 60）</td></tr>
+                <tr><td>P5 360</td><td><b>失敗</b>：空洞 140、60、150、150、200，共 700、最大 200</td><td>450（剩 90）</td><td><b>失敗</b>：空洞共 700、最大 310</td><td>60 太小，繞回開頭 → 450（剩 90）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>First Fit 和 Worst Fit 都在 P5 失敗，而且都是外部碎片：空閒的 700 KB 是 360 KB 的將近兩倍，卻被切成 5 個洞。First fit 的問題是低位址被切得很碎；worst fit 一直挑大洞切，連 P1 釋放後合併出的 450 也被 P4 切掉了，最後沒有大洞可用。Best fit 把小請求塞進剛好的小洞，保住了 450 的大洞；next fit 把配置分散到後面，開頭合併出的 450 也保住了。下面的動畫可以逐步看每一步。</p>
+          <h3>空閒空間怎麼記錄</h3>
+          <ul>
+            <li><b>串列（free list）</b>：每個空洞記起點和大小，依位址排序。釋放時檢查前後鄰居，是空洞就合併，這樣才不會把相鄰的兩個小洞誤當成兩個不夠大的洞。</li>
+            <li><b>Bitmap（位元圖）</b>：記憶體切成固定大小的配置單位，每單位 1 bit（0 空、1 用）。大小 = 記憶體 ÷ 單位 ÷ 8 bytes，例如 512 MB、單位 2 KB：2<sup>29</sup> ÷ 2<sup>11</sup> = 2<sup>18</sup> bits = 32 KB，只佔記憶體的 1/16384。缺點是要配置 k 個單位時得在圖中找 k 個連續的 0，很慢；單位越大 bitmap 越小，但最後一個單位的內部碎片越大。磁碟的空閒區塊也用同樣的方法，見 <a href="../file-systems/file-allocation.html#free-space">Allocation Methods 檔案配置方法與 inode</a>。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：pickHole()（四種策略挑空洞）</summary>
+            <div class="code-block">
+              <div class="code-head">pickHole()：四種策略挑空洞</div>
+              <pre class="code">int pickHole(int size, int strategy) {
+  int pick = -1;
+  if (strategy == NEXT) {            /* 從上次停下的地方往後找，繞一圈 */
+    int s = 0;
+    while (s &lt; nb &amp;&amp; mem[s].start + mem[s].size &lt;= lastPos) s++;
+    for (int k = 0; k &lt; nb; k++) {
+      int i = (s + k) % nb;
+      if (mem[i].owner == 0 &amp;&amp; mem[i].size &gt;= size) return i;
+    }
+    return -1;
+  }
+  for (int i = 0; i &lt; nb; i++) {
+    if (mem[i].owner != 0 || mem[i].size &lt; size) continue;  /* 不是空洞或太小 */
+    if (strategy == FIRST) return i;                         /* 第一個夠大的就用 */
+    if (pick &lt; 0
+        || (strategy == BEST &amp;&amp; mem[i].size &lt; mem[pick].size)    /* 最小的夠大空洞 */
+        || (strategy == WORST &amp;&amp; mem[i].size &gt; mem[pick].size))  /* 最大的空洞 */
+      pick = i;
+  }
+  return pick;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：allocate() 切開空洞、freeBlock() 釋放並合併</summary>
+            <div class="code-block">
+              <div class="code-head">allocate()、freeBlock()</div>
+              <pre class="code">int allocate(int pid, int size, int strategy) {
+  int i = pickHole(size, strategy);
+  if (i &lt; 0) return -1;              /* 沒有夠大的空洞：配置失敗 */
+  if (mem[i].size &gt; size) {          /* 切開：前段給行程，後段仍是空洞 */
+    for (int j = nb; j &gt; i + 1; j--) mem[j] = mem[j - 1];
+    mem[i + 1].start = mem[i].start + size;
+    mem[i + 1].size = mem[i].size - size;
+    mem[i + 1].owner = 0;
+    nb++;
+  }
+  mem[i].size = size;
+  mem[i].owner = pid;
+  lastPos = mem[i].start + size;
+  return mem[i].start;
+}
+
+void freeBlock(int pid) {
+  for (int i = 0; i &lt; nb; i++) {
+    if (mem[i].owner != pid) continue;
+    mem[i].owner = 0;                                /* 變回空洞 */
+    if (i + 1 &lt; nb &amp;&amp; mem[i + 1].owner == 0) {       /* 和後面的空洞合併 */
+      mem[i].size += mem[i + 1].size;
+      removeAt(i + 1);
+    }
+    if (i &gt; 0 &amp;&amp; mem[i - 1].owner == 0) {            /* 和前面的空洞合併 */
+      mem[i - 1].size += mem[i].size;
+      removeAt(i);
+    }
+    return;
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="contig-fit"></div>
+      </section>
+
+      <section id="fragmentation">
+        <h2>外部碎片有多嚴重：50% 規則與 Compaction</h2>
+        <div class="panel prose">
+          <h3>50% 規則</h3>
+          <p>外部碎片不是偶發的小問題。對 first fit 的統計分析發現：配置了 N 個區塊時，平均還有約 <b>0.5N 個區塊</b>的空間因外部碎片而浪費，這叫 <span class="term">50-Percent Rule<small>（50% 規則）</small></span>。換算比例：用到的是 N、浪費的是 0.5N，浪費佔 0.5N ÷ (N + 0.5N) = <b>1/3</b>，也就是大約三分之一的記憶體可能用不上。例如配置了 1200 個區塊，約有 600 個區塊大小的空間成了碎片。</p>
+          <p>另一個細節：如果把 18,464 bytes 的洞切出 18,462 bytes 給行程，剩下的 2 bytes 連記錄它的串列節點都放不下，維護它反而比它本身還貴。所以實務上會把記憶體切成固定大小的配置單位，以單位為單位配置；這等於用一點內部碎片換來簡單的管理。</p>
+          <h3>Compaction（緊縮）</h3>
+          <p>解決外部碎片的直接方法是 <span class="term">Compaction<small>（緊縮）</small></span>：把所有行程往同一邊搬，讓空洞合成一大塊（圖 4）。它有兩個限制：</p>
+          <ul>
+            <li><b>條件</b>：行程搬家後位址全變了，所以只有 <b>execution-time binding（動態重定位）</b>才做得到，搬完改 relocation 暫存器即可。compile time 或 load time 繫結的程式碼裡寫死了位址，不能搬。</li>
+            <li><b>代價</b>：要複製大量資料，期間行程不能執行。例如要搬 24 MB、每複製 4 bytes（讀一次加寫一次）花 20 ns：24 × 2<sup>20</sup> ÷ 4 × 20 ns ≈ 126 ms，相當於幾十個 time quantum 什麼都不能做。最簡單的「全部往一端搬」也不一定是搬最少的做法，挑搬動量最少的方案本身就是困難的問題。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-compaction"></div>
+            <figcaption><b>圖 4</b>：compaction 前後。空洞共 200 KB，但最大只有 90 KB；把 P2、P3 搬到 P1 後面，三個洞合成一個 200 KB，150 KB 的請求就放得下了，代價是複製 170 KB。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：compact()（全部往低位址搬）</summary>
+            <div class="code-block">
+              <div class="code-head">compact()：回傳複製了多少資料</div>
+              <pre class="code">int compact(void) {
+  int addr = 0, moved = 0, k = 0, freeTotal = 0;
+  for (int i = 0; i &lt; nb; i++) if (mem[i].owner == 0) freeTotal += mem[i].size;
+  for (int i = 0; i &lt; nb; i++) {
+    if (mem[i].owner == 0) continue;
+    if (mem[i].start != addr) moved += mem[i].size;  /* 要複製的資料量 */
+    mem[k] = mem[i];
+    mem[k].start = addr;
+    addr += mem[k].size;
+    k++;
+  }
+  nb = k;
+  if (freeTotal &gt; 0) mem[nb++] = (Block){addr, freeTotal, 0};
+  return moved;
+}</pre>
+            </div>
+          </details>
+          <p>另一條路是乾脆<b>允許行程不連續</b>：<a href="paging.html#why-paging">Paging and TLB 分頁與 TLB</a> 把行程切成等大小的頁，任何空 frame 都能用，從根本上消除外部碎片（代價是最後一頁的內部碎片）；下面的 segmentation 則是把行程切成幾個大小不一的段，每段各自連續。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>內部碎片</th><th>外部碎片</th></tr></thead>
+              <tbody>
+                <tr><td>固定分割</td><td>有</td><td>有（分割整塊空著但都太小時）</td></tr>
+                <tr><td>可變分割</td><td>沒有（或只有配置單位的零頭）</td><td>有</td></tr>
+                <tr><td>分頁</td><td>有（最後一頁）</td><td>沒有</td></tr>
+                <tr><td>分段</td><td>沒有</td><td>有</td></tr>
+                <tr><td>分段＋分頁</td><td>有（每段最後一頁）</td><td>沒有</td></tr>
+                <tr><td>Buddy system</td><td>有（進位到 2 的次方）</td><td>少（相鄰 buddy 會合併）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="buddy-slab">
+        <h2>Kernel 的記憶體配置：Buddy System 與 Slab</h2>
+        <div class="panel prose">
+          <p>user 行程的記憶體現在都靠分頁，但 kernel 自己的資料結構（例如 PCB、inode、semaphore）大小不一、常常小於一頁，而且有些硬體（DMA）要求<b>實體連續</b>的記憶體，所以 kernel 另外有一套配置器。</p>
+          <h3>Buddy System（夥伴系統）</h3>
+          <p><span class="term">Buddy System<small>（夥伴系統）</small></span>從一段實體連續的記憶體開始，<b>區塊大小一律是 2 的次方</b>，每種大小各有一條空閒串列。</p>
+          <ol>
+            <li><b>配置</b>：請求大小先向上取到 2 的次方。找該大小的空閒區塊；沒有就拿更大的，對半切成兩個 <b>buddy</b>，一個繼續切或拿去用，另一個掛到對應大小的串列。</li>
+            <li><b>釋放</b>：看它的 buddy 是不是也空著，是就合併成大一倍的區塊，再繼續往上檢查。buddy 的位址只差一個 bit（位址 XOR 區塊大小），所以找 buddy、合併都很快，這是它最大的優點。</li>
+          </ol>
+          <p>例子（圖 5）：256 KB 的區段收到 21 KB 的請求，21 向上取到 32；256 → 128 + 128 → 64 + 64 → 32 + 32，最左邊的 32 KB 給它。缺點是<b>內部碎片</b>：21 KB 拿到 32 KB，浪費 11 KB；33 KB 會拿到 64 KB，浪費將近一半。29 KB 的請求拿到 32 KB，不會是 36 KB 這種不是 2 的次方的大小。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-buddy"></div>
+            <figcaption><b>圖 5</b>：buddy system 對半切。21 KB 的請求從 256 KB 一路切到 32 KB，綠色那塊給它；虛線框的 128、64、32 KB 是切下來的 buddy，之後若它旁邊的區塊也空了就合併回去。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：buddySize()（向上取到 2 的次方）</summary>
+            <div class="code-block">
+              <div class="code-head">buddySize()</div>
+              <pre class="code">int buddySize(int req) {
+  int sz = 1;
+  while (sz &lt; req) sz &lt;&lt;= 1;         /* 29 KB → 32 KB */
+  return sz;
+}</pre>
+            </div>
+          </details>
+          <h3>Slab Allocation</h3>
+          <p><span class="term">Slab Allocation<small>（slab 配置）</small></span>（Linux、Solaris 都用）換個想法：kernel 物件的種類有限、每種大小固定，那就<b>每一種物件建一個 cache</b>，裡面預先切好一格一格剛好等於物件大小的空間。</p>
+          <ul>
+            <li>一個 <b>slab</b> 是一頁或幾頁實體連續的記憶體，cache 由一個或多個 slab 組成。slab 有三種狀態：<b>full</b>（全部物件都在用）、<b>empty</b>（全部空著）、<b>partial</b>（有用有空）。配置時先從 partial 的 slab 拿，沒有再用 empty 的，再沒有才配新 slab。</li>
+            <li>物件<b>事先建立好</b>，要用時直接拿一個空閒物件（同一個 cache 的任何空閒物件都可以），用完標成空閒放回 cache 下次重用，不用每次重新配置、初始化，頻繁配置／釋放很有效率。</li>
+            <li>每格剛好是物件大小，<b>不會因碎片浪費記憶體</b>。</li>
+            <li>它只用於 kernel 物件，不是給 user 行程配置記憶體用的。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 分辨：「2 的次方、對半切、合併快、有內部碎片」是 buddy；「每種物件一個 cache、物件預先建好、full／empty／partial、沒有碎片浪費」是 slab。</p></div>
+        </div>
+      </section>
+
+      <section id="segmentation">
+        <h2>Segmentation：分段</h2>
+        <div class="panel prose">
+          <p>程式設計者看程式的方式不是「一長串 byte」，而是幾個有意義的部分：主程式、函式、全域資料、stack、heap……每個部分大小不一，各自從 0 開始編位址。<span class="term">Segmentation<small>（分段）</small></span>就照這個看法管理記憶體：邏輯位址空間是一組 <span class="term">Segment<small>（區段）</small></span>，每個 segment 有編號和長度，<b>各自連續地</b>放進實體記憶體，segment 之間不必相鄰（圖 6）。編譯器會自動切出這些 segment，例如程式碼、全域變數、heap、各執行緒的 stack、函式庫。</p>
+          <h3>位址轉換</h3>
+          <p>邏輯位址寫成二元組 <b>&lt;s, d&gt;</b>：s 是 segment 編號，d 是 segment 內的 offset。對應關係記在 <span class="term">Segment Table<small>（區段表）</small></span>，每一列有：</p>
+          <ul>
+            <li><b>base</b>：這個 segment 在實體記憶體的起點。</li>
+            <li><b>limit</b>：這個 segment 的長度。</li>
+          </ul>
+          <p>segment table 放在記憶體裡，起點記在 <b>STBR</b>（Segment-Table Base Register），列數記在 <b>STLR</b>（Segment-Table Length Register）。轉換步驟：</p>
+          <ol>
+            <li>檢查 s &lt; STLR，否則 trap（這個行程沒有第 s 段）。</li>
+            <li>讀 segment table 第 s 列，得到 base 和 limit。</li>
+            <li>檢查 <b>0 ≤ d &lt; limit</b>，否則 trap（addressing error，在 UNIX 上就是 segmentation fault）。d = limit 也是越界：limit 是長度，最後一個合法 offset 是 limit − 1。</li>
+            <li>實體位址 = <b>base + d</b>。base 不一定是 2 的次方的倍數，所以是真的做加法，不能像分頁那樣把位元接起來。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="contiguous-allocation-seg-view"></div>
+            <figcaption><b>圖 6</b>：使用者看到 4 個各自從 0 開始的 segment；segment table 記下每段的 base 和 limit；實體記憶體裡每段各自連續，但彼此不相鄰、順序也和編號無關。</figcaption>
+          </figure>
+          <p>用圖 6 的表（再加上 segment 4：base 4200、limit 150）算幾個位址：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>&lt;s, d&gt;</th><th>base, limit</th><th>d &lt; limit？</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>&lt;0, 430&gt;</td><td>1200, 500</td><td>430 &lt; 500</td><td>1200 + 430 = 1630</td></tr>
+                <tr><td>&lt;1, 250&gt;</td><td>3000, 200</td><td>250 ≥ 200</td><td>trap</td></tr>
+                <tr><td>&lt;2, 99&gt;</td><td>600, 300</td><td>99 &lt; 300</td><td>600 + 99 = 699</td></tr>
+                <tr><td>&lt;3, 800&gt;</td><td>2000, 800</td><td>800 = limit</td><td>trap（剛好等於 limit 也越界）</td></tr>
+                <tr><td>&lt;4, 120&gt;</td><td>4200, 150</td><td>120 &lt; 150</td><td>4200 + 120 = 4320</td></tr>
+                <tr><td>&lt;5, 10&gt;</td><td>—</td><td>5 ≥ STLR = 5</td><td>trap（沒有 segment 5）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：segTranslate()</summary>
+            <div class="code-block">
+              <div class="code-head">segTranslate()：查 segment table、檢查 limit</div>
+              <pre class="code">typedef struct { int base, limit; } Seg;
+Seg segTable[8] = { {1200, 500}, {3000, 200}, {600, 300}, {2000, 800}, {4200, 150} };
+int segCount = 5;                    /* STLR：segment table 的長度 */
+int segTranslate(int s, int d) {
+  if (s &gt;= segCount) return -1;      /* segment 編號超出 STLR：trap */
+  if (d &gt;= segTable[s].limit)
+    return -1;                       /* offset 越界：trap（segmentation fault） */
+  return segTable[s].base + d;       /* 實體位址 = base + d（是相加，不是接起來） */
+}</pre>
+            </div>
+          </details>
+          <h3>保護與共享</h3>
+          <ul>
+            <li><b>保護</b>：segment 是有意義的單位，保護位元（讀／寫／執行）可以直接設在 segment table 的每一列：程式碼段設唯讀可執行，資料段可讀寫。陣列放在自己的 segment 裡，越界存取會被 limit 檢查抓到。</li>
+            <li><b>共享</b>：兩個行程的 segment table 各有一列指向同一個 base，就共享了那一段（例如同一個編輯器的程式碼段）。要注意：共享的程式碼段如果裡面有指向自己的位址（例如跳躍指令寫成 &lt;s, d&gt;），所有共享它的行程都得用<b>同一個 segment 編號</b> s 來稱呼它；唯讀資料或只用相對位址的程式碼就沒有這個限制。</li>
+          </ul>
+          <p>分段的缺點：每個 segment 都要一段連續空間，又回到了可變分割的問題，<b>有外部碎片</b>（要用 first／best fit 找洞，必要時 compaction）；但每段要多少給多少，<b>沒有內部碎片</b>。</p>
+        </div>
+        <div class="viz" data-viz="contig-seg"></div>
+      </section>
+
+      <section id="segmentation-paging">
+        <h2>分段加分頁</h2>
+        <div class="panel prose">
+          <p>分段符合使用者的看法、方便保護與共享，但有外部碎片；分頁沒有外部碎片，但頁對使用者沒有意義。<b>Segmentation with paging</b> 兩個一起用：先用 segment table 把 &lt;s, d&gt; 轉成 <b>linear address</b>（線性位址，也就是 base + d 的結果），再把 linear address 當成分頁的位址，切成頁號和 offset 查頁表（分頁的細節見 <a href="paging.html#address-translation">Paging and TLB 分頁與 TLB</a>）。早期的 IA-32 就是這種架構；x86-64 把大部分 segment 的 base 固定為 0，實際上只靠分頁。</p>
+          <p>例子：16 位元邏輯位址，最高 2 位元是 segment 編號、低 14 位元是 offset；頁大小 1 KB。邏輯位址 0x9A3C：</p>
+          <ol>
+            <li>二進位 10 | 01 1010 0011 1100 → s = 2，offset = 0x1A3C = 6716。</li>
+            <li>設 segment 2 的 base = 0x2000、limit = 8000：6716 &lt; 8000 合法，linear = 0x2000 + 0x1A3C = 0x3A3C = 14908。</li>
+            <li>頁大小 1 KB → 低 10 位元是 offset：頁號 = 14908 ÷ 1024 = 14，offset = 572。</li>
+            <li>設頁表第 14 格是 frame 5：實體位址 = 5 × 1024 + 572 = 5692 = 0x163C。</li>
+          </ol>
+          <p>注意第 2 步和第 3 步的差別：segment 那一步是<b>加法</b>（base + offset），分頁那一步是<b>切位元再接起來</b>。考題常給十六進位，把每一步的位元寫出來最不容易錯。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>連續配置</th><th>分頁</th><th>分段</th><th>分段＋分頁</th></tr></thead>
+              <tbody>
+                <tr><td>行程在實體記憶體</td><td>一整段</td><td>散在各 frame</td><td>每段各自連續</td><td>每段的每頁散在各 frame</td></tr>
+                <tr><td>碎片</td><td>外部</td><td>內部</td><td>外部</td><td>內部</td></tr>
+                <tr><td>硬體</td><td>relocation＋limit</td><td>頁表（＋TLB）</td><td>segment table</td><td>兩種表都要</td></tr>
+                <tr><td>使用者看得到嗎</td><td>不用管</td><td>看不到頁</td><td>看得到 segment</td><td>看得到 segment</td></tr>
+                <tr><td>保護、共享的單位</td><td>整個行程</td><td>頁</td><td>segment（有意義）</td><td>segment</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>位址繫結的三個時機</td><td>很常考</td><td>compile → absolute code、改位置要重編；load → relocatable code；execution → 要 MMU、邏輯 ≠ 實體、可執行中搬移；coding 不是繫結時機</td><td><a class="q-link" href="#q-ncku-113-hardware-1-7">例題</a> <a class="q-link" href="#q-nsysu-112-software-6-a">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-5">例題</a> <a class="q-link" href="#q-ntu-114-hardware-9">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-01">例題</a></td></tr>
+                <tr><td>Buddy system 與 slab</td><td>很常考</td><td>buddy：向上取 2 的次方、對半切、合併快、內部碎片；slab：每種 kernel 物件一個 cache、物件預建、full／empty／partial、無碎片浪費</td><td><a class="q-link" href="#q-nycu-110-hardware-4">例題</a> <a class="q-link" href="#q-ccu-113-hardware-1-10">例題</a> <a class="q-link" href="#q-nycu-113-hardware-8">例題</a> <a class="q-link" href="#q-nycu-114-hardware-2">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-06">例題</a></td></tr>
+                <tr><td>動態載入、動態連結、靜態連結</td><td>常考</td><td>loading：呼叫才載入、不需 OS；linking：stub、共享一份函式庫、需 OS；static：每個程式各一份</td><td><a class="q-link" href="#q-nycu-115-hardware-1">例題</a> <a class="q-link" href="#q-ccu-111-hardware-2-1">例題</a> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-12">例題</a></td></tr>
+                <tr><td>MMU、邏輯與實體位址、保護</td><td>常考</td><td>每個位址先比 limit 再加 relocation；開 MMU 後 user 程式只看得到邏輯位址；越界 trap 變成 segmentation fault</td><td><a class="q-link" href="#q-nycu-114-hardware-2">例題</a> <a class="q-link" href="#q-ncu-112-hardware-2">例題</a> <a class="q-link" href="#q-nycu-113-hardware-8">例題</a></td></tr>
+                <tr><td>配置策略的比較</td><td>常考</td><td>first 最快；first ≈ best 利用率，都優於 worst；best／worst 要掃整個串列</td><td><a class="q-link" href="#q-ncku-115-hardware-4">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-11">例題</a></td></tr>
+                <tr><td>給空洞與請求，追蹤各策略</td><td>常考</td><td>依位址順序列出空洞；每個請求照策略選洞、寫下剩餘；失敗時比較空閒總量與最大空洞，判斷是不是外部碎片</td><td><a class="q-link" href="#q-ncku-115-hardware-4">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-04">例題</a></td></tr>
+                <tr><td>內部／外部碎片、50% 規則、compaction</td><td>常考</td><td>浪費的空間在區塊內 → 內部；是空洞 → 外部；50% 規則：浪費 0.5N、佔 1/3；compaction 要 execution-time binding，代價是複製量</td><td><a class="q-link" href="#q-nycu-114-hardware-2">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-02">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-05">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-08">例題</a></td></tr>
+                <tr><td>分段位址轉換</td><td>常考</td><td>s &lt; STLR？讀 base、limit；d &lt; limit？實體 = base + d，否則 trap</td><td><a class="q-link" href="#q-ncu-112-hardware-2">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-03">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-07">例題</a></td></tr>
+                <tr><td>分段＋分頁位址轉換</td><td>偶爾</td><td>切出 s 與 offset（看 segment 數）→ base + offset 得 linear → 依頁大小切頁號與 offset → 查頁表接上 frame</td><td><a class="q-link" href="#q-nycu-115-hardware-21-25">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-10">例題</a></td></tr>
+                <tr><td>空閒空間的記錄（bitmap 大小）</td><td>偶爾</td><td>單位數 = 記憶體 ÷ 單位大小；bitmap = 單位數 bits ÷ 8；和串列比時算節點數 × 節點大小</td><td><a class="q-link" href="#q-nsysu-111-software-8">例題</a> <a class="q-link" href="#q-os-contiguous-allocation-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> compile time 就決定位址叫 dynamic binding</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> compile time、load time 都是 static binding；execution time 才是 dynamic binding</span> <a class="q-link" href="#q-ntu-114-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 寫程式（coding）時也會把位址繫結到實體記憶體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 繫結時機是 compile／link、load、execution；coding 時只有符號名稱</span> <a class="q-link" href="#q-ccu-111-hardware-1-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> load-time binding 也能在執行中搬移行程、做 compaction</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 execution-time binding（有 MMU）才能在執行中搬</span> <a class="q-link" href="#q-os-contiguous-allocation-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dynamic loading 需要 kernel 特別支援；靜態載入因為一次讀完所以啟動比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> dynamic loading 程式自己做就行；靜態載入要先讀完整個大程式，啟動反而慢</span> <a class="q-link" href="#q-nycu-115-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dynamic loading 和 dynamic linking 一樣，都會讓多個行程共用函式庫</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 共用是 dynamic linking 的特點（要 OS 支援）；dynamic loading 只是延後載入</span> <a class="q-link" href="#q-ccu-111-hardware-2-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> buddy system 把 29 KB 的請求配成 36 KB；物件預先建好的是 buddy</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> buddy 只配 2 的次方（29 → 32 KB）；物件預建是 slab 的特點</span> <a class="q-link" href="#q-nycu-110-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> slab 是給 user 行程配置連續記憶體的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> slab 配置的是 kernel 物件（inode、task_struct…）</span> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> worst fit 的空間利用率最好；best fit 時間空間都明顯勝過 first fit</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> first ≈ best、都優於 worst；first fit 通常最快</span> <a class="q-link" href="#q-ncku-115-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> best fit 一定不會比其他策略先失敗</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只是平均表現好；個別序列裡 first、best 都失敗而 worst 成功也可能發生</span> <a class="q-link" href="#q-os-contiguous-allocation-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 配置失敗就代表空閒記憶體不夠</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先加總空洞：總量夠但沒有一個洞夠大才是外部碎片，compaction 才有用</span> <a class="q-link" href="#q-os-contiguous-allocation-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分段有內部碎片、分頁有外部碎片</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 剛好相反：分段只有外部碎片，分頁只有內部碎片</span> <a class="q-link" href="#q-os-contiguous-allocation-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> d = limit 還在範圍內；實體位址 = base 接上 d</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 合法 offset 是 0～limit − 1；實體位址 = base + d（加法）</span> <a class="q-link" href="#q-os-contiguous-allocation-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分段＋分頁時 segment offset 直接接上 frame 號</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先 base + offset 得 linear address，再把 linear address 切成頁號和 offset</span> <a class="q-link" href="#q-nycu-115-hardware-21-25">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="contiguous-allocation"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-26 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2c7e6fe0"></script>
+  <script src="../../../assets/js/viz-core.js?v=2c7e6fe0"></script>
+  <script src="../../../assets/js/viz/operating-systems/contiguous-allocation.js?v=2c7e6fe0"></script>
+</body>
+</html>

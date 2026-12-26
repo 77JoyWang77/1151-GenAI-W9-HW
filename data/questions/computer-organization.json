@@ -8986,6 +8986,234 @@
       "question": "雙發射 MIPS：每個 cycle 一個 ALU/branch 槽、一個 load/store 槽；同一個 packet 內不能有 RAW；ALU 結果下一個 cycle 可用（forwarding），lw 的結果要隔一個 cycle（lw 在第 c cycle，使用者最早第 c + 2 cycle）；分支放在最後一個 packet；不考慮跨圈的延遲。<br>下面的迴圈計算 A[i] = A[i] + B[i]，B 剛好放在 A 後面 400 個 byte：<pre class=\"formula\">Loop: lw   $t0, 0($s1)\n      lw   $t1, 400($s1)\n      addu $t0, $t0, $t1\n      sw   $t0, 0($s1)\n      addi $s1, $s1, -4\n      bne  $s1, $zero, Loop</pre>(1) 不展開，一圈最少幾個 cycle？(2) 展開 2 次並 renaming，一圈幾個 cycle？每個元素幾個 cycle？(3) 展開 4 次並 renaming，每個元素幾個 cycle？(4) 不管展開多少次，每個元素至少要幾個 cycle？瓶頸在哪裡？",
       "answer": "(1) 5 個 cycle　(2) 7 個 cycle，每個元素 3.5　(3) 12 個 cycle，每個元素 3　(4) 3 個 cycle，load/store 槽",
       "explanation": "<p><b>(1)</b> 兩個 lw 只能一個 cycle 一個（只有一個 load/store 槽）：lw $t0 第 1 cycle、lw $t1 第 2 cycle（位移改成 404，因為 addi 在第 1 cycle）；addu 要等第 2 cycle 的 lw，最早第 4 cycle；sw 與 bne 第 5 cycle。共 <b>5</b> 個 cycle，IPC = 1.2。</p><p><b>(2)</b> 展開 2 次（10 條）：</p><div class=\"table-scroll\"><table><thead><tr><th>Cycle</th><th>ALU / branch</th><th>load / store</th></tr></thead><tbody><tr><td>1</td><td>addi $s1,$s1,-8</td><td>lw $t0,0($s1)</td></tr><tr><td>2</td><td>nop</td><td>lw $t1,408($s1)</td></tr><tr><td>3</td><td>nop</td><td>lw $t2,4($s1)</td></tr><tr><td>4</td><td>addu $t0,$t0,$t1</td><td>lw $t3,404($s1)</td></tr><tr><td>5</td><td>nop</td><td>sw $t0,8($s1)</td></tr><tr><td>6</td><td>addu $t2,$t2,$t3</td><td>nop</td></tr><tr><td>7</td><td>bne $s1,$zero,Loop</td><td>sw $t2,4($s1)</td></tr></tbody></table></div><p><b>7</b> 個 cycle，每個元素 <b>3.5</b> 個。</p><p><b>(3)</b> 展開 4 次（18 條）：8 個 lw 佔第 1～8 cycle 的 load/store 槽，4 個 sw 佔第 9～12 cycle，共 <b>12</b> 個 cycle，每個元素 12 / 4 = <b>3</b> 個；load/store 槽 12 個 cycle 全滿。</p><p><b>(4)</b> 每個元素有 2 個 lw ＋ 1 個 sw = 3 條記憶體指令，雙發射每個 cycle 只能做一條，所以每個元素至少 <b>3</b> 個 cycle；ALU 槽每個元素只要 1 條 addu（加上分攤的 addi、bne），一直有空。瓶頸是<b>資源（load/store 槽）</b>而不是相依，再展開也不會低於 3。已用程式排程驗算。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-01",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "在 MIPS 單一週期資料路徑中，決定「這條指令要不要把結果寫進暫存器檔」的是哪個控制訊號？",
+      "choices": [
+        "(A) RegDst",
+        "(B) RegWrite",
+        "(C) MemtoReg",
+        "(D) ALUSrc"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>RegWrite 是暫存器檔的寫入致能：1 才會在時脈邊緣寫入。(A) RegDst 只決定寫入編號取 rt 還是 rd（寫<b>哪一個</b>），(C) MemtoReg 決定寫回的資料來自 ALU 還是記憶體（寫<b>什麼</b>），(D) ALUSrc 決定 ALU 第二運算元。常見錯誤是把 RegDst 當成寫入開關。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-02",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "寫出 <code>lw</code> 在單一週期資料路徑中的控制訊號：RegDst、ALUSrc、MemtoReg、RegWrite、MemRead、MemWrite、Branch、Jump、ALUOp。",
+      "answer": "RegDst 0、ALUSrc 1、MemtoReg 1、RegWrite 1、MemRead 1、MemWrite 0、Branch 0、Jump 0、ALUOp 00",
+      "explanation": "<p>照 lw 的 RTL「R[rt] = Mem[R[rs] + SE(imm)]」逐項推：</p><ul><li>寫回 rt（lw 沒有 rd 欄位）→ RegDst = 0。</li><li>位址 = rs + 立即值 → ALUSrc = 1，ALU 做加法 → ALUOp = 00。</li><li>讀記憶體 → MemRead = 1、MemWrite = 0。</li><li>寫回的是記憶體資料 → MemtoReg = 1，RegWrite = 1。</li><li>不是分支、不是跳躍 → Branch = 0、Jump = 0。</li></ul><p>lw 每個訊號都有明確的值，沒有 X，因為它幾乎用到資料路徑的每一個部分。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-03",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<code>sw</code> 的控制訊號中，哪些可以是 don't care（X）？",
+      "choices": [
+        "(A) RegDst 和 MemtoReg",
+        "(B) RegWrite",
+        "(C) MemWrite",
+        "(D) ALUSrc"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>sw 不寫暫存器，所以「寫哪個暫存器」（RegDst）和「寫什麼」（MemtoReg）不影響結果，可以是 X。(B) RegWrite 若變成 1 會真的寫進某個暫存器，一定要是 0；(C) MemWrite 要是 1 才會寫記憶體；(D) ALUSrc 要是 1 才能用 rs + imm 算位址。原則：只有「輸出沒人用的 mux 選擇訊號」能是 X，寫入致能永遠不能是 X。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-04",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（多選）關於 MIPS 單一週期實作，下列哪些正確？",
+      "choices": [
+        "(A) 需要分開的指令記憶體與資料記憶體",
+        "(B) 時脈訊號決定 ALU 這個週期做加法還是減法",
+        "(C) 主控制單元可以用純組合邏輯實作",
+        "(D) 同一個週期內，暫存器檔讀出的值會是這條指令剛寫入的新值",
+        "(E) PC + 4 可以交給主 ALU 計算，省掉一個加法器"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<p>(A) 對：同一個週期內要取指令、lw/sw 又要存取資料，一個記憶體一個週期只能做一次存取，所以要分開。(B) 錯：時脈只決定狀態元件<b>什麼時候</b>更新；ALU 做加法或減法由 ALU 控制碼決定。(C) 對：每條指令一個週期做完，控制訊號只由 opcode 決定，不需要記住狀態，是純組合邏輯。(D) 錯：暫存器檔在時脈邊緣才寫入，同一週期讀到的是舊值，新值要下一條指令才看得到。(E) 錯：ALU 在同一個週期要做 R-type 運算、算位址或比較，PC + 4 必須用另外的加法器。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-05",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某條指令的機器碼是 <code>0x01095022</code>，執行前 $t0 = 3、$t1 = 10。(1) 這是哪一條指令？(2) 寫出 RegDst、ALUSrc、MemtoReg、RegWrite、ALUOp 與 ALU 控制碼。(3) 執行後哪個暫存器變成多少？Zero 是多少？",
+      "answer": "(1) sub $t2, $t0, $t1；(2) RegDst 1、ALUSrc 0、MemtoReg 0、RegWrite 1、ALUOp 10、ALU 控制碼 0110；(3) $t2 = −7，Zero = 0",
+      "explanation": "<p>(1) 轉二進位切欄位：0000 00|01 000|0 1001|0101 0|000 00|10 0010 → op = 0（R-type）、rs = 8（$t0）、rt = 9（$t1）、rd = 10（$t2）、shamt = 0、funct = 100010（sub）。所以是 <code>sub $t2, $t0, $t1</code>。</p><p>(2) R-type：寫 rd → RegDst = 1；第二運算元是暫存器 → ALUSrc = 0；寫回 ALU 結果 → MemtoReg = 0；RegWrite = 1；ALUOp = 10，ALU 控制看 funct = 100010 → 0110（sub）。</p><p>(3) ALU 算 3 − 10 = −7，結果不是 0 → Zero = 0，$t2 = −7。這條是 R-type，Zero 雖然會輸出，但 Branch = 0，PCSrc 仍是 0，PC 照常 + 4。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-06",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "單一週期資料路徑各元件延遲：指令記憶體 300、暫存器檔讀取 150、符號延伸 40、mux 30、ALU 200、加法器 120、資料記憶體 350、寫入暫存器檔或 PC 前的 setup 30（ps）；控制單元與左移 2 的延遲忽略。分別求 R-type、lw、sw、beq、j 需要的時間，以及時脈週期。",
+      "answer": "R-type 740、lw 1060、sw 1000、beq 770、j 360 ps；時脈週期 1060 ps",
+      "explanation": "<p>讀暫存器與符號延伸平行開始（都從 t = 300 起），取晚的。</p><ul><li>lw：rs 在 300 + 150 = 450 讀出；另一個 ALU 輸入是 300 + 40 + 30（ALUSrc mux）= 370，比較早。ALU：450 + 200 = 650；記憶體：650 + 350 = 1000；MemtoReg mux：1030；setup：<b>1060</b>。</li><li>R-type：第二運算元走 450 + 30 = 480，ALU 680，MemtoReg mux 710，setup <b>740</b>。</li><li>sw：ALU 650（同 lw），寫記憶體 650 + 350 = <b>1000</b>，不經 MemtoReg、不寫暫存器。</li><li>beq：ALU 680（同 R-type）；分支目標 max(300 + 40, 120) + 120 = 460 較早；經 PCSrc、Jump 兩個 mux：740，setup <b>770</b>。</li><li>j：指令讀出 300，經 Jump mux 330，setup <b>360</b>（PC + 4 只要 120，不是瓶頸）。</li></ul><p>時脈週期取最大 = 1060 ps（lw），約 0.94 GHz。常見錯誤：把讀暫存器和符號延伸相加（應取 max），或讓 sw 也加 MemtoReg mux。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-07",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "單一週期 CPU 的 ALUSrc 卡在 1（stuck-at-1）。(1) add、lw、sw、beq、j 中哪些會出錯？(2) 若 $t0 = 5、$t1 = 7，執行 <code>add $t2, $t0, $t1</code>（機器碼 0x01095020）後 $t2 是多少？",
+      "answer": "(1) add（所有 R-type）與 beq；(2) $t2 = 20517",
+      "explanation": "<p>(1) ALUSrc 本來的值：R-type 0、lw 1、sw 1、beq 0、j X。卡在 1 只會影響本來是 0 的 R-type 和 beq：R-type 的第二運算元變成立即值，beq 變成拿 R[rs] 和 imm 比較。lw、sw 本來就是 1，j 是 X，不受影響。</p><p>(2) R-type 沒有立即值欄位，但硬體照樣把低 16 位元送進符號延伸：0x5020 = 0101 0000 0010 0000，最高位是 0 → 延伸成 20512。ALU 算 5 + 20512 = 20517，寫進 $t2（RegDst、MemtoReg 都正常）。正確答案應是 12，所以出錯。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-08",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（多選）單一週期 CPU 的 Branch 訊號卡在 1。下列敘述哪些正確？",
+      "choices": [
+        "(A) beq 不受影響",
+        "(B) 所有 R-type 指令都會出錯",
+        "(C) sub $t2, $t0, $t0 一定會出錯",
+        "(D) lw $t1, 0($zero) 一定會出錯",
+        "(E) j 不受影響"
+      ],
+      "answer": "(A)(C)(E)",
+      "explanation": "<p>Branch 卡 1 時 PCSrc = Zero，也就是「ALU 結果為 0 就跳到 PC + 4 + imm × 4」。</p><p>(A) 對：beq 本來 Branch 就是 1。(B) 錯：只有 ALU 結果剛好為 0 的 R-type 才會誤跳，例如 <code>add $t2,$t0,$t1</code> 結果非 0 就正常。(C) 對：$t0 − $t0 一定是 0，imm 是指令低 16 位元 = (10 &lt;&lt; 11) | 0x22 = 0x5022，會跳到 PC + 4 + 82056，一定出錯。(D) 錯：位址 0 + 0 = 0 使 Zero = 1，確實會「跳」，但 imm = 0，目標 = PC + 4，跟正常一樣，結果看不出錯（這就是遮蔽）。(E) 對：Jump mux 在 PCSrc mux 之後，j 的 Jump = 1 直接選跳躍位址。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-09",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "單一週期 CPU 中各類指令實際需要的時間：lw 800、sw 700、R-type 600、beq 500、j 300（ps）。程式的指令組合為 lw 25%、sw 10%、R-type 45%、beq 15%、j 5%。(1) 固定時脈的週期是多少？(2) 如果時脈能隨指令改變長度（每條只花自己需要的時間），平均每條指令要多久？比固定時脈快幾倍？(3) 為什麼實際上不這樣做？",
+      "answer": "(1) 800 ps；(2) 630 ps，約 1.27 倍；(3) 時脈無法逐條改變長度，實際改用多週期或管線",
+      "explanation": "<p>(1) 固定時脈要容納最慢的 lw：800 ps，每條指令都花 800 ps。</p><p>(2) 加權平均：0.25 × 800 + 0.10 × 700 + 0.45 × 600 + 0.15 × 500 + 0.05 × 300 = 200 + 70 + 270 + 75 + 15 = 630 ps。加速 = 800 ÷ 630 ≈ 1.27 倍，代表固定時脈約有 (800 − 630) ÷ 800 ≈ 21% 的時間在空等。</p><p>(3) 時脈產生器只能輸出固定週期，要在解碼後才知道這條指令要多久、再即時調整週期，硬體上不可行。真正的做法是把指令切成短步驟：多週期讓簡單指令少走幾步；管線讓不同指令的步驟重疊。注意這兩種做法的週期由最慢的「一步」決定，未必達到 1.27 倍。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-10",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "要讓單一週期資料路徑支援 (1) <code>addi rt, rs, imm</code> 與 (2) <code>lui rt, imm</code>（R[rt] = imm ∥ 16 個 0），各需要改哪些硬體？寫出它們的控制訊號（RegDst、ALUSrc、MemtoReg、RegWrite、MemRead、MemWrite、Branch、Jump）。",
+      "answer": "(1) addi 不用改硬體：RegDst 0、ALUSrc 1、MemtoReg 0、RegWrite 1、MemRead 0、MemWrite 0、Branch 0、Jump 0、ALUOp 00；(2) lui 要新增 imm 左移 16 位元的路徑（例如 MemtoReg mux 多一個輸入，MemtoReg 變 2 位元）：RegDst 0、ALUSrc X、MemtoReg 選 imm&lt;&lt;16、RegWrite 1、MemRead 0、MemWrite 0、Branch 0、Jump 0",
+      "explanation": "<p>(1) addi 的 RTL 是 R[rt] = R[rs] + SE(imm)。現有資料路徑：rs 讀出 → ALU；SE(imm) 經 ALUSrc = 1 → ALU；ALU 做加法（ALUOp = 00，和 lw/sw 一樣）；結果經 MemtoReg = 0 寫回；寫回編號 rt（RegDst = 0）。每個值都有現成的路，只要控制單元認得 addi 的 opcode，在控制表加一列即可。</p><p>(2) lui 要把 imm 放到高 16 位元。現有 ALU 只會 and/or/add/sub/slt，也沒有「左移 16」的元件，所以必須加硬體。一種做法：加一個左移 16 的單元，接到 MemtoReg mux 的新輸入，MemtoReg 變成 2 位元；寫回 rt（RegDst = 0）、RegWrite = 1。因為 ALU 結果沒人用，ALUSrc、ALUOp 可以是 X。另一種做法是讓 ALU 多一個移位功能並給新的 ALUOp 編碼，也可以。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-11",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "要讓單一週期資料路徑再支援 (1) <code>bne rs, rt, imm</code>（不相等才跳）與 (2) <code>jal address</code>（R[31] = PC + 4，並跳到跳躍位址），說明需要的硬體修改與控制訊號。",
+      "answer": "(1) 新增 BranchNE 訊號，PCSrc = (Branch · Zero) + (BranchNE · Zero′)；ALUSrc 0、ALUOp 01、Branch 0、BranchNE 1、RegWrite 0、MemWrite 0、RegDst／MemtoReg X。(2) RegDst mux 加常數 31 的輸入、MemtoReg mux 加 PC + 4 的輸入（兩者都變 2 位元）；RegDst 選 31、MemtoReg 選 PC + 4、RegWrite 1、Jump 1、MemWrite 0、ALUSrc／ALUOp X",
+      "explanation": "<p>(1) bne 和 beq 一樣用 ALU 相減，差別只在 Zero = 0 時才跳。不能把 Branch 拿來共用（beq 要 Zero = 1 才跳），所以新增一個控制訊號 BranchNE，PCSrc 改成 (Branch AND Zero) OR (BranchNE AND NOT Zero)，多一個 AND、一個 NOT 和一個 OR。控制訊號：ALUSrc 0、ALUOp 01（相減）、Branch 0、BranchNE 1；不寫任何東西 → RegWrite 0、MemWrite 0；RegDst、MemtoReg X。其他指令的 BranchNE 都要是 0。</p><p>(2) jal 要同時做兩件事：寫 $ra、跳躍。跳躍用現成的 Jump mux（Jump = 1）。寫 $ra 時，寫入編號必須是 31，但現在只能選 rt 或 rd → RegDst mux 加一個常數 31 的輸入；寫入資料必須是 PC + 4，但現在只能選 ALU 或記憶體 → MemtoReg mux 加一個 PC + 4 的輸入（從 PC + 4 加法器拉線過來）。兩個 mux 變三選一，選擇訊號都變 2 位元。RegWrite 1、MemWrite 0；ALU 結果沒人用，ALUSrc、ALUOp 為 X。常見錯誤：只說「加 Jump」，忘了寫 $ra 需要的兩條新路徑。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-12",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "五個步驟的延遲為 IF 200、ID 100、EX 150、MEM 250、WB 100（ps），暫存器延遲忽略。指令組合：lw 20%、sw 10%、R-type 50%、beq 20%。多週期實作中 lw 5 個週期、sw 與 R-type 4 個、beq 3 個。求單週期、多週期、理想五級管線（無 stall）平均每條指令的時間，並比較。",
+      "answer": "單週期 800 ps、多週期 1000 ps（CPI 4.0 × 250）、管線 250 ps；管線比單週期快 3.2 倍，多週期比單週期慢 1.25 倍",
+      "explanation": "<p>單週期：時脈 = 五步相加 = 200 + 100 + 150 + 250 + 100 = 800 ps，CPI = 1 → 800 ps／指令。</p><p>多週期：時脈 = 最慢的一步 250 ps；CPI = 0.2 × 5 + 0.1 × 4 + 0.5 × 4 + 0.2 × 3 = 1 + 0.4 + 2 + 0.6 = 4.0 → 4.0 × 250 = 1000 ps／指令，反而比單週期慢 1000 ÷ 800 = 1.25 倍，原因是步驟不平衡（MEM 250 ps 拖累每一步）。</p><p>管線：時脈 250 ps，理想 CPI = 1 → 250 ps／指令，比單週期快 800 ÷ 250 = 3.2 倍（不是 5 倍，同樣因為步驟不平衡）。比較時一定要看 CPI × 時脈，只看 CPI 會以為單週期和管線一樣快。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-13",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一條 <code>beq</code> 位於位址 0x00400010，它的 16 位元位移欄位是 −3（二補數 0xFFFD）。若分支成立，下一個 PC 是多少？",
+      "choices": [
+        "(A) 0x0040000D",
+        "(B) 0x00400004",
+        "(C) 0x00400008",
+        "(D) 0x00400011"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>分支目標 = (PC + 4) + 符號延伸(imm) × 4 = 0x00400014 + (−3 × 4) = 0x00400014 − 12 = 0x00400008。(A) 是用 beq 自己的位址當基準、又忘了乘 4；(B) 忘了 + 4；(D) 忘了乘 4。資料路徑上「+ 4」來自 PC + 4 加法器、「× 4」來自 Shift left 2。</p>"
+    },
+    {
+      "id": "co-single-cycle-datapath-14",
+      "topics": [
+        "single-cycle-datapath"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "懷疑某單一週期 CPU 的 RegDst 卡在 0。(1) 哪些指令會因此出錯？(2) 設計一段最短的測試程式（可先用 addi 設定暫存器初值，假設 addi 正常），說明正常與故障時你會看到什麼不同。(3) 為什麼 <code>add $t1, $t0, $t1</code> 測不出這個故障？",
+      "answer": "(1) 所有 R-type（寫到 rt 而非 rd）；(2) 例：addi $t0,$zero,5；addi $t1,$zero,7；add $t2,$t0,$t1 → 正常 $t1 = 7、$t2 = 12，故障 $t1 = 12、$t2 不變；(3) rd 與 rt 是同一個暫存器，故障時寫的位置相同，結果一樣",
+      "explanation": "<p>(1) RegDst 本來的值：R-type 1、lw 0、sw X、beq X、j X。卡在 0 只影響 R-type：結果寫進 rt 欄位指到的暫存器，而不是 rd。（addi 的 RegDst 本來就是 0，所以可以放心用來設定初值。）</p><p>(2) 測試要做到啟動、傳播、可區分：</p><ul><li>addi $t0, $zero, 5；addi $t1, $zero, 7：給兩個不同的值。</li><li>add $t2, $t0, $t1：rd（$t2）和 rt（$t1）不同，啟動故障。</li></ul><p>正常：$t1 = 7、$t2 = 12。故障：結果 12 寫進 $t1，$t2 保持原值（例如 0）。檢查 $t2 或 $t1 即可分辨。</p><p>(3) rd = rt = $t1 時，不論 RegDst 選 rd 或 rt，寫入的都是 $t1，值也一樣是 12，故障被遮蔽。設計測試程式時，要讓「正確位置」和「故障位置」不同，而且兩邊原本的值也不同。</p>"
     }
   ]
 }
