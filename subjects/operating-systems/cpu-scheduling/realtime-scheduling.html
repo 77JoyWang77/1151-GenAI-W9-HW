@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiprocessor and Real-Time Scheduling 多處理器與即時排程 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="多處理器排程、affinity 與負載平衡，即時系統的 Rate-Monotonic 與 EDF 可排程性判斷。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=12dd7340">
+  <script src="../../../assets/js/theme.js?v=12dd7340"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="cpu-scheduling" data-chno="3" data-topic="operating-systems/cpu-scheduling/realtime-scheduling" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch3 CPU Scheduling CPU 排程 › Multiprocessor and Real-Time Scheduling 多處理器與即時排程</nav>
+      <div class="topic-head">
+        <h1>Multiprocessor and Real-Time Scheduling 多處理器與即時排程<small>多顆 CPU 怎麼分工作，期限一定要趕上的工作怎麼排</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 CPU Scheduling</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">Rate-Monotonic</span>
+          <span class="chip">EDF</span>
+          <span class="chip">processor affinity</span>
+          <span class="chip">hard / soft real-time</span>
+        </div>
+      </div>
+
+      <section id="multiprocessor">
+        <h2>多處理器排程：誰來排、排到哪顆</h2>
+        <div class="panel prose">
+          <p>單一 CPU 的排程只要回答「下一個給誰」（FCFS、SJF、RR、Priority、MLFQ 見 <a href="cpu-scheduling.html">CPU Scheduling Algorithms CPU 排程演算法</a>）。有好幾顆 CPU 時，問題多了一維：<b>這個行程要放到哪一顆 CPU 上跑</b>，而且搬來搬去是有代價的。這裡的「CPU」可以是多顆實體處理器、一顆晶片上的多個核心，或一個核心上的多個硬體執行緒，對排程器來說都是一個個可以派工作的「邏輯 CPU」。</p>
+          <h3>Asymmetric 與 Symmetric</h3>
+          <ul>
+            <li><span class="term">Asymmetric Multiprocessing<small>（非對稱多處理，AMP）</small></span>：只有一顆主處理器（master）跑 kernel、做所有排程決策與 I/O，其他處理器只執行使用者程式碼。kernel 資料結構只有一顆 CPU 會碰，不用處理同步，設計簡單；但 master 會變成瓶頸，壞了整台也停。</li>
+            <li><span class="term">Symmetric Multiprocessing<small>（對稱多處理，SMP）</small></span>：每顆處理器都<b>自己排程自己</b>，各自從 ready queue 挑工作。Windows、Linux、macOS、Android 都是 SMP，也是考題預設的情況。</li>
+          </ul>
+          <h3>共用一條 queue，還是每顆 CPU 一條</h3>
+          <p>SMP 的 ready queue 有兩種組織方式：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rt-smp-queues"></div>
+            <figcaption><b>圖 1</b>：(a) 所有 CPU 共用一條 ready queue，天然平衡，但每次取任務都要搶同一把鎖；(b) 每顆 CPU 有自己的 queue，不用搶鎖、cache 也比較熱，但 queue 長短會不平均（CPU2 閒著、CPU0 排了三個），需要 load balancing。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>優點</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td>共用 ready queue</td><td>哪顆 CPU 閒了就去拿，負載自然平均</td><td>queue 是共享資料，要上鎖；CPU 越多搶鎖越嚴重。行程下一次可能被別顆 CPU 拿走，cache 白熱了</td></tr>
+                <tr><td>每顆 CPU 各自的 queue（per-core run queue）</td><td>不用搶鎖；行程一直在同一顆 CPU，cache 命中率高</td><td>可能一邊塞車一邊閒置，要另外做 load balancing</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>現代系統幾乎都用<b>每顆 CPU 各自的 queue</b>，再搭配週期性的負載平衡。thread 本身的排程層級（user thread 搶 LWP 的 PCS、kernel thread 搶 CPU 的 SCS）在 <a href="../processes/threads.html#models">Threads 執行緒</a> 已經講過，這一頁談的都是 kernel 層、也就是 SCS 的決策。</p>
+        </div>
+      </section>
+
+      <section id="affinity">
+        <h2>Processor Affinity 與 Load Balancing</h2>
+        <div class="panel prose">
+          <h3>為什麼要讓行程留在同一顆 CPU</h3>
+          <p>行程在某顆 CPU 上跑了一陣子之後，它最近用的資料都已經在那顆 CPU 的 cache（和 TLB）裡，叫做 <span class="term">Warm Cache<small>（熱快取）</small></span>，接下來的存取大多會命中。如果下一次被排到別顆 CPU，舊 cache 的內容派不上用場（甚至要被作廢），新 cache 從頭一筆一筆 miss 進來。所以作業系統會盡量讓行程留在原本的 CPU 上，這叫 <span class="term">Processor Affinity<small>（處理器親和性）</small></span>。</p>
+          <ul>
+            <li><span class="term">Soft Affinity<small>（軟親和性）</small></span>：OS <b>盡量</b>讓行程留在同一顆 CPU，但必要時（例如負載不平均）還是會搬。</li>
+            <li><span class="term">Hard Affinity<small>（硬親和性）</small></span>：行程用 system call 指定「只能在這幾顆 CPU 上跑」，OS 一定照做。Linux 用 <code>sched_setaffinity()</code> 設定；Linux 兩種都支援，預設是 soft。</li>
+          </ul>
+          <p><b>記憶體架構也會影響 affinity。</b>在 NUMA（每個節點有本地記憶體、存取別的節點比較慢，硬體架構見 <a href="../../computer-organization/parallel/multiprocessors.html#shared-memory">Multiprocessors and GPUs 多處理器與 GPU</a>）上，把行程搬到另一個節點，不只 cache 要重熱，連它的記憶體都變成「遠端」，每次存取都變慢。所以 NUMA-aware 的排程器會把 thread 排在它的資料所在的節點，配置記憶體時也優先用本地節點。</p>
+          <h3>Load Balancing：push 與 pull</h3>
+          <p>每顆 CPU 各自一條 queue 時，需要 <span class="term">Load Balancing<small>（負載平衡）</small></span>把工作分散開來，有兩種做法，<b>可以同時使用</b>（Linux 就兩種都用）：</p>
+          <ul>
+            <li><span class="term">Push Migration<small>（推送遷移）</small></span>：一個專門的工作定期檢查各 CPU 的負載，發現不平均時，把忙的 CPU 上的行程<b>推</b>到比較閒的 CPU。</li>
+            <li><span class="term">Pull Migration<small>（拉取遷移）</small></span>：閒下來的 CPU 主動去忙的 CPU 的 queue 裡<b>拉</b>一個等待中的行程過來。</li>
+          </ul>
+          <p>注意兩者的衝突：load balancing 的手段就是<b>搬移行程</b>，而 affinity 希望<b>不要搬</b>。所以負載平衡常常會抵消 affinity 的好處，push migration 不但不會「加強」affinity，反而是破壞它的主要原因。實務上會設門檻：負載差距夠大才搬，而且優先搬 cache 已經冷掉的行程，或只在同一個 NUMA 節點、共用 L2/L3 的核心之間搬。也要分清楚：affinity 本身<b>不是</b>負載平衡的技術，它是限制負載平衡的因素。</p>
+        </div>
+      </section>
+
+      <section id="multicore">
+        <h2>多核心與硬體執行緒</h2>
+        <div class="panel prose">
+          <p>處理器比記憶體快很多，一次 cache miss 要等上百個 cycle，這段時間叫 <span class="term">Memory Stall<small>（記憶體停頓）</small></span>。如果核心只有一個執行緒可跑，它等記憶體時就只能空轉。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rt-memory-stall"></div>
+            <figcaption><b>圖 2</b>：上：一個執行緒「算 2、等 3」交替，核心只有 2 / 5 = 40% 的時間在做事。下：同一顆核心放兩個硬體執行緒，thread 0 等記憶體時切到 thread 1，忙碌比例最多可到 4 / 5 = 80%。</figcaption>
+          </figure>
+          <p>解法是讓一顆核心同時掛好幾個<b>硬體執行緒</b>（Intel 叫 hyper-threading，一般叫 chip multithreading 或 SMT）：每個硬體執行緒有自己的暫存器組與 PC，在 OS 眼中就是一顆<b>邏輯 CPU</b>。一顆 4 核心、每核 2 個硬體執行緒的晶片，OS 看到 8 顆 CPU。硬體怎麼切換執行緒（fine-grained 每個 cycle 切、coarse-grained 遇到長停頓才切）屬於計算機組織的內容（Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒，籌備中）。</p>
+          <p>所以多核心系統有<b>兩層排程</b>：</p>
+          <ol>
+            <li><b>OS 層</b>：決定哪個軟體執行緒放到哪個硬體執行緒（邏輯 CPU）上，用的就是本頁和 CPU 排程頁的各種演算法。</li>
+            <li><b>核心層</b>：每顆核心決定這個 cycle 要執行它身上哪個硬體執行緒，由硬體負責。</li>
+          </ol>
+          <p>兩層要互相配合：同一顆核心上的兩個硬體執行緒<b>共用</b>執行單元與 cache，所以兩個計算很重的 thread 最好排在<b>不同核心</b>，而不是同一顆核心的兩個硬體執行緒上；排程器若知道拓撲（哪些邏輯 CPU 屬於同一顆核心、同一個 NUMA 節點），就能做出更好的選擇。另外，行動裝置常見把大、小核心放在一起的 heterogeneous multiprocessing（例如 ARM big.LITTLE），要求高效能的工作放大核心，背景工作放省電的小核心。</p>
+        </div>
+      </section>
+
+      <section id="realtime">
+        <h2>即時系統：Hard、Soft 與延遲</h2>
+        <div class="panel prose">
+          <p>一般的排程追求平均等待時間短、throughput 高。<span class="term">Real-Time System<small>（即時系統）</small></span>在乎的是另一件事：<b>工作要在期限（deadline）之前完成</b>。「即時」不等於「很快」，而是「時間可以預測、保證趕得上」。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Hard Real-Time（硬即時）</th><th>Soft Real-Time（軟即時）</th></tr></thead>
+              <tbody>
+                <tr><td>錯過 deadline</td><td>等於<b>系統失敗</b>，可能造成災難</td><td>品質變差，但系統還能用</td></tr>
+                <tr><td>保證</td><td>每個工作都必須在 deadline 前完成</td><td>只保證即時行程比一般行程優先，<b>不保證</b>趕得上</td></tr>
+                <tr><td>例子</td><td>核電廠控制、飛機降落與航電、ABS 煞車、心律調節器</td><td>影音串流、線上遊戲、家用溫控器、汽車省油系統</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>判斷的重點是「晚了會怎樣」，而不是「它跑得多快」：溫控器晚幾秒調溫沒有人受傷，是 soft；飛機降落系統晚了就可能墜機，是 hard。郵件系統根本沒有即時要求。失效會造成人命或重大損失的系統叫 <span class="term">Safety-Critical System<small>（安全關鍵系統）</small></span>，幾乎都是 hard real-time。</p>
+          <h3>延遲：從事件發生到被處理</h3>
+          <p>即時系統關心的是 <span class="term">Event Latency<small>（事件延遲）</small></span>：從事件發生（例如感測器偵測到輪胎打滑）到系統開始處理它的時間。它主要由兩段組成：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rt-latency"></div>
+            <figcaption><b>圖 3</b>：event latency 的組成。interrupt latency 是中斷到達到 ISR 開始執行；dispatch latency 是排程器決定換人後，到即時行程真的開始跑，又分成 conflict（搶占正在 kernel 裡跑的行程、讓低優先權行程放出資源）和 dispatch（真正切換）兩段。</figcaption>
+          </figure>
+          <ul>
+            <li><span class="term">Interrupt Latency<small>（中斷延遲）</small></span>：從中斷到達 CPU，到 ISR 開始執行。包含做完目前指令、判斷中斷類型、保存 context。kernel 若在更新資料結構時關閉中斷，關得越久這段就越長，所以即時 OS 要求關中斷的時間<b>非常短而且有上限</b>。</li>
+            <li><span class="term">Dispatch Latency<small>（分派延遲）</small></span>：排程器停掉目前的行程、換上即時行程所需的時間。縮短它最有效的方法是 <span class="term">Preemptive Kernel<small>（可搶占核心）</small></span>：行程就算正在執行 system call（在 kernel 裡），高優先權的即時行程一到也能搶占。不可搶占的 kernel 要等 system call 做完才能切換，延遲可能很長、無法預測。</li>
+          </ul>
+          <h3>即時 OS 的基本配備</h3>
+          <ul>
+            <li><b>以優先權為基礎、可搶占的排程</b>：即時行程的優先權最高，一就緒就能搶到 CPU。這只能做到 soft real-time；hard real-time 還要用下面的 RM、EDF 等方法，事先證明每個 deadline 都趕得上。</li>
+            <li><b>可預測的記憶體存取</b>：位址轉換有三種做法，越簡單越可預測：(1) real-addressing mode，邏輯位址直接當實體位址；(2) relocation register，實體位址 = 邏輯位址 + 基底；(3) 完整的 paging 虛擬記憶體，功能最多但 TLB miss、page fault 讓時間難以預測，所以即時系統通常把頁鎖在記憶體裡，不做 demand paging。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="periodic">
+        <h2>週期性任務與 CPU 使用率</h2>
+        <div class="panel prose">
+          <p>即時系統裡最常見的是 <span class="term">Periodic Task<small>（週期性任務）</small></span>：例如每 20 ms 讀一次感測器、算一次控制量。每個任務用三個數字描述：</p>
+          <ul>
+            <li><b>週期 p</b>：每隔 p 釋放（release）一個新的工作實例（job）。</li>
+            <li><b>執行時間 t</b>：每個 job 需要的 CPU 時間（取最壞情況）。</li>
+            <li><b>deadline d</b>：job 要在釋放後 d 之內做完。考題沒特別說時，<b>d = p</b>，也就是在下一個 job 釋放前做完。</li>
+          </ul>
+          <p>三者關係是 0 ≤ t ≤ d ≤ p。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rt-periodic"></div>
+            <figcaption><b>圖 4</b>：一個 t = 2、p = 6 的任務。紫色豎線是每次釋放，同時也是上一個 job 的 deadline；第二個 job 中途被別人搶走、分兩段執行，加起來仍然是 2。</figcaption>
+          </figure>
+          <p>t / p 是這個任務的 <b>CPU 使用率</b>，代表它長期吃掉多少比例的 CPU。所有任務加起來：</p>
+          <pre class="formula">U = t1/p1 + t2/p2 + … + tn/pn</pre>
+          <p>U 是 CPU 必須付出的工作量比例。<b>U &gt; 1 代表工作量超過 CPU 能做的，不論用什麼演算法都排不出來</b>；U ≤ 1 是必要條件，但夠不夠，要看用哪種演算法。</p>
+          <p>所有任務都在時間 0 同時釋放時，排程每隔所有週期的最小公倍數（LCM，又叫 hyperperiod）就會完全重複一次，所以只要畫到 LCM 都沒有錯過 deadline，就代表永遠不會錯過。同時釋放也是最壞的情況（叫 <span class="term">Critical Instant<small>（臨界時刻）</small></span>），因為每個任務一釋放就碰上所有比它優先的任務一起來搶。</p>
+          <p>即時排程器在接受新任務時會先做 <span class="term">Admission Control<small>（允入控制）</small></span>：檢查加入後是否還能保證所有 deadline，不能就拒絕，而不是先收下再讓大家一起錯過。下面的 RM 上限、EDF 的 U ≤ 1 都是允入控制常用的檢查。</p>
+        </div>
+      </section>
+
+      <section id="rate-monotonic">
+        <h2>Rate-Monotonic：週期短的優先</h2>
+        <div class="panel prose">
+          <p><span class="term">Rate-Monotonic Scheduling<small>（速率單調排程，RM）</small></span>是<b>固定優先權、可搶占</b>的排程：每個任務的優先權依週期決定，<b>週期越短（頻率越高）優先權越高</b>，而且整個執行過程中都不變。它就是把 <a href="cpu-scheduling.html#priority">搶先式 Priority 排程</a>的優先權用週期來指定。</p>
+          <p>直覺：週期短的任務 deadline 也近，讓它先做比較不容易錯過。可以證明，在「d = p、可搶占、單一 CPU」的條件下，RM 是<b>固定優先權演算法裡最好的</b>：如果一組任務用 RM 排不出來，任何固定優先權的指定方式也排不出來。</p>
+          <h3>可排程性上限</h3>
+          <p>n 個任務時，只要</p>
+          <pre class="formula">U ≤ n (2^(1/n) − 1)</pre>
+          <p>RM 就<b>一定</b>排得出來，不用畫甘特圖。這個上限隨 n 遞減：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>n → ∞</th></tr></thead>
+              <tbody><tr><td>上限</td><td>1</td><td>0.828</td><td>0.780</td><td>0.757</td><td>0.743</td><td>ln 2 ≈ 0.693</td></tr></tbody>
+            </table>
+          </div>
+          <p>兩個常錯的地方：</p>
+          <ul>
+            <li>ln 2 ≈ 0.693 是 <b>n 趨近無限大</b>時的極限，三個任務的上限是 0.780，不是 0.693。不管幾個任務，只要 U ≤ 0.693 就一定可排。</li>
+            <li>這是<b>充分條件、不是必要條件</b>。U 介於上限和 1 之間時，上限判斷不出來，要實際排到 LCM，或算最差回應時間。例如 (t, p) = (1, 4)、(2, 6)、(3, 12)，U = 0.25 + 0.333 + 0.25 ≈ 0.833 &gt; 0.780，但實際用 RM 排，T3 在 10 就做完、早於 deadline 12。週期互為倍數（harmonic，例如 5、10、30）時，RM 可以一路用到 U = 1。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：CPU 使用率與 RM 上限</summary>
+            <div class="code-block">
+              <div class="code-head">utilization()、rmBound()</div>
+              <pre class="code">double utilization(void) {                  /* U = Σ t / p */
+  double u = 0;
+  for (int i = 0; i &lt; n; i++) u += (double)task[i].t / task[i].p;
+  return u;
+}
+
+double rmBound(int k) {                     /* RM 的充分條件上限 k(2^(1/k) − 1) */
+  return k * (pow(2.0, 1.0 / k) - 1);
+}</pre>
+            </div>
+          </details>
+          <h3>RM 排不出來的例子</h3>
+          <p>T1：t = 2、p = 5；T2：t = 4、p = 7。U = 0.4 + 0.571 ≈ 0.971，超過兩個任務的上限 0.828，但小於 1，要實際排：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>時間</th><th>發生什麼</th><th>執行</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>T1、T2 同時釋放；T1 週期 5 較短，優先</td><td>T1（0–2）</td></tr>
+                <tr><td>2</td><td>T1 完成，換 T2</td><td>T2（2–5），做了 3</td></tr>
+                <tr><td>5</td><td>T1 第二個 job 釋放，優先權比 T2 高，<b>搶占</b></td><td>T1（5–7）</td></tr>
+                <tr><td>7</td><td>T2 的 deadline 到了，還差 1</td><td><b>deadline miss</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>T2 只差 1 個時間單位，問題在於 T1 的週期雖然短，但在 t = 5 釋放的 job 其實要到 10 才到期，比 T2 的 7 還晚，RM 卻因為「優先權固定」還是讓 T1 搶走 CPU。下一節的 EDF 就是在修正這一點。</p>
+          <details class="code-fold">
+            <summary>看程式碼：RM／EDF 逐時間單位模擬</summary>
+            <div class="code-block">
+              <div class="code-head">pick()、schedule()：RM 看週期，EDF 看絕對 deadline</div>
+              <pre class="code">/* 每個時間單位挑一個 job：RM 看週期（固定），EDF 看絕對 deadline（動態）；平手挑編號小的 */
+int pick(int alg) {
+  int best = -1;
+  for (int i = 0; i &lt; n; i++) {
+    if (task[i].remain == 0) continue;      /* 這個任務目前沒有待做的 job */
+    if (best == -1) { best = i; continue; }
+    if (alg == RM ? task[i].p &lt; task[best].p
+                  : task[i].deadline &lt; task[best].deadline) best = i;
+  }
+  return best;
+}
+
+int schedule(int alg, int len) {            /* 模擬 [0, len)，回傳 deadline miss 次數 */
+  int miss = 0;
+  for (int i = 0; i &lt; n; i++) task[i].remain = 0;
+  for (int now = 0; now &lt; len; now++) {
+    for (int i = 0; i &lt; n; i++) {
+      if (now % task[i].p != 0) continue;   /* 不是任務 i 的釋放時間 */
+      if (task[i].remain &gt; 0) {             /* 上一個 job 到 deadline 還沒做完 */
+        miss++;
+        printf("  t=%d: T%d 錯過 deadline（還差 %d）\n", now, i + 1, task[i].remain);
+      }
+      task[i].remain = task[i].t;           /* 釋放新的 job（沒做完的舊 job 直接丟棄） */
+      task[i].deadline = now + task[i].p;
+    }
+    int i = pick(alg);
+    gantt[now] = i;
+    if (i != -1) task[i].remain--;          /* 跑一個時間單位；被更急的 job 搶走就換人 */
+  }
+  for (int i = 0; i &lt; n; i++)
+    if (task[i].remain &gt; 0) miss++;         /* len 是所有週期的公倍數：每個 job 的 deadline 都已到 */
+  return miss;
+}</pre>
+            </div>
+          </details>
+          <h3>最差回應時間分析</h3>
+          <p>不畫到 LCM，也可以直接算每個任務在最壞情況（和所有更高優先權任務同時釋放）下多久才做完。任務 i 的回應時間 R 等於自己的 t<sub>i</sub>，加上這段時間裡每個更高優先權任務 j 搶走的時間：</p>
+          <pre class="formula">R = t_i + Σ（j 比 i 優先） ⌈R / p_j⌉ · t_j
+從 R = t_i 開始反覆代入，直到不再變化；R ≤ d_i 就趕得上</pre>
+          <p>⌈R / p<sub>j</sub>⌉ 是「長度 R 的區間裡 j 會釋放幾次」。用上面的 T1 (2, 5)、T2 (4, 7) 算 T2：R = 4 → 4 + ⌈4/5⌉·2 = 6 → 4 + ⌈6/5⌉·2 = 8 &gt; 7，錯過，和甘特圖一致。</p>
+          <p>這個式子也說明一件常考的事：<b>t<sub>i</sub> 增加 X，R 不一定只增加 X</b>。多出來的執行時間可能剛好跨過某個高優先權任務的下一次釋放，多被搶一次，R 一下子增加 X + t<sub>j</sub>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：最差回應時間（反覆代入）</summary>
+            <div class="code-block">
+              <div class="code-head">responseTime()</div>
+              <pre class="code">int ceilDiv(int a, int b) { return (a + b - 1) / b; }
+
+/* 固定優先權（RM）下任務 i 的最差回應時間：R = t_i + Σ ⌈R / p_j⌉ · t_j（j 比 i 優先）
+ * 反覆代入直到不變；超過 deadline（= p_i）回傳 -1 */
+int responseTime(int i) {
+  int r = task[i].t, prev = 0;
+  while (r != prev) {
+    prev = r;
+    r = task[i].t;
+    for (int j = 0; j &lt; n; j++)
+      if (task[j].p &lt; task[i].p || (task[j].p == task[i].p &amp;&amp; j &lt; i))
+        r += ceilDiv(prev, task[j].p) * task[j].t;   /* 這段時間內 j 會搶幾次 */
+    if (r &gt; task[i].p) return -1;
+  }
+  return r;
+}</pre>
+            </div>
+          </details>
+          <p>若 deadline 比週期短（d &lt; p），固定優先權的最佳選擇改成 <span class="term">Deadline-Monotonic<small>（截止期限單調，DM）</small></span>：<b>相對 deadline</b> 越短越優先。d = p 時 DM 和 RM 完全一樣。</p>
+        </div>
+      </section>
+
+      <section id="edf">
+        <h2>EDF：deadline 最近的優先</h2>
+        <div class="panel prose">
+          <p><span class="term">Earliest-Deadline-First<small>（最早截止時間優先，EDF）</small></span>是<b>動態優先權、可搶占</b>的排程：每個時刻都讓「<b>絕對 deadline</b> 最早」的 job 執行。同一個任務的不同 job，deadline 不同，優先權也就跟著變；新 job 釋放時，如果它的 deadline 比正在跑的更早，就搶占。</p>
+          <p>EDF 不要求任務是週期性的，也不需要知道週期，只要每個 job 釋放時告訴排程器自己的 deadline 即可。</p>
+          <h3>可排程條件：U ≤ 1</h3>
+          <p>在 d = p、可搶占、單一 CPU 的條件下：</p>
+          <pre class="formula">EDF 排得出來  ⇔  U ≤ 1</pre>
+          <p>這是<b>充要條件</b>，而且 EDF 是<b>最佳</b>的：只要存在任何一種排法能讓所有 job 趕上 deadline，EDF 也一定可以。理論上 EDF 能把 CPU 用到 100%，比 RM 的 69%～83% 上限好得多。</p>
+          <p>回到 RM 失敗的例子，改用 EDF：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="rt-rm-edf"></div>
+            <figcaption><b>圖 5</b>：同一組任務 T1 (2, 5)、T2 (4, 7)。RM 在 t = 5 讓 T1 搶占，T2 到 7 還差 1；EDF 在 t = 5 比較 deadline：T1 新 job 是 10、T2 是 7，T2 比較急，不搶占，T2 在 6 完成，之後一直排到 LCM = 35 都沒有錯過。</figcaption>
+          </figure>
+          <h3>EDF 的限制</h3>
+          <ul>
+            <li><b>d &lt; p 時，U ≤ 1 就不夠了</b>。例如兩個任務 t = 1、p = 10、d = 1，U 只有 0.2，但兩個 job 在時間 0 同時釋放、都要在 1 之前做完，總共要 2 個單位，一定有一個錯過。這時要用比較嚴格的檢查（例如把 t / d 加起來）。</li>
+            <li><b>不可搶占的 EDF 不是最佳的</b>。例如 J1（到達 0、執行 4、deadline 10）、J2（到達 1、執行 1、deadline 2）：EDF 在 0 只能選 J1，一做做到 4，J2 錯過；若刻意先空等到 1 做 J2，兩個都趕得上。</li>
+            <li><b>實作成本與過載</b>：每次釋放都要重新比較 deadline，額外負擔比固定優先權大。過載（U &gt; 1）時，RM 只有低優先權的任務會錯過，EDF 卻可能引發連鎖反應，一個接一個錯過，難以預測誰會受害。所以實務上安全關鍵系統仍常用 RM 這類固定優先權。</li>
+          </ul>
+          <h3>RM 與 EDF 比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Rate-Monotonic</th><th>EDF</th></tr></thead>
+              <tbody>
+                <tr><td>優先權</td><td>固定：週期越短越高</td><td>動態：絕對 deadline 越早越高</td></tr>
+                <tr><td>可排程判斷（d = p）</td><td>U ≤ n(2^(1/n) − 1) 一定可排（充分條件）；超過要實際排</td><td>U ≤ 1 ⇔ 可排（充要條件）</td></tr>
+                <tr><td>最佳性</td><td>固定優先權裡最佳</td><td>單一 CPU、可搶占時所有演算法裡最佳</td></tr>
+                <tr><td>過載時</td><td>低優先權的先錯過，可預測</td><td>可能連鎖錯過</td></tr>
+                <tr><td>需要的資訊</td><td>週期</td><td>每個 job 的 deadline</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：RM 與 EDF 甘特圖</h2>
+        <div class="panel prose">
+          <p>每個任務寫成「執行時間 t 週期 p」，用分號隔開，例如預設的 <code>2 5; 4 7</code> 就是上面的例子。所有任務在時間 0 同時釋放、deadline = 週期，排到 LCM 為止（LCM 超過 60 時只畫到 60）。每個任務一條時間軸：紫色豎線是釋放（也是上一個 job 的 deadline），橘色是進行中的 job，綠色是準時完成，紅色是錯過 deadline 的 job（這裡的做法是錯過就丟棄，hard real-time 錯過就算失敗）；最下面是 CPU 的甘特圖。畫面上方會算出 U 和 RM 上限，最後判斷可不可以排。平手時編號小的任務優先。</p>
+        </div>
+        <div class="viz" data-viz="rt-sched"></div>
+      </section>
+
+      <section id="proportional-share">
+        <h2>Proportional Share 與 Linux 的做法</h2>
+        <div class="panel prose">
+          <p><span class="term">Proportional Share Scheduling<small>（比例分配排程）</small></span>不看 deadline，而是把 CPU 時間切成 T 份（shares），每個應用程式分到 N 份，就保證得到 N / T 的 CPU 時間。例如 T = 100，A、B、C 分別拿 50、15、20 份，就保證拿到 50%、15%、20%。它也要搭配允入控制：已經分出 85 份，新的 D 要 30 份就會被拒絕（85 + 30 = 115 &gt; 100），要 15 份才能接受。</p>
+          <h3>POSIX 與 Linux</h3>
+          <ul>
+            <li>POSIX 定義兩種即時排程類別：<code>SCHED_FIFO</code>（同優先權先到先做，沒有時間片）和 <code>SCHED_RR</code>（同優先權輪流，有時間片），都是固定優先權、可搶占，比一般行程優先。</li>
+            <li>Linux 一般行程用 <span class="term">Completely Fair Scheduler<small>（完全公平排程器，CFS）</small></span>：它<b>不給固定長度的時間片</b>，而是記錄每個行程的 <code>vruntime</code>（依 nice 值加權過的已執行時間），每次挑 vruntime 最小的跑（用紅黑樹找最小值）。nice 值小（優先權高）的行程 vruntime 長得慢，所以分到的 CPU <b>比例</b>比較大，本質上就是一種比例分配。考題若說「CFS 給高優先權行程較大的固定 time quantum」是錯的。</li>
+            <li>Linux 即時行程的優先權 0～99 永遠高於一般行程（對應 nice −20～+19 的 100～139），但 Linux 只提供 soft real-time 的保證；較新的核心另外提供 EDF 類別 <code>SCHED_DEADLINE</code>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="priority-inversion">
+        <h2>優先權反轉</h2>
+        <div class="panel prose">
+          <p>即時系統用優先權排程時，有一個和同步交互作用的經典問題：低優先權的 L 拿著鎖，高優先權的 H 要同一把鎖只能等；這時中優先權的 M 搶走 L 的 CPU，H 反而被比它低的 M 拖住，這叫 <span class="term">Priority Inversion<small>（優先權反轉）</small></span>。H 等的是<b>鎖</b>不是 CPU，所以 preemptive kernel 也擋不住。</p>
+          <ul>
+            <li><span class="term">Priority Inheritance<small>（優先權繼承）</small></span>：持鎖的 L 暫時繼承「正在等它的」H 的優先權，M 就搶不走它；L 一放鎖就恢復原本的優先權。H 仍然會被擋一下，但阻塞時間有上限，不是「L 升到最高、一路跑完」。</li>
+            <li><span class="term">Priority Ceiling<small>（優先權上限）</small></span>：每個資源預先設定上限（會用到它的任務中最高的優先權），依上限限制誰能上鎖，可以避免死結、限制阻塞時間，代價是比較保守、降低並行度。</li>
+          </ul>
+          <p>臨界區、spinlock 為什麼救不了它等同步細節見 <a href="../synchronization/critical-section.html#spinlock">Critical Section 臨界區問題</a>，mutex 與 semaphore 的情境見 <a href="../synchronization/semaphores.html#mistakes">Semaphores 號誌</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>RM／EDF 可排程性判斷</td><td>很常考</td><td>先算 U：U &gt; 1 必不可排；EDF 看 U ≤ 1；RM 先比上限 n(2^(1/n) − 1)，超過上限就畫到 LCM 或算最差回應時間</td><td><a class="q-link" href="#q-ncku-115-hardware-13">例題</a> <a class="q-link" href="#q-ccu-110-hardware-2">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-04">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-06">例題</a></td></tr>
+                <tr><td>畫 RM／EDF 甘特圖、找第一次 miss</td><td>常考</td><td>同時釋放；每個釋放時間重新比較（RM 比週期、EDF 比絕對 deadline）；deadline 到時檢查剩餘時間</td><td><a class="q-link" href="#q-os-realtime-scheduling-04">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-05">例題</a></td></tr>
+                <tr><td>最差回應時間、DM</td><td>常考</td><td>R = t<sub>i</sub> + Σ⌈R/p<sub>j</sub>⌉t<sub>j</sub> 反覆代入；t 增加 X，R 可能增加超過 X；DM 依相對 deadline</td><td><a class="q-link" href="#q-ntu-111-hardware-10">例題</a> <a class="q-link" href="#q-ntu-114-hardware-8">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-08">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-11">例題</a></td></tr>
+                <tr><td>EDF／RM 性質與最佳性</td><td>常考</td><td>RM 固定、EDF 動態；可搶占 EDF 最佳、不可搶占不是；d &lt; p 時 U ≤ 1 不保證</td><td><a class="q-link" href="#q-nycu-113-hardware-4">例題</a> <a class="q-link" href="#q-ntu-115-hardware-5">例題</a> <a class="q-link" href="#q-ntu-112-hardware-16">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-09">例題</a></td></tr>
+                <tr><td>hard／soft 分類、延遲名詞</td><td>常考</td><td>看「錯過會不會造成失敗」；event = interrupt + dispatch latency；preemptive kernel 縮短 dispatch latency</td><td><a class="q-link" href="#q-ncu-112-hardware-16">例題</a> <a class="q-link" href="#q-nsysu-112-software-8-b">例題</a> <a class="q-link" href="#q-nsysu-112-software-9">例題</a> <a class="q-link" href="#q-ntu-113-hardware-9">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-03">例題</a></td></tr>
+                <tr><td>processor affinity、load balancing</td><td>常考</td><td>warm cache；soft／hard；NUMA；push／pull 可並用且會抵消 affinity</td><td><a class="q-link" href="#q-ccu-111-hardware-2-2">例題</a> <a class="q-link" href="#q-ncu-111-hardware-17">例題</a> <a class="q-link" href="#q-ncu-114-hardware-13">例題</a> <a class="q-link" href="#q-nsysu-115-software-2-b">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-02">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-12">例題</a></td></tr>
+                <tr><td>多核心 memory stall、比例分配</td><td>偶爾</td><td>忙碌比例 = 執行時間 ÷（執行 + 停頓），多個硬體執行緒互補；shares 總和不可超過 T</td><td><a class="q-link" href="#q-os-realtime-scheduling-07">例題</a> <a class="q-link" href="#q-os-realtime-scheduling-10">例題</a></td></tr>
+                <tr><td>優先權反轉、即時系統位址轉換</td><td>偶爾</td><td>inheritance 只升到等待者的優先權；ceiling 可防死結；即時系統偏好不分頁或鎖頁</td><td><a class="q-link" href="#q-ncku-115-hardware-14">例題</a> <a class="q-link" href="#q-nsysu-113-software-5-a">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> U 超過 RM 上限，就代表 RM 排不出來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 上限是充分條件；超過時要實際排或算回應時間，週期互為倍數時 U = 1 也可以</span> <a class="q-link" href="#q-ccu-110-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三個任務的 RM 上限是 ln 2 ≈ 0.693</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 三個任務是 3(2^(1/3) − 1) ≈ 0.780；0.693 是 n → ∞ 的極限</span> <a class="q-link" href="#q-ncku-115-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要 U ≤ 1，EDF 一定排得出來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只在 deadline = 週期時成立；d &lt; p 時可能 U 很小還是錯過</span> <a class="q-link" href="#q-ntu-112-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> EDF 在任何情況都是最佳的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有可搶占、單一 CPU 時最佳；不可搶占時有時要刻意空等</span> <a class="q-link" href="#q-ntu-115-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 執行時間增加 X，最差回應時間就增加 X</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 可能多跨過一次高優先權任務的釋放、多被搶一次，增加得更多</span> <a class="q-link" href="#q-ntu-111-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RM 失敗的例子裡，T1 週期短所以它的 job 一定比較急</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RM 看的是週期不是 deadline；T1 第二個 job 的 deadline 可能比 T2 晚，EDF 才會讓 T2 先做</span> <a class="q-link" href="#q-os-realtime-scheduling-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 系統反應很快就是 hard real-time</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 看錯過 deadline 的後果：會造成失敗或災難才是 hard</span> <a class="q-link" href="#q-ncu-112-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> processor affinity 是一種 load balancing 技術，push migration 能加強 affinity</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> affinity 希望不要搬；load balancing 靠搬移行程，兩者互相牽制</span> <a class="q-link" href="#q-os-realtime-scheduling-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> priority inheritance 讓低優先權任務升到最高並一路跑完，H 完全不會被擋</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只升到等待者的優先權、放鎖就恢復；H 仍會被擋，只是有上限</span> <a class="q-link" href="#q-ncku-115-hardware-14">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="realtime-scheduling"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-26 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=12dd7340"></script>
+  <script src="../../../assets/js/viz-core.js?v=12dd7340"></script>
+  <script src="../../../assets/js/viz/operating-systems/realtime-scheduling.js?v=12dd7340"></script>
+</body>
+</html>

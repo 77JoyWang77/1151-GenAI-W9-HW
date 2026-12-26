@@ -10,10 +10,10 @@
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 14 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 16 個 | Silberschatz《Operating System Concepts》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 17 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 12 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 12 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 13 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -93,6 +93,7 @@
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
 | Inner Products and Projections（內積與投影） | 兩個動畫：輸入向量（可用分數），逐步算投影係數、投影與誤差並驗證垂直，可切換投影到平面（不正交時先示範錯誤做法再解 Gram 方程組）；輸入 2×2 矩陣 M 檢查 uᵀMv 是否為內積並給反例，畫出 ⟨u,u⟩=1 的形狀 |
+| Orthogonal Subspaces（正交子空間與四大子空間） | 輸入矩陣（可用分數，精確計算），由 RREF 求出 C(Aᵀ)、N(A)、C(A)、N(Aᵀ) 的基底，用內積表驗證兩兩正交並核對維度；輸入 x 時解出 x = x_r + x_n 並驗證最小範數，3 維時畫出平面、法線與分解 |
 | Least Squares Problems（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
 | Gram–Schmidt and QR（Gram–Schmidt 正交化與 QR 分解） | 輸入 2～4 個向量（可用分數，精確計算），逐步算投影係數、扣掉投影、單位化，同時逐格填出 Q 與 R（根式化簡）；2D／3D 時畫出向量，相依時標出零向量並說明 R 不可逆 |
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
@@ -117,6 +118,7 @@
 | Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
 | Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |
+| Cache Coherence（快取一致性） | 輸入 2～4 顆核心的讀寫序列，切換 MSI／MESI／MOESI／Dragon（write-update），逐步畫出各快取的狀態、bus 交易、被作廢的快取與資料來源（記憶體或哪個快取），累計 bus 交易、作廢、寫回次數，並累積成整段狀態表 |
 | Multiprocessors and GPUs（多處理器與 GPU） | 兩個動畫：多核心對共享變數的交錯執行（可窮舉所有交錯結果、加鎖比較）；MSI／MESI snooping 快取一致性逐步模擬，顯示各快取狀態、bus 交易、作廢與 false sharing |
 
 ### 作業系統已完成的主題
@@ -127,6 +129,7 @@
 | Process Concept（行程與行程狀態） | 兩個動畫：輸入事件序列看五狀態／七狀態轉移（非法轉移會標出並說明）；5 種 fork 程式逐輪畫出行程樹並統計輸出次數 |
 | Threads and Multithreading Models（執行緒與多執行緒模型） | 選擇 many-to-one／one-to-one／many-to-many／two-level，設定 user thread、LWP、CPU 數，看某個 thread 做 blocking system call 時哪些 thread 會跟著卡住、同時有幾個在跑 |
 | CPU Scheduling Algorithms（CPU 排程演算法） | 自己輸入行程（到達、burst、優先權），切換 FCFS／SJF／SRTF／Priority／RR，逐步看 ready queue 與甘特圖，算出平均等待、周轉、回應時間 |
+| Multiprocessor and Real-Time Scheduling（多處理器與即時排程） | 輸入 2～4 個週期任務（t p），切換 RM／EDF，畫出每個任務的時間軸與 CPU 甘特圖，標出釋放、搶占、完成與 deadline miss，並計算使用率 U、RM 上限，判斷可排程性 |
 | The Critical-Section Problem（臨界區問題） | 選 6 種同步寫法（只用 turn、flag 先看再設／先設再看、Peterson、test_and_set 等），輸入 P0／P1 的執行順序逐步看各自位置、共享變數與誰在臨界區；「自動找反例」以狀態空間搜尋播放違反互斥、progress 或 bounded waiting 的最短反例 |
 | Mutex Locks and Semaphores（互斥鎖與號誌） | 2～3 個 process 搭配號誌值與 waiting queue，輸入執行順序或逐步走，看 block／wakeup（可切換 block 版與 busy waiting 版）；「找死結」窮舉交錯播放最短卡死順序並區分死結與永久阻塞，「所有可能輸出」列出全部結果 |
 | Deadlock Characterization and Prevention（死結的條件與預防） | 兩個動畫：輸入資源（含 instance 數）與請求／配置邊，畫出資源配置圖，DFS 找環後用圖歸約判斷是否真的死結（有環不一定死結）；輸入各行程取得資源的順序，逐個檢查是否遵守 resource ordering 並畫出資源等待方向找環 |

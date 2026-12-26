@@ -5979,7 +5979,8 @@
     {
       "id": "co-multiprocessors-03",
       "topics": [
-        "multiprocessors"
+        "multiprocessors",
+        "cache-coherence"
       ],
       "level": "basic",
       "type": "選擇",
@@ -6047,7 +6048,8 @@
     {
       "id": "co-multiprocessors-07",
       "topics": [
-        "multiprocessors"
+        "multiprocessors",
+        "cache-coherence"
       ],
       "level": "advanced",
       "type": "追蹤",
@@ -6117,7 +6119,8 @@
     {
       "id": "co-multiprocessors-12",
       "topics": [
-        "multiprocessors"
+        "multiprocessors",
+        "cache-coherence"
       ],
       "level": "exam",
       "type": "計算",
@@ -9211,6 +9214,209 @@
       "question": "懷疑某單一週期 CPU 的 RegDst 卡在 0。(1) 哪些指令會因此出錯？(2) 設計一段最短的測試程式（可先用 addi 設定暫存器初值，假設 addi 正常），說明正常與故障時你會看到什麼不同。(3) 為什麼 <code>add $t1, $t0, $t1</code> 測不出這個故障？",
       "answer": "(1) 所有 R-type（寫到 rt 而非 rd）；(2) 例：addi $t0,$zero,5；addi $t1,$zero,7；add $t2,$t0,$t1 → 正常 $t1 = 7、$t2 = 12，故障 $t1 = 12、$t2 不變；(3) rd 與 rt 是同一個暫存器，故障時寫的位置相同，結果一樣",
       "explanation": "<p>(1) RegDst 本來的值：R-type 1、lw 0、sw X、beq X、j X。卡在 0 只影響 R-type：結果寫進 rt 欄位指到的暫存器，而不是 rd。（addi 的 RegDst 本來就是 0，所以可以放心用來設定初值。）</p><p>(2) 測試要做到啟動、傳播、可區分：</p><ul><li>addi $t0, $zero, 5；addi $t1, $zero, 7：給兩個不同的值。</li><li>add $t2, $t0, $t1：rd（$t2）和 rt（$t1）不同，啟動故障。</li></ul><p>正常：$t1 = 7、$t2 = 12。故障：結果 12 寫進 $t1，$t2 保持原值（例如 0）。檢查 $t2 或 $t1 即可分辨。</p><p>(3) rd = rt = $t1 時，不論 RegDst 選 rd 或 rt，寫入的都是 $t1，值也一樣是 12，故障被遮蔽。設計測試程式時，要讓「正確位置」和「故障位置」不同，而且兩邊原本的值也不同。</p>"
+    },
+    {
+      "id": "co-cache-coherence-01",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "snooping、write-back、MSI 協定。P1 的快取裡 x 所在的 block 是 M 狀態，此時 P1 在 bus 上監聽到 P0 送出的 <b>BusRd</b>（P0 要讀 x）。P1 應該怎麼做？",
+      "choices": [
+        "(A) 不理會，P0 會從記憶體讀到 x",
+        "(B) 把 block flush（放上 bus 並寫回記憶體），自己降成 S",
+        "(C) 把自己的副本作廢成 I，不需要寫回",
+        "(D) 提供資料給 P0，自己維持 M"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>M 代表「最新值只在我這裡、記憶體是舊的」。別人要讀時：</p><ul><li>(A) 錯：記憶體的值是舊的，P0 會讀到錯的資料。</li><li>(B) 對：P1 把 block flush 到 bus 上，P0 拿到最新值，記憶體也同時更新；之後兩邊都有乾淨的副本，所以 P1 降成 S。</li><li>(C) 錯：BusRd 只是別人要<b>讀</b>，讀可以共享，不必作廢；而且直接作廢會讓最新值消失。只有 BusRdX／BusUpgr（別人要寫）才要作廢。</li><li>(D) 錯：P0 拿到副本後就有兩份，M 的定義是「唯一的副本」，不能維持 M（MOESI 會變成 O，但那是另一個協定）。</li></ul>"
+    },
+    {
+      "id": "co-cache-coherence-02",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列關於 cache coherence（快取一致性）與 memory consistency（記憶體一致性）的敘述，何者正確？",
+      "choices": [
+        "(A) 只要硬體保證 cache coherence，所有處理器看到的所有讀寫就會符合 sequential consistency",
+        "(B) coherence 規範的是<b>同一個位址</b>的讀寫：寫入一定會傳到其他處理器，且所有處理器看到同一位址的寫入順序相同",
+        "(C) consistency 只和單一處理器有關，多處理器系統不需要考慮",
+        "(D) 快取改用 write-through 之後，就不需要任何 coherence 機制"
+      ],
+      "answer": "(B)",
+      "explanation": "<ul><li>(A) 錯：coherence 只管同一個位址。不同位址之間的順序是 consistency model 規定的，例如 TSO 有 coherence，卻允許 store 之後對別的位址的 load 先做，結果不符合 SC。</li><li>(B) 對：這就是 write propagation 和 write serialization 兩個條件。</li><li>(C) 錯：consistency 正是多處理器才有的問題：一個處理器對不同位址的存取，在別的處理器眼中是什麼順序。</li><li>(D) 錯：write-through 只讓<b>記憶體</b>保持最新，其他快取裡的舊副本仍然在，還是要作廢或更新它們（只是協定可以簡化成 V、I 兩種狀態）。</li></ul>"
+    },
+    {
+      "id": "co-cache-coherence-03",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "directory-based coherence 協定比 snooping 更適合大量處理器，主要原因是？",
+      "choices": [
+        "(A) directory 讓每次存取都不會 miss",
+        "(B) 每個 block 的目錄項記錄哪些處理器有副本（presence bits），寫入時只對這些處理器送 invalidate，不必廣播給所有人",
+        "(C) directory 不需要記錄任何額外資訊",
+        "(D) directory 協定不會產生 coherence miss"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>snooping 的每一筆交易都要廣播、每個快取都要監聽，處理器一多，bus 頻寬和監聽的工作量都跟著線性變大。directory 在 home node 上替每個 block 記下狀態與 presence bits，請求只送到 home，home 再<b>點對點</b>通知真正有副本的處理器，流量只和共享者數量有關。</p><ul><li>(A)、(D) 錯：協定不會消除 miss，別人寫入後你再讀一樣是 coherence miss。</li><li>(C) 錯：它的代價正是目錄的儲存空間，每個 block 要 N 個 presence bit（N = 處理器數）加上狀態位元。</li></ul>"
+    },
+    {
+      "id": "co-cache-coherence-04",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "三個處理器 P0～P2，snooping、write-back、<b>MSI</b> 協定，一開始所有快取都沒有 x 所在的 block。依序執行：P0 讀 x、P1 寫 x、P2 讀 x、P0 寫 x、P1 讀 x。<br>(1) 寫出每一步之後三個快取的狀態、bus 交易、資料由誰提供。<br>(2) 共幾次 bus 交易、幾次 invalidate、幾次寫回（flush）？<br>(3) 改用 MESI，bus 交易數會變嗎？哪一步的狀態不同？",
+      "answer": "(2) bus 交易 5 次、invalidate 3 次、flush 2 次　(3) 不變，仍 5 次；只有第 1 步 P0 拿到 E 而不是 S",
+      "explanation": "<p><b>(1)</b></p><div class=\"table-scroll\"><table><thead><tr><th>步</th><th>存取</th><th>P0</th><th>P1</th><th>P2</th><th>bus 交易</th><th>資料來源</th></tr></thead><tbody><tr><td>1</td><td>P0 R</td><td>S</td><td>I</td><td>I</td><td>BusRd</td><td>記憶體</td></tr><tr><td>2</td><td>P1 W</td><td>I</td><td>M</td><td>I</td><td>BusRdX：作廢 P0</td><td>記憶體</td></tr><tr><td>3</td><td>P2 R</td><td>I</td><td>S</td><td>S</td><td>BusRd</td><td>P1 flush（記憶體同時更新）</td></tr><tr><td>4</td><td>P0 W</td><td>M</td><td>I</td><td>I</td><td>BusRdX：作廢 P1、P2</td><td>記憶體（已是最新）</td></tr><tr><td>5</td><td>P1 R</td><td>S</td><td>S</td><td>I</td><td>BusRd</td><td>P0 flush</td></tr></tbody></table></div><p>重點：第 2 步 P1 是 I，寫入是 write miss，送 BusRdX（讀進來並作廢別人），P0 的 S 被作廢；第 4 步 P0 是 I，同樣是 BusRdX，這時 P1、P2 都是乾淨的 S，記憶體在第 3 步已被 flush 更新，所以由記憶體提供。</p><p><b>(2)</b> 5 個存取都是 miss，各一次 bus 交易，共 <b>5</b> 次；invalidate：第 2 步 1 次（P0）、第 4 步 2 次（P1、P2），共 <b>3</b> 次；flush：第 3 步 P1、第 5 步 P0，共 <b>2</b> 次。</p><p><b>(3)</b> MESI 下第 1 步沒有別人有副本，P0 拿到 <b>E</b>；但下一個存取就是 P1 寫，P0 還沒機會用 E 的好處（E→M 不上 bus）就被作廢了，之後每一步都和 MSI 一樣，bus 交易仍是 <b>5</b> 次。E 只在「同一個處理器先讀後寫、中間沒人插手」時省交易。</p><p>（以上用 code/ 裡的模擬程式逐步驗算過。）</p>"
+    },
+    {
+      "id": "co-cache-coherence-05",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "兩個處理器，snooping、write-back，一開始都沒有 x。存取序列：P0 讀 x、P0 寫 x、P1 讀 x、P1 寫 x、P0 讀 x。分別用 MSI 與 MESI，計算 bus 交易次數，並指出差在哪一步。",
+      "answer": "MSI 5 次、MESI 4 次；差在第 2 步 P0 寫 x（MSI 要 BusUpgr，MESI 是 E→M 不上 bus）",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>步</th><th>存取</th><th>MSI：P0 / P1</th><th>MSI bus</th><th>MESI：P0 / P1</th><th>MESI bus</th></tr></thead><tbody><tr><td>1</td><td>P0 R</td><td>S / I</td><td>BusRd</td><td>E / I</td><td>BusRd</td></tr><tr><td>2</td><td>P0 W</td><td>M / I</td><td>BusUpgr</td><td>M / I</td><td>—（E→M）</td></tr><tr><td>3</td><td>P1 R</td><td>S / S</td><td>BusRd（P0 flush）</td><td>S / S</td><td>BusRd（P0 flush）</td></tr><tr><td>4</td><td>P1 W</td><td>I / M</td><td>BusUpgr：作廢 P0</td><td>I / M</td><td>BusUpgr：作廢 P0</td></tr><tr><td>5</td><td>P0 R</td><td>S / S</td><td>BusRd（P1 flush）</td><td>S / S</td><td>BusRd（P1 flush）</td></tr></tbody></table></div><p>MSI 共 <b>5</b> 次、MESI 共 <b>4</b> 次，MESI 少了 20%。差別只在第 2 步：MSI 讀進來只能是 S，就算只有自己一份，寫之前也要送 BusUpgr 作廢「可能存在」的其他副本；MESI 讀的時候 shared 線沒被拉起，拿到 E，確定只有自己，可以直接變 M。</p><p>注意第 4 步兩個協定都是 BusUpgr：P1 在第 3 步讀的時候 P0 有副本，所以 P1 拿到的是 S 不是 E。常見錯誤是以為 MESI 每次寫都能省，其實只有在 E 狀態寫才省。</p>"
+    },
+    {
+      "id": "co-cache-coherence-06",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "三個處理器，snooping、write-back，一開始都沒有 x。存取序列：P0 寫 x、P1 讀 x、P2 讀 x、P1 寫 x、P0 讀 x。<br>(1) 用 <b>MOESI</b> 寫出每一步後的狀態與資料來源。<br>(2) MOESI 與 MESI 各寫回記憶體幾次？做完後記憶體的 x 是不是最新的？",
+      "answer": "(2) MOESI 寫回 0 次、記憶體不是最新（P0 為 S、P1 為 O）；MESI 寫回 2 次、記憶體是最新",
+      "explanation": "<p><b>(1) MOESI</b></p><div class=\"table-scroll\"><table><thead><tr><th>步</th><th>存取</th><th>P0</th><th>P1</th><th>P2</th><th>bus 交易</th><th>資料來源</th></tr></thead><tbody><tr><td>1</td><td>P0 W</td><td>M</td><td>I</td><td>I</td><td>BusRdX</td><td>記憶體</td></tr><tr><td>2</td><td>P1 R</td><td>O</td><td>S</td><td>I</td><td>BusRd</td><td>P0 快取（M→O，不寫回）</td></tr><tr><td>3</td><td>P2 R</td><td>O</td><td>S</td><td>S</td><td>BusRd</td><td>P0 快取（O 繼續供應）</td></tr><tr><td>4</td><td>P1 W</td><td>I</td><td>M</td><td>I</td><td>BusUpgr：作廢 P0、P2</td><td>—（P1 已有資料）</td></tr><tr><td>5</td><td>P0 R</td><td>S</td><td>O</td><td>I</td><td>BusRd</td><td>P1 快取（M→O）</td></tr></tbody></table></div><p>第 4 步 P1 是 S，已有資料，只要 BusUpgr；P0 雖然是 O（髒的擁有者），但 P1 寫完就成為新的唯一擁有者（M），所以 P0 直接作廢、不用寫回。</p><p><b>(2)</b> MOESI 全程 <b>0</b> 次寫回：被讀的 M 改成 O 而不是 flush。最後 P1 是 O，記憶體仍是第 1 步之前的舊值，<b>不是最新</b>，要等 O 被替換時才寫回。MESI 在第 2 步（P0 的 M 被讀）和第 5 步（P1 的 M 被讀）各 flush 一次，共 <b>2</b> 次，最後兩份都是 S，記憶體是最新的。bus 交易數兩者都是 5 次，MOESI 省的是記憶體寫入頻寬。</p><p>（用 code/ 裡的模擬程式驗算過。）</p>"
+    },
+    {
+      "id": "co-cache-coherence-07",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "4 個處理器使用 full bit-vector 的 directory 協定，x 的 home node 不是任何一個請求者。訊息計算規則：每個請求送到 home 算 1 則；home 回覆資料算 1 則；home 向擁有者要資料算 1 則、擁有者把資料交回 home 算 1 則；home 對每個共享者送 invalidate 算 1 則、共享者回 ack 算 1 則。一開始 x 不在任何快取（Uncached）。依序執行：P0 讀、P1 讀、P2 讀、P3 寫、P0 讀。<br>(1) 每一步各產生幾則訊息？目錄的狀態與 presence bits（寫成 P3P2P1P0）如何變化？<br>(2) 共幾則訊息？",
+      "answer": "(1) 2、2、2、8、4 則　(2) 共 18 則",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>步</th><th>存取</th><th>訊息</th><th>則數</th><th>目錄狀態</th><th>presence（P3P2P1P0）</th></tr></thead><tbody><tr><td>1</td><td>P0 讀</td><td>請求、資料回覆</td><td>2</td><td>Shared</td><td>0001</td></tr><tr><td>2</td><td>P1 讀</td><td>請求、資料回覆</td><td>2</td><td>Shared</td><td>0011</td></tr><tr><td>3</td><td>P2 讀</td><td>請求、資料回覆</td><td>2</td><td>Shared</td><td>0111</td></tr><tr><td>4</td><td>P3 寫</td><td>請求、invalidate × 3、ack × 3、資料回覆</td><td>8</td><td>Exclusive</td><td>1000</td></tr><tr><td>5</td><td>P0 讀</td><td>請求、向 P3 要資料、P3 交回 home、資料回覆</td><td>4</td><td>Shared</td><td>1001</td></tr></tbody></table></div><p>共 2 + 2 + 2 + 8 + 4 = <b>18</b> 則。第 4 步的 invalidate 只送給 presence bit 為 1 的 P0、P1、P2，不是廣播；這正是 directory 比 snooping 省的地方：共享者越少，訊息越少。第 5 步 P3 交回資料時 home 也順便更新記憶體，所以之後是 Shared，P3 降成共享者。</p><p>注意：不同教材對 ack、擁有者直接把資料送給請求者（3-hop）的算法不同，考試時要照題目給的規則數。（用 code/ 裡的模擬程式驗算過。）</p>"
+    },
+    {
+      "id": "co-cache-coherence-08",
+      "topics": [
+        "cache-coherence",
+        "multiprocessors"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 個執行緒各自不斷遞增自己的計數器：<code>int cnt[8];</code>，執行緒 i 只寫 <code>cnt[i]</code>。陣列起點 0x2010，int 為 4 bytes，快取 block 為 32 bytes，snooping write-invalidate。<br>(1) 這 8 個計數器落在幾個 block？每個 block 被幾個執行緒寫？<br>(2) 這會造成什麼問題？若把每個計數器補空間（padding）成各佔 32 bytes 並讓起點對齊 32，會用到幾個 block？",
+      "answer": "(1) 2 個 block，各被 4 個執行緒寫　(2) false sharing；padding 後 8 個 block，每個只有 1 個執行緒寫",
+      "explanation": "<p><b>(1)</b> 位址 ÷ 32 取整數就是 block 編號。cnt[0] 在 0x2010、cnt[3] 在 0x201C，都在 0x2000～0x201F 這個 block；cnt[4] 在 0x2020、cnt[7] 在 0x202C，在 0x2020～0x203F。所以是 <b>2</b> 個 block，每個被 <b>4</b> 個執行緒寫。注意起點 0x2010 沒有對齊 32，8 × 4 = 32 bytes 的陣列才會剛好跨兩個 block；如果起點對齊 32，就全部擠在 1 個 block。</p><p><b>(2)</b> 執行緒寫的是不同變數，但 coherence 以 block 為單位：同一 block 的 4 個執行緒每寫一次就要把其他 3 份作廢，block 在快取之間來回搬，這是 <b>false sharing</b>，每次寫幾乎都是 coherence miss。padding 成各 32 bytes 並對齊後，每個計數器獨佔一個 block，共 <b>8</b> 個 block，第一次 miss 之後都停在 M、全是 write hit。代價是多用了 8 × 28 = 224 bytes 的空間。完整的 bus 交易計算見 Multiprocessors and GPUs 多處理器與 GPU 頁的 false sharing 一節。</p>"
+    },
+    {
+      "id": "co-cache-coherence-09",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "directory 協定，block 大小 64 bytes，每個目錄項除了 presence 資訊外還有 2 個狀態位元。<br>(1) full bit-vector（每個處理器 1 個 presence bit）在 64 個與 256 個處理器時，目錄佔資料容量的百分比各是多少？<br>(2) 改用 limited pointer：每個目錄項最多記 4 個共享者的處理器編號，64 個處理器時佔多少？代價是什麼？<br>(3) 由 (1) 說明 full bit-vector 的擴展性問題。",
+      "answer": "(1) 64 個：66 ÷ 512 ≈ 12.9%；256 個：258 ÷ 512 ≈ 50.4%　(2) (4 × 6 + 2) ÷ 512 ≈ 5.1%；共享者超過 4 個時要退化成廣播或作廢某個共享者　(3) 目錄大小和處理器數成正比",
+      "explanation": "<p>一個 block 的資料是 64 × 8 = <b>512</b> bits。</p><p><b>(1)</b> 64 個處理器：64 + 2 = 66 bits，66 ÷ 512 ≈ <b>12.9%</b>；256 個處理器：256 + 2 = 258 bits，258 ÷ 512 ≈ <b>50.4%</b>，目錄已經快要是資料的一半。</p><p><b>(2)</b> 64 個處理器的編號要 log<sub>2</sub>64 = 6 bits，4 個指標 = 24 bits，加狀態 2 bits = 26 bits，26 ÷ 512 ≈ <b>5.1%</b>，不到 full bit-vector 的一半。代價：同時共享的處理器超過 4 個時記不下，必須改成廣播 invalidate，或先作廢某個舊的共享者騰出位置，多出流量或 miss。實際上多數 block 只被少數處理器共享，所以這是常見的折衷。</p><p><b>(3)</b> full bit-vector 每個目錄項的長度和處理器數 N 成正比，總目錄大小 ∝ N × 記憶體 block 數；處理器變多 4 倍，佔比就從 12.9% 變 50.4%，到 1024 個處理器時目錄（1026 bits）甚至比資料（512 bits）還大。directory 省的是<b>頻寬</b>（不廣播），但要付<b>儲存</b>成本。（數字已用程式計算確認。）</p>"
+    },
+    {
+      "id": "co-cache-coherence-10",
+      "topics": [
+        "cache-coherence",
+        "multiprocessors"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "A、B、C 初值都是 0，三個處理器在 <b>sequential consistency</b> 下執行：<br>P0：<code>ST A ← 1; LD r0 ← B</code><br>P1：<code>ST B ← 1; LD r1 ← C</code><br>P2：<code>ST C ← 1; LD r2 ← A</code><br>(1) (r0, r1, r2) 共有幾種可能的結果？<br>(2) 證明 (0, 0, 0) 不可能。<br>(3) 若處理器有 store buffer、採用 TSO，(0, 0, 0) 可能嗎？",
+      "answer": "(1) 7 種（8 種組合中只有 (0,0,0) 不可能）　(2) 見詳解　(3) 可能",
+      "explanation": "<p><b>(1)</b> 每個暫存器 0 或 1，共 8 種組合；窮舉所有符合程式順序的交錯（用 code/ 裡的程式驗算），除了 (0, 0, 0) 其他 <b>7</b> 種都會出現，例如 P0 整段先做完、再 P1、再 P2 得到 (0, 0, 1)。</p><p><b>(2)</b> SC 下所有 6 條指令排成一個總順序，且每個處理器的 ST 在自己的 LD 之前。看總順序中<b>最後一條</b>指令：它一定是某個 LD（每個處理器的最後一條都是 LD）。假設它是 P<sub>i</sub> 的 LD，這時所有 3 個 ST 都已經在它前面執行完，包括它要讀的那個變數的 ST，所以它讀到 1。因此至少有一個暫存器是 1，(0, 0, 0) 不可能。</p><p><b>(3)</b> <b>可能</b>。TSO 允許 store 先放進 store buffer，後面對別的位址的 load 先做：三個處理器的 ST 都還在各自的 buffer 裡，三個 LD 都從記憶體讀到 0。這也說明 coherence（每個位址最後都會看到 1）和 consistency（不同位址間的順序）是兩件事。和多處理器頁 memory consistency 一節的兩處理器例子同理。</p>"
+    },
+    {
+      "id": "co-cache-coherence-11",
+      "topics": [
+        "cache-coherence"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）兩個處理器，snooping、write-back，一開始都沒有 x。比較 write-invalidate（MSI 或 MESI）與 write-update（Dragon：寫共享資料時廣播 BusUpd 更新別人的副本）。每個 BusRd、BusRdX、BusUpgr、BusUpd 都算 1 次 bus 交易。下列何者正確？",
+      "choices": [
+        "(A) 序列「P1 讀、P0 寫、P1 讀、P0 寫、P1 讀、P0 寫、P1 讀」（生產者 P0、消費者 P1），MSI 需要 7 次 bus 交易，Dragon 只要 5 次",
+        "(B) 序列「P0 讀、P1 讀，接著 P0 連續寫 4 次」，MESI 需要 3 次 bus 交易，Dragon 需要 6 次",
+        "(C) write-update 協定裡，寫入共享資料後其他快取的副本會變成 I",
+        "(D) 同一個處理器連續寫很多次、別人很少讀時，write-invalidate 比較省頻寬",
+        "(E) Dragon 每次 BusUpd 都會同時更新記憶體，所以記憶體一直是最新的"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<p><b>(A) 對</b>：MSI 每次 P0 寫都把 P1 作廢（BusRdX），P1 每次讀都 miss（BusRd，P0 flush），7 個存取全部上 bus = 7 次。Dragon：P1 讀 1 次；P0 第一次寫是 write miss，BusRd + BusUpd = 2 次；之後 P0 每次寫只要 1 次 BusUpd，P1 的副本被更新，讀都是 hit：1 + 2 + 1 + 1 = 5 次。</p><p><b>(B) 對</b>：MESI：兩次讀各 1 次，P0 第一次寫 BusUpgr 作廢 P1，之後 3 次都是 M 的 write hit，共 3 次。Dragon：兩次讀 2 次，4 次寫每次都要 BusUpd（P1 一直有副本），共 6 次，是 MESI 的 2 倍。</p><p><b>(C) 錯</b>：update 協定不作廢，副本被改成新值，維持共享（Dragon 是 Sc）。</p><p><b>(D) 對</b>：invalidate 只付第一次作廢的代價，之後都是本地 write hit；update 每寫一次就要廣播一次，(B) 就是例子。這是現代處理器多用 invalidate 的原因。</p><p><b>(E) 錯</b>：Dragon 是 write-back，BusUpd 只更新其他快取，記憶體由擁有者（Sm 或 M）負責之後寫回。</p><p>（交易數已用 code/ 裡的模擬程式驗算。）</p>"
+    },
+    {
+      "id": "co-cache-coherence-12",
+      "topics": [
+        "cache-coherence",
+        "cache-performance"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於 cache coherence 的敘述，何者正確？",
+      "choices": [
+        "(A) 在 MSI 協定中，處理器寫入一個 S 狀態的 block 時，不需要任何 bus 交易，因為資料已經在快取裡",
+        "(B) 多層快取中若 L2 對各核心的 L1 是 inclusive（包含式），L2 監聽到 invalidate 時，只要 L2 沒有這個 block，就可以確定上層 L1 也沒有，不必打擾 L1",
+        "(C) coherence miss 是 3C（compulsory、capacity、conflict）以外的第四種 miss，單處理器、沒有 DMA 等其他寫入者時不會發生",
+        "(D) DMA 直接寫入記憶體時，CPU 快取裡同一位址的舊資料也會造成一致性問題",
+        "(E) 在 MESI 協定中，處理器寫入 E 狀態的 block 時也必須送出 BusUpgr，因為其他處理器可能有副本"
+      ],
+      "answer": "(B)(C)(D)",
+      "explanation": "<ul><li>(A) 錯：S 代表別人可能也有副本，寫之前一定要送 BusUpgr（invalidate）作廢別人，否則別人會讀到舊值。</li><li>(B) 對：inclusive 保證「上層有的，下層一定有」，所以 L2 的 tag 可以當 <b>snoop filter</b>：L2 沒有就代表 L1 也沒有，擋掉大部分不相干的監聽。代價是 L2 替換一個 block 時，必須同時把 L1 裡的副本也作廢（back-invalidation）。</li><li>(C) 對：coherence miss 是因為別的處理器（或其他寫入者）作廢了你的副本，3C 模型只考慮單一快取，沒有這一類。</li><li>(D) 對：DMA 寫記憶體不經過 CPU 快取，快取裡留著舊值；反過來快取裡的髒資料還沒寫回時，DMA 讀到的是記憶體的舊值。解法是讓 DMA 也參與監聽，或由作業系統在 DMA 前後 flush／invalidate 快取。</li><li>(E) 錯：E 的定義就是「只有我有」，所以可以直接變 M、不上 bus，這正是 MESI 比 MSI 好的地方。</li></ul>"
     }
   ]
 }
