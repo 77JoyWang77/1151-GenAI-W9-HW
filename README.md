@@ -8,7 +8,7 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 26 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、27 個主題（高頻 14 個），已完成 13 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：13 章、28 個主題（高頻 12 個），已完成 15 個 | Silberschatz《Operating System Concepts》 |
@@ -45,6 +45,7 @@
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
+| C Programming for Data Structures（C 語言與資料結構程式基礎） | 兩個動畫：從 6 段內建 C 程式（指標走訪陣列、swap 傳值與傳址、malloc 建串列後正確 free 或只 free 頭造成 leak、字串反轉、const 指標）逐行執行，畫出 stack frame 的變數格、陣列、指標箭頭與 heap 區塊（free 後變灰、dangling 標紅）；位元運算小工具逐位顯示 8／16 位元的 & | ^ ~ << >> 與 x&-x、x&(x−1)，附 %d／%o／%X |
 
 ### 演算法已完成的主題
 

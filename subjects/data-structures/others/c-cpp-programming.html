@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>C Programming for Data Structures C 語言與資料結構程式基礎 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="資料結構必備的 C：指標與陣列、字串、struct、malloc/free、const、static、位元運算，附 C++ 觀念整理。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d92fca82">
+  <script src="../../../assets/js/theme.js?v=d92fca82"></script>
+</head>
+<body data-subject="data-structures" data-chapter="others" data-chno="11" data-topic="data-structures/others/c-cpp-programming" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch11 Others 其他 › C Programming for Data Structures C 語言與資料結構程式基礎</nav>
+      <div class="topic-head">
+        <h1>C Programming for Data Structures C 語言與資料結構程式基礎<small>指標、陣列、字串、malloc 與位元運算：用畫記憶體的方法看懂每一行</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch11 Others</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">指標</span>
+          <span class="chip">字串</span>
+          <span class="chip">malloc</span>
+          <span class="chip">位元運算</span>
+          <span class="chip">C++</span>
+        </div>
+      </div>
+
+      <section id="why-c">
+        <h2>為什麼資料結構要先會 C</h2>
+        <div class="panel prose">
+          <p>資料結構的考題幾乎都用 C 寫：鏈結串列靠指標把節點串起來、樹的節點用 <code>malloc</code> 配置、陣列傳進函式其實傳的是位址。如果對指標和記憶體沒有清楚的畫面，連題目在做什麼都看不懂。研究所考試也會直接考 C 本身：給一段程式問印出什麼、問哪一行有錯、問位元運算的結果。</p>
+          <p>這一頁把資料結構會用到的 C 能力整理成一套「<b>畫記憶體</b>」的方法。執行中的程式，記憶體大致分成三區：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>區域</th><th>放什麼</th><th>什麼時候出現、消失</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Stack<small>（堆疊區）</small></span></td><td>函式的參數、區域變數</td><td>呼叫函式時配置一個 stack frame，函式 return 時整個收回</td></tr>
+                <tr><td><span class="term">Heap<small>（堆積區）</small></span></td><td><code>malloc</code>、<code>calloc</code> 要來的空間</td><td>呼叫 <code>malloc</code> 時配置，<b>直到你呼叫 <code>free</code></b> 才收回</td></tr>
+                <tr><td>Static 區</td><td>全域變數、<code>static</code> 區域變數、字串常數</td><td>程式開始時就在，程式結束才消失</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>追蹤程式時，在紙上把每個變數畫成一個格子，寫上名稱、值、（必要時）位址；指標就從它的格子畫一條箭頭到它指的地方。下面每一節都用這套畫法，最後的動畫也是。考古題的分布大致是：指標、陣列、字串的輸出追蹤最多；中山每年第一題的 (a) 都是位元運算算值；中正另外常考 C++ 物件導向的觀念選擇題，放在最後一節精簡整理。</p>
+        </div>
+      </section>
+
+      <section id="pointer-basics">
+        <h2>指標基礎：位址、取值與指標運算</h2>
+        <div class="panel prose">
+          <p><span class="term">Pointer<small>（指標）</small></span>是一個存「位址」的變數。兩個運算子是一對：</p>
+          <ul>
+            <li><code>&amp;x</code>：取 x 的位址（address-of）。</li>
+            <li><code>*p</code>：到 p 存的位址去拿值（dereference，解參考）。<code>*p</code> 也可以放在等號左邊，代表「寫進 p 指的那格」。</li>
+          </ul>
+          <p>宣告 <code>int *p;</code> 讀作「p 是指向 int 的指標」。<code>*</code> 跟著變數，所以 <code>int *p, q;</code> 只有 p 是指標、q 是普通的 int。不指向任何東西的指標設成 <code>NULL</code>；沒初始化的指標存的是垃圾位址，解參考是未定義行為。</p>
+          <h3>指標運算：+1 是往後一個元素</h3>
+          <p>指標加減整數時，單位是「<b>它指的型別的大小</b>」。int 佔 4 bytes 時，<code>p + 3</code> 的位址是 p + 3 × 4 = p + 12，剛好是往後第 3 個 int。兩個指向同一陣列的指標相減，得到的是相差幾個<b>元素</b>（不是 bytes）。所以 <code>&amp;e[2] + 4</code> 和 <code>&amp;e[6]</code> 是同一個位置。</p>
+          <p>C 直接把下標定義成指標運算：</p>
+          <pre class="formula">a[i]  ≡  *(a + i)          （所以 &amp;a[i] ≡ a + i）</pre>
+          <p>這條等式是所有陣列與指標題的基礎：<code>b[3]</code>、<code>*(b + 3)</code>、<code>bPtr[3]</code>、<code>*(bPtr + 3)</code> 都是同一格。要小心 <code>*bPtr + 3</code>：<code>*</code> 比 <code>+</code> 優先，意思是「b[0] 的值加 3」，不是往後 3 格。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ccpp-array-pointer"></div>
+            <figcaption><b>圖 1</b>：p 存 a 的開頭位址 0x200；p + 3 的位址是 0x200 + 3 × 4 = 0x20c，指到 a[3]。a 是整個陣列（20 bytes），p 只是一個位址（8 bytes）。</figcaption>
+          </figure>
+          <h3><code>*p++</code>、<code>*++p</code>、<code>(*p)++</code></h3>
+          <p>這組是指標追蹤題的頭號陷阱。規則：後置 <code>++</code> 的優先序比 <code>*</code> 高，前置 <code>++</code> 和 <code>*</code> 同級、由右往左結合；後置是「先用舊值、之後再加」，前置是「先加、再用」。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>等同</th><th>取到的值</th><th>之後誰改變</th></tr></thead>
+              <tbody>
+                <tr><td><code>*p++</code></td><td><code>*(p++)</code></td><td>p 原本指的那格</td><td><b>指標</b> p 往後一格</td></tr>
+                <tr><td><code>*++p</code></td><td><code>*(++p)</code></td><td>p 往後一格之後的那格</td><td>指標 p 往後一格</td></tr>
+                <tr><td><code>++*p</code></td><td><code>++(*p)</code></td><td>內容加 1 之後的值</td><td><b>內容</b>加 1，p 不動</td></tr>
+                <tr><td><code>(*p)++</code></td><td>—</td><td>內容原本的值</td><td>內容加 1，p 不動</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例如 <code>char s[] = "01234"; char *p = s;</code> 之後依序印 <code>*p++</code>、<code>*++p</code>、<code>*(++p)</code>、<code>*(p++)</code>、<code>(*p)++</code>，會得到 <code>02334</code>：第一個印 s[0] 後 p 到 s[1]，第二個先跳到 s[2] 再印……最後一個印 s[4] 的 '4'，但 s[4] 自己變成 '5'。</p>
+          <details class="code-fold">
+            <summary>看程式碼：指標基本操作</summary>
+            <div class="code-block">
+              <div class="code-head">pointerBasics()</div>
+              <pre class="code">void pointerBasics(void) {
+  int a[5] = {10, 20, 30, 40, 50};
+  int *p = a;                          /* 陣列名稱當值用 = &amp;a[0] */
+  printf("%d %d %d\n", a[2], *(a + 2), p[2]);   /* 同一格的三種寫法：30 30 30 */
+  printf("%d\n", *p + 3);              /* 先取值再加：10 + 3 = 13 */
+  printf("%d\n", *(p + 3));            /* 先移 3 格再取值：40 */
+  printf("%d\n", (int)(&amp;a[4] - p));    /* 指標相減 = 差幾個元素：4 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="array-vs-pointer">
+        <h2>陣列名稱與指標的差別</h2>
+        <div class="panel prose">
+          <p>陣列名稱在大部分運算式裡會自動變成「指向第一個元素的指標」，這叫 <span class="term">Array Decay<small>（陣列退化）</small></span>。所以 <code>int *p = a;</code> 合法，<code>a[i]</code> 和 <code>p[i]</code> 用法也一樣。但陣列本身<b>不是</b>指標，有三個地方不會退化、看得出差別：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>陣列 <code>int a[10];</code></th><th>指標 <code>int *p = a;</code></th></tr></thead>
+              <tbody>
+                <tr><td><code>sizeof</code></td><td>整個陣列：10 × 4 = 40</td><td>一個位址：64-bit 機器上是 8</td></tr>
+                <tr><td>能不能被賦值</td><td>不行，<code>a = p;</code>、<code>a++</code> 編譯錯誤</td><td>可以，<code>p = a + 3;</code>、<code>p++</code></td></tr>
+                <tr><td><code>&amp;</code></td><td><code>&amp;a</code> 的型別是「指向 10 個 int 的陣列」，<code>&amp;a + 1</code> 跳過整個陣列</td><td><code>&amp;p</code> 是指標變數本身的位址（<code>int **</code>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以求元素個數的慣用寫法 <code>sizeof(a) / sizeof(a[0])</code>（或 <code>sizeof(a) / sizeof(int)</code>）<b>只在宣告陣列的那個地方有效</b>。</p>
+          <h3>陣列當參數：退化成指標，長度要另外傳</h3>
+          <p>把陣列傳給函式時，傳過去的只是第一個元素的位址。函式參數寫成 <code>int arr[]</code> 或 <code>int *arr</code> 完全一樣，arr 就是一個指標：在函式裡 <code>sizeof(arr)</code> 只得到 8，也沒辦法從指標知道陣列多長。所以處理陣列的函式幾乎都長成 <code>f(int *a, int n)</code>，把長度 n 一起傳進去。</p>
+          <p>字串能不傳長度，是因為它用 <code>'\0'</code> 標示結尾；可是整數陣列沒辦法照做：4 個 0 byte 就是整數 0，而 0 是很常見的合法資料，{5, 0, 7} 會被誤認成只有 {5}。</p>
+          <p>另一個常考的變化：傳進去的不一定是陣列開頭。<code>f(e + 4)</code> 讓函式裡的 <code>y[0]</code> 就是 e[4]、<code>y[3]</code> 是 e[7]，甚至 <code>y[-1]</code> 是 e[3]。解這類題的第一步永遠是：<b>把每個參數換成「指向原陣列第幾格」</b>，之後的下標都從那一格起算；函式裡改了內容，原陣列就真的被改了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：sizeof 與陣列參數、用指標走訪</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="sizeof"><div class="code-head">sizeofDemo()、sizeInFunc()</div><pre class="code">size_t sizeInFunc(int *arr) {          /* 寫成 int arr[] 也一樣，arr 其實是指標 */
+  return sizeof(arr);                  /* 只得到指標的大小 */
+}
+
+void sizeofDemo(void) {
+  int a[10] = {0};
+  int *p = a;
+  printf("%zu %zu\n", sizeof(a), sizeof(p));      /* 40 8：整個陣列 vs 一個指標 */
+  printf("%zu\n", sizeof(a) / sizeof(a[0]));      /* 10：元素個數，只在宣告陣列的地方有效 */
+  printf("%zu\n", sizeInFunc(a));                 /* 8：傳進函式後只剩指標 */
+}</pre></div>
+              <div class="code-block" data-tab="指標走訪"><div class="code-head">sumByPointer()：只用指標走訪陣列</div><pre class="code">int sumByPointer(int *a, int n) {
+  int *p = a;
+  int sum = 0;
+  while (p &lt; a + n) {                  /* a + n 是最後一格的下一格 */
+    sum += *p;
+    p++;                               /* 往後一個 int，不是 1 byte */
+  }
+  return sum;
+}</pre></div>
+            </div>
+          </details>
+          <h3>二維陣列與「指向一列」的指標</h3>
+          <p><code>int num[2][3]</code> 是「2 個元素的陣列，每個元素是 3 個 int 的陣列」，在記憶體裡按列連續排放（row-major）。num 退化後的型別是「指向 3 個 int 的陣列的指標」，要寫成 <code>int (*p)[3]</code>：括號讓 p 先和 * 結合，p 是指標；<code>p++</code> 一次跳過一整列（12 bytes），<code>(*p)[2]</code> 是那一列的第 3 個。少了括號的 <code>int *p[3]</code> 意思完全不同（[] 比 * 優先）：它是 3 個 <code>int *</code> 組成的陣列。多維陣列的位址公式（row-major、column-major）在陣列位址與特殊矩陣（籌備中）整理。</p>
+          <details class="code-fold">
+            <summary>看程式碼：用 int (*p)[3] 逐列處理</summary>
+            <div class="code-block">
+              <div class="code-head">rowPointer()</div>
+              <pre class="code">void rowPointer(void) {
+  int num[2][3] = { {6, 5, 4}, {3, 2, 1} };
+  int (*p)[3];                         /* p 指向「3 個 int 的陣列」，p++ 跳一整列 */
+  for (p = num; p &lt; num + 2; p++)
+    (*p)[2] = 0;                       /* 每一列的第 3 個改成 0 */
+  for (int i = 0; i &lt; 2; i++)
+    printf("%d %d %d\n", num[i][0], num[i][1], num[i][2]);
+}</pre>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 宣告由變數名往外讀，先右後左、括號優先：<code>int *p[3]</code> 是「p 是 3 個元素的陣列，元素是 int *」；<code>int (*p)[3]</code> 是「p 是指標，指向 3 個 int 的陣列」。</p></div>
+        </div>
+      </section>
+
+      <section id="strings">
+        <h2>字串：char 陣列、字串常數與 '\0'</h2>
+        <div class="panel prose">
+          <p>C 沒有字串型別，<span class="term">String<small>（字串）</small></span>就是一串 char，最後放一個 <span class="term">Null Character<small>（結束字元）</small></span> <code>'\0'</code>（數值 0）標示結尾。所有字串函式都靠它判斷在哪裡停，所以：</p>
+          <ul>
+            <li><b>大小要多 1 格</b>：存 "123456"（6 個字元）至少要 <code>char s[7]</code>。給 <code>char s[6]</code> 時放不下 <code>'\0'</code>，之後 <code>printf("%s")</code>、<code>strlen</code> 會一路讀到陣列外面。</li>
+            <li><code>sizeof</code> 和 <code>strlen</code> 不一樣：<code>char s[] = "hello";</code> 的 <code>sizeof(s)</code> 是 6（含 <code>'\0'</code>），<code>strlen(s)</code> 是 5（不含）。<code>char s[20] = "hello";</code> 的 sizeof 則是 20。</li>
+          </ul>
+          <h3>char 陣列 vs 指向字串常數的指標</h3>
+          <p><code>"hello"</code> 這種寫在程式裡的 <span class="term">String Literal<small>（字串常數）</small></span>放在唯讀的 static 區。兩種宣告看起來很像，意義完全不同：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ccpp-string-layout"></div>
+            <figcaption><b>圖 2</b>：<code>char s[]</code> 是在 stack 上開一個 6 格的陣列，把字串常數的內容<b>複製</b>進來，可以改；<code>const char *t</code> 只存字串常數的位址，常數本身不能改。</figcaption>
+          </figure>
+          <p>寫成 <code>char *t = "hello";</code>（沒有 const）在 C 裡也能編譯，但 <code>t[0] = 'H'</code> 是未定義行為，常見結果是程式當掉；所以指向字串常數一律加 const。反過來，要原地修改的字串（像下面的反轉）一定要用 char 陣列或 malloc 來的空間。</p>
+          <h3>常用字串函式的行為與陷阱</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>函式</th><th>做什麼</th><th>陷阱</th></tr></thead>
+              <tbody>
+                <tr><td><code>strlen(s)</code></td><td>從 s 數到 <code>'\0'</code> 之前有幾個字元</td><td>每次呼叫都要從頭掃，O(n)；寫在迴圈條件裡會變 O(n²)</td></tr>
+                <tr><td><code>strcpy(dst, src)</code></td><td>把 src 連 <code>'\0'</code> 一起複製到 dst</td><td>不檢查 dst 夠不夠大，太小就寫到陣列外</td></tr>
+                <tr><td><code>strcat(dst, src)</code></td><td>把 src 接到 dst 的 <code>'\0'</code> 位置</td><td>dst 要能放下兩者總長 + 1</td></tr>
+                <tr><td><code>strcmp(a, b)</code></td><td>逐字元比字典順序，a 小回負數、相等回 0、a 大回正數</td><td><b>相等回 0</b>：<code>if (strcmp(a, b))</code> 是「不相等」才成立。比較字串不能用 <code>==</code>，那是比位址</td></tr>
+                <tr><td><code>strdup(s)</code></td><td>用 malloc 配置 strlen(s) + 1 個 byte，複製一份並回傳</td><td>回傳的空間要自己 free，否則 memory leak</td></tr>
+                <tr><td><code>atoi(s)</code></td><td>把開頭的數字字串轉成 int，"97531" → 97531</td><td>遇到非數字就停，沒有錯誤回報</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>原型裡的參數型別值得記：strlen、strcmp 的參數是 <code>const char *</code>（不會改你的字串），strcpy、strcat 的 dst 是 <code>char *</code>，strlen 回傳 <code>size_t</code>、strcmp 回傳 <code>int</code>、strdup 回傳新配置的 <code>char *</code>。<code>const int *p</code> 也可以寫成 <code>int const *p</code>，意思一樣。</p>
+          <p>另外兩個常考的誤會：</p>
+          <ul>
+            <li><b>字串 + 整數不是串接</b>：<code>"The sum is: " + a + b</code> 是把字串常數的<b>位址</b>往後移 a + b 格，指到字串外面。C 要用格式字串：<code>printf("The sum is: %d", a + b);</code>。</li>
+            <li><b>讀字串不加 &amp;</b>：<code>scanf("%s", buf)</code>、<code>scanf("%[0-9]", n)</code> 的 buf、n 是陣列名稱，本身就是位址。<code>%[0-9]</code> 是 scan set：只要讀到 0～9 就一直讀，遇到第一個不是數字的字元就停並補上 <code>'\0'</code>。讀 int 則要寫 <code>scanf("%d", &amp;x)</code>。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：自己實作 strlen / strcpy / strcmp</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="strlen"><div class="code-head">myStrlen()：指標相減得到長度</div><pre class="code">size_t myStrlen(const char *s) {
+  const char *p = s;
+  while (*p != '\0')
+    p++;
+  return p - s;                        /* 走了幾格就是長度 */
+}</pre></div>
+              <div class="code-block" data-tab="strcpy"><div class="code-head">myStrcpy()：連 '\0' 一起複製</div><pre class="code">char *myStrcpy(char *dst, const char *src) {
+  char *d = dst;
+  while ((*d++ = *src++) != '\0')      /* 連 '\0' 一起複製，dst 要夠大 */
+    ;
+  return dst;
+}</pre></div>
+              <div class="code-block" data-tab="strcmp"><div class="code-head">myStrcmp()：第一個不同的字元決定大小</div><pre class="code">int myStrcmp(const char *a, const char *b) {
+  while (*a != '\0' &amp;&amp; *a == *b) {
+    a++;
+    b++;
+  }
+  return (unsigned char)*a - (unsigned char)*b;   /* 負、0、正 */
+}</pre></div>
+              <div class="code-block" data-tab="strdup"><div class="code-head">myStrdup()：malloc 一份新的</div><pre class="code">char *myStrdup(const char *s) {
+  char *p = malloc(strlen(s) + 1);     /* +1 放 '\0' */
+  if (p != NULL)
+    strcpy(p, s);
+  return p;                            /* 呼叫端用完要 free */
+}</pre></div>
+            </div>
+          </details>
+          <h3>原地反轉：頭尾兩個指標往中間靠</h3>
+          <p>考古題出過的 fun1 就是經典的字串原地反轉：end 先走到 <code>'\0'</code>，退一格回到最後一個字元，然後 str、end 從兩頭交換、往中間走，直到相遇。<code>*str++ = *end;</code> 先把 *end 寫進 str 指的格子，str 再往後一格（後置 ++ 動的是指標）。"13579" 反轉成 "97531"，只交換 ⌊5 / 2⌋ = 2 次，中間的 5 不動。下面的動畫可以選「字串反轉」逐步看兩個指標怎麼移動。</p>
+          <details class="code-fold">
+            <summary>看程式碼：reverseStr()</summary>
+            <div class="code-block">
+              <div class="code-head">reverseStr()：原地反轉</div>
+              <pre class="code">void reverseStr(char *str) {
+  char *end = str;
+  char temp;
+  if (str) {
+    while (*end)
+      ++end;                           /* end 走到 '\0' */
+    --end;                             /* 退回最後一個字元 */
+    while (str &lt; end) {
+      temp = *str;
+      *str++ = *end;
+      *end-- = temp;
+    }
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="struct">
+        <h2>struct 與自我參考結構</h2>
+        <div class="panel prose">
+          <p><span class="term">Structure<small>（結構）</small></span>把幾個不同型別的欄位綁成一個整體，例如學生有名字和分數。存取欄位有兩個運算子，規則只看<b>左邊是什麼</b>：</p>
+          <ul>
+            <li>左邊是<b>結構本身</b>（變數、陣列元素、<code>*p</code>）用 <code>.</code>：<code>s.score</code>、<code>shelf.product[i].name</code>。</li>
+            <li>左邊是<b>指向結構的指標</b>用 <code>-&gt;</code>：<code>sp-&gt;score</code>，它就是 <code>(*sp).score</code> 的簡寫。</li>
+          </ul>
+          <p><code>(*sp).score</code> 的括號不能省：<code>.</code> 比 <code>*</code> 優先，<code>*sp.score</code> 會被讀成 <code>*(sp.score)</code>，對指標用 <code>.</code> 是編譯錯誤。混合的情況一段一段判斷型別：<code>s1_ptr-&gt;product[i]</code> 已經是結構（陣列元素），後面接 <code>.name</code>，不是 <code>-&gt;name</code>。</p>
+          <p><code>typedef</code> 幫型別取別名，之後宣告不用一直寫 <code>struct</code>。<code>sizeof</code> 一個結構可能比各欄位加起來大，因為編譯器會為了對齊插入 padding，所以配置記憶體一律寫 <code>sizeof(Student)</code>，不要自己加。</p>
+          <details class="code-fold">
+            <summary>看程式碼：. 與 -&gt;</summary>
+            <div class="code-block">
+              <div class="code-head">Student 與 structDemo()</div>
+              <pre class="code">typedef struct {
+  char name[20];
+  int score;
+} Student;
+
+void structDemo(void) {
+  Student s = {"Amy", 90};
+  Student *sp = &amp;s;
+  sp-&gt;score += 5;                      /* 等同 (*sp).score += 5 */
+  printf("%s %d %d\n", s.name, s.score, (*sp).score);
+}</pre>
+            </div>
+          </details>
+          <h3>自我參考結構：鏈結串列的節點</h3>
+          <p>結構裡不能放一個「同型別的結構」（大小會無限遞迴），但可以放一個「指向同型別結構的指標」，因為指標大小固定。這種 <span class="term">Self-referential Structure<small>（自我參考結構）</small></span>就是鏈結串列、樹的節點：</p>
+          <details class="code-fold">
+            <summary>看程式碼：Node 的定義</summary>
+            <div class="code-block">
+              <div class="code-head">typedef struct node</div>
+              <pre class="code">typedef struct node {
+  int data;
+  struct node *next;                   /* 指向同型別的結構：自我參考 */
+} Node;</pre>
+            </div>
+          </details>
+          <p>注意結構裡要寫 <code>struct node *next</code>：typedef 的名字 Node 到結尾 <code>} Node;</code> 才生效，在結構內部還不能用。節點怎麼插入、刪除、反轉，在 <a href="../lists/singly-linked-list.html#node-structure">Singly Linked List 單向鏈結串列</a>有完整講解，這裡只看記憶體怎麼配置與釋放（下一節）。</p>
+        </div>
+      </section>
+
+      <section id="dynamic-memory">
+        <h2>動態記憶體：malloc、calloc、free</h2>
+        <div class="panel prose">
+          <p>陣列大小要在編譯時決定，區域變數在函式 return 時就消失。需要「執行時才知道要多大」或「函式結束後還要留著」的資料（例如串列節點），就要向 heap 要空間：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>函式</th><th>行為</th></tr></thead>
+              <tbody>
+                <tr><td><code>malloc(size)</code></td><td>配置 size 個 byte，<b>內容是垃圾值</b>；失敗回傳 <code>NULL</code></td></tr>
+                <tr><td><code>calloc(n, size)</code></td><td>配置 n × size 個 byte，並<b>全部清成 0</b></td></tr>
+                <tr><td><code>realloc(p, size)</code></td><td>把 p 那塊改成 size 大小，內容保留；可能搬到新位址，要接回傳值</td></tr>
+                <tr><td><code>free(p)</code></td><td>把 p 指的那塊還回去；<code>free(NULL)</code> 什麼都不做，是安全的</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>四個函式的原型是 <code>void *malloc(size_t size)</code>、<code>void *calloc(size_t n, size_t size)</code>、<code>void *realloc(void *p, size_t size)</code>、<code>void free(void *p)</code>。回傳的 <code>void *</code> 在 C 裡可以直接指派給任何指標型別。大小一律用 sizeof 算：<code>malloc(n * sizeof(int))</code>、<code>malloc(sizeof(Node))</code>；字串要 <code>strlen(s) + 1</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：malloc 與 calloc、建串列再全部 free</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="malloc / calloc"><div class="code-head">mallocDemo()</div><pre class="code">void mallocDemo(int n) {
+  int *a = malloc(n * sizeof(int));    /* 內容是垃圾值 */
+  int *b = calloc(n, sizeof(int));     /* 全部清成 0 */
+  if (a == NULL || b == NULL) {
+    free(a);
+    free(b);
+    return;
+  }
+  for (int i = 0; i &lt; n; i++)
+    a[i] = i * i;
+  printf("%d %d\n", a[n - 1], b[n - 1]);
+  free(a);
+  free(b);
+  a = NULL;                            /* free 後設成 NULL，避免 dangling pointer */
+  b = NULL;
+}</pre></div>
+              <div class="code-block" data-tab="建串列與 free"><div class="code-head">buildList()、freeList()</div><pre class="code">Node *buildList(int *v, int n) {
+  Node *head = NULL;
+  for (int i = n - 1; i &gt;= 0; i--) {
+    Node *p = malloc(sizeof(Node));
+    p-&gt;data = v[i];
+    p-&gt;next = head;
+    head = p;
+  }
+  return head;
+}
+
+void freeList(Node *head) {
+  while (head != NULL) {
+    Node *next = head-&gt;next;           /* 先記住下一個 */
+    free(head);
+    head = next;
+  }
+}</pre></div>
+            </div>
+          </details>
+          <h3>三種最常見的錯誤</h3>
+          <p>heap 的空間不會自己回收，配置與釋放全靠程式設計師，錯誤也只有三種型態：</p>
+          <ul>
+            <li><span class="term">Memory Leak<small>（記憶體洩漏）</small></span>：配置了卻沒有 free，而且已經沒有任何指標指著它，再也拿不回來。常見於把指標改指別處之前忘了 free，或 free 串列時只 free 了第一個節點。程式結束時作業系統會回收，但長時間執行的程式會越吃越多。</li>
+            <li><span class="term">Dangling Pointer<small>（懸置指標）</small></span>：指標指向已經釋放（或已經消失）的記憶體。<code>free(p)</code> 不會改 p 的值，所以 free 完 p 就是懸置的；另一種來源是回傳區域變數的位址（函式 return 後那個 frame 已經收回）。透過它讀寫是未定義行為。</li>
+            <li><span class="term">Double Free<small>（重複釋放）</small></span>：同一塊 free 兩次，例如 p、q 指同一塊，各 free 一次。會弄壞 heap 的管理資料，常導致當掉。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ccpp-heap-errors"></div>
+            <figcaption><b>圖 3</b>：(a) p 改指新的一塊，舊的那塊沒人指著，leak；(b) free 之後 p、q 都還存著舊位址（紅色箭頭），是 dangling pointer；(c) 透過 p、q 把同一塊 free 兩次。</figcaption>
+          </figure>
+          <p>好習慣：malloc 完檢查 NULL；free 完把指標設成 NULL（之後誤用會立刻當掉、比悄悄寫壞資料好找，而且再 free 一次 NULL 也無害）；free 串列時<b>先存下一個再 free</b>。編譯時加 <code>-fsanitize=address</code> 可以在執行時抓出這三種錯誤。</p>
+          <details class="code-fold">
+            <summary>看程式碼：錯誤示範（leak、dangling、double free）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="只 free 第一個"><div class="code-head">freeHeadOnly()：memory leak</div><pre class="code">void freeHeadOnly(Node *head) {
+  free(head);                          /* 只放掉第一個，其他節點沒人指著：memory leak */
+}</pre></div>
+              <div class="code-block" data-tab="free 後才讀 next"><div class="code-head">freeListWrong()：dangling pointer</div><pre class="code">void freeListWrong(Node *head) {
+  while (head != NULL) {
+    free(head);
+    head = head-&gt;next;                 /* head 已經 free，再讀它：dangling pointer */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="leak 與 double free"><div class="code-head">leakDemo()、danglingDemo()</div><pre class="code">void leakDemo(void) {
+  int *p = malloc(sizeof(int));
+  p = malloc(sizeof(int));             /* 第一塊沒有人指著了：memory leak */
+  free(p);
+}
+
+void danglingDemo(void) {
+  int *p = malloc(sizeof(int));
+  int *q = p;
+  free(p);
+  *q = 5;                              /* q 是 dangling pointer：寫入已釋放的記憶體 */
+  free(q);                             /* 同一塊 free 兩次：double free */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="const-pointer">
+        <h2>const 與指標</h2>
+        <div class="panel prose">
+          <p>指標牽涉兩樣東西：<b>指標本身</b>（存的位址）和<b>它指到的內容</b>。const 可以鎖其中一個或兩個，判斷方法只有一條：<b>看 const 在 <code>*</code> 的左邊還是右邊</b>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>宣告</th><th>讀法（由變數名往左）</th><th><code>*p = 5</code></th><th><code>p = &amp;y</code></th></tr></thead>
+              <tbody>
+                <tr><td><code>int *p</code></td><td>p 是指標，指向 int</td><td>可以</td><td>可以</td></tr>
+                <tr><td><code>const int *p</code></td><td>p 是指標，指向 const int</td><td><b>不行</b></td><td>可以</td></tr>
+                <tr><td><code>int *const p</code></td><td>p 是 const 指標，指向 int</td><td>可以</td><td><b>不行</b></td></tr>
+                <tr><td><code>const int *const p</code></td><td>p 是 const 指標，指向 const int</td><td>不行</td><td>不行</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「指向 const int」不代表那個變數本身是 const，只是<b>不能透過這個指標</b>改它。例如 <code>const int *p1 = &amp;a;</code> 後，<code>a = 5;</code> 仍然合法，<code>*p1 = 5;</code> 才是錯的。</p>
+          <p>實務上最常見的用法是函式參數：<code>int myStrcmp(const char *a, const char *b)</code> 的 const 是在跟呼叫者保證「我不會改你的字串」，也讓字串常數可以安全傳進來。C++ 裡 const 與 reference、多層指標（<code>const int **</code>）的組合放在最後的 C++ 整理表。</p>
+          <details class="code-fold">
+            <summary>看程式碼：const 指標哪些行合法</summary>
+            <div class="code-block">
+              <div class="code-head">constDemo()</div>
+              <pre class="code">void constDemo(int a, int b) {
+  const int *p1 = &amp;a;                  /* 不能透過 p1 改內容，p1 可以改指別處 */
+  int *const p2 = &amp;b;                  /* p2 不能改指別處，可以透過 p2 改內容 */
+  /* *p1 = 5;   編譯錯誤：p1 指向 const int */
+  /* p2 = &amp;a;   編譯錯誤：p2 是 const 指標 */
+  p1 = &amp;b;                             /* 合法：改 p1 自己 */
+  *p2 *= 2;                            /* 合法：透過 p2 改 b */
+  printf("%d %d %d\n", a, b, *p1);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="call-by-address">
+        <h2>傳值與傳址：swap 為什麼要傳指標</h2>
+        <div class="panel prose">
+          <p>C 呼叫函式時一律是 <span class="term">Call by Value<small>（傳值）</small></span>：把引數的<b>值</b>複製給參數，參數是函式自己的區域變數。所以函式裡改參數，呼叫端的變數不受影響。要讓函式改到呼叫端的變數，就把變數的<b>位址</b>傳進去，函式透過 <code>*</code> 寫回去，這常被叫做 <span class="term">Call by Address<small>（傳址）</small></span>（嚴格說仍是傳值，只是傳的值剛好是位址）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ccpp-swap"></div>
+            <figcaption><b>圖 4</b>：(a) 傳值時 x、y 是 a、b 的複本，換的是複本；(b) 傳址時 x、y 存 a、b 的位址，<code>*x = *y</code> 直接寫進 a。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：swap 的兩種寫法</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="傳址（正確）"><div class="code-head">swapByAddress()</div><pre class="code">void swapByAddress(int *x, int *y) {
+  int t = *x;                          /* x、y 存的是 a、b 的位址 */
+  *x = *y;
+  *y = t;
+}</pre></div>
+              <div class="code-block" data-tab="傳值（換不了）"><div class="code-head">swapByValue()</div><pre class="code">void swapByValue(int x, int y) {
+  int t = x;                           /* x、y 是 a、b 的複本 */
+  x = y;
+  y = t;
+}</pre></div>
+              <div class="code-block" data-tab="呼叫端"><div class="code-head">swapDemo()</div><pre class="code">void swapDemo(int a, int b) {
+  swapByValue(a, b);
+  printf("%d %d\n", a, b);             /* 沒換：只換了複本 */
+  swapByAddress(&amp;a, &amp;b);
+  printf("%d %d\n", a, b);             /* 換了 */
+}</pre></div>
+            </div>
+          </details>
+          <p>同樣的道理出現在很多地方：</p>
+          <ul>
+            <li><code>scanf("%d", &amp;x)</code> 要傳 &amp;x，scanf 才能把讀到的數寫進 x；寫成 <code>scanf("%d", x)</code> 會把 x 的垃圾值當成位址去寫，通常直接當掉。</li>
+            <li>陣列參數本來就是位址，所以函式改陣列內容，呼叫端看得到。</li>
+            <li><b>要改的是指標本身</b>時，就要傳指標的位址，也就是指標的指標。在串列最前面插入會改到 head，所以寫成 <code>insertFront(Node **head, int x)</code>，呼叫 <code>insertFront(&amp;head, 9)</code>；只傳 <code>Node *head</code> 的話，函式改的是 head 的複本，新節點會遺失。（串列插入的完整講解見 <a href="../lists/singly-linked-list.html#insert">Singly Linked List 單向鏈結串列</a>。）</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：用 Node ** 改呼叫端的 head</summary>
+            <div class="code-block">
+              <div class="code-head">insertFront()</div>
+              <pre class="code">void insertFront(Node **head, int x) {
+  Node *p = malloc(sizeof(Node));
+  p-&gt;data = x;
+  p-&gt;next = *head;
+  *head = p;                           /* 改到呼叫端的 head */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="memory-viz">
+        <h2>動手操作：記憶體示意圖</h2>
+        <div class="panel prose">
+          <p>選一段內建的程式逐行執行：上排是呼叫端（main 或外層函式）的變數，中排是目前正在執行的函式的 stack frame，下排是 heap。上排格子的變數名稱和位址寫在格子上方，其他列寫在格子下方（或沒有箭頭經過的那一側）；指標畫成箭頭，最下面同步顯示輸出。可以在輸入框改資料再按<b>執行</b>：陣列走訪輸入 1～6 個整數、swap 與 const 指標輸入兩個整數、串列輸入 1～4 個整數、字串反轉輸入 1～8 個字元。兩個串列按鈕建的是同一條串列，差別在最後 free 的方式：正確的版本邊走邊 free，錯誤的版本只 free 第一個，剩下的節點會標成紅色的 leak。</p>
+        </div>
+        <div class="viz" data-viz="ccpp-memory"></div>
+      </section>
+
+      <section id="static-lifetime">
+        <h2>static 區域變數與變數的生命週期</h2>
+        <div class="panel prose">
+          <p>變數有兩個獨立的性質：<b>scope（誰看得到）</b>和 <b>lifetime（活多久）</b>。一般區域變數兩者都只限於函式內；<code>static</code> 區域變數的 scope 一樣只在函式內，但 lifetime 和全域變數一樣長：</p>
+          <ul>
+            <li>放在 static 區，不在 stack frame 裡，所以函式 return 後值還留著。</li>
+            <li>初始化只在程式開始時做<b>一次</b>，<code>static int count = 0;</code> 這行之後每次進入函式都<b>不會</b>再設成 0。</li>
+            <li>所有呼叫（包括遞迴的每一層）共用同一個變數。</li>
+          </ul>
+          <p>所以下面的 counter() 連續呼叫三次回傳 11、21、31：count 累積成 1、2、3，local 每次都重新從 0 開始再加 1。</p>
+          <details class="code-fold">
+            <summary>看程式碼：static 與一般區域變數</summary>
+            <div class="code-block">
+              <div class="code-head">counter()</div>
+              <pre class="code">int counter(void) {
+  static int count = 0;                /* 只在程式開始時初始化一次 */
+  int local = 0;                       /* 每次呼叫都重新變成 0 */
+  count++;
+  local++;
+  return count * 10 + local;
+}</pre>
+            </div>
+          </details>
+          <p>遞迴題裡的 static（或全域變數）最容易算錯：它記的是「到目前為止<b>總共</b>呼叫了幾次」，不是這一層的深度。中山 115 的 mystery 把大於 10 的元素加起來，最後在 n = 0 時加上 count，而 count 是 4（n = 3、2、1、0 各呼叫一次），答案 15 + 20 + 4 = 39，最常漏掉的就是這個 4。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>變數</th><th>放在</th><th>初值</th><th>生命週期</th></tr></thead>
+              <tbody>
+                <tr><td>區域變數</td><td>stack</td><td>沒初始化是垃圾值</td><td>函式呼叫期間</td></tr>
+                <tr><td>static 區域變數、全域變數</td><td>static 區</td><td>沒寫初值時自動是 0</td><td>整個程式執行期間</td></tr>
+                <tr><td>malloc 來的空間</td><td>heap</td><td>malloc 垃圾值、calloc 為 0</td><td>直到 free</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「沒寫初值自動是 0」也適用於陣列的部分初始化：<code>int a[64] = {0, 1, …, 15};</code> 只給 16 個，a[16] 到 a[63] 全是 0。</p>
+        </div>
+      </section>
+
+      <section id="tracing">
+        <h2>程式輸出追蹤題的解法</h2>
+        <div class="panel prose">
+          <p>「下面的程式印出什麼」是這類考題的大宗。不要在腦中硬跑，照固定步驟在紙上做：</p>
+          <ol>
+            <li><b>畫記憶體表</b>：每個變數一格（陣列畫成一排，標上下標），指標畫箭頭；只要值改變就劃掉舊的寫新的。</li>
+            <li><b>先處理參數</b>：陣列或指標參數先換成「指向原陣列第幾格」。</li>
+            <li><b>看清楚優先序</b>，尤其是 <code>*</code> 和 <code>++</code>、位元運算子和 <code>==</code>（下表）。</li>
+            <li><b>迴圈先找規律</b>：雙層迴圈不必跑 36 圈，數出條件成立的組合數就好；像 a[j] += a[j + c] 這種，先看前幾圈的意義（連續 2 個、4 個、8 個的和）。</li>
+            <li><b>遞迴畫呼叫樹或列表格</b>：每次呼叫一列，記參數、共用變數（全域、static）的目前值、印出、回傳。遞迴追蹤的一般方法在 <a href="../basic-concepts/recursion.html#tracing">Recursion 遞迴</a>的「追蹤輸出」一節。</li>
+          </ol>
+          <h3>運算子優先序（由高到低，節錄）</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>等級</th><th>運算子</th><th>結合方向</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td><code>()</code> <code>[]</code> <code>-&gt;</code> <code>.</code> 後置 <code>++</code> <code>--</code></td><td>左 → 右</td></tr>
+                <tr><td>2</td><td>前置 <code>++</code> <code>--</code>、一元 <code>+</code> <code>-</code> <code>!</code> <code>~</code> <code>*</code> <code>&amp;</code> <code>(型別)</code> <code>sizeof</code></td><td>右 → 左</td></tr>
+                <tr><td>3</td><td><code>*</code> <code>/</code> <code>%</code></td><td>左 → 右</td></tr>
+                <tr><td>4</td><td><code>+</code> <code>-</code></td><td>左 → 右</td></tr>
+                <tr><td>5</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>左 → 右</td></tr>
+                <tr><td>6</td><td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>左 → 右</td></tr>
+                <tr><td>7</td><td><code>==</code> <code>!=</code></td><td>左 → 右</td></tr>
+                <tr><td>8～10</td><td><code>&amp;</code> → <code>^</code> → <code>|</code></td><td>左 → 右</td></tr>
+                <tr><td>11～12</td><td><code>&amp;&amp;</code> → <code>||</code></td><td>左 → 右</td></tr>
+                <tr><td>13～14</td><td><code>?:</code>、<code>=</code> <code>+=</code> 等指派</td><td>右 → 左</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三個最常被考的結論：算術高於關係（<code>a + 1 &lt; b</code> 是 <code>(a + 1) &lt; b</code>）；<b><code>==</code> 高於 <code>&amp;</code></b>，所以 <code>X &amp; 1 == 0</code> 是 <code>X &amp; (1 == 0)</code>，判斷奇偶要寫 <code>(X &amp; 1) == 0</code>；<code>&amp;&amp;</code> 高於 <code>||</code>，而且邏輯運算的結果只有 0 或 1，非 0 的值（包括 0.25）都算真。另外 <code>%</code> 只能用在整數。</p>
+          <h3>遞迴追蹤常見的三個陷阱</h3>
+          <ul>
+            <li><b>條件式裡的呼叫也算一次</b>：<code>if (c &gt; max(m + 1, r)) b = c; else b = max(m + 1, r);</code> 走到 else 時右半邊會<b>再整個呼叫一次</b>，那半邊的輸出就重複出現。</li>
+            <li><b>全域陣列被改過</b>：遞迴途中改了 b[i / 2]，之後印到那格時要用新值。</li>
+            <li><b>交換後再遞迴的排列</b>：<code>swap(a[k], a[i]); g(a, k + 1, m); swap(a[k], a[i]);</code> 產生的順序不是字典序（最後兩行是 c b a、c a b）。完整分析見 <a href="../basic-concepts/recursion.html#more-examples">Recursion 遞迴</a>的「產生所有排列」。</li>
+          </ul>
+          <p>宣告與定義也偶爾以觀念題出現：<span class="term">Declaration<small>（宣告）</small></span>只告訴編譯器名字和型別（函式原型 <code>int foo(int);</code>、<code>extern int i;</code>、<code>typedef</code>）；<span class="term">Definition<small>（定義）</small></span>會真的配置空間或給出函式本體（<code>int i;</code>、<code>int i = 1;</code>）。</p>
+        </div>
+      </section>
+
+      <section id="bitwise">
+        <h2>位元運算與數值表示</h2>
+        <div class="panel prose">
+          <p>位元運算把整數當成一串 0 和 1，<b>逐位</b>處理。中山每年第一題的 (a) 幾乎都是一行位元運算的 printf，中正也常在選擇題考。先把六個運算子和它們的直覺意義記熟：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算子</th><th>規則</th><th>常見用途</th><th>例（8 位元）</th></tr></thead>
+              <tbody>
+                <tr><td><code>&amp;</code> AND</td><td>兩位都是 1 才是 1</td><td>取出某幾位、判斷奇偶 <code>x &amp; 1</code></td><td>0011 &amp; 0101 = 0001</td></tr>
+                <tr><td><code>|</code> OR</td><td>有一位是 1 就是 1</td><td>把某幾位設成 1</td><td>0011 | 0101 = 0111（3 | 5 = 7，不是 8）</td></tr>
+                <tr><td><code>^</code> XOR</td><td>兩位不同才是 1</td><td>翻轉某幾位、抵消</td><td>0011 ^ 0101 = 0110</td></tr>
+                <tr><td><code>~</code> NOT</td><td>每一位取反</td><td>~x = −x − 1</td><td>~0000 0101 = 1111 1010（−6）</td></tr>
+                <tr><td><code>&lt;&lt;</code> 左移</td><td>往左移，右邊補 0</td><td>x &lt;&lt; k = x × 2<sup>k</sup>（沒溢位時）</td><td>7 &lt;&lt; 2 = 28</td></tr>
+                <tr><td><code>&gt;&gt;</code> 右移</td><td>往右移，左邊補 0 或符號位元</td><td>x &gt;&gt; k = ⌊x / 2<sup>k</sup>⌋</td><td>16 &gt;&gt; 3 = 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>二補數與有號數右移</h3>
+          <p>現在的機器都用 <span class="term">Two's Complement<small>（二補數）</small></span>表示負數：−x = ~x + 1。8 位元時 48 = 0011 0000，−48 = 1101 0000；最高位是 1 就是負數。（範圍、溢位判斷的完整講解在二補數與溢位（籌備中）。）</p>
+          <p>右移有兩種：<b>logical shift</b> 左邊補 0；<b>arithmetic shift</b> 左邊補符號位元，讓負數右移後仍是負數。C 規定 unsigned 一定是 logical；<b>有號負數右移是 implementation-defined</b>，gcc 等多數編譯器採 arithmetic，所以 <code>-8 &gt;&gt; 1</code> 是 −4。這也是中正「<code>x &lt;&lt;= 1; x &gt;&gt;= 1;</code> 有什麼效果」那題的爭議：x 是 unsigned（或假設 logical shift）時效果是把最高位清成 0；若是有號數的 arithmetic shift，最高位會變成原本的次高位。</p>
+          <h3>必背的位元技巧</h3>
+          <ul>
+            <li><code>x &amp; -x</code>：<b>只留最右邊的 1（lowbit）</b>。−x = ~x + 1：最右邊那個 1 及其右邊的 0 和 x 相同，左邊全部相反。</li>
+            <li><code>x &amp; (x - 1)</code>：<b>把最右邊的 1 清掉</b>。減 1 時最右邊的 1 變 0、它右邊的 0 全變 1。</li>
+            <li><code>(x &amp; (x - 1)) == 0</code>：<b>x &gt; 0 時判斷 2 的次方</b>。2 的次方只有一個 1。</li>
+            <li><code>x ^ x</code>、<code>x ^ 0</code>：<b>0、x</b>。XOR 可交換、可結合，一串 XOR 只看每個數出現奇數次還是偶數次。</li>
+            <li><code>(a &amp; ~b) | (~a &amp; b)</code>：<b>a ^ b</b>。「a 有 b 沒有」或「b 有 a 沒有」，就是 XOR 的定義。</li>
+            <li><code>b &amp; 1</code>、<code>b &gt;&gt;= 1</code>：<b>取最低位、丟掉最低位</b>。逐位看 b 的二進位，快速冪就是這樣把 a<sup>b</sup> 拆成 a 的 2 的次方次方相乘。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ccpp-bit-tricks"></div>
+            <figcaption><b>圖 5</b>：x = 52 = 0011 0100。−x 在最右邊的 1 以右（藍）和 x 相同，所以 x &amp; −x = 4；x − 1 把那一段（橘）翻過來，所以 x &amp; (x − 1) = 48，紅框那一位被清掉。</figcaption>
+          </figure>
+          <p>位元運算子的優先序很低，而且互相之間也有高低：<code>~</code> 最高，然後 <code>&lt;&lt;</code> <code>&gt;&gt;</code>，再來是 <code>&amp;</code>、<code>^</code>、<code>|</code>，而且<b>位移和 <code>==</code> 都比 <code>&amp;</code> 高</b>。所以 <code>x ^ y &amp; ~x | y &lt;&lt; 2</code> 要先加好括號：<code>(x ^ (y &amp; (~x))) | (y &lt;&lt; 2)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lowbit、清最低位、數 1 的個數、快速冪</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="lowbit"><div class="code-head">lowbit()、clearLowest()、isPowerOfTwo()</div><pre class="code">int lowbit(int x) {
+  return x &amp; -x;                       /* 只留最右邊的 1 */
+}
+
+int clearLowest(int x) {
+  return x &amp; (x - 1);                  /* 把最右邊的 1 清掉 */
+}
+
+int isPowerOfTwo(int x) {
+  return x &gt; 0 &amp;&amp; (x &amp; (x - 1)) == 0;  /* 2 的次方只有一個 1 */
+}</pre></div>
+              <div class="code-block" data-tab="數 1 的個數"><div class="code-head">countOnes()</div><pre class="code">int countOnes(unsigned x) {
+  int c = 0;
+  while (x != 0) {
+    x &amp;= x - 1;                        /* 每圈清掉一個 1 */
+    c++;
+  }
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="快速冪"><div class="code-head">power()：a 的 b 次方</div><pre class="code">long long power(long long a, int b) {
+  long long c = 1;
+  for (; b &gt; 0; b &gt;&gt;= 1) {             /* 每次看 b 的最低位元 */
+    if (b &amp; 1)
+      c *= a;
+    a *= a;
+  }
+  return c;
+}</pre></div>
+            </div>
+          </details>
+          <h3>中山每年第一題 (a) 歸納</h3>
+          <ul>
+            <li><b>110 年</b>：<code>(a &amp; (-a)) &gt;&gt; 2</code>，a = 48。lowbit：48 = 110000，最右邊的 1 是 16，再除以 4。答案 <b>4</b>。</li>
+            <li><b>110 年</b>：<code>a^a^a^b^a</code>、<code>(a^b^c^b^a^c^a)+17</code>。XOR 抵消：數出現次數，偶數次消掉。答案 <b>34、85</b>。</li>
+            <li><b>112 年</b>：<code>(a &amp; (~b)) | ((~a) &amp; b)</code>，a = 40、b = 24。就是 a ^ b：101000 ^ 011000。答案 <b>48</b>。</li>
+            <li><b>113 年</b>：<code>(d &amp; (-d + 1)) + 3</code>，d = 48。陷阱：−d + 1 = −47，不是 lowbit；0011 0000 &amp; 1101 0001 = 16。答案 <b>19</b>。</li>
+            <li><b>114 年</b>：<code>for (c = 1; b &gt; 0; b = b &gt;&gt; 1)</code> 快速冪，a = 2、b = 13。13 = 1101，乘進 2<sup>1</sup>、2<sup>4</sup>、2<sup>8</sup>，即 2<sup>13</sup>。答案 <b>8192</b>。</li>
+            <li><b>115 年</b>：<code>x ^ y &amp; ~x | y &lt;&lt; 2</code>，x = 12、y = 25。優先序：~ → &lt;&lt; → &amp; → ^ → |。答案 <b>125</b>。</li>
+          </ul>
+          <p>解法都一樣：<b>先把數字寫成二進位</b>（5～7 位通常就夠，負數用 8 位二補數），<b>依優先序加括號</b>，再一位一位對。111 年的 (a) 考的是陣列參數偏移，放在前面的陣列一節。</p>
+          <h3>八進位、十六進位與 printf 格式</h3>
+          <p>整數常數的寫法決定進位：<b>0 開頭是八進位</b>（<code>025</code> = 2 × 8 + 5 = 21，不是二十五），<code>0x</code> 開頭是十六進位（<code>0x2C</code> = 44），其他是十進位。printf 印的時候再用格式決定怎麼顯示：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>格式</th><th>意義</th><th>例：n = 21</th></tr></thead>
+              <tbody>
+                <tr><td><code>%d</code></td><td>有號十進位</td><td>21</td></tr>
+                <tr><td><code>%u</code></td><td>無號十進位</td><td>21</td></tr>
+                <tr><td><code>%o</code></td><td>八進位（不加前導 0）</td><td>25</td></tr>
+                <tr><td><code>%x</code>、<code>%X</code></td><td>十六進位小寫、大寫（不加 0x）</td><td>15；250 印成 fa、FA</td></tr>
+                <tr><td><code>%#o</code>、<code>%#x</code></td><td><code>#</code> 旗標加上前綴 0、0x</td><td>025、0x15；<code>printf("%#o", 100)</code> 印 0144</td></tr>
+                <tr><td><code>%c</code></td><td>把整數當字元碼印</td><td><code>'A' + 2</code> 印 C；<code>%d</code> 印 <code>'A'</code> 得 65</td></tr>
+                <tr><td><code>%f</code>、<code>%.2f</code></td><td>浮點數、小數點後 2 位</td><td><code>(float)250</code> 印 250.00</td></tr>
+                <tr><td><code>%s</code>、<code>%p</code>、<code>%zu</code></td><td>字串、指標位址、size_t</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>型別轉換也會改變看到的值：<code>(unsigned char)0xFFFF0101</code> 只留最低 1 個 byte，得 0x01；用 <code>char *</code> 去讀一個 int 的第一個 byte，在 little-endian（低位元組放低位址，一般 PC）的機器上讀到的是最低的那個 byte。</p>
+          <details class="code-fold">
+            <summary>看程式碼：常數進位與 printf 格式</summary>
+            <div class="code-block">
+              <div class="code-head">formatDemo()</div>
+              <pre class="code">void formatDemo(void) {
+  int n = 025;                         /* 0 開頭是八進位：2 * 8 + 5 = 21 */
+  printf("%d %o %x %X\n", n, n, n, n); /* 21 25 15 15 */
+  printf("%#o %#x\n", n, n);           /* 025 0x15 */
+  printf("%d %X\n", 250, 250);         /* 250 FA */
+  printf("%c %d\n", 'A' + 2, 'A');     /* C 65 */
+  printf("%d\n", -8 &gt;&gt; 1);             /* 有號右移：gcc 補符號位元，-4 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="bit-viz">
+        <h2>動手操作：位元運算小工具</h2>
+        <div class="panel prose">
+          <p>輸入兩個整數 x、y，按運算子按鈕：<code>&amp;</code>、<code>|</code>、<code>^</code> 會從第 0 位開始逐位計算；<code>&lt;&lt;</code>、<code>&gt;&gt;</code> 的 y 是移動的位數，可以看到位元整排滑動、被擠出去的位元和補進來的位元；<code>x &amp; -x</code>、<code>x &amp; (x-1)</code> 會先算出 −x 或 x − 1 再做 AND。「8 位元」按鈕切換 8 位元（像 <code>signed char</code>）或 16 位元（像 <code>short</code>），超出範圍的輸入會被擋下來；每一列下方同時列出 %d、%o、%X 的結果（%o、%X 顯示的是這幾個位元的樣式）。</p>
+        </div>
+        <div class="viz" data-viz="ccpp-bits"></div>
+      </section>
+
+      <section id="cpp-summary">
+        <h2>C++ 物件導向觀念整理表</h2>
+        <div class="panel prose">
+          <p>中正的考卷每年都有幾題 C++，幾乎都是觀念選擇題或短的輸出追蹤。這裡只整理結論，每列附上對應的考古題，細節看題目詳解。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>觀念</th><th>結論與考古題</th></tr></thead>
+              <tbody>
+                <tr><td><code>reference</code></td><td>reference（參考）是變數的別名，宣告時一定要初始化、之後不能改綁；不是物件，所以沒有「指向 reference 的指標」（<code>int &amp;*</code> 不合法），<code>int *&amp;</code> 則是「指標的參考」，合法 <a class="q-link" href="#q-ccu-110-software-1">例題</a></td></tr>
+                <tr><td><code>const</code></td><td>const 變數宣告時必須初始化；它只能綁到 <code>const int &amp;</code>；一般變數可以綁到 const reference（不能透過它改）。<code>const int *</code> 的位址不能轉成會讓底層變成可改的型別 <a class="q-link" href="#q-ccu-112-software-6-bing">例題</a> <a class="q-link" href="#q-ccu-110-software-1">例題</a></td></tr>
+                <tr><td><code>class</code> 成員</td><td>data member 是類別裡的變數、member function 是類別裡的函式；private 只有類別自己（和 friend）能用，public 誰都能用。private 是以類別為單位，同類別的其他物件的 private 也能存取 <a class="q-link" href="#q-ccu-111-software-7">例題</a></td></tr>
+                <tr><td>建構與解構</td><td>物件產生時自動呼叫 constructor（區域變數、new 都會），用來初始化；<b>沒有回傳型別</b>（連 void 都不寫），可以 overload。物件消失（離開 scope、delete）時呼叫 destructor。建構先父後子、解構先子後父 <a class="q-link" href="#q-ccu-112-software-7-jia">例題</a> <a class="q-link" href="#q-ccu-112-software-7-yi">例題</a> <a class="q-link" href="#q-ccu-115-software-7">例題</a></td></tr>
+                <tr><td><code>this</code></td><td>指向「呼叫這個成員函式的物件」的<b>指標</b>（不是 reference），不能改指別處。型別是 <code>Thing * const</code>；在 const 成員函式裡是 <code>const Thing * const</code> <a class="q-link" href="#q-ccu-112-software-6-jia">例題</a> <a class="q-link" href="#q-ccu-112-software-6-yi">例題</a> <a class="q-link" href="#q-ccu-115-software-8">例題</a></td></tr>
+                <tr><td>複製</td><td><code>string x = y;</code>、傳值參數、回傳物件會呼叫 copy constructor；reference、指標都不複製。把子類別物件複製給父類別物件（<code>B bo = *dP;</code>）會發生 object slicing，只留下父類別的部分 <a class="q-link" href="#q-ccu-112-software-6-ding">例題</a> <a class="q-link" href="#q-ccu-114-software-15">例題</a></td></tr>
+                <tr><td><code>string</code></td><td>string 自己記長度（中間可以有 '\0'）、destructor 自動釋放、<code>=</code> 是 deep copy；動態配置的 char* 要自己 delete[]，<code>=</code> 只複製位址（shallow copy） <a class="q-link" href="#q-ccu-111-software-8">例題</a></td></tr>
+                <tr><td><code>template</code></td><td>把<b>型別</b>當參數，同一份程式用在不同型別；function template 本身不是函式，而是產生函式的模板，用到某個型別時編譯器才產生那個版本 <a class="q-link" href="#q-ccu-111-software-9">例題</a> <a class="q-link" href="#q-ccu-115-software-9">例題</a></td></tr>
+                <tr><td>運算子多載</td><td><code>operator+=</code> 寫成成員函式：參數用 <code>const vector_2d &amp;</code>（不複製、不改），回傳 <code>*this</code> 的 reference，才能連寫 <code>(a += b) += c</code> <a class="q-link" href="#q-ccu-115-software-25">例題</a></td></tr>
+                <tr><td>術語</td><td>overloading 是同一個名字多個定義、coercion 是自動轉成需要的型別、aliasing 是同一個東西多個名字、polymorphism 是同一段程式處理多種型別。另有 pass by value 是預設、cast 是主動轉型、promotion 是小型別自動轉大型別 <a class="q-link" href="#q-ccu-114-software-14">例題</a> <a class="q-link" href="#q-ccu-113-software-14">例題</a></td></tr>
+                <tr><td><code>virtual</code></td><td>編譯時依<b>指標或變數的宣告型別</b>挑函式；那個函式是 virtual 且透過指標或 reference 呼叫，執行時才看物件真正的型別。子類別宣告同名函式會遮蔽父類別所有同名的 overload（name hiding）。用父類別指標 delete 子類別物件時，父類別的 destructor 要是 virtual <a class="q-link" href="#q-ccu-110-software-2">例題</a> <a class="q-link" href="#q-ccu-114-software-15">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>指標加遞增的輸出追蹤</td><td>很常考</td><td>每一行先判斷 ++ 動的是指標還是內容，畫箭頭逐行更新</td><td><a class="q-link" href="#q-ccu-112-software-2">例題</a> <a class="q-link" href="#q-ccu-113-software-11">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-05">例題</a></td></tr>
+                <tr><td>陣列參數與指標偏移</td><td>很常考</td><td>把每個參數換成「指向原陣列第幾格」，下標從那格起算；a[i] ≡ *(a + i)</td><td><a class="q-link" href="#q-nsysu-111-software-1-a">例題</a> <a class="q-link" href="#q-ccu-111-software-3">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-08">例題</a></td></tr>
+                <tr><td>sizeof 與陣列長度</td><td>常考</td><td>陣列的 sizeof 是總 bytes、指標是 8；傳進函式就只剩指標，長度要另外傳</td><td><a class="q-link" href="#q-ccu-111-software-2">例題</a> <a class="q-link" href="#q-ccu-112-software-4">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-01">例題</a></td></tr>
+                <tr><td>二維陣列、陣列初始化</td><td>偶爾</td><td>指向一列寫成 int (*p)[3]；部分初始化其餘為 0；前向更新要看用到的是不是舊值</td><td><a class="q-link" href="#q-ccu-115-software-4">例題</a> <a class="q-link" href="#q-nsysu-114-software-1-b">例題</a></td></tr>
+                <tr><td>字串大小、字串函式</td><td>常考</td><td>大小 = 字元數 + 1；strcmp 相等回 0；字串 + 整數是指標運算；strdup 要 free</td><td><a class="q-link" href="#q-ccu-115-software-1">例題</a> <a class="q-link" href="#q-ccu-110-software-15">例題</a> <a class="q-link" href="#q-ccu-113-software-12">例題</a> <a class="q-link" href="#q-ccu-115-software-2">例題</a></td></tr>
+                <tr><td>struct 成員存取、串列節點</td><td>偶爾</td><td>左邊是結構用 .、是指標用 -&gt;；. 比 * 優先，要寫 (*p).x</td><td><a class="q-link" href="#q-ccu-115-software-6">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-07">例題</a></td></tr>
+                <tr><td>動態記憶體錯誤</td><td>常考</td><td>malloc 次數 = free 次數；free 後的指標都是 dangling；改指別處前先 free</td><td><a class="q-link" href="#q-ccu-115-software-10">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-03">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-09">例題</a></td></tr>
+                <tr><td>const 與指標</td><td>常考</td><td>const 在 * 左邊鎖內容、右邊鎖指標本身</td><td><a class="q-link" href="#q-ccu-114-software-12">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-02">例題</a></td></tr>
+                <tr><td>傳值與傳址、程式改錯</td><td>常考</td><td>要改呼叫端的變數就傳位址；scanf 讀 int 要 &amp;；檢查優先序</td><td><a class="q-link" href="#q-ccu-110-software-13">例題</a> <a class="q-link" href="#q-ccu-113-software-14">例題</a></td></tr>
+                <tr><td>static、全域變數與遞迴追蹤</td><td>很常考</td><td>列表格逐次呼叫，共用變數沿用新值；條件裡的呼叫也算</td><td><a class="q-link" href="#q-nsysu-115-software-5-b">例題</a> <a class="q-link" href="#q-nsysu-112-software-1-b">例題</a> <a class="q-link" href="#q-nsysu-113-software-1-b">例題</a> <a class="q-link" href="#q-nsysu-111-software-1-b">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-04">例題</a></td></tr>
+                <tr><td>迴圈計數、運算子與宣告觀念</td><td>常考</td><td>數條件成立的組合數；&amp;&amp; 高於 ||；宣告只給型別、定義才配置</td><td><a class="q-link" href="#q-ccu-112-software-3">例題</a> <a class="q-link" href="#q-ccu-115-software-3">例題</a> <a class="q-link" href="#q-ccu-112-software-5">例題</a></td></tr>
+                <tr><td>位元運算算值</td><td>很常考</td><td>寫成二進位，依 ~ → 位移 → &amp; → ^ → | 加括號；記 lowbit、清最低位、XOR 抵消</td><td><a class="q-link" href="#q-nsysu-110-software-6">例題</a> <a class="q-link" href="#q-nsysu-112-software-1-a">例題</a> <a class="q-link" href="#q-nsysu-113-software-1-a">例題</a> <a class="q-link" href="#q-nsysu-114-software-1-a">例題</a> <a class="q-link" href="#q-nsysu-115-software-5-a">例題</a> <a class="q-link" href="#q-ccu-115-software-5">例題</a> <a class="q-link" href="#q-ccu-111-software-4">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-06">例題</a></td></tr>
+                <tr><td>進位表示與 printf 格式</td><td>常考</td><td>0 開頭八進位、0x 十六進位；%o %x %X 不加前綴，%# 才加</td><td><a class="q-link" href="#q-ccu-114-software-11">例題</a> <a class="q-link" href="#q-ccu-113-software-10">例題</a> <a class="q-link" href="#q-ccu-112-software-1">例題</a> <a class="q-link" href="#q-ccu-114-software-13">例題</a> <a class="q-link" href="#q-ds-c-cpp-programming-10">例題</a></td></tr>
+                <tr><td>C++ 觀念選擇：this、constructor、const、reference</td><td>常考</td><td>對照上面的整理表：this 是不能改指的指標、constructor 沒有回傳型別、reference 不複製、const 要初始化</td><td><a class="q-link" href="#q-ccu-115-software-8">例題</a> <a class="q-link" href="#q-ccu-112-software-6-jia">例題</a> <a class="q-link" href="#q-ccu-112-software-6-yi">例題</a> <a class="q-link" href="#q-ccu-115-software-7">例題</a> <a class="q-link" href="#q-ccu-112-software-7-jia">例題</a> <a class="q-link" href="#q-ccu-112-software-7-yi">例題</a> <a class="q-link" href="#q-ccu-112-software-6-bing">例題</a> <a class="q-link" href="#q-ccu-112-software-6-ding">例題</a> <a class="q-link" href="#q-ccu-110-software-1">例題</a></td></tr>
+                <tr><td>C++ 觀念選擇：術語、template、string、運算子多載</td><td>常考</td><td>template 以型別為參數；string 的 = 是 deep copy；operator+= 回傳 *this 的 reference</td><td><a class="q-link" href="#q-ccu-111-software-7">例題</a> <a class="q-link" href="#q-ccu-114-software-14">例題</a> <a class="q-link" href="#q-ccu-111-software-9">例題</a> <a class="q-link" href="#q-ccu-115-software-9">例題</a> <a class="q-link" href="#q-ccu-111-software-8">例題</a> <a class="q-link" href="#q-ccu-115-software-25">例題</a></td></tr>
+                <tr><td>C++ virtual 輸出追蹤</td><td>偶爾</td><td>先看宣告型別挑函式，再看是不是 virtual、物件真正型別；注意 name hiding 與 slicing</td><td><a class="q-link" href="#q-ccu-110-software-2">例題</a> <a class="q-link" href="#q-ccu-114-software-15">例題</a></td></tr>
+                <tr><td>寫小程式（反轉整數、找最大因數）</td><td>偶爾</td><td>用 % 10 取末位、/ 10 去末位，結果用 long long 檢查溢位；最大因數從 n − 1 往下找第一個整除的</td><td><a class="q-link" href="#q-ccu-111-software-6">例題</a> <a class="q-link" href="#q-ccu-113-software-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>*p++</code> 是把 p 指的內容加 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是 <code>*(p++)</code>：取值後移動指標；<code>(*p)++</code> 才是改內容</span> <a class="q-link" href="#q-ccu-112-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 指標 + 4 是往後 4 個 byte</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 往後 4 個元素，<code>&amp;e[2] + 4</code> 就是 <code>&amp;e[6]</code></span> <a class="q-link" href="#q-nsysu-111-software-1-a">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 在函式裡用 <code>sizeof(arr) / sizeof(arr[0])</code> 算長度</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 陣列參數其實是指標，只得到 8 / 4 = 2；長度要另外傳</span> <a class="q-link" href="#q-ds-c-cpp-programming-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> "123456" 放得進 <code>char s[6]</code></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要放 <code>'\0'</code>，至少 7 格</span> <a class="q-link" href="#q-ccu-115-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>if (strcmp(a, b))</code> 代表兩字串相等</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相等時 strcmp 回傳 0，條件不成立</span> <a class="q-link" href="#q-ccu-110-software-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>"The sum is: " + a + b</code> 會把數字接在字串後面</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是指標加法，指到字串外；要用 <code>%d</code></span> <a class="q-link" href="#q-ccu-115-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> free 之後指標自動變 NULL，或還能繼續用</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指標的值不變，所有指向那塊的指標都成了 dangling pointer</span> <a class="q-link" href="#q-ds-c-cpp-programming-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> free 串列時寫 <code>free(head); head = head-&gt;next;</code></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先存 <code>next = head-&gt;next</code> 再 free；只 free(head) 則其餘節點 leak</span> <a class="q-link" href="#q-ds-c-cpp-programming-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>const int *p</code> 表示 p 不能改</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 p 指的內容不能透過 p 改；<code>int *const p</code> 才是 p 不能改</span> <a class="q-link" href="#q-ccu-114-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> static 區域變數每次呼叫都會重新初始化</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只初始化一次，所有呼叫共用，記的是總呼叫次數</span> <a class="q-link" href="#q-nsysu-115-software-5-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>if (c &gt; max(…)) … else b = max(…);</code> 只呼叫一次 max</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 走到 else 會再呼叫一次，那半邊的輸出重複</span> <a class="q-link" href="#q-nsysu-113-software-1-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>025</code> 是二十五</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0 開頭是八進位，等於 21，<code>%X</code> 印出 15</span> <a class="q-link" href="#q-ccu-114-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>X &amp; 2 == 0</code> 可以判斷偶數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> <code>==</code> 比 <code>&amp;</code> 優先，而且要看最低位：<code>(X &amp; 1) == 0</code></span> <a class="q-link" href="#q-ccu-110-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>x ^ y &amp; ~x | y &lt;&lt; 2</code> 由左算到右</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 依 ~ → &lt;&lt; → &amp; → ^ → | 的順序加括號</span> <a class="q-link" href="#q-nsysu-115-software-5-a">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> <code>d &amp; (-d + 1)</code> 也是取 lowbit</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> −d + 1 = −(d − 1)，和 −d 不同，要老實寫出二補數再 AND</span> <a class="q-link" href="#q-nsysu-113-software-1-a">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 3 | 5 = 8（把 OR 當加法）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 011 | 101 = 111 = 7；左移 2 位是乘 4 不是乘 8</span> <a class="q-link" href="#q-ccu-115-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> C++ 的 this 是 reference，可以改指別的物件</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> this 是不能改指的指標</span> <a class="q-link" href="#q-ccu-112-software-6-jia">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 透過父類別指標呼叫，一定執行子類別的版本</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 virtual 函式才看物件真正的型別，其他看指標的型別</span> <a class="q-link" href="#q-ccu-110-software-2">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="c-cpp-programming"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-26 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d92fca82"></script>
+  <script src="../../../assets/js/viz-core.js?v=d92fca82"></script>
+  <script src="../../../assets/js/viz/data-structures/c-cpp-programming.js?v=d92fca82"></script>
+</body>
+</html>
