@@ -195,6 +195,14 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
   vmmEmulateCli(v);                              /* 特權指令在 user mode → trap 給 VMM */
 }
 
+/* ===================== 7. nested page table 的二維走表 ===================== */
+int nestedWalk(int n, int m) {                   /* guest n 層、host m 層，沒有 TLB 與快取 */
+  int acc = 0;
+  for (int i = 0; i < n; i++)
+    acc += m + 1;                                /* guest 每層表的位址是 guest 實體位址：先走 host m 層，再讀該層 1 次 */
+  return acc + m;                                /* 最後拿到資料的 guest 實體位址，還要再走 host m 層 */
+}
+
 /* ===================== 測試 ===================== */
 static void printCost(const char *name, Cost c) {
   printf("  %-26s 模式切換 %d、訊息 %d、層間呼叫 %d、context switch %d\n", name, c.modeSwitch, c.msgs, c.calls, c.ctxSwitch);
@@ -252,5 +260,10 @@ int main(void) {
   Vcpu v = { VKERNEL, 1, 0 };
   for (int i = 0; i < 3; i++) guestCli(&v);
   printf("  guest 執行 3 次 cli：trap %d 次，虛擬 IF = %d\n", v.traps, v.ifl);
+
+  printf("== 7. nested page table ==\n");
+  int nm[][2] = { { 4, 4 }, { 4, 3 }, { 3, 3 }, { 2, 2 }, { 3, 2 }, { 2, 3 } };
+  for (int i = 0; i < 6; i++)
+    printf("  guest %d 層、host %d 層：%d 次記憶體存取\n", nm[i][0], nm[i][1], nestedWalk(nm[i][0], nm[i][1]));
   return 0;
 }

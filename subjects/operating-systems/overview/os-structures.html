@@ -495,12 +495,12 @@ const char *execBinary(const unsigned char *head) {
               </tbody>
             </table>
           </div>
-          <p>KVM 是 Linux kernel 的模組，載入後 Linux 本身就成為 hypervisor，一般歸在 Type 1（也有人認為介於兩者之間）。「什麼技術能讓一台機器同時跑多個 OS？」答案就是 VM；network OS、distributed OS 是多台機器合作，方向相反。</p>
+          <p>KVM 是 Linux kernel 的模組，載入後 Linux 本身就成為 hypervisor，一般歸在 Type 1（也有人認為介於兩者之間）。「什麼技術能讓一台機器同時跑多個 OS？」答案就是 VM；network OS、distributed OS 是多台機器合作，方向相反 <a class="q-link" href="#q-ccu-111-hardware-1-11">例題</a>。</p>
           <h3>其他「虛擬機器」</h3>
           <ul>
             <li><b>程式語言的虛擬機</b>：Java Virtual Machine（JVM）、.NET CLR 不虛擬硬體，而是提供一個抽象的執行環境：載入 bytecode、檢查安全性、用直譯或 JIT 編譯執行，還內建 garbage collection 自動回收不用的物件。</li>
             <li><b>Emulation（模擬）</b>：guest 的 CPU 指令集和 host 不同時（例如在 x86 上跑 ARM 程式），每條指令都要翻譯，速度比 VM 慢很多。</li>
-            <li><b>Sandbox</b>：讓不信任的程式在受控制、權限受限的環境（例如 VM 或 JVM）中執行。</li>
+            <li><b>Sandbox</b>：讓不信任的程式在受控制、權限受限的環境（例如 VM 或 JVM）中執行，不需要另一台電腦或另一顆 CPU <a class="q-link" href="#q-ccu-113-hardware-1-12">例題</a>。</li>
           </ul>
         </div>
       </section>
@@ -516,7 +516,7 @@ const char *execBinary(const unsigned char *head) {
             <li>guest kernel 執行特權指令（例如關中斷 cli）時，因為 CPU 實際在 user mode，硬體會 trap（特權指令的檢查見 <a href="os-basics.html#privileged">哪些指令必須是特權指令</a>）。</li>
             <li>trap 進到 VMM，VMM 看這個 guest 的虛擬 mode：是 virtual kernel mode，就<b>替它模擬</b>這條指令的效果（例如把這個 guest 的「虛擬」中斷旗標關掉），再回到 guest；是 virtual user mode，就照真的機器一樣把例外轉給 guest OS 處理。</li>
           </ol>
-          <p>代價是每條特權指令都要進出 VMM 一次，guest kernel 的特權指令很頻繁時，效能會明顯變差 <a class="q-link" href="#q-os-os-structures-12">例題</a>。</p>
+          <p>代價是每條特權指令都要進出 VMM 一次，guest kernel 的特權指令很頻繁時，效能會明顯變差 <a class="q-link" href="#q-os-os-structures-12">例題</a>。管理 guest 資源、執行 guest、保護每個 guest 不被別人影響，正是 VMM（virtual machine manager）的工作，不要和 virtual memory manager 搞混 <a class="q-link" href="#q-ncu-114-hardware-14">例題</a>。</p>
           <details class="code-fold">
             <summary>看程式碼：trap-and-emulate 模擬 cli</summary>
             <div class="code-block">
@@ -537,9 +537,9 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
           <h3>Binary Translation</h3>
           <p>trap-and-emulate 的前提是「所有 sensitive 指令都是特權指令、在 user mode 會 trap」。早期 x86 不符合：有些指令（例如 <code>popf</code>）在 user mode 執行時<b>不會 trap</b>，只是默默地做出不同的結果，VMM 根本不知道 <a class="q-link" href="#q-os-os-structures-08">例題</a>。<span class="term">Binary Translation<small>（二進位轉譯）</small></span>的做法：guest 在 virtual user mode 時照樣直接執行；在 virtual kernel mode 時，VMM 先掃描接下來要執行的程式碼，把這類指令換成等效的指令序列再執行，翻譯結果存在快取裡重複使用。VMware 早期就靠這個在 x86 上做虛擬化。</p>
           <h3>Paravirtualization</h3>
-          <p><span class="term">Paravirtualization<small>（半虛擬化）</small></span>不假裝和真的硬體一模一樣，而是給 guest 一個「類似但不相同」的虛擬硬體，所以 <b>guest OS 必須修改</b>：原本要執行特權指令的地方，改成主動呼叫 VMM 的 <b>hypercall</b>，請 VMM 代為操作硬體。guest 並沒有直接控制硬體；因為 guest 和 VMM 合作，效能好，也不需要 binary translation 就能在舊的 x86 上虛擬化。代表是 Xen。相對地，guest 完全不用修改、看到和真實硬體一樣的介面，叫 <b>full virtualization</b>。</p>
+          <p><span class="term">Paravirtualization<small>（半虛擬化）</small></span>不假裝和真的硬體一模一樣，而是給 guest 一個「類似但不相同」的虛擬硬體，所以 <b>guest OS 必須修改</b>：原本要執行特權指令的地方，改成主動呼叫 VMM 的 <b>hypercall</b>，請 VMM 代為操作硬體。guest 並沒有直接控制硬體；因為 guest 和 VMM 合作，效能好，也不需要 binary translation 就能在舊的 x86 上虛擬化。代表是 Xen。相對地，guest 完全不用修改、看到和真實硬體一樣的介面，叫 <b>full virtualization</b> <a class="q-link" href="#q-ncu-111-hardware-7">例題</a>。</p>
           <h3>硬體輔助</h3>
-          <p>後來 Intel VT-x、AMD-V 在 CPU 加入給 VMM 用的新模式（權限比 guest 的 kernel mode 更高，見 <a href="os-basics.html#dual-mode">超過兩種模式</a>），guest kernel 可以真的在 kernel mode 跑，需要攔截的事件由硬體直接切到 VMM，trap-and-emulate 和 binary translation 大多不再需要。記憶體方面，硬體提供 nested page table（EPT／NPT）做兩段式位址轉換，代價是 TLB miss 時的走表次數變多，見計組 <a href="../../computer-organization/memory-hierarchy/virtual-memory.html#tlb">TLB 的組織</a>。</p>
+          <p>後來 Intel VT-x、AMD-V 在 CPU 加入給 VMM 用的新模式（權限比 guest 的 kernel mode 更高，見 <a href="os-basics.html#dual-mode">超過兩種模式</a>），guest kernel 可以真的在 kernel mode 跑，需要攔截的事件由硬體直接切到 VMM，trap-and-emulate 和 binary translation 大多不再需要。記憶體方面，硬體提供 nested page table（EPT／NPT）做兩段式位址轉換，代價是 TLB miss 時的走表次數變多，下一節會算。</p>
           <div class="table-scroll">
             <table>
               <thead><tr><th>做法</th><th>guest 要修改嗎</th><th>特權指令怎麼處理</th><th>主要成本</th></tr></thead>
@@ -551,7 +551,72 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
               </tbody>
             </table>
           </div>
-          <p>VM 的記憶體管理（ballooning、共用相同頁面）、I/O 虛擬化與 live migration 的細節，放在 Virtual Machines 虛擬機器（籌備中）。</p>
+          <p>CPU 虛擬化之外，VM 的記憶體、I/O 怎麼管理、怎麼搬到另一台機器，見下一節 <a href="#vm-memory-io">VM 的記憶體、I/O 與 Live Migration</a>。</p>
+        </div>
+      </section>
+
+      <section id="vm-memory-io">
+        <h2>VM 的記憶體、I/O 與 Live Migration</h2>
+        <div class="panel prose">
+          <h3>記憶體：兩段式位址轉換</h3>
+          <p>guest OS 以為自己管理的是實體記憶體，其實那是 VMM 給它的一塊假的「guest 實體位址」（題目也叫 intermediate physical address，IPA）。所以一個 guest 虛擬位址要轉兩次：guest 頁表把它轉成 guest 實體位址，VMM 再把 guest 實體位址轉成真正的 host 實體位址。早期 VMM 用軟體維護一份 <b>shadow page table</b>（直接存 guest 虛擬 → host 實體，guest 每改一次頁表都要攔下來同步），現在多半由硬體的 <span class="term">Nested Page Table<small>（巢狀頁表，Intel 叫 EPT、AMD 叫 NPT）</small></span>直接做兩段轉換。</p>
+          <p>麻煩在 TLB miss 時：guest 頁表裡每一層存的「下一層表的位址」也是 guest 實體位址，硬體不能直接讀，得先走一遍 nested page table 把它翻成 host 實體位址。設 guest 頁表 n 層、nested page table m 層，沒有任何快取時：</p>
+          <ol>
+            <li>guest 的每一層：先走 host m 層找到那張表，再讀它 1 次，共 m + 1 次；n 層就是 n(m + 1) 次。</li>
+            <li>最後拿到資料的 guest 實體位址，還要再走 host m 層。</li>
+          </ol>
+          <pre class="formula">最壞的記憶體存取次數 = n(m + 1) + m = (n + 1)(m + 1) − 1</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>guest 層數 n</th><th>host 層數 m</th><th>走表次數</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>—</td><td>4</td><td>沒有虛擬化的 x86-64</td></tr>
+                <tr><td>4</td><td>4</td><td>24</td><td>x86-64 guest＋4 層 EPT，是原生的 6 倍</td></tr>
+                <tr><td>4</td><td>3</td><td>19</td><td>host 用 2 MB 大頁，每次少走一層</td></tr>
+                <tr><td>3</td><td>3</td><td>15</td><td>39-bit 位址、4 KB 頁、每張表 512 格</td></tr>
+                <tr><td>2</td><td>2</td><td>8</td><td>同上，guest 和 host 都用 2 MB 對映</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考題常先給位址長度與頁表大小，要先算層數：一張 4 KB 的表、每格 8 bytes → 512 格，每層吃 9 bits；39-bit 位址扣掉 4 KB 頁的 12-bit offset 剩 27 bits，是 3 層；2 MB 對映的 offset 是 21 bits，只剩 2 層。guest 和 host 若可以混用 4 KB、2 MB 對映，每一次 nested 查詢的層數可能不同，總次數就不只一種 <a class="q-link" href="#q-ntu-112-hardware-9">例題</a> <a class="q-link" href="#q-os-os-structures-13">例題</a>。這也是虛擬化環境特別依賴 TLB 命中與 huge page 的原因（TLB 與 huge page 見計組 <a href="../../computer-organization/memory-hierarchy/virtual-memory.html#tlb">TLB 的組織</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：nestedWalk()</summary>
+            <div class="code-block">
+              <div class="code-head">nestedWalk()：二維走表的記憶體存取次數</div>
+              <pre class="code">int nestedWalk(int n, int m) {                   /* guest n 層、host m 層，沒有 TLB 與快取 */
+  int acc = 0;
+  for (int i = 0; i &lt; n; i++)
+    acc += m + 1;                                /* guest 每層表的位址是 guest 實體位址：先走 host m 層，再讀該層 1 次 */
+  return acc + m;                                /* 最後拿到資料的 guest 實體位址，還要再走 host m 層 */
+}</pre>
+            </div>
+          </details>
+          <h3>記憶體不夠分：overcommit、ballooning、page sharing</h3>
+          <ul>
+            <li><b>Overcommit</b>：分給所有 guest 的記憶體總和大於實體記憶體，因為大部分 guest 不會同時用滿。代價是真的不夠時，VMM 得把某些 guest 的頁換出到磁碟，而 guest 自己不知道哪些頁不重要，換錯就很慢。</li>
+            <li><span class="term">Ballooning<small>（氣球）</small></span>：在 guest 裡裝一個 balloon driver。VMM 想收回記憶體時，叫它向 guest OS「要」很多頁並鎖住（氣球脹大），guest OS 記憶體變緊，就會用它自己的替換演算法挑出最不重要的頁換出；氣球佔住的那些頁 VMM 就可以拿去給別的 guest。讓最懂自己的 guest 決定換掉什麼。</li>
+            <li><b>Page sharing</b>：很多 guest 跑同樣的 OS，記憶體裡有大量內容相同的頁。VMM 掃描、用 hash 找出相同的頁，只留一份並設成唯讀，有人要寫時再 copy-on-write（Linux KVM 的 <b>KSM</b>，kernel samepage merging）。</li>
+          </ul>
+          <h3>I/O 虛擬化</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>怎麼做</th><th>取捨</th></tr></thead>
+              <tbody>
+                <tr><td>Emulated device</td><td>VMM 模擬一張常見的真實硬體（例如老牌網卡），guest 用原本的 driver；每次存取裝置暫存器都 trap 給 VMM</td><td>相容性最好，最慢</td></tr>
+                <tr><td>Paravirtual driver（virtio）</td><td>guest 裝一個專為虛擬化設計的 driver，和 VMM 透過共享記憶體的佇列批次交換請求</td><td>快很多；guest 要裝特定 driver</td></tr>
+                <tr><td>Passthrough、SR-IOV</td><td>把實體裝置（或 SR-IOV 網卡切出來的一個虛擬功能）直接指派給某個 guest，靠 IOMMU 限制它的 DMA 範圍</td><td>接近原生速度；裝置被綁定，不好搬移</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Live Migration</h3>
+          <p>把一台執行中的 VM 搬到另一台實體機器，幾乎不中斷服務（常用 <b>pre-copy</b>）：</p>
+          <ol>
+            <li>VM 照常執行，先把它的全部記憶體複製到目的地。</li>
+            <li>複製期間被改過的頁（dirty page）再複製一輪；一輪比一輪少。</li>
+            <li>剩下的 dirty page 夠少、或改得比複製還快時，暫停 VM，把最後的 dirty page 和 CPU 狀態送過去。</li>
+            <li>在目的地恢復執行，網路位址也一起轉過去。停機時間通常只有幾十到幾百毫秒。</li>
+          </ol>
+          <p>前提是磁碟在雙方都能存取的網路儲存上，只需搬記憶體與 CPU 狀態；這也是 VM 能整個「打包搬走」的好處；container 的狀態散在 host kernel 裡（開啟的檔案、socket、namespace），要搬得靠 CRIU 這類工具把它們一一存下來，比較麻煩。</p>
         </div>
       </section>
 
@@ -572,8 +637,8 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
               </tbody>
             </table>
           </div>
-          <p>常見考法：「container 帶著完整的 guest OS」錯，那是 VM；「同一台機器上的 container 共用同一個 kernel」對；「在 host OS 的 user space 以隔離的 process 執行」描述的是 container，不是 VM；「container 比 VM 輕量」對。也因為沒有自己的 kernel，container 裡的程式呼叫 system call 時，直接由 host kernel 處理，排程也由 host kernel 負責 <a class="q-link" href="#q-ntu-110-hardware-1">例題</a> <a class="q-link" href="#q-os-os-structures-10">例題</a>。</p>
-          <p><b>Docker</b> 是最常見的 container 工具（它不虛擬硬體）；<b>Kubernetes</b>（K8s）負責在一群機器上自動部署、擴展、管理大量 container。需要直接使用 GPU driver、追求低 overhead 的 AI 部署，也多半用 container 而不是完整的 VM。</p>
+          <p>常見考法：「container 帶著完整的 guest OS」錯，那是 VM；「同一台機器上的 container 共用同一個 kernel」對；「在 host OS 的 user space 以隔離的 process 執行」描述的是 container，不是 VM；「container 比 VM 輕量」對 <a class="q-link" href="#q-ncu-110-hardware-14">例題</a> <a class="q-link" href="#q-ncu-113-hardware-14">例題</a> <a class="q-link" href="#q-ncu-114-hardware-16">例題</a>。也因為沒有自己的 kernel，container 裡的程式呼叫 system call 時，直接由 host kernel 處理，排程也由 host kernel 負責 <a class="q-link" href="#q-ntu-110-hardware-1">例題</a> <a class="q-link" href="#q-os-os-structures-10">例題</a>。</p>
+          <p><b>Docker</b> 是最常見的 container 工具（它不虛擬硬體）；<b>Kubernetes</b>（K8s）負責在一群機器上自動部署、擴展、管理大量 container。需要直接使用 GPU driver、追求低 overhead 的 AI 部署，也多半用 container 而不是完整的 VM <a class="q-link" href="#q-ncu-115-hardware-13">例題</a>。</p>
         </div>
       </section>
 
@@ -606,7 +671,9 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
                 <tr><td>loadable kernel module</td><td>常考</td><td>動態載入 OS 服務；在 kernel 位址空間直接呼叫，不用訊息；要明確卸載；出錯仍會拖垮 kernel</td><td><a class="q-link" href="#q-ncku-113-hardware-1-5">例題</a> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a> <a class="q-link" href="#q-os-os-structures-06">例題</a></td></tr>
                 <tr><td>layered 的優缺點與分層</td><td>常考</td><td>優點：一層一層建構、除錯；最大困難：定義層次（元件互相依賴）；依賴圖做拓撲排序，有環就要拆元件</td><td><a class="q-link" href="#q-ncku-113-hardware-1-3">例題</a> <a class="q-link" href="#q-os-os-structures-11">例題</a></td></tr>
                 <tr><td>microkernel 的效能代價</td><td>常考</td><td>數訊息路線 → 每則訊息 2 次模式切換、1 次 context switch、資料複製 → 和 monolithic 的 2 次比較</td><td><a class="q-link" href="#q-os-os-structures-05">例題</a> <a class="q-link" href="#q-os-os-structures-09">例題</a></td></tr>
-                <tr><td>VM、hypervisor、container</td><td>很常考</td><td>Type 1 在硬體上、Type 2 在 host OS 上；paravirtualization 要改 guest；container 共用 host kernel、比 VM 輕量；Docker 不虛擬硬體</td><td><a class="q-link" href="#q-os-os-structures-10">例題</a> <a class="q-link" href="#q-os-os-structures-08">例題</a> <a class="q-link" href="#q-os-os-structures-12">例題</a></td></tr>
+                <tr><td>container 與 VM 比較</td><td>很常考</td><td>container 共用 host kernel、只包 app 與 libs、比 VM 輕量；VM 有自己的 guest OS；Docker 不虛擬硬體；AI 部署多用 container</td><td><a class="q-link" href="#q-ncu-110-hardware-14">例題</a> <a class="q-link" href="#q-ncu-113-hardware-14">例題</a> <a class="q-link" href="#q-ncu-114-hardware-16">例題</a> <a class="q-link" href="#q-ncu-115-hardware-13">例題</a> <a class="q-link" href="#q-os-os-structures-10">例題</a></td></tr>
+                <tr><td>hypervisor、paravirtualization、VM 實作</td><td>很常考</td><td>Type 1 在硬體上、Type 2 在 host OS 上；VMM 管理並保護 guest；paravirtualization 要改 guest、用 hypercall；早期 x86 要 binary translation；VM 讓一台機器同時跑多個 OS；sandbox 是受控環境</td><td><a class="q-link" href="#q-ncu-111-hardware-7">例題</a> <a class="q-link" href="#q-ncu-114-hardware-14">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-11">例題</a> <a class="q-link" href="#q-ccu-113-hardware-1-12">例題</a> <a class="q-link" href="#q-os-os-structures-08">例題</a> <a class="q-link" href="#q-os-os-structures-12">例題</a></td></tr>
+                <tr><td>nested page table 走表次數</td><td>偶爾</td><td>先由位址長度、表大小算出 guest 層數 n 與 host 層數 m → 最壞 n(m + 1) + m = (n + 1)(m + 1) − 1；大頁少一層；再代入 EAT</td><td><a class="q-link" href="#q-ntu-112-hardware-9">例題</a> <a class="q-link" href="#q-os-os-structures-13">例題</a></td></tr>
                 <tr><td>API、system call 分類</td><td>偶爾</td><td>API 經函式庫轉成 system call，不一定一對一；依管理的資源分六類；裝置與檔案共用 read／write</td><td><a class="q-link" href="#q-os-os-structures-01">例題</a> <a class="q-link" href="#q-os-os-structures-02">例題</a> <a class="q-link" href="#q-os-os-structures-07">例題</a></td></tr>
                 <tr><td>linker、loader、位置無關程式碼</td><td>偶爾</td><td>dynamic loading 呼叫才載入、不需 OS 支援；共享函式庫只有一份；只用暫存器、立即值、中斷編號的指令與位置無關</td><td><a class="q-link" href="#q-nycu-115-hardware-1">例題</a> <a class="q-link" href="#q-nycu-113-hardware-2">例題</a> <a class="q-link" href="#q-nycu-111-hardware-10">例題</a></td></tr>
                 <tr><td>kernel 的定義與資料結構</td><td>偶爾</td><td>開機後常駐記憶體的是 kernel，shell 是 user 程式；intrusive list：少一次配置、少一層間接、cache 好、可同時掛多條串列</td><td><a class="q-link" href="#q-ccu-111-hardware-1-13">例題</a> <a class="q-link" href="#q-ntu-113-hardware-11">例題</a></td></tr>
@@ -635,6 +702,9 @@ void guestCli(Vcpu *v) {                         /* guest kernel 執行 cli（�
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> macOS 是純 microkernel</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> XNU 是 Mach microkernel 加 BSD UNIX 的 hybrid</span> <a class="q-link" href="#q-ncku-113-hardware-2">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Type 2 hypervisor 借用 host OS，效能比 Type 1 好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Type 2 多經過 host OS 一層，效能通常較差</span> <a class="q-link" href="#q-os-os-structures-10">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> container 帶著完整的 guest OS、有自己的排程器</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> container 共用 host kernel，排程由 host kernel 負責</span> <a class="q-link" href="#q-ntu-110-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Docker 虛擬硬體；paravirtualization 的 guest 直接控制硬體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Docker 是 OS-level 虛擬化；paravirtualized guest 透過 hypercall 請 VMM 代勞</span> <a class="q-link" href="#q-ncu-111-hardware-7">例題</a> <a class="q-link" href="#q-ncu-114-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> VM 是在 host 的 user space 以隔離 process 執行的東西</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 container 的描述；VM 有自己的 guest kernel</span> <a class="q-link" href="#q-ncu-110-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 虛擬化後 TLB miss 只是多走一倍的表</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 二維走表最壞 (n + 1)(m + 1) − 1 次，4 層 × 4 層是 24 次</span> <a class="q-link" href="#q-ntu-112-hardware-9">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> trap-and-emulate 時 guest 每條指令都要 trap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 guest kernel 的特權指令才 trap，一般指令直接執行</span> <a class="q-link" href="#q-os-os-structures-12">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> x86 的 sensitive 指令在 user mode 一定會 trap</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 早期 x86 的 popf 等指令不會 trap，才需要 binary translation 或 paravirtualization</span> <a class="q-link" href="#q-os-os-structures-08">例題</a></li>
             <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dynamic loading 需要 kernel 特別支援</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 程式自己（或函式庫）就能做；dynamic linking 才需要 OS 支援</span> <a class="q-link" href="#q-nycu-115-hardware-1">例題</a></li>
