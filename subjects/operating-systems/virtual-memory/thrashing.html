@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frame Allocation and Thrashing 頁框配置與 Thrashing · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="Equal／proportional 配置、thrashing 成因、working set 與 PFF、陣列走訪的 page fault。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2a855fef">
+  <script src="../../../assets/js/theme.js?v=2a855fef"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="virtual-memory" data-chno="7" data-topic="operating-systems/virtual-memory/thrashing" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch7 Virtual Memory 虛擬記憶體 › Frame Allocation and Thrashing 頁框配置與 Thrashing</nav>
+      <div class="topic-head">
+        <h1>Frame Allocation and Thrashing 頁框配置與 Thrashing<small>每個行程該分幾個 frame、frame 不夠時為什麼整個系統會卡死，以及用 working set 和 PFF 預防</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Virtual Memory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">frame allocation</span>
+          <span class="chip">thrashing</span>
+          <span class="chip">working set</span>
+          <span class="chip">PFF</span>
+          <span class="chip">locality</span>
+        </div>
+      </div>
+
+      <section id="why-allocation">
+        <h2>為什麼要決定每個行程分幾個 frame</h2>
+        <div class="panel prose">
+          <p>demand paging 讓行程只把用到的頁放進記憶體，page replacement 決定 frame 滿了要換掉誰。但還有一個更上層的問題：系統有 m 個 frame、同時跑 n 個行程，<b>每個行程該分到幾個 frame</b>？分太少，行程一直 page fault；分太多，能同時放進記憶體的行程就變少，CPU 容易閒著。這一頁講的就是這個取捨，以及取捨失敗時最嚴重的後果：thrashing。</p>
+          <h3>上限與下限</h3>
+          <ul>
+            <li><b>上限</b>：不能超過實體記憶體裡可以分配的 frame 總數（扣掉 kernel 自己用的）。</li>
+            <li><b>下限</b>：由<b>指令集架構</b>決定。一條指令執行到一半 page fault 時，要能把它需要的所有頁同時放進記憶體，否則載入後面的頁會把前面的換掉，這條指令永遠做不完。</li>
+          </ul>
+          <p>下限怎麼算，在 <a href="demand-paging.html#restart">重新執行指令與最少 frame 數</a> 已經詳細推過，這裡只記結論：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>可能牽涉的頁</th><th>最少 frame 數</th></tr></thead>
+              <tbody>
+                <tr><td><code>ADD A, B, C</code>（直接定址）</td><td>指令 1 頁 + 3 個運算元各 1 頁</td><td>4</td></tr>
+                <tr><td><code>ADD (A), (B), (C)</code>（間接定址）</td><td>指令 1 頁 + 3 個運算元各 2 頁（指標一頁、資料一頁）</td><td>7</td></tr>
+                <tr><td>同上，但指令本身跨兩頁</td><td>指令 2 頁 + 6</td><td>8</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>間接定址如果允許很多層（指標指到指標再指到指標……），理論上一條指令可以碰到任意多頁；實際的處理器會限制間接的層數（例如最多 16 層），讓最少 frame 數有一個上界。</p>
+          <details class="code-fold">
+            <summary>看程式碼：minFrames()（一條指令最少要幾個 frame）</summary>
+            <div class="code-block">
+              <div class="code-head">minFrames()：直接／間接定址的最少 frame 數</div>
+              <pre class="code">/* 一條指令最少要幾個 frame：指令本身佔 instrPages 頁，
+   每個運算元直接定址 1 頁、間接定址 2 頁（指標一頁、資料一頁） */
+int minFrames(int instrPages, int operands, int indirect) {
+  return instrPages + operands * (indirect ? 2 : 1);
+}</pre>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 最少 frame 數看<b>指令集</b>（一條指令最多碰幾頁）；最多 frame 數看<b>實體記憶體</b>。兩者之間分多少，才是配置演算法要決定的。</p></div>
+        </div>
+      </section>
+
+      <section id="allocation">
+        <h2>配置演算法：Equal、Proportional、Priority</h2>
+        <div class="panel prose">
+          <h3>Equal Allocation：平均分</h3>
+          <p><span class="term">Equal Allocation<small>（平均配置）</small></span>最簡單：m 個 frame、n 個行程，每個行程分 ⌊m / n⌋ 個，除不盡的留在 free-frame pool 當緩衝。例如 m = 50、n = 3，每個行程 16 個，剩 2 個。</p>
+          <p>問題是行程的大小差很多：一個 20 頁的小程式和一個 85 頁的大程式都拿 16 個 frame，小的有 frame 用不完，大的卻不夠用。</p>
+          <h3>Proportional Allocation：依大小比例分</h3>
+          <p><span class="term">Proportional Allocation<small>（比例配置）</small></span>依行程的虛擬記憶體大小 s<sub>i</sub> 分配：</p>
+          <pre class="formula">S = Σ s<sub>i</sub>        a<sub>i</sub> = s<sub>i</sub> / S × m</pre>
+          <p>算出來通常不是整數，要取整。常見的做法是<b>先無條件捨去</b>，捨去後剩下的 frame <b>依小數部分由大到小</b>各補 1 個，保證總和剛好是 m。同時每個 a<sub>i</sub> 不能少於指令集要求的最少 frame 數，也不能超過 s<sub>i</sub>（行程自己沒那麼多頁）。</p>
+          <p>以 m = 50、三個行程大小 20、45、85 頁（S = 150）為例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>行程</th><th>s<sub>i</sub></th><th>s<sub>i</sub> / S × m</th><th>捨去</th><th>補剩下的</th><th>Equal</th></tr></thead>
+              <tbody>
+                <tr><td>P1</td><td>20</td><td>6.67</td><td>6</td><td><b>7</b>（小數 .67 最大，補 1）</td><td>16</td></tr>
+                <tr><td>P2</td><td>45</td><td>15.00</td><td>15</td><td><b>15</b></td><td>16</td></tr>
+                <tr><td>P3</td><td>85</td><td>28.33</td><td>28</td><td><b>28</b></td><td>16</td></tr>
+                <tr><td>合計</td><td>150</td><td>50</td><td>49（剩 1）</td><td>50</td><td>48（剩 2）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="thrashing-alloc-compare"></div>
+            <figcaption><b>圖 1</b>：同樣 50 個 frame，equal 每人 16 個（灰色虛線是留在 pool 的 2 個）；proportional 讓 85 頁的 P3 拿 28 個、20 頁的 P1 只拿 7 個。</figcaption>
+          </figure>
+          <p>考題沒有規定取整方式時，寫清楚自己用哪一種（例如「捨去後剩下的給小數最大的」），答案才不會被當成錯。</p>
+          <details class="code-fold">
+            <summary>看程式碼：equalAlloc() / proportionalAlloc()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Proportional"><div class="code-head">proportionalAlloc()：比例配置（捨去後依小數部分補）</div><pre class="code">/* Proportional allocation：a[i] = s[i] / S × m 無條件捨去，
+   捨去後剩下的 frame 依小數部分由大到小各補 1 個 */
+void proportionalAlloc(const int s[], int n, int m, int a[]) {
+  long S = 0, rem[MAXP];
+  int used = 0;
+  for (int i = 0; i &lt; n; i++) S += s[i];
+  for (int i = 0; i &lt; n; i++) {
+    a[i] = (int)((long)s[i] * m / S);       /* 整數部分 */
+    rem[i] = (long)s[i] * m % S;            /* 小數部分 × S，用整數比大小 */
+    used += a[i];
+  }
+  for (int left = m - used; left &gt; 0; left--) {
+    int best = 0;
+    for (int i = 1; i &lt; n; i++)
+      if (rem[i] &gt; rem[best]) best = i;     /* 小數部分最大的先補 */
+    a[best]++;
+    rem[best] = -1;                         /* 每個行程最多補一次 */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="Equal"><div class="code-head">equalAlloc()：平均配置</div><pre class="code">/* Equal allocation：m 個 frame 平分給 n 個行程，除不盡的留在 free-frame pool */
+int equalAlloc(int n, int m, int a[]) {
+  for (int i = 0; i &lt; n; i++) a[i] = m / n;
+  return m % n;                             /* 剩下幾個沒分出去 */
+}</pre></div>
+            </div>
+          </details>
+          <h3>Multiprogramming 程度改變時</h3>
+          <p>不管哪一種，分配量都會隨<b>行程數</b>變動：多一個行程，大家都要讓出一些 frame；少一個行程，它的 frame 分給剩下的人。比例配置時 S 變大，每個 a<sub>i</sub> 都會變小。</p>
+          <h3>Priority Allocation：依優先權分</h3>
+          <p>equal 和 proportional 都把高、低優先權的行程一視同仁。<span class="term">Priority Allocation<small>（優先權配置）</small></span>的想法是讓高優先權的行程多拿一些，讓它跑得快：</p>
+          <ul>
+            <li>比例的依據改成優先權，或用「大小與優先權的組合」。</li>
+            <li>高優先權的行程 page fault 時，可以從<b>優先權較低的行程</b>那裡拿 frame 來換（這其實是 global replacement 的一種）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="global-local">
+        <h2>Global 與 Local Replacement</h2>
+        <div class="panel prose">
+          <p>配置決定「一開始分幾個」，替換範圍決定「之後會不會變」。兩者的定義和優缺點表格在 <a href="page-replacement.html#global-local">Global 與 Local 替換</a> 已經整理過，這裡只列和配置、thrashing 有關的重點：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Global Replacement<small>（全域替換）</small></span></th><th><span class="term">Local Replacement<small>（區域替換）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>victim 從哪裡挑</td><td>所有 frame，包括別的行程的</td><td>只從自己的 frame</td></tr>
+                <tr><td>每個行程的 frame 數</td><td>會變（可以搶）</td><td>固定，由配置決定</td></tr>
+                <tr><td>效能</td><td>整體 throughput 通常較高，閒置的 frame 會被需要的人用掉</td><td>每個行程的 fault 率只和自己有關，比較可預測</td></tr>
+                <tr><td>和 thrashing</td><td>一個行程 frame 不夠就去搶別人的，別人也跟著 fault，問題擴散</td><td>把 thrashing <b>限制在那個行程裡</b>，但它自己仍在 thrashing</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> local replacement 只能<b>限制</b> thrashing 的影響，<b>不能根治</b>：thrashing 的行程還是不停 fault，paging device 的佇列變長，其他行程的 page fault 也要排更久。要從根本處理，得像下面的 working-set 或 PFF 那樣，<b>給它足夠的 frame，給不起就暫停一些行程</b>。</p></div>
+          <h3>實務：保持一定數量的空 frame</h3>
+          <p>實際的系統多用 global replacement，但不會等 frame 全滿才開始換。kernel 設定 free-frame 數量的<b>下限與上限</b>：空 frame 少於下限時，喚醒一個回收程序（Linux 叫 <code>kswapd</code>），用 LRU 近似演算法從各行程回收頁，直到空 frame 回到上限才停。這樣 page fault 發生時幾乎都有空 frame 可用，不必當場挑 victim。回收也不夠快、記憶體真的快用完時，Linux 的 <span class="term">OOM Killer<small>（out-of-memory killer）</small></span>會挑一個行程直接終止（依它用的記憶體多寡打分數）。</p>
+        </div>
+      </section>
+
+      <section id="numa">
+        <h2>NUMA 下的頁框配置</h2>
+        <div class="panel prose">
+          <p>前面都假設每個 frame 存取起來一樣快。多處理器的 <span class="term">NUMA<small>（Non-Uniform Memory Access，非均勻記憶體存取）</small></span>系統中，每個 CPU 有自己「近」的記憶體，存取別的節點的記憶體比較慢（架構見 <a href="../../computer-organization/parallel/multiprocessors.html#shared-memory">共享記憶體：SMP、UMA 與 NUMA</a>）。</p>
+          <p>所以 frame 不只要決定「給幾個」，還要決定「給哪裡的」：page fault 時，盡量配置<b>離正在執行這個行程的 CPU 最近</b>的 frame。這要和 CPU 排程配合：排程器也要盡量讓 thread 留在同一個節點上跑（processor affinity，見 <a href="../cpu-scheduling/realtime-scheduling.html#affinity">Processor Affinity 與 Load Balancing</a>），不然 frame 配在近處，thread 卻被搬到另一個節點，又變成遠端存取。Linux 為每個 NUMA 節點各維護一份 free-frame list，Solaris 則用 lgroup（latency group）把延遲相近的 CPU 和記憶體分成一組來配置。</p>
+        </div>
+      </section>
+
+      <section id="thrashing">
+        <h2>Thrashing：成因與惡性循環</h2>
+        <div class="panel prose">
+          <p><span class="term">Thrashing<small>（輾轉現象、猛移）</small></span>是指行程<b>花在 paging 的時間比真正執行還多</b>。原因是它分到的 frame 少於它目前常用的頁數：每換進一頁，就得換出一頁它馬上又要用的，於是又 fault、又換……幾乎每次存取都在等磁碟。</p>
+          <h3>為什麼會越來越糟</h3>
+          <p>單一行程 thrashing 已經很慢，更可怕的是 OS 的反應會讓它擴散到整個系統：</p>
+          <ol>
+            <li>行程分到的 frame 不夠，page fault 大增。</li>
+            <li>行程都在排隊等 paging device（磁碟），ready queue 變空。</li>
+            <li><b>CPU 使用率下降</b>。</li>
+            <li>長期排程器（或其他負責控制 multiprogramming 程度的機制）看到 CPU 閒著，以為是行程不夠多，<b>加入更多行程</b>。</li>
+            <li>新行程也要 frame（global replacement 下從別人那裡搶），每個行程分到的更少 → 回到第 1 步，fault 更多。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="thrashing-cycle"></div>
+            <figcaption><b>圖 2</b>：thrashing 的惡性循環。紅色的「CPU 使用率下降」是排程器看到的訊號，橘色的「加入更多行程」是它的錯誤反應：本來該減少行程，卻反而增加。</figcaption>
+          </figure>
+          <p>把 CPU 使用率對 <span class="term">Degree of Multiprogramming<small>（多元程式化程度，記憶體中的行程數）</small></span>畫出來：一開始行程越多，某個行程等 I/O 時總有別人可以跑，CPU 使用率上升；過了某個點，frame 不夠分，開始 thrashing，CPU 使用率<b>急速下降</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="thrashing-cpu-curve"></div>
+            <figcaption><b>圖 3</b>：CPU 使用率對 multiprogramming 程度的曲線。峰值之前增加行程有幫助；過了峰值（橘色段）再加行程，CPU 使用率反而急降，這就是 thrashing。</figcaption>
+          </figure>
+          <h3>怎麼處理</h3>
+          <ul>
+            <li><b>限制影響</b>：用 local replacement，thrashing 的行程不能搶別人的 frame（上一節）。</li>
+            <li><b>預防</b>：給每個行程「它現在需要的」frame 數，總和超過 m 就<b>降低 multiprogramming 程度</b>（暫停或換出一些行程）。怎麼知道「現在需要幾個」？靠 locality：working-set model 或 page-fault frequency。</li>
+            <li><b>最實際的做法</b>：加實體記憶體。現代個人電腦和手機通常給足記憶體，thrashing 時寧可暫停或終止行程，也不讓系統一直換頁。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="locality">
+        <h2>Locality Model：行程真正需要幾頁</h2>
+        <div class="panel prose">
+          <p><span class="term">Locality Model<small>（區域性模型）</small></span>：行程執行時會從一個 <b>locality</b> 移到另一個 locality。locality 是一組會被一起頻繁使用的頁，例如呼叫一個函式時，它的指令、區域變數和用到的幾個全域變數就形成一個 locality；函式回傳後換到下一個。locality 會重疊，也可能之後再回來。</p>
+          <p>這個模型帶出一個簡單的結論：</p>
+          <ul>
+            <li>分到的 frame <b>放得下目前的 locality</b>：只有剛進入 locality 時 fault 幾次，之後全部命中，直到換下一個 locality。</li>
+            <li>分到的 frame <b>放不下目前的 locality</b>：就算演算法再好，正在用的頁也得互相擠來擠去，一直 fault，也就是 thrashing。</li>
+          </ul>
+          <p>所以防止 thrashing 的關鍵是：<b>估計每個行程目前 locality 的大小，給它那麼多 frame</b>。這也是程式寫法會影響 fault 數的原因：存取順序好的程式，locality 小又集中（見後面「程式結構」一節）。</p>
+        </div>
+      </section>
+
+      <section id="working-set">
+        <h2>Working-Set Model</h2>
+        <div class="panel prose">
+          <h3>定義</h3>
+          <p><span class="term">Working-Set Model<small>（工作集模型）</small></span>用一個參數 <span class="term">Δ<small>（working-set window，工作集視窗）</small></span>近似 locality：</p>
+          <ul>
+            <li><b>WS(t<sub>i</sub>)</b>：在時間 t<sub>i</sub>，往回看<b>最近 Δ 次記憶體參考</b>（含 t<sub>i</sub> 這次）用到的<b>不同頁</b>的集合。</li>
+            <li><b>WSS<sub>i</sub></b>（working-set size）：行程 P<sub>i</sub> working set 的大小，也就是它現在大約需要幾個 frame。</li>
+          </ul>
+          <p>一頁如果正在被使用，它就在 working set 裡；連續 Δ 次都沒被用到，就會移出 working set。Δ 的單位是「參考次數」，不是秒。</p>
+          <h3>例子</h3>
+          <p>參考串列 1 2 1 5 7 7 7 7 5 1 3 4 4 4 3 4 3 4 4 4，Δ = 5：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="thrashing-ws-window"></div>
+            <figcaption><b>圖 4</b>：Δ = 5 的視窗在 t10（藍）和 t20（橘）。視窗裡有 5 次參考，但重複的頁只算一次，所以 WS(t10) = {1, 5, 7}、WS(t20) = {3, 4}。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>t</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16～20</th></tr></thead>
+              <tbody>
+                <tr><td>參考</td><td>1</td><td>2</td><td>1</td><td>5</td><td>7</td><td>7</td><td>7</td><td>7</td><td>5</td><td>1</td><td>3</td><td>4</td><td>4</td><td>4</td><td>3</td><td>4 3 4 4 4</td></tr>
+                <tr><td>WSS</td><td>1</td><td>2</td><td>2</td><td>3</td><td>4</td><td>4</td><td>3</td><td>2</td><td>2</td><td>3</td><td>4</td><td><b>5</b></td><td>4</td><td>3</td><td>2</td><td>2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>前 4 次視窗還沒滿，就從 t1 開始算。t12 時視窗是 t8～t12 = 7 5 1 3 4，五個都不同，WSS = 5 是最大值：程式正從 {1, 5, 7} 換到 {3, 4}，新頁已經進來、舊頁還沒離開視窗。<b>locality 轉換時 WSS 會暫時衝高</b>，之後穩定在新 locality 的大小 2。</p>
+          <h3>用 working set 防止 thrashing</h3>
+          <p>把所有行程的 WSS 加起來，就是整個系統現在的 frame 總需求：</p>
+          <pre class="formula">D = Σ WSS<sub>i</sub>
+D &gt; m  → 有行程拿不到它的 working set，會 thrashing：暫停（suspend）一個行程
+D 夠小 → 剩下的 frame 放得下新行程的 working set：可以再加入一個行程</pre>
+          <p>OS 持續監看每個行程的 working set，配給它 WSS<sub>i</sub> 個 frame。D 超過可用 frame 數 m 時，挑一個行程（例如優先權最低的）暫停，把它的頁換出、frame 分給其他行程，等之後有空間再換回來。這樣既防止 thrashing，又讓 multiprogramming 程度盡量高、CPU 使用率盡量好。</p>
+          <h3>Δ 的選擇</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Δ</th><th>結果</th><th>影響</th></tr></thead>
+              <tbody>
+                <tr><td>太小</td><td>裝不下整個 locality</td><td>低估需求，給的 frame 不夠，行程還是一直 fault</td></tr>
+                <tr><td>太大</td><td>好幾個 locality 重疊在一起</td><td>高估需求，frame 被浪費，能同時跑的行程變少；Δ = ∞ 時 working set 就是行程用過的所有頁</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>實作：reference bit ＋ 計時器近似</h3>
+          <p>精確追蹤「最近 Δ 次參考」要每次存取都記錄，成本太高。實務上用 reference bit 和計時器中斷近似：例如 Δ = 10,000 次參考，每 5,000 次參考產生一次計時器中斷，每頁在記憶體中另外保留 2 個 bit 的歷史：</p>
+          <ol>
+            <li>中斷時，把每頁的 reference bit 複製到歷史 bit（往左移一格），再把 reference bit 清 0。</li>
+            <li>page fault 時檢查：目前的 reference bit 或任一個歷史 bit 是 1，就表示這頁在最近 10,000～15,000 次參考內用過，屬於 working set。</li>
+          </ol>
+          <p>精確度受限於中斷間隔：只知道「在某 5,000 次裡用過」，不知道確切位置。改成 10 個歷史 bit、每 1,000 次中斷一次會更準，但中斷處理的成本也更高。所以 working-set model <b>不需要特殊的 MMU</b>，只要有 reference bit 就能用軟體近似。</p>
+          <details class="code-fold">
+            <summary>看程式碼：workingSet() / wsControl()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="WS(t)"><div class="code-head">workingSet()：計算 WS(t) 與 WSS</div><pre class="code">/* WS(t)：從第 t 次參考（0 起算）往回看 delta 次，含第 t 次本身；
+   用到的不同頁由小到大放進 ws[]，回傳 WSS */
+int workingSet(const int ref[], int t, int delta, int ws[]) {
+  int seen[MAXPG] = {0}, wss = 0;
+  int from = t - delta + 1;
+  if (from &lt; 0) from = 0;                   /* 剛開始時視窗還沒滿 */
+  for (int k = from; k &lt;= t; k++) seen[ref[k]] = 1;
+  for (int p = 0; p &lt; MAXPG; p++)
+    if (seen[p]) ws[wss++] = p;
+  return wss;
+}</pre></div>
+              <div class="code-block" data-tab="D &gt; m 時暫停"><div class="code-head">wsControl()：D = ΣWSS，超過 m 就暫停行程</div><pre class="code">/* working-set 控制：總需求 D = ΣWSS；D &gt; m 就從最後一個（優先權最低）開始暫停，
+   直到 D ≤ m。active[i] = 1 表示繼續執行；回傳還在執行的行程數 */
+int wsControl(const int wss[], int n, int m, int active[]) {
+  int D = 0, run = n;
+  for (int i = 0; i &lt; n; i++) { active[i] = 1; D += wss[i]; }
+  while (D &gt; m &amp;&amp; run &gt; 0) {
+    run--;
+    active[run] = 0;                        /* suspend：換出它的頁，frame 還給系統 */
+    D -= wss[run];
+  }
+  return run;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz-ws">
+        <h2>動手操作：Working Set 與 Thrashing 判斷</h2>
+        <div class="panel prose">
+          <p>輸入參考串列（最多 24 個 0～99 的頁號）和 Δ（1～12），按「執行 working set」：視窗一格一格往右移，上方標出視窗內的參考（藍）和目前這次（橘），中間列出 WS(t) 和 WSS，下方逐點畫出 WSS 隨時間的曲線，說明列寫出哪些頁進入、哪些頁移出 working set。</p>
+          <p>「判斷 thrashing」用另一組輸入：各行程的 WSS（最多 8 個）和 frame 總數 m。動畫把 WSS 逐個疊起來算 D，和 m 比較；D &gt; m 時從編號最後的行程（假設優先權最低）開始暫停，直到 D ≤ m。可以試試：</p>
+          <ul>
+            <li>「例：換 locality」：WSS 在 t12 衝到 5，之後穩定在 2。把 Δ 改成 3 再跑，最大值變成 3，曲線也更常上下跳。</li>
+            <li>「例：Δ 太小」：1 2 3 循環、Δ = 2，WSS 一直是 2，但這個迴圈其實需要 3 頁：只給 2 個 frame 的話，LRU 下每次都 fault。</li>
+            <li>「例：D &gt; m」：5 + 7 + 4 + 6 = 22 &gt; 20，暫停 P4 後 D = 16。「例：D ≤ m」：9 ≤ 12，不用暫停，還剩 3 個 frame。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="thrashing-ws"></div>
+      </section>
+
+      <section id="pff">
+        <h2>Page-Fault Frequency：直接看 fault 率</h2>
+        <div class="panel prose">
+          <p>working set 是間接的：先估 locality，再推需要幾個 frame。thrashing 的症狀其實就是 <b>page-fault 率太高</b>，所以 <span class="term">Page-Fault Frequency<small>（PFF，分頁錯誤頻率）</small></span>直接控制 fault 率：</p>
+          <ul>
+            <li>為每個行程量測 fault 率，設定<b>上限</b>和<b>下限</b>。</li>
+            <li>fault 率<b>超過上限</b>：frame 不夠，<b>多給</b>它 frame。</li>
+            <li>fault 率<b>低於下限</b>：frame 太多，<b>收回</b>一些給別人。</li>
+            <li>要多給卻沒有空的 frame 時，就挑一個行程<b>暫停</b>，把它的 frame 分出來（和 working set 一樣是降低 multiprogramming 程度）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="thrashing-pff"></div>
+            <figcaption><b>圖 5</b>：fault 率隨 frame 數增加而下降。PFF 把每個行程維持在上下限（虛線）之間：曲線在上限以上就加 frame，在下限以下就減 frame。</figcaption>
+          </figure>
+          <p>例如上限 8%、下限 2%，行程現在有 10 個 frame：量到 12% → 11 個；量到 1% → 9 個；量到 5% → 維持 10 個。</p>
+          <p>PFF 和 working set 是相關的：行程換 locality 時，fault 率會先衝高（新 locality 的頁還沒進來），PFF 就多給 frame；進入新 locality 穩定後 fault 率下降，再把多的收回。這和 working set 在轉換期間 WSS 暫時變大是同一件事，從不同角度觀察。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pffAdjust()（依 fault 率調整 frame 數）</summary>
+            <div class="code-block">
+              <div class="code-head">pffAdjust()：超過上限多給、低於下限收回</div>
+              <pre class="code">/* Page-fault frequency：fault rate 超過上限多給 1 個 frame，低於下限收回 1 個 */
+int pffAdjust(double rate, int frames, double lower, double upper) {
+  if (rate &gt; upper) return frames + 1;      /* fault 太多：frame 不夠（沒有空的就暫停某行程） */
+  if (rate &lt; lower &amp;&amp; frames &gt; 1) return frames - 1;   /* fault 太少：frame 給太多了 */
+  return frames;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compression">
+        <h2>Memory Compression：不換出，改壓縮</h2>
+        <div class="panel prose">
+          <p>frame 不夠時，除了把頁換出到磁碟，還可以用 <span class="term">Memory Compression<small>（記憶體壓縮）</small></span>：從要釋放的頁裡挑幾個，<b>壓縮</b>後放進同一個 frame，騰出其他 frame。之後再用到被壓縮的頁時，在記憶體裡解壓縮就好，不必讀磁碟。</p>
+          <ul>
+            <li>例如 3 個頁壓縮後放進 1 個 frame，就空出 2 個 frame；壓縮率約 2:1～3:1 的演算法（速度比壓縮率重要）。</li>
+            <li><b>手機特別依賴它</b>：Android 和 iOS 通常不做 swap（flash 寫入次數有限、空間也小），記憶體不夠時先壓縮，再不夠才終止背景程式。Windows 10 以後與 macOS 也預設使用。</li>
+            <li>為什麼划算：壓縮、解壓縮在 CPU 上做，雖然要花時間，但比一次磁碟（甚至 SSD）I/O 快得多。</li>
+          </ul>
+          <p>虛擬機器的記憶體不夠分時，VMM 也有類似「先在記憶體內想辦法」的手段（ballooning、page sharing），見 <a href="../overview/os-structures.html#vm-memory-io">VM 的記憶體與 I/O</a>。</p>
+        </div>
+      </section>
+
+      <section id="other-considerations">
+        <h2>其他考量：Prepaging、Page Size、TLB Reach</h2>
+        <div class="panel prose">
+          <h3>Prepaging：預先載入</h3>
+          <p>pure demand paging 剛開始執行（或被暫停的行程換回來）時，會一口氣發生大量 fault，把 locality 一頁一頁載進來。<span class="term">Prepaging<small>（預先分頁）</small></span>是一次把可能會用到的頁先載入，例如換回被暫停的行程時，把它暫停前的整個 working set 一起載入。</p>
+          <p>划不划算看「載入的頁有多少真的被用到」：預先載入 s 頁，其中比例 α 會被用到。</p>
+          <ul>
+            <li>省下 s × α 次 page fault。</li>
+            <li>白白載入 s × (1 − α) 頁。</li>
+          </ul>
+          <p>α 接近 0 時虧本，接近 1 時划算。如果一次 page fault 的成本是 F、預先載入一頁的成本是 c（批次循序 I/O，c 通常遠小於 F），那麼 α &gt; c / F 時 prepaging 才划算。例如 F = 8 ms、c = 1 ms，α 只要超過 0.125 就值得。</p>
+          <h3>Page Size 的取捨</h3>
+          <p>頁大小影響內部碎片、頁表大小、I/O 效率和 fault 次數，完整的取捨表在 <a href="../main-memory/paging.html#page-size">內部碎片與頁大小的取捨</a>。和本頁有關的兩點：大頁讓同樣的 locality 需要的頁變少（fault 少、I/O 一次搬得多划算）；小頁的<b>解析度</b>較好，只載入真正用到的部分，記憶體裡的「有用資料」比例較高。趨勢是頁越來越大，因為 CPU 和記憶體容量進步得比磁碟快，page fault 越來越貴。</p>
+          <h3>TLB Reach</h3>
+          <p><span class="term">TLB Reach<small>（TLB 涵蓋範圍）</small></span>是 TLB 全部命中時能存取的記憶體量：</p>
+          <pre class="formula">TLB reach = TLB entry 數 × 頁大小</pre>
+          <p>例如 64 個 entry、頁 4 KB：64 × 4 KB = 256 KB。行程的 working set 如果有 8 MB，TLB 只罩得住 1/32，大部分存取都要查頁表。理想上 TLB reach 要能涵蓋 working set。方法有兩個：</p>
+          <ul>
+            <li><b>加大 TLB</b>：但 TLB 是昂貴又耗電的關聯式記憶體，不能無限加大。</li>
+            <li><b>用更大的頁</b>：同樣 64 個 entry 改用 2 MB 的 huge page，reach 變成 128 MB，是原本的 512 倍。代價是內部碎片變大。所以現代處理器支援<b>多種頁大小</b>（x86-64 的 4 KB／2 MB／1 GB），只在大陣列、資料庫這種需要的地方用大頁。</li>
+          </ul>
+          <p>注意 TLB reach 影響的是<b>位址轉換</b>要不要查頁表，不是 page fault：頁在不在記憶體由 frame 數決定。</p>
+          <h3>Kernel 的記憶體</h3>
+          <p>kernel 自己的記憶體通常不走這套分頁配置：它常需要大小不一的小物件，有些還要實體連續（給 DMA 用），所以從另一個 free-memory pool 用 buddy system 和 slab 配置，見 <a href="../main-memory/contiguous-allocation.html#buddy-slab">Kernel 的記憶體配置：Buddy System 與 Slab</a>。</p>
+        </div>
+      </section>
+
+      <section id="program-structure">
+        <h2>程式結構對 Page Fault 的影響</h2>
+        <div class="panel prose">
+          <p>demand paging 對使用者是透明的，但程式的存取順序會大大影響 fault 數。最經典的是二維陣列的走訪順序，基本例子（一列剛好一頁、只有 1 個 frame）在 <a href="demand-paging.html#locality">區域性與程式寫法</a>。考題常把條件變複雜，這裡整理通用的算法。</p>
+          <h3>通用步驟</h3>
+          <ol>
+            <li>先算版面：一頁放幾個元素（頁大小 ÷ 元素大小）、一列幾 bytes（行數 × 元素大小），得出「一列佔幾頁」或「一頁放幾列」，以及整個陣列共幾頁。C 是 <b>row-major</b>：同一列的元素連續存放。</li>
+            <li><b>逐列走</b>（內層迴圈改最後一個索引）：照記憶體順序，每頁只在第一次碰到時 fault，總數 = <b>陣列的頁數</b>（只要有 1 個 frame 給陣列就成立）。</li>
+            <li><b>逐行走</b>（內層迴圈改第一個索引）：算內層迴圈一圈會碰到幾個不同的頁，記為 k。
+              <ul>
+                <li>frame 數 ≥ k：一圈的頁都留得住，下一圈回來還在，總數同樣 = 陣列頁數。</li>
+                <li>frame 數 &lt; k（LRU 或 FIFO）：每圈都依同樣順序循環碰這 k 頁，回頭要用的頁一定是最久以前用的，剛好被換掉，所以<b>每換一頁就 fault 一次</b>：總數 = 行數 × k（一圈內連續落在同一頁的幾次存取只算一次）。</li>
+              </ul>
+            </li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>陣列</th><th>元素／頁</th><th>版面</th><th>frame</th><th>逐列</th><th>逐行</th></tr></thead>
+              <tbody>
+                <tr><td>256 × 256</td><td>2 B／512 B</td><td>一列 = 1 頁，共 256 頁；逐行一圈碰 256 頁</td><td>128</td><td>256</td><td>256 × 256 = 65,536</td></tr>
+                <tr><td>64 × 64</td><td>4 B／512 B</td><td>一頁放 2 列，共 32 頁；逐行一圈碰 32 頁</td><td>4</td><td>32</td><td>64 × 32 = 2,048</td></tr>
+                <tr><td>64 × 64</td><td>4 B／512 B</td><td>同上</td><td>32</td><td>32</td><td>32（frame 夠放一圈）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第二列要小心：一頁放 2 列時，逐行走的 A[0][j] 和 A[1][j] 在同一頁，連續兩次存取只 fault 一次，所以是 64 × 32 而不是 64 × 64。</p>
+          <h3>資料結構和語言的影響</h3>
+          <ul>
+            <li><b>Stack</b> 永遠只存取頂端，locality 很好；<b>hash table</b> 刻意把資料打散，locality 很差。</li>
+            <li>指標很多的結構（鏈結串列、樹）節點散在各處，容易碰到很多頁。</li>
+            <li>compiler 和 loader 也能幫忙：把程式碼和唯讀資料分開（唯讀頁不必寫回），把互相呼叫的函式放在同一頁，避免程式碼跨頁。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：arrayFaults()（模擬走訪整個陣列的 fault 數）</summary>
+            <div class="code-block">
+              <div class="code-head">lruAccess() / arrayFaults()：LRU 下逐列或逐行走訪</div>
+              <pre class="code">/* LRU 存取一頁：命中更新時間；沒命中就放進空 frame 或換掉最久沒用的。fault 回傳 1 */
+int lruAccess(long frame[], long last[], int *used, int n, long page, long now) {
+  for (int i = 0; i &lt; *used; i++)
+    if (frame[i] == page) { last[i] = now; return 0; }
+  int v = 0;
+  if (*used &lt; n) v = (*used)++;
+  else
+    for (int i = 1; i &lt; n; i++)
+      if (last[i] &lt; last[v]) v = i;         /* 最久沒用的 */
+  frame[v] = page;
+  last[v] = now;
+  return 1;
+}
+
+/* A[rows][cols] 以 row-major 存放、從頁的開頭開始，每個元素 elem bytes。
+   用 frames 個 frame（LRU）把整個陣列走一遍，rowMajor = 1 逐列、0 逐行，回傳 fault 數 */
+long arrayFaults(int rows, int cols, int elem, int pageSize, int frames, int rowMajor) {
+  long frame[MAXF], last[MAXF], faults = 0, now = 0;
+  int used = 0;
+  int outer = rowMajor ? rows : cols, inner = rowMajor ? cols : rows;
+  for (int x = 0; x &lt; outer; x++)
+    for (int y = 0; y &lt; inner; y++) {
+      int i = rowMajor ? x : y, j = rowMajor ? y : x;
+      long page = ((long)i * cols + j) * elem / pageSize;   /* A[i][j] 在第幾頁 */
+      faults += lruAccess(frame, last, &amp;used, frames, page, now++);
+    }
+  return faults;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz-array">
+        <h2>動手操作：陣列走訪的 Page Fault</h2>
+        <div class="panel prose">
+          <p>輸入陣列的列數、行數（1～1024）、元素大小、頁大小（要是元素大小的倍數）和 frame 數，按「逐列 row-major」或「逐行 column-major」。左邊畫出陣列左上角 8 × 8 格、格子裡寫的是<b>這個元素在第幾頁</b>，右邊是 frame（LRU）。前 10 次存取逐步顯示命中或 fault、換掉誰，之後每走完外層一圈顯示一次這圈的 fault 數，最後統計總數並和另一種順序比較。「兩種對照」直接把兩種順序的結果並排。可以試試：</p>
+          <ul>
+            <li>「例：一列一頁」：256 × 256、2 B、512 B、128 個 frame。逐行每圈 fault 256 次，共 65,536 次；逐列只有 256 次。</li>
+            <li>「例：一頁兩列」：格子裡每兩列頁號相同，逐行時 A[0][j] fault、A[1][j] 命中，共 2,048 次。</li>
+            <li>「例：frame 夠多」：同一個陣列給 32 個 frame，兩種順序都是 32 次。把 frame 改成 31 再按逐行，馬上變回 2,048 次。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="thrashing-array"></div>
+      </section>
+
+      <section id="io-interlock">
+        <h2>I/O Interlock 與 Page Locking</h2>
+        <div class="panel prose">
+          <p>有時候頁<b>不能被換出</b>。典型情況是 I/O：行程發出讀檔請求，要 I/O 裝置（DMA）把資料直接寫進它的 buffer，然後行程進入等待。這時如果 global replacement 把那個 buffer 所在的頁換給別的行程用，等 I/O 完成時，裝置會把資料寫進<b>已經屬於別人的 frame</b>。</p>
+          <p>兩種解法：</p>
+          <ul>
+            <li><b>只對 kernel 記憶體做 I/O</b>：資料先在 kernel 的 buffer 和裝置之間傳，再複製到使用者的 buffer。安全，但多一次複製。</li>
+            <li><b>Page locking</b>：每個 frame 有一個 <span class="term">Lock Bit<small>（鎖定位元）</small></span>，被鎖住（pinned）的頁不能被選為 victim。I/O 開始前把 buffer 的頁鎖住，完成後解鎖。</li>
+          </ul>
+          <p>lock bit 的其他用途：</p>
+          <ul>
+            <li>kernel 本身大部分的頁會鎖在記憶體裡（例如處理 page fault 的程式碼不能自己被換出）。</li>
+            <li>低優先權的行程好不容易 fault 載入一頁，還沒用到就被高優先權的行程換掉，等於白做。可以把<b>剛載入的頁鎖住，直到它被用過一次</b>。</li>
+            <li>資料庫等程式自己管理記憶體，可以要求鎖住某些頁（例如 <code>mlock()</code>）。</li>
+          </ul>
+          <p>風險是鎖了忘記解：頁一直不能用，可用的 frame 越來越少。所以 OS 通常把 lock 當成「提示」，可以忽略，或限制一個行程能鎖多少頁。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>thrashing 的定義、成因與惡性循環</td><td>很常考</td><td>定義：paging 的時間比執行多；成因：frame 少於 locality；循環：fault ↑ → CPU 使用率 ↓ → 排程器加行程 → 更糟</td><td><a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-ncu-111-hardware-19">例題</a> <a class="q-link" href="#q-nycu-115-hardware-5">例題</a> <a class="q-link" href="#q-ncku-111-hardware-4-f-to-h">例題</a> <a class="q-link" href="#q-os-thrashing-01">例題</a></td></tr>
+                <tr><td>working-set 防 thrashing：D 與 m 比較</td><td>很常考</td><td>D = Σ WSS<sub>i</sub>；D &gt; m 時暫停（suspend）一個行程，D 夠小才加入新行程；題目用別的符號（如 d）代表可用空間時照代</td><td><a class="q-link" href="#q-nsysu-112-software-6-b">例題</a> <a class="q-link" href="#q-ncku-111-hardware-4-f-to-h">例題</a> <a class="q-link" href="#q-nycu-115-hardware-5">例題</a> <a class="q-link" href="#q-ntu-115-hardware-3">例題</a> <a class="q-link" href="#q-os-thrashing-10">例題</a></td></tr>
+                <tr><td>算 WS(t)、WSS、最大 WSS</td><td>常考</td><td>位址先換頁號；視窗含目前這次、往回看 Δ 次；重複的頁只算一次；前面不滿 Δ 次就從頭算</td><td><a class="q-link" href="#q-ntu-114-hardware-5">例題</a> <a class="q-link" href="#q-os-thrashing-05">例題</a></td></tr>
+                <tr><td>local vs global 與 thrashing</td><td>常考</td><td>local 限制擴散、效能可預測，但不能根治；global throughput 高但會擴散；「global 可以限制 thrashing」「local 可以完全解決」都錯</td><td><a class="q-link" href="#q-nycu-110-hardware-2">例題</a> <a class="q-link" href="#q-ncu-111-hardware-19">例題</a> <a class="q-link" href="#q-ntu-115-hardware-3">例題</a> <a class="q-link" href="#q-os-thrashing-13">例題</a></td></tr>
+                <tr><td>二維陣列走訪的 fault 數</td><td>常考</td><td>算一頁幾個元素、一列幾頁（或一頁幾列）；逐列 = 頁數；逐行看一圈碰 k 頁，frame &lt; k 時 = 行數 × k</td><td><a class="q-link" href="#q-nycu-113-hardware-23-24">例題</a> <a class="q-link" href="#q-nsysu-110-software-5">例題</a> <a class="q-link" href="#q-os-thrashing-07">例題</a> <a class="q-link" href="#q-os-thrashing-12">例題</a></td></tr>
+                <tr><td>Equal／proportional allocation 計算</td><td>偶爾</td><td>a<sub>i</sub> = s<sub>i</sub> / S × m；取整方式寫清楚；不能低於最少 frame 數，不夠的從大的行程扣</td><td><a class="q-link" href="#q-os-thrashing-02">例題</a> <a class="q-link" href="#q-os-thrashing-11">例題</a></td></tr>
+                <tr><td>最少 frame 數</td><td>偶爾</td><td>指令頁數 + 每個運算元（直接 1 頁、間接 2 頁）；跨頁要多算（詳見 <a href="demand-paging.html#restart">demand paging</a>）</td><td><a class="q-link" href="#q-os-thrashing-11">例題</a></td></tr>
+                <tr><td>Δ 的大小、PFF 調整</td><td>偶爾</td><td>Δ 太小低估、太大高估；PFF 超過上限加 frame、低於下限減 frame，沒 frame 可加就暫停行程</td><td><a class="q-link" href="#q-os-thrashing-03">例題</a> <a class="q-link" href="#q-os-thrashing-06">例題</a></td></tr>
+                <tr><td>TLB reach、page size、prepaging</td><td>偶爾</td><td>reach = entry 數 × 頁大小；大頁擴大 reach 但碎片多；prepaging 划算條件 α &gt; c / F</td><td><a class="q-link" href="#q-os-thrashing-08">例題</a> <a class="q-link" href="#q-os-thrashing-09">例題</a></td></tr>
+                <tr><td>I/O interlock、lock bit</td><td>偶爾</td><td>DMA 的 buffer 頁要鎖住或改用 kernel buffer；剛載入的頁可以鎖到用過一次</td><td><a class="q-link" href="#q-os-thrashing-04">例題</a></td></tr>
+                <tr><td>分層記憶體的 migration thrashing</td><td>偶爾</td><td>頁在快慢兩層之間來回搬（ping-pong）：用取樣的 accessed bit、升降級不同門檻（hysteresis）、最短停留時間</td><td><a class="q-link" href="#q-ncku-115-hardware-8">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> thrashing 是執行的時間比 paging 多</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 說反了：是花在 paging 的時間比執行還多</span> <a class="q-link" href="#q-ncu-111-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 local replacement 就能完全解決 thrashing</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> local 只能把 thrashing 限制在單一行程；它自己還是在 thrashing，paging device 的佇列也拖慢別人</span> <a class="q-link" href="#q-ncu-111-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 global replacement 可以限制 thrashing 的影響</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> global 讓 thrashing 的行程去搶別人的 frame，反而擴散；限制影響要用 local</span> <a class="q-link" href="#q-nycu-110-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> CPU 使用率低，就該加入更多行程</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> thrashing 時 CPU 低是因為大家在等換頁，加行程會更糟；要減少行程</span> <a class="q-link" href="#q-nycu-115-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> D = ΣWSS 小於 m 時要暫停行程</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> D &gt; m（需求超過可用 frame）才暫停；D 夠小反而可以多加行程</span> <a class="q-link" href="#q-ncku-111-hardware-4-f-to-h">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 算 WS(t) 時視窗不含目前這次、或把重複的頁算好幾次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 視窗是含 t 在內往回 Δ 次參考，WSS 是其中<b>不同頁</b>的個數</span> <a class="q-link" href="#q-ntu-114-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Δ 越大越準，所以越大越好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Δ 太大會把好幾個 locality 算在一起，高估需求、浪費 frame；太小則裝不下 locality</span> <a class="q-link" href="#q-os-thrashing-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> working-set model 需要特殊的 MMU 硬體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用 reference bit 加計時器中斷就能近似</span> <a class="q-link" href="#q-os-thrashing-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 逐行走訪時，加幾個 frame 就能減少 fault</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> frame 少於一圈要碰的頁數時，LRU／FIFO 下每換一頁都 fault；要 frame ≥ 那個頁數才會改善</span> <a class="q-link" href="#q-os-thrashing-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一頁放兩列時，逐行走訪每次存取都 fault</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 同一頁的相鄰兩列連續存取只 fault 一次，總數是行數 × 一圈碰到的頁數</span> <a class="q-link" href="#q-os-thrashing-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> proportional allocation 直接四捨五入就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 四捨五入的總和可能不等於 m；還要檢查每個行程不少於最少 frame 數</span> <a class="q-link" href="#q-os-thrashing-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> TLB reach 變大，page fault 就會變少</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> TLB reach 影響位址轉換要不要查頁表；page fault 看頁在不在記憶體，由 frame 數決定</span> <a class="q-link" href="#q-os-thrashing-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 頁在快慢記憶體之間，一被存取就搬到快的那層最好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一碰就搬會來回 ping-pong（migration thrashing）；要用 hysteresis 與最短停留時間</span> <a class="q-link" href="#q-ncku-115-hardware-8">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="thrashing"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2a855fef"></script>
+  <script src="../../../assets/js/viz-core.js?v=2a855fef"></script>
+  <script src="../../../assets/js/viz/operating-systems/thrashing.js?v=2a855fef"></script>
+</body>
+</html>

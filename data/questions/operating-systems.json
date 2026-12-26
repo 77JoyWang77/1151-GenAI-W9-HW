@@ -9223,7 +9223,8 @@
       "id": "nsysu-110-software-5",
       "topics": [
         "page-replacement",
-        "demand-paging"
+        "demand-paging",
+        "thrashing"
       ],
       "level": "exam",
       "type": "計算",
@@ -11979,6 +11980,213 @@
       "question": "x86-64 的 guest OS 用 4 層頁表，host 端的 nested page table（EPT）也是 4 層，假設沒有任何 page-walk 快取。<br>(1) TLB miss 時，把 guest 虛擬位址翻成 host 實體位址，最多要幾次記憶體存取？沒有虛擬化時是幾次？<br>(2) 若 host 改用 2 MB 大頁，EPT 只剩 3 層，答案變成多少？<br>(3) 假設 TLB 命中率 98%，每次記憶體存取 100 ns，TLB 查詢時間不計。比較沒有虛擬化（4 層）與 (1) 的情況下，一次資料存取的有效存取時間。",
       "answer": "(1) 24 次；沒有虛擬化 4 次　(2) 19 次　(3) 沒有虛擬化 108 ns，虛擬化 148 ns",
       "explanation": "<p><b>(1)</b> guest 頁表裡存的位址是 guest 實體位址，硬體不能直接讀。guest 走 4 層，每讀一層之前要先走 EPT 4 層把那張表的位址翻成 host 實體位址，再讀那一層 1 次，共 4 × (4 + 1) = 20 次；最後得到資料的 guest 實體位址，還要再走 EPT 4 次，合計 <b>24 次</b> = (4 + 1)(4 + 1) − 1。沒有虛擬化時只要走 4 層，是 4 次，虛擬化後是 6 倍。</p><p><b>(2)</b> 4 × (3 + 1) + 3 = <b>19 次</b>，大頁讓 host 每次少走一層。</p><p><b>(3)</b> 沒有虛擬化：0.98 × 100 + 0.02 × (4 + 1) × 100 = 98 + 10 = <b>108 ns</b>（miss 時走表 4 次再讀資料 1 次）。虛擬化：0.98 × 100 + 0.02 × (24 + 1) × 100 = 98 + 50 = <b>148 ns</b>，慢了約 37%。所以虛擬化環境特別依賴 TLB 命中率與 huge page。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-thrashing-01",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統的 CPU 使用率突然從 80% 掉到 10%，同時 paging device 的佇列很長、page fault 率很高。如果長期排程器只依 CPU 使用率決定要不要多載入行程，接下來最可能發生什麼？",
+      "choices": [
+        "(A) 載入更多行程，CPU 使用率回升",
+        "(B) 載入更多行程，每個行程分到的 frame 更少，page fault 更多，CPU 使用率更低",
+        "(C) 暫停一些行程，page fault 減少",
+        "(D) 沒有影響，因為 page fault 只和替換演算法有關"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>這是 <b>thrashing</b> 的典型症狀：行程分到的 frame 不夠放目前的 locality，一直 page fault，大家都在等 paging device，ready queue 空了，CPU 使用率才會下降。</p><p>只看 CPU 使用率的排程器會誤以為「行程不夠多」，於是加入更多行程。新行程也要 frame，每個行程分到的更少、fault 更多，CPU 使用率掉得更低，形成惡性循環 → (B)。</p><p>(A) 是排程器的期待，但不會發生；(C) 才是正確的處理方式（降低 multiprogramming 程度），但只看 CPU 使用率的排程器不會這麼做；(D) 錯：frame 數不夠時，換哪個演算法都救不了。</p>"
+    },
+    {
+      "id": "os-thrashing-02",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "basic",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統有 m = 50 個 frame 可以分給 3 個行程，行程大小分別是 P1 = 20 頁、P2 = 45 頁、P3 = 85 頁。<br>(1) 用 equal allocation，每個行程分幾個？剩幾個？<br>(2) 用 proportional allocation（先無條件捨去，剩下的依小數部分由大到小各補 1 個），每個行程分幾個？",
+      "answer": "(1) 各 16 個，剩 2 個　(2) P1 = 7、P2 = 15、P3 = 28",
+      "explanation": "<p>(1) ⌊50 / 3⌋ = 16，16 × 3 = 48，剩 50 − 48 = <b>2</b> 個留在 free-frame pool。</p><p>(2) S = 20 + 45 + 85 = 150。</p><ul><li>P1：20 / 150 × 50 = 6.67 → 捨去 6</li><li>P2：45 / 150 × 50 = 15.00 → 15</li><li>P3：85 / 150 × 50 = 28.33 → 捨去 28</li></ul><p>捨去後總和 49，還剩 1 個。小數部分 P1 的 .67 最大，補給 P1 → <b>7、15、28</b>，總和剛好 50（已用程式驗算）。</p><p>比較：equal 讓 20 頁的 P1 拿 16 個（用不完），85 頁的 P3 也只拿 16 個；proportional 依大小分，P3 拿到 28 個。</p>"
+    },
+    {
+      "id": "os-thrashing-03",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 working-set model 的視窗大小 Δ，下列何者正確？",
+      "choices": [
+        "(A) Δ 越大越好，因為能看到越多歷史",
+        "(B) Δ 太小時，working set 裝不下整個 locality，會低估行程需要的 frame 數",
+        "(C) Δ 太大時，WSS 會變小，可以同時執行更多行程",
+        "(D) Δ 的單位是毫秒，所以和 CPU 速度無關"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>(B) 對：Δ 太小，視窗只涵蓋 locality 的一部分，算出來的 WSS 比實際需要的小，給的 frame 不夠，行程還是一直 fault。例如迴圈輪流用 1、2、3 三頁，Δ = 2 時 WSS 永遠是 2，只給 2 個 frame 的話 LRU 下每次都 fault。</p><p>(A)(C) 錯：Δ 太大會把好幾個 locality 算在一起，WSS 變<b>大</b>、高估需求，浪費 frame，能同時執行的行程反而變少；Δ = ∞ 時 working set 就是行程用過的所有頁。</p><p>(D) 錯：Δ 是「最近幾次記憶體參考」，單位是參考次數；實作時才用計時器中斷來近似。</p>"
+    },
+    {
+      "id": "os-thrashing-04",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "行程發出讀檔請求，讓 DMA 把資料直接寫進它的使用者 buffer，然後進入等待。系統使用 global replacement。為什麼需要 lock bit（或其他 I/O interlock 機制）？",
+      "choices": [
+        "(A) 防止兩個行程同時讀同一個檔案",
+        "(B) 防止 buffer 所在的頁在 I/O 完成前被換給別的行程，DMA 把資料寫進別人的 frame",
+        "(C) 讓 buffer 的頁一定在 TLB 裡，加快位址轉換",
+        "(D) 防止行程在等待時被 context switch"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>行程在等 I/O 時不會用到 buffer，它的頁看起來「最近沒用」，global replacement 可能挑它當 victim，把 frame 給別的行程。但 DMA 還記得原本的實體位址，I/O 完成時會把資料寫進那個 frame，等於寫進別人的記憶體 → (B)。</p><p>解法：I/O 開始前把 buffer 的頁<b>鎖住</b>（lock bit = 1，不能被選為 victim），完成後解鎖；或只在 kernel 的 buffer 和裝置之間做 I/O，再複製到使用者空間。</p><p>(A) 是檔案鎖的問題；(C) TLB 和 lock bit 無關；(D) 等待 I/O 的行程本來就會被換下 CPU。</p>"
+    },
+    {
+      "id": "os-thrashing-05",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "行程的參考串列（頁號）如下，時間從 t1 開始：<br><code>1 2 1 5 7 7 7 7 5 1 3 4 4 4 3 4 3 4 4 4</code><br>working-set 視窗 Δ = 5（含目前這次參考，前面不滿 5 次時從 t1 算起）。<br>(1) WS(t10) 與 WS(t16)？<br>(2) 整段中 WSS 的最大值是多少？發生在哪個時間？為什麼會在那時候最大？<br>(3) 若 Δ 改成 3，WSS 的最大值變成多少？",
+      "answer": "(1) WS(t10) = {1, 5, 7}、WS(t16) = {3, 4}　(2) 5，在 t12　(3) 3",
+      "explanation": "<p>(1) t10 的視窗是 t6～t10 = 7 7 7 5 1，不同的頁 {1, 5, 7}，WSS = 3。t16 的視窗是 t12～t16 = 4 4 4 3 4，WS = {3, 4}，WSS = 2。</p><p>(2) 各時間的 WSS（Δ = 5）：1 2 2 3 4 4 3 2 2 3 4 <b>5</b> 4 3 2 2 2 2 2 2。最大值 <b>5</b> 在 <b>t12</b>，視窗 t8～t12 = 7 5 1 3 4 五個都不同。這時程式正從舊的 locality {1, 5, 7} 換到新的 {3, 4}：新頁已經進來，舊頁還沒離開視窗，所以 WSS 暫時衝高，之後穩定在 2。</p><p>(3) Δ = 3 時各時間的 WSS：1 2 2 3 3 2 1 1 2 3 3 3 2 1 2 2 2 2 2 1，最大值 <b>3</b>。視窗小，算出的需求也小；但 Δ 太小會低估 locality。</p><p>以上都已用程式逐點計算確認。常見錯誤：視窗沒有包含目前這次參考，或把視窗內重複的頁算好幾次。</p>"
+    },
+    {
+      "id": "os-thrashing-06",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統用 page-fault frequency（PFF）控制某行程的 frame 數：fault 率超過上限 8% 就多給 1 個 frame，低於下限 2% 就收回 1 個，介於兩者之間不變。行程一開始有 8 個 frame，接下來六個量測區間的 fault 率依序是：10%、9%、5%、1%、0.5%、12%。<br>(1) 每個區間結束後 frame 數各是多少？<br>(2) 如果在第一個區間結束時系統已經沒有空的 frame，PFF 會怎麼做？",
+      "answer": "(1) 9、10、10、9、8、9　(2) 暫停（suspend）某個行程，把它的 frame 拿來分配",
+      "explanation": "<p>(1) 逐區間：</p><div class=\"table-scroll\"><table><tr><th>區間</th><th>fault 率</th><th>判斷</th><th>frame 數</th></tr><tr><td>1</td><td>10%</td><td>&gt; 8%，加 1</td><td>9</td></tr><tr><td>2</td><td>9%</td><td>&gt; 8%，加 1</td><td>10</td></tr><tr><td>3</td><td>5%</td><td>介於 2%～8%，不變</td><td>10</td></tr><tr><td>4</td><td>1%</td><td>&lt; 2%，減 1</td><td>9</td></tr><tr><td>5</td><td>0.5%</td><td>&lt; 2%，減 1</td><td>8</td></tr><tr><td>6</td><td>12%</td><td>&gt; 8%，加 1</td><td>9</td></tr></table></div><p>區間 1、2 和 6 的 fault 率衝高，通常是行程正在換 locality；區間 4、5 很低，表示 frame 給太多了，收回給別人用。</p><p>(2) 要多給 frame 卻沒有空的：PFF 會<b>挑一個行程暫停</b>，把它的 frame 釋出，分給 fault 率高的行程。這和 working-set model 在 D &gt; m 時暫停行程是同一個想法：降低 multiprogramming 程度來避免 thrashing。</p>"
+    },
+    {
+      "id": "os-thrashing-07",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "頁大小 512 bytes，<code>int</code> 佔 4 bytes。陣列 <code>int A[64][64];</code> 以 row-major 存放，起點對齊頁的開頭。行程有 4 個 frame 可以放這個陣列（程式碼和迴圈變數另外放），使用 LRU，一開始陣列的頁都不在記憶體。<br>程式 1：<code>for (i = 0; i &lt; 64; i++) for (j = 0; j &lt; 64; j++) A[i][j] = 0;</code><br>程式 2：<code>for (j = 0; j &lt; 64; j++) for (i = 0; i &lt; 64; i++) A[i][j] = 0;</code><br>(1) 兩個程式各發生幾次 page fault？(2) 程式 2 至少要幾個 frame，fault 數才會和程式 1 一樣？",
+      "answer": "(1) 程式 1：32 次；程式 2：2,048 次　(2) 32 個",
+      "explanation": "<p>版面：一頁放 512 / 4 = 128 個 int，一列 64 個 int = 256 bytes，所以<b>一頁放 2 列</b>（A[0] 和 A[1] 在第 0 頁、A[2] 和 A[3] 在第 1 頁……），整個陣列 64 × 64 × 4 / 512 = 32 頁。</p><p>(1) 程式 1 照記憶體順序走，每頁只在第一次碰到時 fault：<b>32</b> 次。</p><p>程式 2 內層改 i：A[0][j]、A[1][j] 在第 0 頁，A[2][j]、A[3][j] 在第 1 頁……一圈依序碰 32 個頁，每頁連續兩次存取（第二次命中）。只有 4 個 frame，下一圈回到第 0 頁時它早被 LRU 換掉了，所以每圈 32 次 fault，共 64 × 32 = <b>2,048</b> 次。</p><p>(2) 要讓第 0 頁撐到下一圈還在，frame 必須放得下一圈碰到的全部 <b>32</b> 頁（等於整個陣列）；31 個就又變回 2,048 次（已用程式模擬確認）。</p><p>常見錯誤：以為逐行走每次存取都 fault 而算成 64 × 64 = 4,096，忽略了一頁放兩列時相鄰兩列在同一頁。</p>"
+    },
+    {
+      "id": "os-thrashing-08",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某處理器的 TLB 有 64 個 entry。<br>(1) 頁大小 4 KB 時，TLB reach 是多少？<br>(2) 某行程經常存取的資料約 8 MB，TLB 能涵蓋其中多少比例？<br>(3) 改用 2 MB 的 huge page，TLB reach 變成多少？這樣做會讓 page fault 變少嗎？",
+      "answer": "(1) 256 KB　(2) 1/32（約 3.1%）　(3) 128 MB；TLB miss 會減少，但 page fault 不一定變少",
+      "explanation": "<p>(1) TLB reach = entry 數 × 頁大小 = 64 × 4 KB = <b>256 KB</b>。</p><p>(2) 256 KB / 8 MB = 256 / 8192 = <b>1/32</b>：TLB 只罩得住 working set 的約 3.1%，大部分存取都會 TLB miss、要查頁表。</p><p>(3) 64 × 2 MB = <b>128 MB</b>，是原本的 512 倍，8 MB 的資料全部罩得住，TLB miss 大幅減少。但 TLB reach 影響的是<b>位址轉換</b>要不要查頁表；page fault 是頁不在記憶體，取決於 frame 數和存取模式，不會因為 TLB 變大就減少。huge page 一次載入 2 MB，可能讓需要載入的次數變少，但這是頁變大的效果，不是 TLB 的效果；代價是內部碎片變大。</p>"
+    },
+    {
+      "id": "os-thrashing-09",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "被暫停的行程要換回記憶體時，OS 考慮用 prepaging 把它暫停前的 working set（s = 200 頁）一次載入。一次 page fault 的服務時間約 8 ms；批次預先載入時每頁約 1 ms。設這 200 頁中有比例 α 會真的被用到。<br>(1) α = 0.3 時，prepaging 省下多少時間、多花多少時間？划算嗎？<br>(2) α 至少要多少，prepaging 才划算？",
+      "answer": "(1) 省 480 ms、花 200 ms，划算　(2) α &gt; 0.125",
+      "explanation": "<p>(1) 會用到的頁 200 × 0.3 = 60 頁，不用 prepaging 時它們各要 fault 一次：60 × 8 = <b>480 ms</b>。prepaging 載入全部 200 頁花 200 × 1 = <b>200 ms</b>，其中 140 頁白載入。480 &gt; 200，划算，淨省 280 ms。</p><p>(2) 省下 s × α × 8，花費 s × 1，划算的條件 8sα &gt; s → <b>α &gt; 1/8 = 0.125</b>。一般化：α &gt; c / F（c 是預先載入一頁的成本，F 是一次 page fault 的成本）。因為批次循序 I/O 比一次一頁的 page fault 便宜很多，α 不用很高就值得；但 α 接近 0 時（預測的頁幾乎都沒用到），prepaging 只是浪費 I/O 和 frame。</p>"
+    },
+    {
+      "id": "os-thrashing-10",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統有 m = 8 個 frame，三個行程目前最近 4 次的記憶體參考（頁號，由舊到新）是：<br>P1：3 1 3 2　P2：7 7 8 7　P3：4 5 6 9<br>OS 使用 working-set model，優先權 P1 &gt; P2 &gt; P3。<br>(1) Δ = 4 時，各行程的 WSS 與總需求 D？OS 應該怎麼做？做完後剩幾個 frame？<br>(2) 若 Δ 改成 2，D 變成多少？OS 會怎麼做？這樣的判斷有什麼風險？",
+      "answer": "(1) WSS = 3、2、4，D = 9 &gt; 8，暫停 P3，剩 3 個 frame　(2) D = 6 ≤ 8，不暫停；Δ 太小可能低估需求，仍可能 thrashing",
+      "explanation": "<p>(1) Δ = 4，視窗就是給的 4 次參考：</p><ul><li>P1：{1, 2, 3}，WSS = 3</li><li>P2：{7, 8}，WSS = 2</li><li>P3：{4, 5, 6, 9}，WSS = 4</li></ul><p>D = 3 + 2 + 4 = <b>9 &gt; m = 8</b>：至少有一個行程拿不到完整的 working set，會一直 fault，有 thrashing 的風險。OS 暫停優先權最低的 <b>P3</b>，把它的頁換出，D = 5 ≤ 8，P1、P2 各拿到自己的 working set，剩 8 − 5 = <b>3</b> 個 frame。之後若有 frame 空出來夠放 P3 的 working set，再把它換回來。</p><p>(2) Δ = 2，只看最後 2 次：P1 {3, 2}、P2 {8, 7}、P3 {6, 9}，WSS 都是 2，D = <b>6 ≤ 8</b>，OS 認為不會 thrashing、不暫停任何行程。</p><p>風險：Δ 太小，視窗裝不下整個 locality，會低估需求。例如 P3 最近 4 次用了 4 個不同的頁，如果它真的需要這 4 頁，只給 2 個就會不停 fault。三個行程實際需求可能是 9 &gt; 8，系統仍會 thrashing。Δ 要大到能涵蓋一個 locality，又不能大到跨好幾個（已用程式計算 WSS 與 D）。</p>"
+    },
+    {
+      "id": "os-thrashing-11",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某處理器有指令 <code>ADD (A), (B), (C)</code>（三個運算元都是一層間接定址），而且指令本身可能跨越兩頁。系統有 m = 40 個 frame，用 proportional allocation 分給三個行程，大小分別是 10、30、160 頁。<br>(1) 每個行程最少要幾個 frame？<br>(2) 直接用 a<sub>i</sub> = s<sub>i</sub> / S × m 算，每個行程分到幾個？有什麼問題？<br>(3) 提出一個修正後的分配，並說明這個系統最多能同時放幾個行程（不考慮 working set，只看最少 frame 數）。",
+      "answer": "(1) 8 個　(2) 2、6、32，P1、P2 低於最少值　(3) 例如 P1 = 8、P2 = 8、P3 = 24；最多 5 個行程",
+      "explanation": "<p>(1) 指令跨兩頁 → 2 頁；每個間接定址的運算元要指標一頁、資料一頁 → 3 × 2 = 6 頁。最少 2 + 6 = <b>8</b> 個 frame，少於 8 個時這條指令可能永遠做不完。</p><p>(2) S = 200，a = 10/200 × 40 = <b>2</b>、30/200 × 40 = <b>6</b>、160/200 × 40 = <b>32</b>（剛好整除）。P1 只有 2 個、P2 只有 6 個，<b>都低於最少的 8 個</b>，執行到上述指令時可能卡住。</p><p>(3) 先保證每個行程至少 8 個：P1、P2 各提高到 8，多用的 (8 − 2) + (8 − 6) = 8 個從 P3 扣，P3 = 32 − 8 = <b>24</b>，總和 8 + 8 + 24 = 40。（也可以把扣除量依比例攤給所有高於最少值的行程，這裡只有 P3。）</p><p>每個行程至少 8 個 frame，40 / 8 = <b>5</b>，最多同時放 5 個行程；再多就一定有行程拿不到最少的 frame 數，只能暫停。實際上還要看 working set，能放的通常更少。</p><p>常見錯誤：只套比例公式，忘了檢查指令集要求的下限。</p>"
+    },
+    {
+      "id": "os-thrashing-12",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "頁大小 4 KB，<code>double</code> 佔 8 bytes。陣列 <code>double A[100][100];</code> 以 row-major 存放，起點對齊頁的開頭。陣列專用的 frame 使用 LRU，一開始都是空的。<br>程式 R：<code>for (i…) for (j…) A[i][j] = 0;</code>　程式 C：<code>for (j…) for (i…) A[i][j] = 0;</code><br>(1) 陣列共佔幾頁？程式 R 有幾次 page fault？<br>(2) 給 10 個 frame 時，程式 C 有幾次 page fault？<br>(3) 程式 C 至少要幾個 frame，fault 次數才會和程式 R 一樣？給 19 個呢？",
+      "answer": "(1) 20 頁，20 次　(2) 2,000 次　(3) 20 個；19 個時仍是 2,000 次",
+      "explanation": "<p>(1) 一頁放 4096 / 8 = 512 個 double；一列 100 個 = 800 bytes，一頁放 5.12 列，<b>列和頁的邊界沒有對齊</b>。整個陣列 100 × 100 × 8 = 80,000 bytes，⌈80000 / 4096⌉ = <b>20</b> 頁。程式 R 照記憶體順序走，每頁 fault 一次：<b>20</b> 次。</p><p>(2) 程式 C 固定 j、i 從 0 到 99，位址從 j × 8 一路跳到 (9900 + j) × 8，每一圈都從第 0 頁依序碰到第 19 頁，<b>一圈碰 20 頁</b>（同一頁裡連續的 5 或 6 次存取只有第一次 fault）。10 個 frame 放不下 20 頁，LRU 下回到第 0 頁時它已經被換掉，所以每圈 20 次 fault，共 100 × 20 = <b>2,000</b> 次。</p><p>(3) frame 數 ≥ 20 時，第一圈把 20 頁全部載入後不會再被換出，總共 <b>20</b> 次，和程式 R 一樣。19 個時仍然每圈都缺一頁、而缺的剛好是下一個要用的，LRU 下還是 <b>2,000</b> 次：frame 數只差 1 個，fault 數差了 100 倍。這就是「frame 少於 locality 就會 thrashing」在程式層級的樣子（以上都已用程式模擬確認）。</p>"
+    },
+    {
+      "id": "os-thrashing-13",
+      "topics": [
+        "thrashing"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於頁框配置與 thrashing 的敘述，哪些正確？",
+      "choices": [
+        "(A) 使用 local replacement 時，一個行程 thrashing 不會讓其他行程的 page fault 處理時間變長",
+        "(B) Priority allocation 可以讓高優先權的行程在 page fault 時，從低優先權行程的 frame 中挑選 victim",
+        "(C) Working-set model 必須有能精確記錄每次存取時間的特殊 MMU 才能實作",
+        "(D) PFF 在某行程 fault 率超過上限、又沒有空 frame 時，可以暫停一個行程來釋出 frame",
+        "(E) Memory compression 把幾個要釋放的頁壓縮後放進較少的 frame，再用到時在記憶體中解壓縮，避免磁碟 I/O"
+      ],
+      "answer": "(B)(D)(E)",
+      "explanation": "<p><b>(A) 錯</b>：local replacement 讓 thrashing 的行程不能搶別人的 frame，但它仍不停 page fault，paging device 的佇列變長，其他行程發生 fault 時要排更久，<b>還是會被拖慢</b>。所以 local 只能限制、不能根治。</p><p><b>(B) 對</b>：priority allocation 的一種做法就是讓高優先權行程從低優先權行程那裡拿 frame（是 global replacement 的變形）。</p><p><b>(C) 錯</b>：用 reference bit 加計時器中斷、每頁幾個歷史 bit 就能近似 working set，不需要特殊 MMU。</p><p><b>(D) 對</b>：沒有 frame 可以多給時，PFF 降低 multiprogramming 程度，暫停某個行程。</p><p><b>(E) 對</b>：這是 memory compression 的做法，手機系統特別常用（通常不做 swap）。</p>"
     }
   ]
 }

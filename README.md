@@ -11,8 +11,8 @@
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 19 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 13 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 15 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 16 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -79,10 +79,12 @@
 | Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
+| Relations and Their Properties（關係與其性質） | 輸入集合大小與序對（或直接點矩陣格子），0-1 矩陣與有向圖同步顯示，逐一檢查自反、反自反、對稱、反對稱、非對稱、遞移並高亮反例；另一模式逐格算 R∘R 的布林乘法判斷 R²⊆R |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Graph Terminology, Representation and Isomorphism（圖的術語、表示與同構） | 兩個動畫：輸入度數序列，逐步跑 Havel–Hakimi 判斷能否成圖並畫出一個實現；輸入兩張圖，先比對不變量再回溯找頂點對應，同構時把 H 對齊到 G |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
+| Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 
 ### 線性代數已完成的主題
 
@@ -144,6 +146,7 @@
 | Paging and TLB（分頁與 TLB） | 設定頁大小、頁表、TLB 大小，逐個位址切 p/d、查 TLB、查頁表（單層／兩層），算出 TLB 命中率與 EAT |
 | Demand Paging（需求分頁與有效存取時間） | 兩個動畫：輸入參考串列，逐步走 page fault 的處理流程（trap、找 frame、dirty 頁寫回、讀磁碟、更新頁表、重新執行）；輸入存取時間與 fault 率算出 EAT、反推容許的 fault 率並畫出 EAT 曲線 |
 | Page Replacement（分頁替換演算法） | 輸入參考串列與 frame 數，切換 FIFO／OPT／LRU／Second-chance（clock 畫出指標與 reference bit），逐步顯示每個時間點的 frame 內容、hit／fault 與換出的原因，最後統計 fault 數；「Belady 對照」同時跑兩種 frame 數比較 |
+| Frame Allocation and Thrashing（頁框配置與 Thrashing） | 兩個動畫：輸入參考串列與 Δ，視窗逐格右移列出 WS(t)、WSS 並畫出 WSS 曲線，或輸入各行程 WSS 與 m 判斷 thrashing 與暫停順序；輸入陣列大小、元素與頁大小、frame 數，比較逐列與逐行走訪在 LRU 下的 page fault 數 |
 | Disk Scheduling（磁碟排程） | 輸入起點、最大磁柱與請求序列，切換 FCFS／SSTF／SCAN／C-SCAN／LOOK／C-LOOK、方向與回程是否計入，在磁柱數線上逐步畫出磁頭軌跡並累計移動距離；「全部比較」用長條圖列出各演算法總距離 |
 | File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
 | Allocation Methods（檔案配置方法與 inode） | 兩個動畫：輸入 block 大小、指標大小、direct 數與 byte offset，逐步算出落在 inode 的哪一層與各層索引，畫出走過的 index block 並累計磁碟 I/O；在 32 格小磁碟上切換 contiguous／linked／FAT／indexed，看配置結果與讀第 k 塊的順序（含外部碎片示範） |

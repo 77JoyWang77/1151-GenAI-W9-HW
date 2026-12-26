@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Divisibility and Modular Arithmetic 整除與同餘 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="整除、除法演算法、質因數分解、同餘運算、Fermat 與 Euler 定理、模反元素、中國剩餘定理與 RSA">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2a855fef">
+  <script src="../../../assets/js/theme.js?v=2a855fef"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="number-theory" data-chno="9" data-topic="discrete-math/number-theory/modular-arithmetic" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch9 Number Theory 數論 › Divisibility and Modular Arithmetic 整除與同餘</nav>
+      <div class="topic-head">
+        <h1>Divisibility and Modular Arithmetic 整除與同餘<small>a ≡ b (mod m)：餘數的算術，從大數取餘數到中國剩餘定理與 RSA</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Number Theory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">congruence</span>
+          <span class="chip">Fermat</span>
+          <span class="chip">Euler φ</span>
+          <span class="chip">CRT</span>
+          <span class="chip">modular inverse</span>
+        </div>
+      </div>
+
+      <section id="divisibility">
+        <h2>整除：a | b 是什麼意思</h2>
+        <div class="panel prose">
+          <p>計數題的答案動不動就是 3<sup>8</sup>、9<sup>7776</sup> 這種天文數字，考卷改問「除以 7 的餘數」；雜湊表用 k mod m 決定位置；RSA 加密整套都在算餘數。這一頁的工具都建立在兩個最基本的觀念上：<b>整除</b>和<b>同餘</b>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：a、b 是整數、a ≠ 0。如果存在整數 k 使 <b>b = ak</b>，就說 a <span class="term">Divides<small>（整除）</small></span> b，寫成 <b>a | b</b>；a 叫 b 的 <span class="term">Factor<small>（因數）</small></span>，b 叫 a 的 <span class="term">Multiple<small>（倍數）</small></span>。不整除寫成 a ∤ b。</p></div>
+          <p>三個容易搞混的地方：</p>
+          <ul>
+            <li><b>a | b 是一個敘述，不是一個數</b>：3 | 12 是「真」，不是 4。不要和 a / b（除法的結果）混在一起。</li>
+            <li><b>任何非零整數都整除 0</b>：0 = a × 0，所以 5 | 0；但 0 | 5 不成立（定義要求 a ≠ 0）。</li>
+            <li><b>負數也行</b>：−3 | 12（12 = (−3)(−4)），3 | −12。整除只看「是不是倍數」，和正負無關。</li>
+          </ul>
+          <h3>整除的性質</h3>
+          <p>直接從定義就能證明，證明的套路都一樣：把「整除」翻成「等於某個整數倍」，代數化簡，再翻回來。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>證明（把 | 翻成等式）</th></tr></thead>
+              <tbody>
+                <tr><td>a | b 且 a | c ⇒ a | (b + c)</td><td>b = ak、c = al ⇒ b + c = a(k + l)</td></tr>
+                <tr><td>a | b ⇒ a | bc（對任意整數 c）</td><td>bc = a(kc)</td></tr>
+                <tr><td>a | b 且 b | c ⇒ a | c（遞移）</td><td>b = ak、c = bl ⇒ c = a(kl)</td></tr>
+                <tr><td><b>a | b 且 a | c ⇒ a | (mb + nc)</b>（線性組合）</td><td>mb + nc = a(mk + nl)，m、n 是任意整數</td></tr>
+                <tr><td>a | b 且 b | a ⇒ a = ±b</td><td>b = ak、a = bl ⇒ a = akl ⇒ kl = 1 ⇒ k = l = ±1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最常用的是<b>線性組合</b>那一條：只要 a 整除兩個數，就整除它們的任何整數係數組合。例如要證「d 同時整除 n 和 n + 6，則 d | 6」：取 m = −1、n = 1，d | ((n + 6) − n) = 6。輾轉相除法「gcd(a, b) = gcd(b, a mod b)」能成立，也是因為 a mod b = a − qb 是 a、b 的線性組合（完整內容在 GCD and Euclidean Algorithm 最大公因數與輾轉相除法（籌備中），遞迴寫法見 <a href="../../data-structures/basic-concepts/recursion.html#more-examples">Recursion 遞迴的 GCD 例子</a>）。</p>
+          <p><b>小心反方向</b>：a | bc 推不出 a | b 或 a | c，例如 6 | 4 × 3，但 6 ∤ 4、6 ∤ 3。只有 a 是質數時才成立（下一節的 Euclid 引理）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：divides()</summary>
+            <div class="code-block">
+              <div class="code-head">divides()：d | a</div>
+              <pre class="code">int divides(long long d, long long a) {
+  return d != 0 &amp;&amp; a % d == 0;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="division-algorithm">
+        <h2>除法演算法與負數的餘數</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Division Algorithm<small>（除法演算法）</small></span></b>：a 是整數、d 是正整數，則存在<b>唯一</b>一組整數 q、r 使</p>
+          <pre class="formula">a = dq + r，   0 ≤ r &lt; d</pre>
+          <p>q 叫 <span class="term">Quotient<small>（商）</small></span>，記作 a div d；r 叫 <span class="term">Remainder<small>（餘數）</small></span>，記作 <b>a mod d</b>。</p></div>
+          <p>它雖然叫「演算法」，其實是一個定理。存在性：在 a − dq 這些數裡取最小的非負數當 r，如果 r ≥ d，那 r − d 也非負而且更小，矛盾，所以 0 ≤ r &lt; d。唯一性：若 a = dq + r = dq′ + r′，相減得 d(q − q′) = r′ − r，右邊介於 −d 和 d 之間，只能是 0。</p>
+          <p>重點在 <b>0 ≤ r &lt; d</b> 這個條件：它讓 q 被唯一決定成 <b>q = ⌊a/d⌋</b>（不超過 a/d 的最大整數）。a 是正數時大家都會算，a 是負數時最容易錯：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="mod-div-negative"></div>
+            <figcaption><b>圖 1</b>：−17 除以 5。數學的餘數要非負，所以往左找最近的 5 的倍數 −20（綠色），r = −17 − (−20) = 3；C 的 / 向 0 截斷，找到的是 −15（藍色），% 就變成 −2。</figcaption>
+          </figure>
+          <h3>程式語言的 % 不一定等於 mod</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>商怎麼取</th><th>−17 和 5</th><th>17 和 −5</th><th>餘數的正負</th></tr></thead>
+              <tbody>
+                <tr><td>數學的 div / mod</td><td>⌊a/d⌋，使 0 ≤ r &lt; d</td><td>q = −4、r = 3</td><td>（d 要正）</td><td>永遠非負</td></tr>
+                <tr><td>C99 以後、C++11、Java 的 / 和 %</td><td>向 0 截斷</td><td>q = −3、r = −2</td><td>q = −3、r = 2</td><td>和被除數 a 同號</td></tr>
+                <tr><td>Python 的 // 和 %</td><td>向下取整 ⌊a/d⌋</td><td>q = −4、r = 3</td><td>q = −4、r = −3</td><td>和除數 d 同號</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以 C 裡要拿到數學上的 mod，標準寫法是 <code>((a % m) + m) % m</code>：先用 % 得到 −m &lt; r &lt; m，加 m 變成正的，再 % 一次把 r ≥ 0 的情況拉回 0～m−1。雜湊函數 h(k) = k mod m 遇到負的 key、環狀佇列往回退一格（(i − 1) mod n），都要這樣寫，否則會拿到負的陣列索引。</p>
+          <details class="code-fold">
+            <summary>看程式碼：divAlg() / mod()</summary>
+            <div class="code-block">
+              <div class="code-head">除法演算法：把 C 的結果調整成 0 ≤ r &lt; |d|</div>
+              <pre class="code">void divAlg(long long a, long long d, long long *q, long long *r) {
+  *q = a / d;                            /* C 的 / 向 0 截斷 */
+  *r = a % d;                            /* C 的 % 和被除數 a 同號，可能是負的 */
+  if (*r &lt; 0) {                          /* 調整成 0 &lt;= r &lt; |d| */
+    if (d &gt; 0) { *r += d; *q -= 1; }
+    else       { *r -= d; *q += 1; }
+  }
+}
+
+long long mod(long long a, long long m) {
+  return ((a % m) + m) % m;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="primes">
+        <h2>質數與算術基本定理</h2>
+        <div class="panel prose">
+          <p>大於 1、正因數只有 1 和自己的整數叫 <span class="term">Prime<small>（質數）</small></span>；大於 1 又不是質數的叫 <span class="term">Composite<small>（合數）</small></span>。<b>1 既不是質數也不是合數</b>，這不是隨便規定的：如果 1 算質數，下面的「分解唯一」就會失敗（6 = 2 × 3 = 1 × 2 × 3）。質數有無限多個，反證法的經典證明見 <a href="../logic/proof-methods.html#contradiction">Proof Methods 證明方法的反證法</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Fundamental Theorem of Arithmetic<small>（算術基本定理）</small></span></b>：每個大於 1 的整數都能寫成質數的乘積，而且不計順序時寫法<b>唯一</b>：n = p<sub>1</sub><sup>e<sub>1</sub></sup> p<sub>2</sub><sup>e<sub>2</sub></sup> ⋯ p<sub>k</sub><sup>e<sub>k</sub></sup>。</p></div>
+          <p>唯一性靠的是 <span class="term">Euclid's Lemma<small>（Euclid 引理）</small></span>：<b>p 是質數且 p | ab，則 p | a 或 p | b</b>。上一節說過合數沒有這個性質（6 | 4 × 3）。</p>
+          <h3>試除法：只要試到 √n</h3>
+          <p>判斷 n 是不是質數，不用試 2～n − 1，只要試到 √n：如果 n = ab 而且 a、b 都大於 √n，那 ab &gt; n，矛盾，所以合數一定有一個 ≤ √n 的因數（而且可以取成質數）。例如判斷 221：√221 ≈ 14.9，只要試 2、3、5、7、11、13，試到 13 發現 221 = 13 × 17。判斷 1009 只要試到 31，試完都不整除，所以 1009 是質數。時間是 O(√n)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：isPrime() / factorize()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="試除法"><div class="code-head">isPrime()：試除到 √n</div><pre class="code">int isPrime(long long n) {
+  if (n &lt; 2) return 0;
+  for (long long d = 2; d * d &lt;= n; d++)
+    if (n % d == 0) return 0;            /* 找到不超過 √n 的因數 */
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="質因數分解"><div class="code-head">factorize()：邊試除邊把因數除乾淨</div><pre class="code">int factorize(long long n, long long p[], int e[]) {
+  int k = 0;
+  for (long long d = 2; d * d &lt;= n; d++) {
+    if (n % d) continue;
+    p[k] = d; e[k] = 0;
+    while (n % d == 0) { n /= d; e[k]++; }
+    k++;
+  }
+  if (n &gt; 1) { p[k] = n; e[k] = 1; k++; } /* 剩下的 &gt; 1 一定是質數 */
+  return k;
+}</pre></div>
+            </div>
+          </details>
+          <h3>因數個數與因數和</h3>
+          <p>有了分解 n = ∏ p<sub>i</sub><sup>e<sub>i</sub></sup>，n 的每個正因數都是 ∏ p<sub>i</sub><sup>f<sub>i</sub></sup>，其中每個 f<sub>i</sub> 可以獨立選 0～e<sub>i</sub>（e<sub>i</sub> + 1 種）。用乘法原理（<a href="../counting/counting-basics.html#product-rule">Basic Counting Principles 計數基本原理</a>）：</p>
+          <pre class="formula">因數個數 τ(n) = (e₁ + 1)(e₂ + 1)⋯(eₖ + 1)
+因數和   σ(n) = ∏ (1 + pᵢ + pᵢ² + ⋯ + pᵢ^eᵢ) = ∏ (pᵢ^(eᵢ+1) − 1)/(pᵢ − 1)</pre>
+          <p>例：360 = 2<sup>3</sup> × 3<sup>2</sup> × 5，τ(360) = 4 × 3 × 2 = <b>24</b> 個因數；σ(360) = (1+2+4+8)(1+3+9)(1+5) = 15 × 13 × 6 = <b>1170</b>。因數和把每個括號展開，剛好每個因數出現一次。</p>
+          <p>延伸：τ(n) 是奇數 ⇔ 每個 e<sub>i</sub> 都是偶數 ⇔ n 是完全平方數（因數兩兩配成 d 和 n/d，只有 d = √n 配到自己）。gcd 和 lcm 也能從分解讀出來：gcd 取每個質數的較小次方、lcm 取較大次方，所以 gcd(a, b) × lcm(a, b) = ab。</p>
+          <details class="code-fold">
+            <summary>看程式碼：numDivisors() / sumDivisors()</summary>
+            <div class="code-block">
+              <div class="code-head">由質因數分解算 τ(n)、σ(n)</div>
+              <pre class="code">long long numDivisors(long long n) {
+  long long p[64], t = 1;
+  int e[64], k = factorize(n, p, e);
+  for (int i = 0; i &lt; k; i++) t *= e[i] + 1;
+  return t;
+}
+
+long long sumDivisors(long long n) {
+  long long p[64], s = 1;
+  int e[64], k = factorize(n, p, e);
+  for (int i = 0; i &lt; k; i++) {
+    long long term = 1, pk = 1;
+    for (int j = 1; j &lt;= e[i]; j++) { pk *= p[i]; term += pk; }
+    s *= term;
+  }
+  return s;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="congruence">
+        <h2>同餘的定義與運算規則</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：m 是正整數。如果 m | (a − b)，就說 a 和 b <span class="term">Congruent modulo m<small>（模 m 同餘）</small></span>，寫成 <b>a ≡ b (mod m)</b>，m 叫 <span class="term">Modulus<small>（模數）</small></span>。</p></div>
+          <p>下面四種說法完全等價，解題時挑最好用的那個：</p>
+          <ol>
+            <li>a ≡ b (mod m)</li>
+            <li>m | (a − b)</li>
+            <li>a = b + km，k 是某個整數</li>
+            <li>a mod m = b mod m（除以 m 的餘數相同）</li>
+          </ol>
+          <p>注意符號的差別：<b>a mod m</b> 是一個數（0～m−1 的餘數），<b>a ≡ b (mod m)</b> 是一個關係。17 ≡ 2 (mod 5) 對，17 ≡ −3 (mod 5) 也對（17 − (−3) = 20），但 17 mod 5 只能是 2。</p>
+          <p>同餘是一種 <span class="term">Equivalence Relation<small>（等價關係）</small></span>（反身、對稱、遞移），所以把整數分成 m 個 <span class="term">Congruence Class<small>（同餘類）</small></span> [0], [1], …, [m − 1]，每一類是「除以 m 餘數相同」的所有整數。這 m 個類形成的集合記作 <b>Z<sub>m</sub></b>，在 Z<sub>m</sub> 裡做運算，就是取一個代表、算完再 mod m。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="mod-residue-classes"></div>
+            <figcaption><b>圖 2</b>：模 5 的 5 個同餘類。每一欄是一類，往上往下每格差 5；橘色的 −3 和 17 和 2 在同一類，所以互相同餘。</figcaption>
+          </figure>
+          <h3>可以加減乘、可以乘方</h3>
+          <p>若 a ≡ b、c ≡ d (mod m)，則</p>
+          <pre class="formula">a + c ≡ b + d     a − c ≡ b − d     ac ≡ bd     aᵏ ≡ bᵏ   (mod m)</pre>
+          <p>證明：a = b + sm、c = d + tm，乘開 ac = bd + (bt + ds + stm)m，多出來的都是 m 的倍數。乘方就是重複相乘。這幾條的意義是：<b>算到一半隨時可以先取餘數</b>，數字永遠不會超過 m²，例如 (123 × 456) mod 7 = (4 × 1) mod 7 = 4，不用先乘出 56088。</p>
+          <h3>不能直接相除</h3>
+          <p>14 ≡ 8 (mod 6)（差 6），兩邊除以 2 得 7 和 4，但 7 − 4 = 3 不是 6 的倍數，7 ≢ 4 (mod 6)。正確的規則是：</p>
+          <pre class="formula">ac ≡ bc (mod m)  ⇒  a ≡ b (mod m / gcd(c, m))</pre>
+          <p>m | c(a − b)，c 和 m 共有的因數 gcd(c, m) 會被 c 吃掉，剩下的 m/gcd(c, m) 才一定整除 a − b。上例 gcd(2, 6) = 2，所以只能得到 7 ≡ 4 (mod 3)。特別地，<b>gcd(c, m) = 1 時才可以直接約掉 c</b>，這時「除以 c」其實是「乘以 c 的模反元素」（後面一節）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mod()：負數也拿到 0～m−1</summary>
+            <div class="code-block">
+              <div class="code-head">mod()</div>
+              <pre class="code">long long mod(long long a, long long m) {
+  return ((a % m) + m) % m;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="remainder-tricks">
+        <h2>求餘數的技巧：週期、倍數判別、快速冪</h2>
+        <div class="panel prose">
+          <h3>找週期：2<sup>100</sup> mod 7、末位數</h3>
+          <p>同一個數的次方 mod m，因為餘數只有 m 種，一定會重複；一旦出現 1，後面就整段循環。2<sup>3</sup> = 8 ≡ 1 (mod 7)，所以</p>
+          <pre class="formula">2¹⁰⁰ = 2^(3·33 + 1) = (2³)³³ · 2 ≡ 1³³ · 2 = 2 (mod 7)</pre>
+          <p>「末位數」就是 mod 10，「末兩位」是 mod 100。7 的次方末位依序是 7、9、3、1，週期 4，2026 = 4 × 506 + 2，所以 7<sup>2026</sup> 末位和 7<sup>2</sup> = 49 一樣是 <b>9</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="mod-power-cycle"></div>
+            <figcaption><b>圖 3</b>：2<sup>k</sup> mod 7 每 3 個一循環、7<sup>k</sup> mod 10 每 4 個一循環。指數先對週期取餘數，就只要算很小的次方。</figcaption>
+          </figure>
+          <p>週期不用每次自己找：下一節的 Fermat、Euler 定理直接告訴你 a<sup>φ(m)</sup> ≡ 1，週期一定是 φ(m) 的因數。</p>
+          <h3>9、3、11 的倍數判別</h3>
+          <p>十進位數 n = d<sub>k</sub>10<sup>k</sup> + ⋯ + d<sub>1</sub>10 + d<sub>0</sub>。因為 <b>10 ≡ 1 (mod 9)</b>，每個 10<sup>i</sup> ≡ 1，所以 n ≡ d<sub>k</sub> + ⋯ + d<sub>0</sub> (mod 9)：<b>n 除以 9 的餘數 = 各位數字和除以 9 的餘數</b>。3 | 9，所以 mod 3 也一樣。因為 <b>10 ≡ −1 (mod 11)</b>，10<sup>i</sup> ≡ (−1)<sup>i</sup>，所以 n ≡ d<sub>0</sub> − d<sub>1</sub> + d<sub>2</sub> − ⋯ (mod 11)，從個位開始正負交錯相加。</p>
+          <p>例：918273645 的數字和 45，被 9 整除；交錯和 5 − 4 + 6 − 3 + 7 − 2 + 8 − 1 + 9 = 25 ≡ 3 (mod 11)，所以它除以 11 餘 3。</p>
+          <p>小心：數字和只能判斷 3 和 9，判斷不了 27、81、243。由 243 個 1 組成的數，數字和 243 被 3 整除，只能推出它被 3 整除；要證它被 3<sup>5</sup> = 243 整除得另外做歸納 <a class="q-link" href="#q-nycu-115-math-6-4">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mod9() / mod11()</summary>
+            <div class="code-block">
+              <div class="code-head">用數字和、交錯和算餘數</div>
+              <pre class="code">int mod9(const char *digits) {
+  int s = 0;
+  for (int i = 0; digits[i]; i++) s += digits[i] - '0';
+  return s % 9;
+}
+
+int mod11(const char *digits) {
+  int n = 0, s = 0;
+  while (digits[n]) n++;
+  for (int i = n - 1, sign = 1; i &gt;= 0; i--, sign = -sign)
+    s += sign * (digits[i] - '0');
+  return (int)mod(s, 11);
+}</pre>
+            </div>
+          </details>
+          <h3>快速冪：平方乘法</h3>
+          <p>沒有週期可用、或模數很大時，用 <span class="term">Square-and-Multiply<small>（平方乘法）</small></span>：把指數寫成二進位，例如 13 = (1101)<sub>2</sub> = 8 + 4 + 1，所以 a<sup>13</sup> = a<sup>8</sup> · a<sup>4</sup> · a<sup>1</sup>。反覆平方得到 a、a<sup>2</sup>、a<sup>4</sup>、a<sup>8</sup>（每次都 mod m），再把位元是 1 的那幾個乘起來。n 有 ⌊log<sub>2</sub> n⌋ + 1 個位元，所以只要 O(log n) 次乘法：算 a<sup>7776</sup> 只要 13 次平方、6 次乘入，連乘要 7775 次。它的複雜度分析與在 RSA 裡的角色寫在 Modular Exponentiation and RSA 模冪與 RSA（籌備中），這裡只用到它算餘數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：powmod()：平方乘法</summary>
+            <div class="code-block">
+              <div class="code-head">powmod()：a^n mod m</div>
+              <pre class="code">long long powmod(long long a, long long n, long long m) {
+  long long result = 1 % m;
+  a = mod(a, m);
+  while (n &gt; 0) {
+    if (n &amp; 1) result = result * a % m;  /* 這一位是 1：乘入 a^(2^k) */
+    a = a * a % m;                       /* 底數平方：a^(2^k) → a^(2^(k+1)) */
+    n &gt;&gt;= 1;                             /* 看下一個二進位位元 */
+  }
+  return result;
+}</pre>
+            </div>
+          </details>
+          <h3>計數題的答案取餘數</h3>
+          <p>台大近年常把計數題的答案改問 mod 一個質數，例如「{A, B}<sup>3</sup> 到 {1, 2, 3} 的函數有 z 個，求 z mod 7」：z = 3<sup>8</sup>，用 3<sup>6</sup> ≡ 1 得 3<sup>8</sup> ≡ 3<sup>2</sup> = 9 ≡ <b>2</b> <a class="q-link" href="#q-ntu-113-math-1">例題</a>。組合數也一樣，C(18, 6) = 18564 直接除，或用 Lucas 定理拆成 11 進位的每一位算 <a class="q-link" href="#q-ntu-115-math-5">例題</a>。這類題先把計數式寫對（<a href="../counting/counting-basics.html">計數基本原理</a>、<a href="../counting/permutations-combinations.html">排列組合</a>），取餘數只是最後一步。</p>
+        </div>
+      </section>
+
+      <section id="fermat-euler">
+        <h2>Fermat 小定理與 Euler 定理</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Fermat's Little Theorem<small>（Fermat 小定理）</small></span></b>：p 是質數、<b>p ∤ a</b>，則 a<sup>p−1</sup> ≡ 1 (mod p)。等價的寫法：對<b>所有</b>整數 a，a<sup>p</sup> ≡ a (mod p)。</p></div>
+          <p><b>p ∤ a 這個條件不能省</b>：a = p 時 p<sup>p−1</sup> ≡ 0，不是 1。「對所有 a 都有 a<sup>p−1</sup> ≡ 1」是錯的敘述，考題常拿來當陷阱選項 <a class="q-link" href="#q-ncu-110-math-3">例題</a>。</p>
+          <p><b>證明想法</b>：看 a, 2a, 3a, …, (p − 1)a 這 p − 1 個數 mod p。它們都不是 0（p ∤ a 且 p ∤ i），也兩兩不同（若 ia ≡ ja，因為 gcd(a, p) = 1 可以約掉 a，得 i ≡ j）。所以它們剛好是 1, 2, …, p − 1 重新排列（圖 4 下排就是 p = 7、a = 3 的情況）。全部乘起來：a<sup>p−1</sup> (p − 1)! ≡ (p − 1)!，(p − 1)! 和 p 互質可以約掉，得 a<sup>p−1</sup> ≡ 1。</p>
+          <h3>Euler φ 函數</h3>
+          <p><span class="term">Euler's Totient Function<small>（Euler φ 函數）</small></span> φ(n) 是 1～n 裡和 n 互質的整數個數。由算術基本定理：</p>
+          <pre class="formula">φ(p) = p − 1                       （p 是質數）
+φ(pᵏ) = pᵏ − pᵏ⁻¹ = pᵏ⁻¹(p − 1)    （扣掉 p 的倍數，共 pᵏ⁻¹ 個）
+φ(mn) = φ(m)φ(n)                   （gcd(m, n) = 1 時才成立）
+φ(n) = n ∏ (1 − 1/p)               （p 跑過 n 的相異質因數）</pre>
+          <p>例：φ(90) = 90 × (1 − 1/2)(1 − 1/3)(1 − 1/5) = <b>24</b>，或 φ(2)φ(9)φ(5) = 1 × 6 × 4 = 24 <a class="q-link" href="#q-ntu-113-math-3">例題</a>。φ(9) 是 9 − 3 = 6（扣掉 3、6、9），不是 8；φ(4) = 2，不是 φ(2)<sup>2</sup> = 1，乘法性一定要互質。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Euler's Theorem<small>（Euler 定理）</small></span></b>：<b>gcd(a, n) = 1</b>，則 a<sup>φ(n)</sup> ≡ 1 (mod n)。n 是質數時 φ(n) = n − 1，就是 Fermat 小定理。</p></div>
+          <p>最重要的用法是<b>降指數</b>：gcd(a, n) = 1 時，a<sup>e</sup> ≡ a<sup>e mod φ(n)</sup> (mod n)。指數是對 <b>φ(n)</b> 取餘數，不是對 n。例：9<sup>7776</sup> mod 11，φ(11) = 10，7776 mod 10 = 6，所以 ≡ 9<sup>6</sup>；9<sup>2</sup> = 81 ≡ 4、9<sup>4</sup> ≡ 16 ≡ 5、9<sup>6</sup> ≡ 4 × 5 = 20 ≡ <b>9</b> <a class="q-link" href="#q-ntu-115-math-2">例題</a>。2<sup>20</sup> mod 13 也一樣，2<sup>12</sup> ≡ 1 所以 ≡ 2<sup>8</sup> = 256 ≡ 9 <a class="q-link" href="#q-ntu-114-math-3">例題</a>。指數本身也很大時（例如 2<sup>3<sup>100</sup></sup> mod 11），就再對 φ(φ(n)) 降一次。</p>
+          <p>gcd(a, n) ≠ 1 時不能降：6<sup>100</sup> mod 8，φ(8) = 4、100 mod 4 = 0，硬套會得到 6<sup>0</sup> = 1，但其實 6<sup>3</sup> = 216 = 27 × 8 已經是 0 了。這種情況用平方乘法直接算，或把模數拆成質數冪（下面動畫的「6^100 mod 8」）。</p>
+          <h3>階：最小的那個指數</h3>
+          <p>Fermat、Euler 只保證 a<sup>φ(n)</sup> ≡ 1，<b>不保證 φ(n) 是最小的</b>。使 a<sup>k</sup> ≡ 1 (mod n) 的最小正整數 k 叫 a 的 <span class="term">Order<small>（階）</small></span>。性質：a<sup>k</sup> ≡ 1 ⇔ 階整除 k，所以<b>階一定是 φ(n) 的因數</b>，只要逐一檢查 φ(n) 的因數。2 mod 13：12 的因數 1、2、3、4、6 都不行（2<sup>6</sup> = 64 ≡ −1），所以階是 12 <a class="q-link" href="#q-nsysu-115-math-a7">例題</a>；2 mod 31 的階只有 5（2<sup>5</sup> = 32 ≡ 1），比 φ(31) = 30 小很多 <a class="q-link" href="#q-dm-modular-arithmetic-09">例題</a>。階剛好等於 φ(n) 的數叫 <span class="term">Primitive Root<small>（原根）</small></span>，它的次方會跑遍所有和 n 互質的餘數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：phi() / order()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="φ(n)"><div class="code-head">phi()：n ∏(1 − 1/p)</div><pre class="code">long long phi(long long n) {
+  long long p[64], r = n;
+  int e[64], k = factorize(n, p, e);
+  for (int i = 0; i &lt; k; i++) r = r / p[i] * (p[i] - 1);
+  return r;
+}</pre></div>
+              <div class="code-block" data-tab="階"><div class="code-head">order()：最小的 k 使 a^k ≡ 1</div><pre class="code">long long order(long long a, long long m) {
+  long long x, y;
+  if (extgcd(mod(a, m), m, &amp;x, &amp;y) != 1) return 0;
+  long long v = mod(a, m), k = 1;
+  while (v != 1 % m) { v = v * mod(a, m) % m; k++; }
+  return k;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫輸入 a、n、m，逐位做平方乘法：上排是 n 的二進位（左邊是最高位），從最右邊的第 0 位開始處理；第二排是一路平方出來的 a<sup>2<sup>k</sup></sup> mod m，綠色的那幾個會被乘進 result。最後再用 Euler 定理把指數降到 mod φ(m) 對照；gcd(a, m) ≠ 1 時會顯示硬套 Euler 得到的錯誤值。</p>
+        </div>
+        <div class="viz" data-viz="mod-pow"></div>
+      </section>
+
+      <section id="inverse">
+        <h2>模反元素與線性同餘式</h2>
+        <div class="panel prose">
+          <p>同餘可以加減乘，那「除」呢？在 mod m 下，<b>除以 a 改成乘以 a 的反元素</b>：如果 a x ≡ 1 (mod m)，x 就叫 a 的 <span class="term">Modular Inverse<small>（模反元素）</small></span>，寫成 a<sup>−1</sup> 或 ā。例如 3 × 5 = 15 ≡ 1 (mod 7)，所以 3<sup>−1</sup> ≡ 5 (mod 7)。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>a 在 mod m 下有反元素 ⇔ gcd(a, m) = 1</b>（m &gt; 1），而且反元素在 mod m 下唯一。</p></div>
+          <ul>
+            <li><b>⇐</b>：gcd(a, m) = 1 時，由 <span class="term">Bézout's Identity<small>（Bézout 等式）</small></span>存在整數 s、t 使 <b>as + mt = 1</b>。兩邊 mod m，mt 變成 0，得 as ≡ 1，s 就是反元素。</li>
+            <li><b>⇒</b>：若 ax ≡ 1，則 ax − 1 = km，任何同時整除 a、m 的 d 都整除 ax − km = 1，所以 gcd = 1。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="mod-inverse-rows"></div>
+            <figcaption><b>圖 4</b>：上排 4x mod 6 只會落在 2 的倍數上（灰色），1 永遠不出現，所以 4 在 mod 6 下沒有反元素；下排 3x mod 7 把 0～6 每個都走過一次，x = 5 時得到 1（綠色）。</figcaption>
+          </figure>
+          <h3>用擴展歐幾里得求反元素</h3>
+          <p>s 怎麼找？m 很小時直接試；考題通常要求用 <span class="term">Extended Euclidean Algorithm<small>（擴展歐幾里得演算法）</small></span>：輾轉相除到餘數 1，再一步一步倒代回去。求 23<sup>−1</sup> mod 82 <a class="q-link" href="#q-nsysu-110-math-7">例題</a>：</p>
+          <pre class="formula">82 = 3 × 23 + 13
+23 = 1 × 13 + 10
+13 = 1 × 10 + 3
+10 = 3 × 3  + 1</pre>
+          <pre class="formula">1 = 10 − 3 × 3
+  = 10 − 3 × (13 − 10)           = 4 × 10 − 3 × 13
+  = 4 × (23 − 13) − 3 × 13       = 4 × 23 − 7 × 13
+  = 4 × 23 − 7 × (82 − 3 × 23)   = 25 × 23 − 7 × 82</pre>
+          <p>所以 25 × 23 ≡ 1 (mod 82)，<b>23<sup>−1</sup> ≡ 25</b>。倒代算出的係數可能是負的，要再 mod m 拉回 0～m−1：7<sup>−1</sup> mod 26 倒代得 1 = 3 × 26 − 11 × 7，答案是 −11 ≡ <b>15</b> <a class="q-link" href="#q-nsysu-113-math-4">例題</a>。</p>
+          <p>程式不用倒代，改成「往下除的同時更新係數」：每一列 r 都寫成 s·a + t·m，r 照 r<sub>i+1</sub> = r<sub>i−1</sub> − q r<sub>i</sub> 更新，s、t 也照同一條式子更新，r 變成 1 時那一列的 s 就是答案（下面中國剩餘定理的動畫會畫出這張簡表）。gcd、Bézout 等式和它的正確性證明完整寫在 GCD and Euclidean Algorithm 最大公因數與輾轉相除法（籌備中）；m 是質數時也可以用 Fermat：a<sup>−1</sup> ≡ a<sup>p−2</sup> (mod p)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：extgcd() / modinv()</summary>
+            <div class="code-block">
+              <div class="code-head">擴展歐幾里得（迴圈版）與模反元素</div>
+              <pre class="code">long long extgcd(long long a, long long b, long long *x, long long *y) {
+  long long r0 = a, r1 = b, s0 = 1, s1 = 0, t0 = 0, t1 = 1;
+  while (r1 != 0) {
+    long long q = r0 / r1, t;
+    t = r0 - q * r1; r0 = r1; r1 = t;    /* 輾轉相除：r(i+1) = r(i-1) − q r(i) */
+    t = s0 - q * s1; s0 = s1; s1 = t;    /* 係數照同樣的式子更新 */
+    t = t0 - q * t1; t0 = t1; t1 = t;
+  }
+  *x = s0; *y = t0;
+  return r0;
+}
+
+long long modinv(long long a, long long m) {
+  long long x, y;
+  long long g = extgcd(mod(a, m), m, &amp;x, &amp;y);
+  if (g != 1) return -1;                 /* gcd(a, m) ≠ 1：沒有反元素 */
+  return mod(x, m);                      /* x 可能是負的，取 mod 拉回 0..m-1 */
+}</pre>
+            </div>
+          </details>
+          <h3>線性同餘式 ax ≡ b (mod m)</h3>
+          <p>令 d = gcd(a, m)：</p>
+          <ul>
+            <li><b>d ∤ b：無解</b>。ax − b = km 推出 b = ax − km 是 d 的倍數，矛盾。</li>
+            <li><b>d | b：在 mod m 下恰有 d 個解</b>。兩邊連同模數除以 d 得 (a/d)x ≡ b/d (mod m/d)，這時 a/d 和 m/d 互質，乘以 (a/d)<sup>−1</sup> 得唯一解 x<sub>0</sub> (mod m/d)；回到 mod m，就是 x<sub>0</sub>, x<sub>0</sub> + m/d, x<sub>0</sub> + 2m/d, …, x<sub>0</sub> + (d − 1)m/d 這 d 個。</li>
+          </ul>
+          <p>例：6x ≡ 4 (mod 10)，d = 2 | 4，除以 2 得 3x ≡ 2 (mod 5)，3<sup>−1</sup> ≡ 2，x ≡ 4 (mod 5)，所以 mod 10 的解是 <b>4 和 9</b>（6 × 4 = 24、6 × 9 = 54 都 ≡ 4）；而 6x ≡ 5 (mod 10) 無解，因為 6x 永遠是偶數，減掉 10 的倍數還是偶數 <a class="q-link" href="#q-dm-modular-arithmetic-08">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：solveLinear()</summary>
+            <div class="code-block">
+              <div class="code-head">solveLinear()：ax ≡ b (mod m) 的所有解</div>
+              <pre class="code">int solveLinear(long long a, long long b, long long m, long long sol[]) {
+  long long x, y;
+  long long d = extgcd(mod(a, m), m, &amp;x, &amp;y);
+  if (mod(b, d) != 0) return 0;          /* d 不整除 b：無解 */
+  long long m2 = m / d;
+  long long x0 = mod(mod(x, m2) * mod(b / d, m2), m2); /* (a/d) x ≡ b/d (mod m/d) */
+  for (long long k = 0; k &lt; d; k++) sol[k] = x0 + k * m2;   /* 共 d 個解，間隔 m/d */
+  return (int)d;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="crt">
+        <h2>中國剩餘定理</h2>
+        <div class="panel prose">
+          <p>「今有物不知其數，三三數之剩二，五五數之剩三，七七數之剩二，問物幾何？」也就是同時滿足 x ≡ 2 (mod 3)、x ≡ 3 (mod 5)、x ≡ 2 (mod 7) 的 x。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Chinese Remainder Theorem<small>（中國剩餘定理）</small></span></b>：若 m<sub>1</sub>, m<sub>2</sub>, …, m<sub>n</sub> <b>兩兩互質</b>，則聯立同餘式 x ≡ a<sub>i</sub> (mod m<sub>i</sub>)（i = 1, …, n）在 mod M = m<sub>1</sub>m<sub>2</sub>⋯m<sub>n</sub> 下<b>恰有一個解</b>。</p></div>
+          <p>為什麼答案剛好唯一？以 mod 3、mod 5 為例，0～14 這 15 個數的 (x mod 3, x mod 5) 一共有 3 × 5 = 15 種組合，而且兩個數 x、y 的組合相同 ⇔ 3 | (x − y) 且 5 | (x − y) ⇔ 15 | (x − y)（互質才能這樣合併）。所以 15 個數剛好一對一填滿 15 種組合：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="mod-crt-grid"></div>
+            <figcaption><b>圖 5</b>：0～14 依 (mod 3, mod 5) 放進 3 × 5 的格子，每格恰好一個數。綠色的 8 是唯一滿足 x ≡ 2 (mod 3)、x ≡ 3 (mod 5) 的數（mod 15）。</figcaption>
+          </figure>
+          <h3>構造解</h3>
+          <ol>
+            <li>M = m<sub>1</sub>m<sub>2</sub>⋯m<sub>n</sub>，M<sub>i</sub> = M / m<sub>i</sub>（其他模數的乘積）。</li>
+            <li>y<sub>i</sub> = M<sub>i</sub><sup>−1</sup> mod m<sub>i</sub>。M<sub>i</sub> 和 m<sub>i</sub> 互質，所以反元素一定存在（這裡用到兩兩互質）。</li>
+            <li>x = a<sub>1</sub>M<sub>1</sub>y<sub>1</sub> + a<sub>2</sub>M<sub>2</sub>y<sub>2</sub> + ⋯ + a<sub>n</sub>M<sub>n</sub>y<sub>n</sub> mod M。</li>
+          </ol>
+          <p>為什麼對：看 mod m<sub>1</sub>，第一項 M<sub>1</sub>y<sub>1</sub> ≡ 1 所以留下 a<sub>1</sub>；其他項的 M<sub>i</sub> 都含有因數 m<sub>1</sub>，全部 ≡ 0。每一項只負責自己那一條。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>a<sub>i</sub></th><th>m<sub>i</sub></th><th>M<sub>i</sub> = 105 / m<sub>i</sub></th><th>M<sub>i</sub> mod m<sub>i</sub></th><th>y<sub>i</sub></th><th>a<sub>i</sub>M<sub>i</sub>y<sub>i</sub></th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>2</td><td>3</td><td>35</td><td>2</td><td>2（2 × 2 = 4 ≡ 1）</td><td>140</td></tr>
+                <tr><td>2</td><td>3</td><td>5</td><td>21</td><td>1</td><td>1</td><td>63</td></tr>
+                <tr><td>3</td><td>2</td><td>7</td><td>15</td><td>1</td><td>1</td><td>30</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>x = 140 + 63 + 30 = 233 ≡ <b>23</b> (mod 105)。驗算：23 = 7 × 3 + 2 = 4 × 5 + 3 = 3 × 7 + 2。所有解是 23 + 105t。</p>
+          <p>手算時也常用<b>代入法</b>：x ≡ 2 (mod 7) 寫成 x = 2 + 7t，代進 x ≡ 3 (mod 5) 得 7t ≡ 1，2t ≡ 1，t ≡ 3 (mod 5)，x = 23 + 35s；再代進 x ≡ 2 (mod 3)：23 + 35s ≡ 2 + 2s ≡ 2，s ≡ 0，x ≡ 23 (mod 105)。兩種方法答案一樣，代入法不用一次記住整個公式。</p>
+          <h3>模數不互質時</h3>
+          <p>定理要求<b>兩兩互質</b>，只說「m<sub>i</sub> 都是質數」不夠，因為質數可能重複：x ≡ 0 (mod 2) 和 x ≡ 1 (mod 2) 就無解 <a class="q-link" href="#q-ncu-110-math-3">例題</a>。不互質時仍可以用代入法兩條兩條合併，結論是：</p>
+          <pre class="formula">x ≡ a₁ (mod m₁) 與 x ≡ a₂ (mod m₂) 有解  ⇔  gcd(m₁, m₂) | (a₂ − a₁)
+有解時在 mod lcm(m₁, m₂) 下唯一</pre>
+          <p>x ≡ 1 (mod 4)、x ≡ 3 (mod 6)：gcd = 2 整除 3 − 1，x = 1 + 4t 代入得 4t ≡ 2 (mod 6)，除以 2 得 2t ≡ 1 (mod 3)，t ≡ 2，x ≡ <b>9 (mod 12)</b>（不是 mod 24）。改成 x ≡ 1 (mod 4)、x ≡ 2 (mod 6) 就無解：第一條說 x 是奇數、第二條說 x 是偶數 <a class="q-link" href="#q-dm-modular-arithmetic-11">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：crt() / crtMerge()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="互質：構造法"><div class="code-head">crt()：x = Σ aᵢMᵢyᵢ mod M</div><pre class="code">long long crt(int n, const long long a[], const long long m[], long long *Mout) {
+  long long M = 1, x = 0;
+  for (int i = 0; i &lt; n; i++) M *= m[i];
+  for (int i = 0; i &lt; n; i++) {
+    long long Mi = M / m[i];             /* 其他模數的乘積 */
+    long long yi = modinv(Mi, m[i]);     /* Mi yi ≡ 1 (mod m[i]) */
+    x = (x + mod(a[i], m[i]) * Mi % M * yi) % M;  /* 這一項 mod m[i] 是 a[i]，mod 其他 m[j] 是 0 */
+  }
+  *Mout = M;
+  return x;
+}</pre></div>
+              <div class="code-block" data-tab="不互質：兩兩合併"><div class="code-head">crtMerge()：合併兩條，無解回傳 0</div><pre class="code">int crtMerge(long long a1, long long m1, long long a2, long long m2, long long *a, long long *m) {
+  long long p, q;
+  long long g = extgcd(m1, m2, &amp;p, &amp;q);  /* m1 p + m2 q = g */
+  if (mod(a2 - a1, g) != 0) return 0;    /* g 不整除 a2 − a1：兩條互相矛盾 */
+  long long L = m1 / g * m2;             /* lcm(m1, m2) */
+  long long t = mod(mod((a2 - a1) / g, m2 / g) * mod(p, m2 / g), m2 / g); /* m1 t ≡ a2 − a1 (mod m2) */
+  *a = mod(a1 + m1 * t, L);
+  *m = L;
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫輸入 2～3 條同餘式。模數兩兩互質時，逐條算 M<sub>i</sub>、M<sub>i</sub> mod m<sub>i</sub>，用擴展歐幾里得簡表求出 y<sub>i</sub>（表中藍色是 r = 1 那一欄，綠色是它的係數 s），再組合並驗算；不互質時改成兩兩合併，檢查 gcd 是否整除餘數差。</p>
+        </div>
+        <div class="viz" data-viz="mod-crt"></div>
+      </section>
+
+      <section id="rsa">
+        <h2>RSA：同餘的應用</h2>
+        <div class="panel prose">
+          <p><span class="term">RSA<small>（RSA 公開金鑰密碼系統）</small></span>把這一頁的工具全部用上。考題通常不要求實作，但會考它的步驟和正確性靠什麼：</p>
+          <ol>
+            <li>選兩個大質數 p、q（保密），n = pq，φ(n) = (p − 1)(q − 1)。</li>
+            <li>選 e 和 φ(n) 互質，算 d = e<sup>−1</sup> mod φ(n)（擴展歐幾里得）。<b>公鑰是 (n, e)、私鑰是 d</b>，不是「一個質數當公鑰、另一個當私鑰」。</li>
+            <li>加密 C = M<sup>e</sup> mod n，解密 M = C<sup>d</sup> mod n（平方乘法）。</li>
+          </ol>
+          <p><b>正確性</b>：ed = 1 + kφ(n)，要證 M<sup>ed</sup> ≡ M (mod n)。在 mod p 下，p ∤ M 時用 Fermat：M<sup>ed</sup> = M · (M<sup>p−1</sup>)<sup>k(q−1)</sup> ≡ M；p | M 時兩邊都是 0。mod q 同理。最後由<b>中國剩餘定理</b>（p、q 互質）合併成 mod n。所以「正確性基於 Fermat 小定理和中國剩餘定理」是對的 <a class="q-link" href="#q-ncu-111-math-3">例題</a>。</p>
+          <p>小例子：p = 5、q = 11，n = 55、φ(n) = 40，e = 3，d = 27（3 × 27 = 81 ≡ 1 (mod 40)）。M = 9 加密成 9<sup>3</sup> = 729 ≡ 14 (mod 55)，解密 14<sup>27</sup> mod 55 = 9 <a class="q-link" href="#q-dm-modular-arithmetic-14">例題</a>。</p>
+          <p><b>用誰的鑰匙</b>：要送秘密給 Bob，用 <b>Bob 的公鑰</b>加密，只有 Bob 的私鑰能解。要證明訊息是 Alice 發的（<span class="term">Digital Signature<small>（數位簽章）</small></span>），Alice 用<b>自己的私鑰</b>處理雜湊值，任何人用 Alice 的公鑰驗證。因為 ed ≡ 1，(M<sup>e</sup>)<sup>d</sup> = (M<sup>d</sup>)<sup>e</sup>，兩個方向都能還原，這是簽章能成立的原因。考題常把公私鑰對調當陷阱 <a class="q-link" href="#q-ncu-110-math-3">例題</a>。金鑰長度、安全性和模冪的效率分析在 Modular Exponentiation and RSA 模冪與 RSA（籌備中）。</p>
+        </div>
+      </section>
+
+      <section id="related">
+        <h2>和其他主題的關係</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>主題</th><th>關係</th></tr></thead>
+              <tbody>
+                <tr><td>GCD and Euclidean Algorithm 最大公因數與輾轉相除法（籌備中）</td><td>gcd、Bézout 等式、擴展歐幾里得的完整證明與複雜度；本頁只用到求反元素</td></tr>
+                <tr><td>Solving Congruences 解同餘方程與中國餘數定理（籌備中）</td><td>更多同餘方程組的解法整理</td></tr>
+                <tr><td>Modular Exponentiation and RSA 模冪與 RSA（籌備中）</td><td>平方乘法的複雜度、RSA 的完整流程與安全性</td></tr>
+                <tr><td><a href="../counting/pigeonhole-principle.html">Pigeonhole Principle 鴿籠原理</a></td><td>把「除以 n 的餘數」當籠子：任意 n + 1 個整數必有兩個同餘</td></tr>
+                <tr><td><a href="../counting/counting-basics.html">Basic Counting Principles 計數基本原理</a>、<a href="../sets-functions/functions.html">Functions 函數</a></td><td>函數個數 n<sup>m</sup>、關係個數 2<sup>mn</sup> 這類答案常改問 mod p</td></tr>
+                <tr><td><a href="../../data-structures/hashing/hash-functions.html#division">Hash Functions 雜湊函數的除法</a></td><td>h(k) = k mod m；m 有小因數 d 時，對 d 同餘的 key 只會落在 m/d 格</td></tr>
+                <tr><td><a href="../logic/proof-methods.html">Proof Methods 證明方法</a></td><td>整除、奇偶、質數的證明題，直接證明與反證法</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>大數取餘數（計數答案 mod p、末位數）</td><td>很常考</td><td>先把計數式寫對 → 底數先 mod m → gcd = 1 時指數對 φ(m) 取餘數（質數就是 p − 1）→ 小次方用平方乘法；gcd ≠ 1 時直接平方乘法或找週期</td><td><a class="q-link" href="#q-ntu-113-math-1">例題</a> <a class="q-link" href="#q-ntu-114-math-3">例題</a> <a class="q-link" href="#q-ntu-115-math-2">例題</a> <a class="q-link" href="#q-ntu-115-math-5">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-05">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-06">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-12">例題</a></td></tr>
+                <tr><td>模反元素（擴展歐幾里得）</td><td>常考</td><td>輾轉相除到餘數 1（確認 gcd = 1）→ 從最後一式倒代，整理成 sa + tm = 1 → s mod m → 驗算 a × s ≡ 1</td><td><a class="q-link" href="#q-nsysu-110-math-7">例題</a> <a class="q-link" href="#q-nsysu-113-math-4">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-07">例題</a></td></tr>
+                <tr><td>定理條件判斷（Fermat、Euler、CRT、反元素、RSA）</td><td>常考</td><td>逐一檢查前提：Fermat 要 p ∤ a、Euler 要 gcd = 1、CRT 要兩兩互質、反元素要 gcd = 1、φ 乘法性要互質；RSA 加密用收件人公鑰、簽章用自己私鑰</td><td><a class="q-link" href="#q-ncu-110-math-3">例題</a> <a class="q-link" href="#q-ncu-111-math-3">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-15">例題</a></td></tr>
+                <tr><td>φ(n) 與因數個數、因數和</td><td>常考</td><td>先質因數分解 → φ = n∏(1 − 1/p)、τ = ∏(e + 1)、σ = ∏(1 + p + ⋯ + p<sup>e</sup>)</td><td><a class="q-link" href="#q-ntu-113-math-3">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-03">例題</a></td></tr>
+                <tr><td>中國剩餘定理、線性同餘式</td><td>常考</td><td>檢查兩兩互質 → M、M<sub>i</sub>、y<sub>i</sub> 構造或代入法 → 驗算；不互質時檢查 gcd | 餘數差、解在 mod lcm 下唯一；ax ≡ b 先看 gcd(a, m) 是否整除 b，解有 gcd 個</td><td><a class="q-link" href="#q-dm-modular-arithmetic-10">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-11">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-08">例題</a></td></tr>
+                <tr><td>階、RSA 計算</td><td>偶爾</td><td>階：只檢查 φ(n) 的因數，由小到大；RSA：φ(n) = (p − 1)(q − 1) → d = e<sup>−1</sup> mod φ(n) → C = M<sup>e</sup> mod n</td><td><a class="q-link" href="#q-nsysu-115-math-a7">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-09">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-14">例題</a></td></tr>
+                <tr><td>整除證明</td><td>偶爾</td><td>翻成等式或同餘 → 用線性組合、Fermat（對每個質因數分開證）、歸納 → 互質的因數可以合併</td><td><a class="q-link" href="#q-nycu-115-math-6-4">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-13">例題</a></td></tr>
+                <tr><td>除法演算法、同餘性質、倍數判別</td><td>偶爾</td><td>負數的餘數取 0 ≤ r &lt; d；ac ≡ bc 只能除到 mod m/gcd(c, m)；9 看數字和、11 看交錯和</td><td><a class="q-link" href="#q-dm-modular-arithmetic-01">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-02">例題</a> <a class="q-link" href="#q-dm-modular-arithmetic-04">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 9<sup>7776</sup> mod 11 時把指數 7776 對 11 取餘數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指數要對 φ(11) = 10 取餘數：7776 ≡ 6，答案 9<sup>6</sup> ≡ 9</span> <a class="q-link" href="#q-ntu-115-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對所有整數 a，a<sup>p−1</sup> ≡ 1 (mod p)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Fermat 要求 p ∤ a；a = p 時是 0。不加條件的版本是 a<sup>p</sup> ≡ a</span> <a class="q-link" href="#q-ncu-110-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 模數都是質數，中國剩餘定理就保證有唯一解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要兩兩互質；質數可能重複，x ≡ 0 和 x ≡ 1 (mod 2) 無解</span> <a class="q-link" href="#q-ncu-110-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 由 Fermat 2<sup>12</sup> ≡ 1 (mod 13) 就說最小的 x 是 12</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Fermat 只給一個上界，要逐一檢查 12 的因數；2 mod 31 的階只有 5</span> <a class="q-link" href="#q-nsysu-115-math-a7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> φ(9) = 8、φ(4) = φ(2)<sup>2</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> φ(p<sup>k</sup>) = p<sup>k</sup> − p<sup>k−1</sup>，φ(9) = 6；乘法性只在互質時成立</span> <a class="q-link" href="#q-ntu-113-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 243 個 1 的數字和被 3 整除，所以被 243 整除</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 數字和只能判斷 3 和 9；要用 R<sub>3n</sub> = R<sub>n</sub>(10<sup>2n</sup> + 10<sup>n</sup> + 1) 歸納出 3<sup>k</sup> | R<sub>3<sup>k</sup></sub></span> <a class="q-link" href="#q-nycu-115-math-6-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 倒代得到 1 = −11 × 7 + 3 × 26，就說 7<sup>−1</sup> = −11</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反元素寫成 0～m−1 的代表：−11 mod 26 = 15，並驗算 7 × 15 = 105 ≡ 1</span> <a class="q-link" href="#q-nsysu-113-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RSA 用自己的私鑰加密給 Bob、簽章用自己的公鑰</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 加密用收件人的公鑰；簽章用自己的私鑰，別人用你的公鑰驗證</span> <a class="q-link" href="#q-ncu-111-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> −17 mod 5 = −2（C 的 % 算出來的）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 數學的餘數要 0 ≤ r &lt; 5：−17 = 5 × (−4) + 3，餘數 3；C 要寫 ((a % m) + m) % m</span> <a class="q-link" href="#q-dm-modular-arithmetic-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 14 ≡ 8 (mod 6) 兩邊除以 2 得 7 ≡ 4 (mod 6)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 模數也要除以 gcd(2, 6) = 2，只能得到 7 ≡ 4 (mod 3)；gcd(c, m) = 1 才能直接約</span> <a class="q-link" href="#q-dm-modular-arithmetic-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ax ≡ b (mod m) 要嘛無解、要嘛恰一解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> d = gcd(a, m) ∤ b 無解；d | b 時有 d 個解，間隔 m/d</span> <a class="q-link" href="#q-dm-modular-arithmetic-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 模數不互質時，解在 mod 乘積下唯一</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先檢查 gcd(m<sub>1</sub>, m<sub>2</sub>) | (a<sub>2</sub> − a<sub>1</sub>)；有解時在 mod lcm 下唯一</span> <a class="q-link" href="#q-dm-modular-arithmetic-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="modular-arithmetic"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2a855fef"></script>
+  <script src="../../../assets/js/viz-core.js?v=2a855fef"></script>
+  <script src="../../../assets/js/viz/discrete-math/modular-arithmetic.js?v=2a855fef"></script>
+</body>
+</html>
