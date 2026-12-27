@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Counting Sort and Bucket Sort 計數排序與桶排序 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="比較排序下界的精確意義與推論、counting sort Θ(n+k)、radix 位元選擇、bucket sort 期望 Θ(n)">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=45da0024">
+  <script src="../../../assets/js/theme.js?v=45da0024"></script>
+</head>
+<body data-subject="algorithms" data-chapter="sorting-selection" data-chno="4" data-topic="algorithms/sorting-selection/linear-time-sorting" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch4 Sorting and Selection 排序與選擇 › Counting Sort and Bucket Sort 計數排序與桶排序</nav>
+      <div class="topic-head">
+        <h1>Counting Sort and Bucket Sort 計數排序與桶排序<small>比較模型下界的嚴謹陳述、counting／radix sort 的成本與退化、bucket sort 的期望時間證明</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Sorting and Selection</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">counting sort</span>
+          <span class="chip">bucket sort</span>
+          <span class="chip">radix sort</span>
+          <span class="chip">Ω(n log n)</span>
+          <span class="chip">E[n_i²]</span>
+        </div>
+      </div>
+
+      <section id="why-linear">
+        <h2>為什麼要在演算法裡再談線性時間排序</h2>
+        <div class="panel prose">
+          <p>資料結構的排序單元已經把三件事講完了：<span class="term">Counting Sort<small>（計數排序）</small></span>怎麼計數、累加、由後往前放（<a href="../../data-structures/sorting/radix-sort.html#counting-sort">Radix &amp; Counting Sort 基數與計數排序</a>），LSD <span class="term">Radix Sort<small>（基數排序）</small></span>為什麼每一趟要穩定（<a href="../../data-structures/sorting/radix-sort.html#stability">同頁的穩定性一節</a>），以及決策樹怎麼推出比較排序最壞要 ⌈log₂ n!⌉ 次比較（<a href="../../data-structures/sorting/sorting-summary.html#lower-bound">Sorting Summary and Lower Bound 排序總整理與下界</a>）。這一頁不重講這些追蹤細節，只在需要時一句帶過。</p>
+          <p>演算法科的考題問的是另一層：</p>
+          <ul>
+            <li><b>下界到底在說什麼</b>：「比較模型」精確是什麼？Ω(n lg n) 是最壞、平均，還是每一個輸入？隨機化的比較排序逃得掉嗎？哪些演算法因此是漸近最佳？</li>
+            <li><b>線性排序的成本到底是多少</b>：counting sort 是 Θ(n + k) 而不是 Θ(n)，k 一大就退化；radix sort 的位元數怎麼選才最快，b 位元整數能做到多快。</li>
+            <li><b><span class="term">Bucket Sort<small>（桶排序）</small></span>的期望時間怎麼證明</b>：用指示隨機變數算出 E[n<sub>i</sub>²] = 2 − 1/n，以及分布不均勻時為什麼會壞掉。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話串起整頁：<b>Ω(n lg n) 是「只准比較」這個模型的代價</b>。counting、radix、bucket sort 都用了比較以外的資訊（key 的數值、位元、分布），所以能更快，但每一種都要付出自己的假設。</p></div>
+        </div>
+      </section>
+
+      <section id="comparison-model">
+        <h2>比較模型：下界管的是哪些演算法</h2>
+        <div class="panel prose">
+          <p>一個排序演算法屬於<span class="term">Comparison Model<small>（比較模型）</small></span>，意思是它取得「key 的資訊」的<b>唯一</b>方式是比較兩個 key：a<sub>i</sub> &lt; a<sub>j</sub>、a<sub>i</sub> ≤ a<sub>j</sub>、a<sub>i</sub> = a<sub>j</sub>、a<sub>i</sub> ≥ a<sub>j</sub>、a<sub>i</sub> &gt; a<sub>j</sub>。它可以任意搬動元素、做索引運算、用額外記憶體，但<b>不能看 key 的值本身</b>：不能拿 key 當陣列索引、不能對 key 做加減乘除或取位元、也不能雜湊 key。</p>
+          <ul>
+            <li><b>在模型裡</b>：insertion、selection、bubble、shell、quick、merge、heap sort，以及把資料插入 BST 再中序走訪。它們不管 key 是整數、實數還是字串都能用，只需要一個「比大小」的函式。</li>
+            <li><b>不在模型裡</b>：counting sort（count[a[i]]++ 把 key 當索引）、radix sort（取出 key 的某一位）、bucket sort（算 ⌊n · x⌋，對 key 做了乘法）。</li>
+          </ul>
+          <p>分析下界時可以假設 n 個 key <b>互不相同</b>。這不是放寬：互不相同的輸入只是所有輸入的一部分，只要在這一部分就需要很多次比較，最壞情況就至少那麼多。key 相異時「=」不會成立，五種比較都只剩兩種結果，可以統一看成「a<sub>i</sub> ≤ a<sub>j</sub>？」。</p>
+          <h3>決策樹的形狀</h3>
+          <p>固定 n 之後，比較排序的所有可能執行過程可以畫成一棵<span class="term">Decision Tree<small>（決策樹）</small></span>：內部節點是一次比較，左右兩個分支是「是／否」，葉子是演算法最後確定的排列。畫法和小 n 的例子在 <a href="../../data-structures/sorting/sorting-summary.html#decision-tree">決策樹一節</a>，這裡只補兩個考試會問的性質：</p>
+          <ul>
+            <li><b>每個內部節點都恰好有兩個小孩</b>，所以是 <span class="term">Full Binary Tree<small>（滿二元樹，每個節點 0 或 2 個小孩）</small></span>；不管 pivot 選得多爛，quicksort 的決策樹也只是變高，形狀仍然是 full。注意它通常<b>不是</b> complete（每層填滿）。</li>
+            <li><b>樹高 = 最壞情況的比較次數</b>；葉子的平均深度 = 輸入的 n! 種順序等機率時的平均比較次數。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="linear-time-sorting-branching"></div>
+            <figcaption><b>圖 1</b>：(a) 比較模型每一步只有「是／否」兩種結果，h 步最多分出 2<sup>h</sup> 種情況，要分辨 n! 種順序就得 h ≥ lg n!。(b) counting sort 的 count[a₁]++ 依 a₁ 的值直接跳到 k 格之一，一步就有 k 種結果，不是二元決策樹，所以下界管不到它。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 下界永遠是「在某個計算模型下」證明的。換一個模型（允許拿 key 當索引、允許平行處理），結論就可能不同；所以「Ω(n) 的下界代表任何模型都不能更快」這種說法是錯的（<a class="q-link" href="#q-ncu-115-software-7">例題</a>）。</p></div>
+        </div>
+      </section>
+
+      <section id="lower-bound">
+        <h2>下界的嚴謹陳述：最壞、平均、隨機化都逃不掉</h2>
+        <div class="panel prose">
+          <h3>定理 1：最壞情況</h3>
+          <p>任何比較排序，在最壞情況下至少要 ⌈lg(n!)⌉ = Ω(n lg n) 次比較。</p>
+          <p>證明三步（細節與 lg(n!) 的上下界見 <a href="../../data-structures/sorting/sorting-summary.html#lower-bound">下界的推導</a>）：n! 種順序必須走到不同的葉子 → 葉子數 ≥ n!；高度 h 的二元樹最多 2<sup>h</sup> 片葉子 → h ≥ lg(n!)；lg(n!) ≥ (n/2) lg(n/2) = Ω(n lg n)。</p>
+          <p>答題時要寫清楚<b>是最壞情況</b>。「每個比較排序的時間都是 Ω(n lg n)」若理解成每一個輸入都要那麼久就是錯的：insertion sort 對排好的輸入只比 n − 1 次（<a class="q-link" href="#q-ccu-110-software-9">例題</a>）。</p>
+          <h3>最好情況的下界是 n − 1</h3>
+          <p>反過來，任何正確的比較排序對<b>每一個</b>輸入都至少比 n − 1 次。把「比較過的兩個元素」連一條邊：如果比不到 n − 1 次，這張圖不連通，可以把其中一個連通塊的值整塊加上一個很大的數，所有比較結果都不變，演算法輸出同一個排列，但正確答案變了。所以 n − 1 次的 insertion sort 最好情況已經是最好的可能。</p>
+          <h3>定理 2：平均情況</h3>
+          <p>n! 種順序等機率時，任何比較排序的平均比較次數至少 lg(n!) = Ω(n lg n)。關鍵是：<b>L 片葉子的二元樹，葉子深度的總和 D(L) ≥ L lg L</b>。用歸納法：根的左右子樹各有 i 和 L − i 片葉子，每片葉子經過根都多一層：</p>
+          <pre class="formula">D(L) ≥ min over 1 ≤ i ≤ L−1 of [ D(i) + D(L−i) + L ]
+     ≥ min [ i lg i + (L−i) lg(L−i) ] + L      （歸納假設）
+     = 2 · (L/2) lg(L/2) + L                 （x lg x 是凸函數，i = L/2 時最小）
+     = L lg L</pre>
+          <p>決策樹至少 n! 片葉子，平均深度 ≥ D(n!)/n! ≥ lg(n!)。所以 quicksort、heap sort 的平均 Θ(n lg n) 都已經到底，不可能有比較排序平均 o(n lg n)。</p>
+          <h3>定理 3：只對一部分輸入快也不行</h3>
+          <p>就算只要求「n! 種輸入裡有一半跑得快」，這一半也要 n!/2 片不同的葉子，深度 ≥ lg(n!/2) = lg(n!) − 1，仍是 Ω(n lg n)。比例降到 1/n 或 1/2<sup>n</sup> 也一樣：lg(n!) − lg n、lg(n!) − n 都還是 Ω(n lg n)。例如 n = 64：lg(64!) ≈ 296，只要求 1/2<sup>64</sup> 的輸入也要 ≈ 232 次，遠超過線性的 64（<a class="q-link" href="#q-al-linear-time-sorting-10">例題</a>）。</p>
+          <h3>定理 4：隨機化的比較排序</h3>
+          <p>隨機化的比較排序（例如 randomized quicksort）可以看成「先擲骰子，選定一棵決策樹再執行」。每一棵樹在隨機輸入上的平均深度都 ≥ lg(n!)，所以混合之後在隨機輸入上的期望比較次數也 ≥ lg(n!)；既然平均起來這麼多，<b>一定有某個固定輸入</b>的期望比較次數 ≥ lg(n!)。隨機化可以讓「沒有固定的壞輸入」，但不能讓期望時間低於 Ω(n lg n)（詳見 <a href="../randomized/randomized-quicksort.html#worst-depth">Probabilistic Analysis and Randomized Algorithms 機率分析與隨機化演算法</a>）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>比較排序的下界</th><th>例如 n = 16 時至少</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>最壞情況</td><td>⌈lg n!⌉ = Ω(n lg n)</td><td>45 次</td><td>一定存在要比這麼多次的輸入</td></tr>
+                <tr><td>平均（n! 種順序等機率）</td><td>lg n! = Ω(n lg n)</td><td>44.25 次</td><td>平均也逃不掉</td></tr>
+                <tr><td>隨機化演算法的期望</td><td>lg n! = Ω(n lg n)</td><td>44.25 次</td><td>某個輸入的期望至少這麼多</td></tr>
+                <tr><td>最好情況</td><td>n − 1</td><td>15 次</td><td>已排好時 insertion sort 達到</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="corollaries">
+        <h2>下界的推論：誰是漸近最佳、哪些問題也要 n lg n</h2>
+        <div class="panel prose">
+          <h3>漸近最佳的排序</h3>
+          <p><span class="term">Asymptotically Optimal<small>（漸近最佳）</small></span>的比較排序，是最壞情況的時間和下界同級：</p>
+          <ul>
+            <li><b>Merge sort、heap sort：是</b>。三種情況都是 Θ(n lg n)，等於 Ω(n lg n)。</li>
+            <li><b>Quicksort：不是</b>（包含隨機版）。最壞 Θ(n²)；只有說「平均／期望」時才達到下界（<a class="q-link" href="#q-ccu-111-software-18">例題</a>、<a class="q-link" href="#q-ccu-112-software-10">例題</a>）。</li>
+            <li><b>Insertion sort：不是</b>。最壞 Θ(n²)，最好 n − 1 次和「最好情況下界」一樣，但漸近最佳看的是最壞。</li>
+          </ul>
+          <h3>用歸約推出其他問題的下界</h3>
+          <p>如果一個問題 X 能幫我們排序（排序可以在 O(n) 的額外工作內轉成 X），那 X 在比較模型下也要 Ω(n lg n)，否則就能用 X 做出比下界更快的比較排序。常考的有：</p>
+          <ul>
+            <li><b>由 n 個數建 BST</b>：建好後中序走訪 O(n) 就排好了，所以最壞 Ω(n lg n)（見 <a href="../../data-structures/sorting/sorting-summary.html#structures">串列與樹</a>）。</li>
+            <li><b>合併 k 個已排好的串列</b>（共 n 個，每個 n/k 個）：可能的合併結果有 n!/((n/k)!)<sup>k</sup> 種，決策樹高度至少是它的 lg：
+              <pre class="formula">lg n! − k · lg((n/k)!) ≥ (n lg n − n lg e) − n lg(n/k) = n lg k − 1.443n = Ω(n lg k)   （k ≥ 4）</pre>
+              用到 n! ≥ (n/e)<sup>n</sup> 和 m! ≤ m<sup>m</sup>。用大小 k 的 min-heap 每次取最小，O(n lg k) 剛好達到（做法見 <a href="../../data-structures/sorting/merge-sort.html#k-way">k-way merge</a>）。k = n 時就是排序本身的 Ω(n lg n)（<a class="q-link" href="#q-al-linear-time-sorting-11">例題</a>）。</li>
+            <li><b><span class="term">Element Uniqueness<small>（元素唯一性）</small></span></b>：判斷 n 個數有沒有重複。比較模型下也要 Ω(n lg n)：回答「沒有重複」時，排好後<b>相鄰</b>的每一對都必須直接比過（否則把那兩個改成相等，所有比較結果都不變，答案卻該變），所以這片葉子確定了完整的順序；n! 種順序各需一片「沒有重複」的葉子。比較有 &lt;、=、&gt; 三種結果，樹高 ≥ log₃(n!) = Ω(n lg n)。排序後掃一遍 O(n lg n) 剛好達到；用雜湊表可以期望 O(n)，但雜湊不在比較模型裡（<a class="q-link" href="#q-al-linear-time-sorting-12">例題</a>）。</li>
+          </ul>
+          <h3>不是每個問題都要 n lg n</h3>
+          <p>找最大值只要分辨 n 種結果，n − 1 次比較就夠；找第 k 小也能在 O(n) 做到（<a href="order-statistics.html">Order Statistics（順序統計量與選擇演算法）</a>）。下界取決於「答案有幾種可能」，不是「和排序很像」。</p>
+        </div>
+      </section>
+
+      <section id="counting-sort">
+        <h2>Counting Sort 的 Θ(n + k) 與退化</h2>
+        <div class="panel prose">
+          <p>Counting sort 假設 n 個 key 都是 0 到 k 的整數（共 k + 1 種值），做法是計數 → 累加 → 由後往前放進輸出陣列（逐步追蹤見 <a href="../../data-structures/sorting/radix-sort.html#counting-sort">Counting Sort 一節</a>）。數迴圈就能算出成本：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>迴圈</th><th>次數</th></tr></thead>
+              <tbody>
+                <tr><td>把 count[0..k] 歸零</td><td>Θ(k)</td></tr>
+                <tr><td>掃輸入，count[a[i]]++</td><td>Θ(n)</td></tr>
+                <tr><td>累加 count[v] += count[v − 1]</td><td>Θ(k)</td></tr>
+                <tr><td>由後往前放進 b</td><td>Θ(n)</td></tr>
+                <tr><td><b>合計</b></td><td><b>Θ(n + k)</b>，最好、最壞、平均都一樣</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以 counting sort 只有在 <b>k = O(n)</b> 時才是 Θ(n)。k 比 n 大一個量級時（k = ω(n)，見 <a href="../foundations/asymptotic-notation.html#little-o">小 o 與小 ω</a>），兩個 Θ(k) 的迴圈主導一切：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情境</th><th>n + k</th><th>和 n lg n 比</th></tr></thead>
+              <tbody>
+                <tr><td>100 萬筆 0～100 分的成績</td><td>約 10<sup>6</sup></td><td>n lg n ≈ 2 × 10<sup>7</sup>，counting sort 快 20 倍</td></tr>
+                <tr><td>1000 個數，範圍 0～10<sup>6</sup></td><td>約 1.0 × 10<sup>6</sup></td><td>n lg n ≈ 10<sup>4</sup>，counting sort 反而慢約 100 倍</td></tr>
+                <tr><td>n 個數，範圍 0～n²</td><td>Θ(n²)</td><td>比 Θ(n lg n) 差；要改用基數 n 的 radix sort（<a class="q-link" href="#q-ntu-113-software-1">例題</a>）</td></tr>
+                <tr><td>任意 32 位元整數</td><td>k ≈ 4.3 × 10<sup>9</sup></td><td>光 count 陣列就要 4G 格，不實際</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>不在比較模型裡</b>：從頭到尾沒有比較兩個 key，所以 Θ(n + k) 和 Ω(n lg n) 不矛盾。</li>
+            <li><b>穩定、但不是 in-place</b>：要 Θ(k) 的 count 和 Θ(n) 的輸出陣列（<a class="q-link" href="#q-ccu-112-software-10">例題</a>）。穩定性正是它能當 radix sort 每一趟的原因。</li>
+            <li><b>範圍不從 0 開始</b>：先掃一遍找 min、max，令 k = max − min，用 a[i] − min 當索引；這一趟也是 Θ(n)。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="radix-sort">
+        <h2>Radix Sort 的 Θ(d(n + k)) 與位元數的選法</h2>
+        <div class="panel prose">
+          <h3>引理 1：d 位數</h3>
+          <p>n 個 d 位數、每一位是 0 到 k − 1，LSD radix sort 從最低位到最高位做 d 趟，每趟用穩定的 counting sort（Θ(n + k)），總時間 <b>Θ(d(n + k))</b>。正確性靠「每一趟穩定」的歸納法，見 <a href="../../data-structures/sorting/radix-sort.html#stability">為什麼每一位都必須用穩定排序</a>。</p>
+          <h3>引理 2：b 位元整數，每趟 r 位元</h3>
+          <p>電腦裡的 key 是 b 位元整數。把它切成每段 r 位元（r ≤ b），一段就是一「位」，值在 0 到 2<sup>r</sup> − 1：</p>
+          <pre class="formula">d = ⌈b / r⌉ 趟，每趟 k = 2^r
+T(n) = Θ( (b / r) · (n + 2^r) )</pre>
+          <p>r 是我們可以選的。兩個方向互相拉扯：r 小則趟數 b/r 多；r 大則每趟的 2<sup>r</sup> 變大。</p>
+          <ul>
+            <li><b>b &lt; ⌊lg n⌋</b>：直接取 r = b，一趟做完，n + 2<sup>b</sup> &lt; 2n，T = Θ(n)。</li>
+            <li><b>b ≥ ⌊lg n⌋</b>：取 <b>r = ⌊lg n⌋</b>，此時 2<sup>r</sup> ≤ n，每趟 Θ(n)，趟數 Θ(b / lg n)：
+              <pre class="formula">T(n) = Θ( (b / lg n) · (n + n) ) = Θ( b n / lg n )</pre>
+              這個選法在漸近意義下是最好的：r 再大，2<sup>r</sup> 成長得比 b/r 縮小得快（r = 2 lg n 時每趟已經是 n²）；r 再小，趟數 b/r 變多，而每趟仍至少 Θ(n)。</li>
+          </ul>
+          <h3>這代表什麼</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位元數 b</th><th>radix sort Θ(bn / lg n)</th><th>和 merge sort Θ(n lg n) 比</th></tr></thead>
+              <tbody>
+                <tr><td>b = c lg n（範圍 0～n<sup>c</sup> − 1）</td><td>Θ(cn) = Θ(n)</td><td>快；這就是「範圍 n<sup>c</sup> 用基數 n，c 趟」</td></tr>
+                <tr><td>b = lg² n</td><td>Θ(n lg n)</td><td>同級</td></tr>
+                <tr><td>b = ω(lg² n)</td><td>ω(n lg n)</td><td>比 merge sort 慢</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>也就是說 radix sort 打敗比較排序的條件是 <b>b = o(lg² n)</b>，不是「永遠線性」（<a class="q-link" href="#q-al-linear-time-sorting-13">例題</a>）。ntu-113 的 (C) 是這個表的第一列：值 ≤ n²，以 n 為基數最多 3 位（n² 本身寫成 n 進位是 100），3 趟 counting sort，O(n)（<a class="q-link" href="#q-ntu-113-software-1">例題</a>）。</p>
+          <h3>注意上取整：⌊lg n⌋ 不一定是最快的那個 r</h3>
+          <p>Θ 隱藏了常數，實際的趟數是 ⌈b/r⌉。n = 2<sup>16</sup> 個 64 位元整數：r = 16 要 4 趟，每趟 n + 2<sup>16</sup> = 2n，共 8n；r = 13 要 5 趟，每趟 n + 8192 = 1.125n，共 5.625n，反而便宜。r = 8 也是 8 趟 × 1.004n ≈ 8n，和 r = 16 幾乎一樣（<a class="q-link" href="#q-al-linear-time-sorting-05">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="linear-time-sorting-radix-cost"></div>
+            <figcaption><b>圖 2</b>：n = 2<sup>16</sup>、b = 64 時，每趟取 r 位元的總成本（以 n 為單位，用程式逐一算出）。左邊紅色是 r 太小、趟數太多；右邊紅色是 2<sup>r</sup> 遠大於 n。綠色 r = 13 最便宜（5.6n），橘色的 r = ⌊lg n⌋ = 16 是 8n，同一個量級。</figcaption>
+          </figure>
+          <p>實務上 radix sort 需要 Θ(n + 2<sup>r</sup>) 的額外空間、每趟都把資料搬一遍，記憶體存取也跳來跳去；所以 n 不大或 key 很長時，常數小、存取連續的 quicksort 常常跑得比較快。位元版的程式見 <a href="../../data-structures/sorting/radix-sort.html#radix-choice">基數 r 怎麼選</a>。</p>
+        </div>
+      </section>
+
+      <section id="bucket-sort">
+        <h2>Bucket Sort：把 [0, 1) 均分成 n 格</h2>
+        <div class="panel prose">
+          <p>Counting、radix sort 假設 key 是範圍不大的整數；bucket sort 換成一個<b>機率假設</b>：n 個 key 是<b>獨立、均勻</b>分布在 [0, 1) 的實數。做法：</p>
+          <ol>
+            <li>開 n 個 bucket，B<sub>i</sub> 收 [i/n, (i + 1)/n) 的值，也就是 x 放進第 ⌊n · x⌋ 個。</li>
+            <li>每個 bucket 各自用 insertion sort 排好。</li>
+            <li>依 B<sub>0</sub>、B<sub>1</sub>、…、B<sub>n−1</sub> 的順序串起來。</li>
+          </ol>
+          <p><b>為什麼對</b>：x &lt; y 時 ⌊n x⌋ ≤ ⌊n y⌋，所以不同 bucket 之間，編號小的 bucket 裡每個值都比編號大的小；同一個 bucket 內又排好了，串起來就是排好的。和輸入分布無關，<b>任何</b> [0, 1) 的輸入都會排對；分布只影響時間。</p>
+          <p>常見的寫法是每個 bucket 一條 linked list。下面的程式改用和 counting sort 一樣的計數、累加，把每個 bucket 放成暫存陣列裡連續的一段，不用配置串列節點；兩種寫法的分析完全相同。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bucketSort()（分配、各自排序、串接）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="bucketSort"><div class="code-head">bucketSort()：[0, 1) 的實數分到 n 個 bucket</div><pre class="code">void bucketSort(double a[], int n, long *cmp) {
+  int *start = calloc(n + 1, sizeof(int));   /* bucket i 佔 b[start[i] .. start[i+1]-1] */
+  int *next = malloc(sizeof(int) * n);
+  double *b = malloc(sizeof(double) * n);
+  for (int i = 0; i &lt; n; i++)
+    start[bucketOf(a[i], n) + 1]++;          /* 先數每個 bucket 有幾個 */
+  for (int i = 0; i &lt; n; i++)
+    start[i + 1] += start[i];                /* 累加成每個 bucket 的起點 */
+  for (int i = 0; i &lt; n; i++)
+    next[i] = start[i];
+  for (int i = 0; i &lt; n; i++) {              /* 分配：接在自己 bucket 的尾端 */
+    int bi = bucketOf(a[i], n);
+    b[next[bi]++] = a[i];
+  }
+  for (int i = 0; i &lt; n; i++)                /* 每個 bucket 各自 insertion sort */
+    insertionSortRange(b, start[i], start[i + 1], cmp);
+  for (int i = 0; i &lt; n; i++)                /* bucket 0, 1, ..., n-1 依序串起來 */
+    a[i] = b[i];
+  free(start);
+  free(next);
+  free(b);
+}</pre></div>
+              <div class="code-block" data-tab="insertionSortRange"><div class="code-head">insertionSortRange()：排一個 bucket，順便數比較次數</div><pre class="code">void insertionSortRange(double a[], int lo, int hi, long *cmp) {
+  for (int i = lo + 1; i &lt; hi; i++) {
+    double key = a[i];
+    int j = i - 1;
+    while (j &gt;= lo) {
+      (*cmp)++;                              /* 比一次 a[j] 和 key */
+      if (a[j] &lt;= key) break;                /* 相等不往後挪，所以穩定 */
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="bucketOf"><div class="code-head">bucketOf()：⌊n·x⌋，防浮點誤差</div><pre class="code">int bucketOf(double x, int n) {
+  int k = (int)(n * x);
+  return k &lt; n ? k : n - 1;
+}</pre></div>
+            </div>
+          </details>
+          <ul>
+            <li><b>bucketOf 為什麼要檢查 k &lt; n</b>：數學上 x &lt; 1 時 n·x &lt; n，但浮點數乘法可能把非常接近 1 的 x 乘出剛好 n，沒檢查就會寫出陣列外。</li>
+            <li><b>它不在比較模型裡</b>：⌊n · x⌋ 對 key 做了乘法，一步就分出 n 種結果；但 bucket 內部的 insertion sort 仍然是比較，所以分布一不均勻就回到比較排序的成本。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>上方 A 是輸入，中間是 n 個 bucket（B<sub>i</sub> 收 [i/n, (i + 1)/n)），下方是輸出。「執行」會逐一把元素分配到 bucket 尾端（紫色）、各 bucket 用 insertion sort 插入每個 key（橘色是插入中的 key，藍色是和它比過的元素）、最後依序串接；左上角記錄 Σ n<sub>i</sub>² 和比較次數。</p>
+          <ul>
+            <li>可以自己輸入 1～12 個 [0, 1) 的數（最多 3 位小數，可寫成 .42 或 0.42），或按「隨機：均勻」「隨機：偏斜」各產生 10 個；偏斜是 x = u³（u 均勻），數值會擠向 0。</li>
+            <li>「例：全擠同一桶」是最壞情況（全部在 B<sub>0</sub>、而且是反序，比較 n(n − 1)/2 次）；「例：每桶一個」是最好情況（Σ n<sub>i</sub>² = n，0 次比較）。</li>
+            <li>「跑 200 次」用輸入的個數當 n，均勻與偏斜各產生 200 組隨機資料，畫出 Σ n<sub>i</sub>² 的分布：綠線是均勻時的期望 2n − 1，紫線是實際平均。「直方圖 n = 100」直接用 n = 100 跑。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="bucket-lab"></div>
+      </section>
+
+      <section id="bucket-analysis">
+        <h2>期望時間 Θ(n) 的證明：E[nᵢ²] = 2 − 1/n</h2>
+        <div class="panel prose">
+          <p>令 n<sub>i</sub> = 落進 B<sub>i</sub> 的元素個數。分配和串接都是 Θ(n)；insertion sort 排 n<sub>i</sub> 個元素最多 O(n<sub>i</sub>²)。所以</p>
+          <pre class="formula">T(n) = Θ(n) + Σ_{i=0}^{n−1} O(n_i²)
+E[T(n)] = Θ(n) + Σ_{i=0}^{n−1} O(E[n_i²])        （期望值的線性性）</pre>
+          <p>剩下要算 E[n<sub>i</sub>²]。用指示隨機變數（工具本身見 <a href="../randomized/randomized-quicksort.html#indicator">期望值與指示隨機變數</a>）：令 X<sub>ij</sub> = I{第 j 個元素落進 B<sub>i</sub>}，均勻分布時 Pr{X<sub>ij</sub> = 1} = 1/n，而且 n<sub>i</sub> = Σ<sub>j</sub> X<sub>ij</sub>。</p>
+          <pre class="formula">E[n_i²] = E[ (Σ_j X_ij)² ] = Σ_j E[X_ij²] + Σ_j Σ_{k≠j} E[X_ij X_ik]
+
+  · X_ij² = X_ij（0² = 0、1² = 1），所以 E[X_ij²] = 1/n，共 n 項 → 1
+  · j ≠ k 時兩個元素獨立，E[X_ij X_ik] = (1/n)(1/n)，共 n(n − 1) 項 → (n − 1)/n
+
+E[n_i²] = 1 + (n − 1)/n = 2 − 1/n</pre>
+          <p>代回去：E[T(n)] = Θ(n) + n · O(2 − 1/n) = <b>Θ(n)</b>（<a class="q-link" href="#q-ntu-111-software-5">例題</a>、<a class="q-link" href="#q-al-linear-time-sorting-09">例題</a>）。換成機率的說法：n<sub>i</sub> 是二項分布 B(n, 1/n)，E[n<sub>i</sub>²] = Var + (E)² = n · (1/n)(1 − 1/n) + 1² = 2 − 1/n，結果一樣。</p>
+          <ul>
+            <li><b>E[n<sub>i</sub>²] 不是 (E[n<sub>i</sub>])² = 1</b>：多出來的 1 − 1/n 是變異數。平方是凸函數，偶爾有一個 bucket 收到 3 個（貢獻 9）的代價，比空 bucket 省下的多（<a class="q-link" href="#q-al-linear-time-sorting-07">例題</a>）。</li>
+            <li><b>全部 bucket 加起來</b>：E[Σ n<sub>i</sub>²] = n(2 − 1/n) = <b>2n − 1</b>，動畫的綠線就是它。n = 10 時是 19；程式各跑 2000 次，n = 10、100、1000 的平均分別是 19.13、199.20、1998.29。</li>
+            <li><b>比較次數</b>：一個 bucket 最多比 n<sub>i</sub>(n<sub>i</sub> − 1)/2 次，總和的期望 (E[Σ n<sub>i</sub>²] − n)/2 = (n − 1)/2，也就是平均每個元素不到半次比較；實測 n = 1000 平均約 453 次。</li>
+          </ul>
+          <h3>這是平均情況分析，不是隨機化演算法</h3>
+          <p>bucket sort 自己沒有擲骰子，期望值是對<b>輸入的分布</b>取的，所以它是<span class="term">Average-Case Analysis<small>（平均情況分析）</small></span>：結論只在輸入真的均勻時成立，對手知道 bucket 的邊界就能造出全部擠進同一格的輸入（和 randomized quicksort 的差別見 <a href="../randomized/randomized-quicksort.html#average-vs-expected">平均情況分析與期望時間的差別</a>）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>時間</th><th>發生條件</th></tr></thead>
+              <tbody>
+                <tr><td>最好</td><td>Θ(n)</td><td>每個 bucket 剛好 1 個，Σ n<sub>i</sub>² = n</td></tr>
+                <tr><td>期望（均勻輸入）</td><td>Θ(n)</td><td>E[Σ n<sub>i</sub>²] = 2n − 1</td></tr>
+                <tr><td>最壞</td><td>Θ(n²)</td><td>全部落進同一個 bucket，退化成 insertion sort</td></tr>
+                <tr><td>最壞（bucket 內改用 merge sort）</td><td>Θ(n lg n)</td><td>期望仍是 Θ(n)，因為 n<sub>i</sub> lg n<sub>i</sub> ≤ n<sub>i</sub>²</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>證明其實只用到「E[Σ n<sub>i</sub>²] = O(n)」，所以只要分布讓每個 bucket 的期望大小是常數、bucket 數是 Θ(n)（例如 n/2 個 bucket），期望時間都還是線性。</p>
+        </div>
+      </section>
+
+      <section id="non-uniform">
+        <h2>分布不均勻時：退化與補救</h2>
+        <div class="panel prose">
+          <p>「有 n 個 bucket」不夠，關鍵是「每個 bucket 期望 O(1) 個」，這要靠分布均勻（<a class="q-link" href="#q-ntu-115-software-12">例題</a>）。以 x = u³（u 均勻）為例，數值擠向 0：x &lt; 1/n 的機率是 (1/n)<sup>1/3</sup>，所以 B<sub>0</sub> 期望就有 n · (1/n)<sup>1/3</sup> = n<sup>2/3</sup> 個，光它就貢獻約 n<sup>4/3</sup>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="linear-time-sorting-bucket-skew"></div>
+            <figcaption><b>圖 3</b>：n = 10 時每個 bucket 的期望元素個數（精確值）。(a) 均勻分布每格都是 1，E[Σ n<sub>i</sub>²] = 2n − 1 = 19；(b) x = u³ 時 B<sub>0</sub> 期望 4.6 個、從 B<sub>2</sub> 起每格不到 1 個，E[Σ n<sub>i</sub>²] 變成 32.8，是均勻的 1.7 倍，而且 n 越大差越多（見下表）。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>均勻：E[Σ n<sub>i</sub>²] = 2n − 1</th><th>x = u³：E[Σ n<sub>i</sub>²]（精確值）</th><th>倍數</th></tr></thead>
+              <tbody>
+                <tr><td>10</td><td>19</td><td>32.8</td><td>1.7</td></tr>
+                <tr><td>100</td><td>199</td><td>679.0</td><td>3.4</td></tr>
+                <tr><td>1000</td><td>1999</td><td>13971.6</td><td>7.0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>倍數隨 n 一直變大：成本是 Θ(n<sup>4/3</sup>)，不再是線性。更極端時（全部落在 [0, 1/n)）就是 Θ(n²)。</p>
+          <h3>補救</h3>
+          <ul>
+            <li><b>分布已知</b>：如果 x 的累積分布函數 F 已知而且連續，F(X) 會是 [0, 1) 上的均勻分布。改用 ⌊n · F(x)⌋ 當 bucket 編號（F 遞增，所以 bucket 之間的順序仍正確），就回到 2n − 1。x = u³ 時 F(x) = x<sup>1/3</sup>，模擬 n = 1000 的 300 次，平均 Σ n<sub>i</sub>² 從約 13936 降回 1997（<a class="q-link" href="#q-al-linear-time-sorting-14">例題</a>）。</li>
+            <li><b>分布未知</b>：先抽樣估計分位數，用分位數當 bucket 的邊界，讓每格大約一樣多。</li>
+            <li><b>保住最壞情況</b>：bucket 內改用 merge sort，最壞 Θ(n lg n)。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>三種線性排序的假設比較</h2>
+        <div class="panel prose">
+          <p>三種排序能突破 Ω(n lg n)，都是因為「多知道了一些事」。考題常常就考這些假設：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>排序</th><th>對輸入的假設</th><th>時間</th><th>何時退化</th><th>額外空間</th><th>穩定</th><th>用到比較嗎</th></tr></thead>
+              <tbody>
+                <tr><td>Counting sort</td><td>整數，範圍 0～k</td><td>Θ(n + k)，三種情況相同</td><td>k = ω(n)：被 k 主導</td><td>Θ(n + k)</td><td>是（由後往前放）</td><td>完全不用</td></tr>
+                <tr><td>Radix sort（LSD）</td><td>d 位數，每位 0～k − 1；或 b 位元整數</td><td>Θ(d(n + k))；b 位元取 r = ⌊lg n⌋ 時 Θ(bn / lg n)</td><td>位數 d 隨 n 變大；b = ω(lg² n) 時比 merge sort 慢</td><td>Θ(n + k)</td><td>是（每趟必須穩定）</td><td>完全不用</td></tr>
+                <tr><td>Bucket sort</td><td>[0, 1) 上獨立均勻的實數</td><td>期望 Θ(n)，最壞 Θ(n²)</td><td>分布不均勻，很多元素擠進少數 bucket</td><td>Θ(n)</td><td>bucket 內用穩定排序時是</td><td>bucket 內部用</td></tr>
+                <tr><td>Merge / heap sort（對照）</td><td>只要能比大小</td><td>Θ(n lg n)，三種情況相同</td><td>不會退化</td><td>Θ(n) / Θ(1)</td><td>是 / 否</td><td>只用比較</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>假設是「確定的」還是「機率的」</b>：counting、radix 的假設是 key 的型態（整數、位數），符合就保證線性；bucket 的假設是分布，只保證期望。</li>
+            <li><b>怎麼選</b>：整數且範圍和 n 同級 → counting sort；整數但範圍大（例如 0～n<sup>3</sup>）→ 基數取 n 的 radix sort；實數且分布已知 → bucket sort（必要時先用 F 轉換）；什麼都不知道 → 比較排序。各排序的總表見 <a href="../../data-structures/sorting/sorting-summary.html#summary-table">排序總表</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>比較排序下界的陳述與證明</td><td>很常考</td><td>決策樹 ≥ n! 片葉子 → 2<sup>h</sup> ≥ n! → h ≥ lg n! ≥ (n/2) lg(n/2)；答案寫明「最壞情況」</td><td><a class="q-link" href="#q-ncku-113-software-14">例題</a> <a class="q-link" href="#q-ccu-110-software-9">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-04">例題</a></td></tr>
+                <tr><td>下界的適用範圍、計算模型</td><td>常考</td><td>只管只靠比較取得資訊的演算法；counting、radix、bucket（⌊nx⌋）都不在模型裡；下界依模型而定</td><td><a class="q-link" href="#q-ncu-115-software-7">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-01">例題</a></td></tr>
+                <tr><td>是否 asymptotically optimal</td><td>常考</td><td>拿最壞情況和 Ω(n lg n) 比：merge、heap 是；quicksort、insertion 否；決策樹是 full binary tree</td><td><a class="q-link" href="#q-ccu-111-software-18">例題</a> <a class="q-link" href="#q-ccu-112-software-10">例題</a></td></tr>
+                <tr><td>平均、部分輸入、隨機化的下界</td><td>偶爾</td><td>葉子深度總和 ≥ L lg L；只要求 1/2、1/n、1/2<sup>n</sup> 的輸入仍有 lg n! − O(n)</td><td><a class="q-link" href="#q-al-linear-time-sorting-10">例題</a></td></tr>
+                <tr><td>其他問題的下界</td><td>偶爾</td><td>數可能的答案種類取 lg（合併 k 串列 n!/((n/k)!)<sup>k</sup>），或歸約到排序（建 BST、元素唯一性）</td><td><a class="q-link" href="#q-al-linear-time-sorting-11">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-12">例題</a></td></tr>
+                <tr><td>Counting sort 的時間與性質</td><td>常考</td><td>Θ(n + k)，k = ω(n) 時不是線性；穩定、不是 in-place</td><td><a class="q-link" href="#q-ntu-113-software-1">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-02">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-08">例題</a></td></tr>
+                <tr><td>Radix sort 選基數、b 位元</td><td>常考</td><td>Θ((b/r)(n + 2<sup>r</sup>))，r = ⌊lg n⌋ → Θ(bn / lg n)；範圍 n<sup>c</sup> 用基數 n 做 c 趟；算實際成本時記得 ⌈b/r⌉</td><td><a class="q-link" href="#q-ntu-113-software-1">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-05">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-13">例題</a></td></tr>
+                <tr><td>Bucket sort 的期望時間與條件</td><td>常考</td><td>均勻 + Θ(n) 個 bucket → 每桶期望 O(1) → 期望 Θ(n)；最壞 Θ(n²)；這是平均情況分析</td><td><a class="q-link" href="#q-ntu-111-software-5">例題</a> <a class="q-link" href="#q-ntu-115-software-12">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-03">例題</a></td></tr>
+                <tr><td>E[n<sub>i</sub>²] 的推導、Σ n<sub>i</sub>² 追蹤</td><td>偶爾</td><td>n<sub>i</sub> = Σ X<sub>ij</sub> 展開平方：n 項 1/n + n(n − 1) 項 1/n² = 2 − 1/n；追蹤時逐一算 ⌊n x⌋</td><td><a class="q-link" href="#q-al-linear-time-sorting-09">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-07">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-06">例題</a></td></tr>
+                <tr><td>非均勻分布的退化與補救</td><td>偶爾</td><td>找出擠最多的 bucket 的期望大小；分布已知時用 ⌊n F(x)⌋</td><td><a class="q-link" href="#q-al-linear-time-sorting-14">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個比較排序對每個輸入都要 Ω(n lg n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 下界是最壞（以及平均）情況；最好情況可以只比 n − 1 次，例如 insertion sort 遇到排好的輸入</span> <a class="q-link" href="#q-ccu-110-software-9">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Ω(n lg n) 適用於所有排序演算法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只管比較模型；counting、radix sort 拿 key 當索引，bucket sort 對 key 做乘法，都不在模型裡</span> <a class="q-link" href="#q-ncu-115-software-7">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 下界只說最壞情況，只要大部分輸入跑得快就能平均 O(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均情況也是 Ω(n lg n)；連「只對 1/2<sup>n</sup> 的輸入線性」都做不到</span> <a class="q-link" href="#q-al-linear-time-sorting-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Quicksort 平均 Θ(n lg n)，所以是漸近最佳</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漸近最佳看最壞情況；quicksort 最壞 Θ(n²)，merge、heap sort 才是</span> <a class="q-link" href="#q-ccu-111-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Counting sort 是 O(n) 的排序</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 Θ(n + k)；k = n² 時就是 Θ(n²)，要 k = O(n) 才線性</span> <a class="q-link" href="#q-ntu-113-software-1">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Counting sort 穩定，所以也是 in-place</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 穩定和 in-place 無關；它要 count 陣列和輸出陣列，Θ(n + k) 額外空間</span> <a class="q-link" href="#q-ccu-112-software-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Radix sort 每趟取 r = ⌊lg n⌋ 位元一定最快，或 r 越大趟數越少越好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> r = ⌊lg n⌋ 只是漸近最佳；實際成本是 ⌈b/r⌉(n + 2<sup>r</sup>)，上取整會讓別的 r 更便宜，r 太大 2<sup>r</sup> 爆掉</span> <a class="q-link" href="#q-al-linear-time-sorting-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Radix sort 永遠是線性時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> b 位元整數是 Θ(bn / lg n)；b = ω(lg² n) 時比 merge sort 還慢</span> <a class="q-link" href="#q-al-linear-time-sorting-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Bucket sort 最壞也是 Θ(n)，而且不用比較</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 期望 Θ(n)、最壞 Θ(n²)；bucket 內部的 insertion sort 仍然在比較</span> <a class="q-link" href="#q-al-linear-time-sorting-03">例題</a> <a class="q-link" href="#q-ntu-111-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個 bucket 期望 1 個元素，所以 E[n<sub>i</sub>²] = 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> E[n<sub>i</sub>²] = Var + (E)² = 2 − 1/n；要用指示變數展開平方，不能把期望拿進平方裡</span> <a class="q-link" href="#q-al-linear-time-sorting-09">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要 bucket 數等於 n，bucket sort 就是期望線性</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根本條件是輸入均勻（每桶期望 O(1) 個）；x = u³ 時 B<sub>0</sub> 期望 n<sup>2/3</sup> 個，成本 Θ(n<sup>4/3</sup>)</span> <a class="q-link" href="#q-ntu-115-software-12">例題</a> <a class="q-link" href="#q-al-linear-time-sorting-14">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="linear-time-sorting"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=45da0024"></script>
+  <script src="../../../assets/js/viz-core.js?v=45da0024"></script>
+  <script src="../../../assets/js/viz/algorithms/linear-time-sorting.js?v=45da0024"></script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Topological Sort 拓撲排序 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="DFS 時間戳、括號定理、四種邊、無環⇔無 back edge、依 finish time 拓撲排序與 DAG 最長路徑 DP">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=45da0024">
+  <script src="../../../assets/js/theme.js?v=45da0024"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/topological-sort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Topological Sort 拓撲排序</nav>
+      <div class="topic-head">
+        <h1>Topological Sort 拓撲排序<small>DFS 的 finish time 由大到小就是拓撲順序：括號定理、邊的分類、無環的證明與 DAG 上的 DP</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">DFS</span>
+          <span class="chip">finish time</span>
+          <span class="chip">edge classification</span>
+          <span class="chip">DAG</span>
+          <span class="chip">longest path</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼要從 DFS 看拓撲排序</h2>
+        <div class="panel prose">
+          <p>修課有先修、編譯有相依、工程有前置作業：把「x 要在 y 之前」畫成有向邊 x → y，就得到一張有向圖。若圖上<b>沒有有向環</b>，叫 <span class="term">DAG<small>（Directed Acyclic Graph，有向無環圖）</small></span>。把 DAG 的頂點排成一列，使得<b>每條邊 (u, v) 的 u 都排在 v 前面</b>，這個序列是 <span class="term">Topological Order<small>（拓撲順序）</small></span>，求出它就是 <span class="term">Topological Sort<small>（拓撲排序）</small></span>。</p>
+          <p>手算拓撲排序最直覺的做法是 Kahn 演算法：反覆拿走 in-degree 為 0 的頂點。它的逐步追蹤、queue 與 stack 的差別、怎麼判斷一個序列合不合法，在資料結構科的 <a href="../../data-structures/graph/activity-network.html#kahn">Activity Networks 活動網路的 Kahn 一節</a>已經完整走過，這一頁不再重複。演算法科考的是另一面：</p>
+          <ul>
+            <li><b>DFS 的結構</b>：discovery／finish time、括號定理、四種邊，這些是拓撲排序、強連通元件、找關節點的共同基礎。</li>
+            <li><b>證明</b>：為什麼「有向圖無環 ⇔ DFS 沒有 back edge」、為什麼依 finish time 由大到小排就是拓撲順序。</li>
+            <li><b>DAG 上的演算法</b>：最短／最長路徑、路徑計數、排程，全部是「照拓撲順序做一次 DP」，Θ(V + E)。研究所考題最常出的就是這一類。</li>
+          </ul>
+          <p>以下 V 是頂點數、E 是邊數，圖用相鄰串列儲存；DFS 依頂點名稱由小到大選起點，每個頂點的相鄰點也由小到大檢查（考題沒有特別說明時的慣例）。</p>
+        </div>
+      </section>
+
+      <section id="timestamps">
+        <h2>DFS 的三種顏色與時間戳</h2>
+        <div class="panel prose">
+          <p>DFS 執行時，每個頂點會經過三種狀態，習慣用顏色表示：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>顏色</th><th>意思</th><th>什麼時候變成這個顏色</th></tr></thead>
+              <tbody>
+                <tr><td>白 WHITE</td><td>還沒被發現</td><td>一開始全部是白色</td></tr>
+                <tr><td>灰 GRAY</td><td>已發現、還沒完成，<b>正在遞迴堆疊上</b></td><td>進入 dfsVisit(u) 時，同時記 <span class="term">Discovery Time<small>（發現時間）</small></span> u.d</td></tr>
+                <tr><td>黑 BLACK</td><td>完成：u 走得到、還沒走過的頂點都處理完了</td><td>dfsVisit(u) 結束前，同時記 <span class="term">Finish Time<small>（完成時間）</small></span> u.f</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種時間共用一個計時器，每發現或完成一個頂點就加 1，所以時間是 1 到 2V 的整數，每個頂點都有 u.d &lt; u.f。任何時刻，灰色頂點剛好就是遞迴堆疊上的頂點，而且它們在 DFS 樹上連成一條從根往下的路徑。</p>
+          <p>本頁的範例 DAG 有 8 個頂點、11 條邊：a→b、a→d、a→f、b→c、b→e、c→f、d→e、e→f、g→d、g→h、h→f。從 a 開始 DFS：a → b → c → f 一路往下（f 沒有出邊，先完成，f.f = 5），退回 c 完成，再從 b 走到 e（e→f 的 f 已經黑了），b 完成；回到 a 再走 d；最後 a 完成時是 12。g 是白色，開第二棵 DFS 樹，g → h，到 16 結束。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ts-dfs-tree"></div>
+            <figcaption><b>圖 1</b>：範例 DAG 的 DFS 結果。頂點下方是 d / f；青色實線是 tree edge，組成以 a、g 為根的兩棵 DFS 樹（DFS 森林），灰色虛線是另外 5 條邊（a→f、d→e、e→f、g→d、h→f），下一節分類。</figcaption>
+          </figure>
+          <h3>括號定理</h3>
+          <p>把「發現 u」寫成左括號「(u」、「完成 u」寫成右括號「u)」，照時間順序寫下來，會得到一串<b>配對正確</b>的括號，因為遞迴一定是「進去 → 處理完所有子孫 → 出來」。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b><span class="term">Parenthesis Theorem<small>（括號定理）</small></span></b>：對任兩個頂點 u、v，下列三種情況<b>恰好一種</b>成立：(1) 區間 [u.d, u.f] 和 [v.d, v.f] 完全不相交，兩者沒有祖孫關係；(2) [v.d, v.f] 整個包在 [u.d, u.f] 裡，v 是 u 的子孫；(3) 反過來，u 是 v 的子孫。<b>不可能交錯</b>（u.d &lt; v.d &lt; u.f &lt; v.f）。</div></div>
+          <p><b>證明</b>：不妨設 u.d &lt; v.d。</p>
+          <ul>
+            <li>若 v.d &lt; u.f：v 被發現時 u 還是灰色，也就是 u 還在遞迴堆疊上，v 是在 dfsVisit(u) 的執行期間被發現的，所以 v 是 u 的子孫。遞迴 dfsVisit(v) 一定先結束才會回到 u，所以 v.f &lt; u.f，區間包含。</li>
+            <li>若 v.d &gt; u.f：u 在 v 被發現之前就完成了，u.d &lt; u.f &lt; v.d &lt; v.f，區間不相交；u 完成時 v 還沒出現，v 不可能是 u 的子孫，反之亦然。</li>
+          </ul>
+          <p>推論：<b>v 是 u 的子孫 ⇔ u.d &lt; v.d &lt; v.f &lt; u.f</b>。考題給時間戳問祖孫關係，直接看區間包含就好（<a class="q-link" href="#q-al-topological-sort-07">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ts-parenthesis"></div>
+            <figcaption><b>圖 2</b>：範例的 8 段 [d, f] 區間，上方是時間 1～16，往下一層代表在 DFS 樹裡深一層。a 的區間 [1, 12] 包住 b、c、f、e、d；g 的 [13, 16] 和 a 的不相交，因為它們在不同的 DFS 樹。</figcaption>
+          </figure>
+          <h3>白路徑定理</h3>
+          <p>括號定理是「事後」看時間戳；寫證明時更好用的是「事前」的判斷：</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b><span class="term">White-Path Theorem<small>（白路徑定理）</small></span></b>：在 DFS 森林中，v 是 u 的子孫 ⇔ 在時間 u.d（u 剛被發現）時，存在一條從 u 到 v、<b>除了 u 以外全部是白色頂點</b>的路徑。</div></div>
+          <p><b>證明</b>（⇒）：v 是子孫時，樹上 u 到 v 的路徑上每個頂點 w 都是 u 的子孫，由推論 w.d &gt; u.d，所以在 u.d 時它們都還是白色。（⇐）：假設有這樣一條白路徑，但路徑上有頂點不是 u 的子孫；取路徑上<b>第一個</b>不是子孫的頂點 x，它在路徑上的前一個頂點 w 是 u 的子孫（或 w = u），所以 w.f ≤ u.f。x 在 u.d 時是白色，所以 x.d &gt; u.d；w 完成前一定會檢查邊 (w, x)，所以 x 在 w 完成前就被發現：x.d &lt; w.f ≤ u.f。於是 u.d &lt; x.d &lt; u.f，由括號定理 x 是 u 的子孫，矛盾。</p>
+          <p>直覺：從 u 出發，只要有一條「沒人碰過」的路通到 v，DFS 在離開 u 之前一定會把 v 挖出來。</p>
+        </div>
+      </section>
+
+      <section id="edge-classes">
+        <h2>邊的分類：tree、back、forward、cross</h2>
+        <div class="panel prose">
+          <p>DFS 第一次檢查邊 (u, v) 時，u 一定是灰色（正在處理它的出邊）。依<b>當時 v 的顏色</b>，每條邊會被分成四類之一：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>類別</th><th>檢查 (u, v) 時 v 的顏色</th><th>祖孫關係</th><th>時間戳</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Tree Edge<small>（樹邊）</small></span></td><td>白：v 因為這條邊才被發現</td><td>v 是 u 的子節點</td><td>u.d &lt; v.d &lt; v.f &lt; u.f</td></tr>
+                <tr><td><span class="term">Back Edge<small>（回邊）</small></span></td><td>灰：v 還在堆疊上</td><td>v 是 u 的祖先（自環也算）</td><td>v.d ≤ u.d &lt; u.f ≤ v.f</td></tr>
+                <tr><td><span class="term">Forward Edge<small>（前向邊）</small></span></td><td>黑，且 u.d &lt; v.d</td><td>v 是 u 的子孫，但不是經由這條邊發現的</td><td>u.d &lt; v.d &lt; v.f &lt; u.f</td></tr>
+                <tr><td><span class="term">Cross Edge<small>（交叉邊）</small></span></td><td>黑，且 u.d &gt; v.d</td><td>沒有祖孫關係（同一棵樹的不同分支，或不同樹）</td><td>v.d &lt; v.f &lt; u.d &lt; u.f</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>tree edge 和 forward edge 的時間戳長得一樣（都是包含），差別只在「v 是不是經由這條邊發現的」，也就是 v 的 parent 是不是 u（<a class="q-link" href="#q-al-topological-sort-01">例題</a>）。cross edge 的區間一定是 v 整段在 u 的<b>左邊</b>：v 早就做完了，u 才出現。所以照 DFS 習慣把先做的子樹畫在左邊時，cross edge 一定由右指向左。</p>
+          <p>範例 DAG 的 11 條邊：tree edge 6 條（a→b、b→c、c→f、b→e、a→d、g→h）；a→f 是 forward edge（檢查時 f 已經黑了，d[a] = 1 &lt; d[f] = 4，f 是 a 的子孫：a → b → c → f）；d→e、e→f、g→d、h→f 是 cross edge；沒有 back edge。如果再加一條 f→b：DFS 在 f 檢查這條邊時 b 是灰色（堆疊是 a, b, c, f），f→b 是 back edge，而 b → c → f → b 正是一個環。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ts-edge-classes"></div>
+            <figcaption><b>圖 3</b>：範例 DAG 加上 f→b 之後，四種邊都出現了。加入 f→b 不會改變任何時間戳（f 本來就沒有其他出邊），只多了一條 back edge，圖就從 DAG 變成有環。</figcaption>
+          </figure>
+          <h3>無向圖只有 tree edge 和 back edge</h3>
+          <p>無向圖的邊 {u, v} 兩個方向都會被看到，規定用<b>第一次被檢查的方向</b>分類。設 u.d &lt; v.d：u 完成前一定會檢查 {u, v}，所以 v 在 u 完成前就被發現，v 是 u 的子孫。</p>
+          <ul>
+            <li>如果邊第一次是從 u 這端被檢查：此時 u 在堆疊頂端，v 若已經被發現，就是 u 的子孫而且已經完成，那 v 早就從自己那端檢查過這條邊了，和「第一次」矛盾；所以 v 一定是白色 → tree edge。</li>
+            <li>如果第一次是從 v 這端被檢查：u 是 v 的祖先、還在堆疊上是灰色 → back edge。</li>
+          </ul>
+          <p>所以無向圖<b>不會有 forward edge 和 cross edge</b>（<a class="q-link" href="#q-al-topological-sort-02">例題</a>）。這也是資料結構科說「無向圖 DFS 樹的非樹邊一定連回祖先」的原因，找關節點時用的就是這個性質（<a href="../../data-structures/graph/articulation-point.html">Articulation Points 關節點</a>）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>tree</th><th>back</th><th>forward</th><th>cross</th></tr></thead>
+              <tbody>
+                <tr><td>有向圖</td><td>有</td><td>有（⇔ 有環）</td><td>有</td><td>有</td></tr>
+                <tr><td>DAG</td><td>有</td><td><b>沒有</b></td><td>有</td><td>有</td></tr>
+                <tr><td>無向圖</td><td>有</td><td>有（⇔ 有環）</td><td>沒有</td><td>沒有</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="cycle">
+        <h2>有向圖無環 ⇔ DFS 沒有 back edge</h2>
+        <div class="panel prose">
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>定理</b>：有向圖 G 沒有有向環 ⇔ 對 G 做 DFS 不會產生 back edge。這對<b>任何</b>起點順序、任何相鄰點順序都成立。</div></div>
+          <p><b>證明</b>，兩個方向都用反證（對偶命題）：</p>
+          <ul>
+            <li><b>有 back edge ⇒ 有環</b>：back edge (u, v) 表示 v 是 u 的祖先，DFS 樹上有一條路徑 v ⇝ u，接上邊 (u, v) 就回到 v，是一個環。</li>
+            <li><b>有環 ⇒ 有 back edge</b>：設環 c 上<b>第一個被發現</b>的頂點是 v，環上指向 v 的那條邊是 (u, v)。在時間 v.d，環上其他頂點都還是白色，沿著環從 v 走到 u 就是一條白路徑，由白路徑定理，u 會成為 v 的子孫。DFS 在 u 檢查 (u, v) 時，dfsVisit(v) 還沒結束，v 是灰色 → (u, v) 是 back edge。</li>
+          </ul>
+          <p>第二個方向要小心：<b>不能</b>說「環上最後被發現的那條邊就是 back edge」或「DFS 一定先走環上的邊」。證明的關鍵是取「環上第一個被發現的頂點」，再用白路徑定理保證整個環都會長在它底下（<a class="q-link" href="#q-al-topological-sort-08">例題</a>）。</p>
+          <p>實作上就是 DFS 時檢查「v 是不是灰色」：只用 visited 一個布林值分不出灰和黑，會把 cross edge、forward edge 也誤判成環。例如範例 DAG 的 e→f，f 已經 visited，但 f 是黑色、不在堆疊上，沒有環（<a class="q-link" href="#q-al-topological-sort-05">例題</a>）。判斷「能不能拓撲排序」也只看有沒有環，和邊權完全無關（<a class="q-link" href="#q-ccu-112-software-11">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dfsVisit()（記錄時間戳並分類每條邊）</summary>
+            <div class="code-block">
+              <div class="code-head">dfsVisit()：依 v 的顏色分類 (u, v)，灰色就是 back edge</div>
+              <pre class="code">void dfsVisit(int u) {
+  color[u] = GRAY;                       /* u 進入遞迴堆疊 */
+  d[u] = ++timer;                        /* discovery time */
+  for (int i = 0; i &lt; deg[u]; i++) {
+    int v = adj[u][i];
+    if (color[v] == WHITE) {             /* tree edge：第一次發現 v */
+      kind[u][v] = 'T';
+      parent[v] = u;
+      dfsVisit(v);
+    } else if (color[v] == GRAY) {       /* back edge：v 還在堆疊上，有環 */
+      kind[u][v] = 'B';
+      hasCycle = 1;
+    } else if (d[u] &lt; d[v]) {            /* forward edge：v 是已完成的子孫 */
+      kind[u][v] = 'F';
+    } else {                             /* cross edge：v 在另一棵已完成的子樹 */
+      kind[u][v] = 'C';
+    }
+  }
+  color[u] = BLACK;
+  f[u] = ++timer;                        /* finish time：u 的子孫都處理完了 */
+  insertFront(u);                        /* 完成就插到輸出串列最前面 */
+}</pre>
+            </div>
+          </details>
+          <p>forward 和 cross 只用 d[u] &lt; d[v] 判斷就夠了：v 是黑色時，d[u] &lt; d[v] 代表 v 是在 u 灰色期間被發現的子孫；否則 v 在 u 之前就完成了。</p>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>TOPOLOGICAL-SORT：依 finish time 由大到小</h2>
+        <div class="panel prose">
+          <p>演算法只有一句話：<b>對整張圖做 DFS，每個頂點完成時插到一個串列的最前面</b>，最後的串列就是拓撲順序。插到最前面等於依 f 由大到小排列，但不需要真的排序。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insertFront() / topologicalSort()</summary>
+            <div class="code-block">
+              <div class="code-head">topologicalSort()：每棵 DFS 樹都跑完，完成時插到串列最前面</div>
+              <pre class="code">void insertFront(int u) {
+  pool[u].v = u;
+  pool[u].next = head;                   /* O(1)：接在目前串列的最前面 */
+  head = &amp;pool[u];
+}
+
+int topologicalSort(void) {
+  timer = 0;
+  hasCycle = 0;
+  head = NULL;
+  for (int u = 0; u &lt; n; u++) {
+    color[u] = WHITE;
+    parent[u] = -1;
+  }
+  for (int u = 0; u &lt; n; u++)            /* 每個還沒走過的頂點開一棵 DFS 樹 */
+    if (color[u] == WHITE) dfsVisit(u);
+  return !hasCycle;                      /* 有 back edge 就沒有拓撲順序 */
+}</pre>
+            </div>
+          </details>
+          <h3>正確性：每條邊 (u, v) 都有 v.f &lt; u.f</h3>
+          <p>只要證明「DAG 中每條邊 (u, v) 都滿足 v.f &lt; u.f」，依 f 遞減排列時 u 就一定在 v 前面。看 DFS 檢查 (u, v) 的那一刻，u 是灰色，分 v 的三種顏色：</p>
+          <ul>
+            <li><b>v 是灰色</b>：(u, v) 是 back edge，由上一節的定理 G 有環，和 DAG 矛盾，不可能。</li>
+            <li><b>v 是白色</b>：v 成為 u 的子孫（tree edge），由括號定理 v.f &lt; u.f。</li>
+            <li><b>v 是黑色</b>：v 已經完成，v.f 早就記下了；u 還沒完成，之後 u.f 才會產生，所以 v.f &lt; u.f。</li>
+          </ul>
+          <p>三種情況都得到 v.f &lt; u.f，證畢（<a class="q-link" href="#q-al-topological-sort-09">例題</a>）。注意這個證明完全不依賴起點和相鄰點的順序：換一種 DFS 順序會得到不同的拓撲順序，但一定都合法。</p>
+          <h3>範例追蹤</h3>
+          <p>範例 DAG 的完成順序是 f(5)、c(6)、e(8)、b(9)、d(11)、a(12)、h(15)、g(16)，每完成一個就插到最前面：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>完成</th><th>f 值</th><th>理由</th><th>串列（head → ）</th></tr></thead>
+              <tbody>
+                <tr><td>f</td><td>5</td><td>沒有出邊，最先完成</td><td>f</td></tr>
+                <tr><td>c</td><td>6</td><td>唯一的出邊 c→f 已處理</td><td>c f</td></tr>
+                <tr><td>e</td><td>8</td><td>e→f 是 cross edge，f 已完成</td><td>e c f</td></tr>
+                <tr><td>b</td><td>9</td><td>b→c、b→e 都處理完</td><td>b e c f</td></tr>
+                <tr><td>d</td><td>11</td><td>d→e 是 cross edge</td><td>d b e c f</td></tr>
+                <tr><td>a</td><td>12</td><td>a→f 是 forward edge，第一棵樹結束</td><td>a d b e c f</td></tr>
+                <tr><td>h</td><td>15</td><td>h→f 是 cross edge</td><td>h a d b e c f</td></tr>
+                <tr><td>g</td><td>16</td><td>g→d 是 cross edge，第二棵樹結束</td><td>g h a d b e c f</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果 <b>g, h, a, d, b, e, c, f</b>。逐條檢查 11 條邊都由前指向後（<a class="q-link" href="#q-al-topological-sort-04">例題</a>）。兩個常見的錯誤排法：</p>
+          <ul>
+            <li><b>依 f 由小到大</b>：f, c, e, b, d, a, h, g，剛好是反過來的順序，每條邊都由後指向前（<a class="q-link" href="#q-al-topological-sort-03">例題</a>）。</li>
+            <li><b>依 d 由小到大</b>（也就是 DFS 拜訪順序）：a, b, c, f, e, d, g, h。邊 d→e、e→f、g→d、h→f 都指向前面，不合法。d 小只代表先被碰到，不代表先修完（<a class="q-link" href="#q-al-topological-sort-12">例題</a>）。</li>
+          </ul>
+          <p>資料結構科的 <a href="../../data-structures/graph/activity-network.html#dfs-order">DFS 版拓撲排序</a>用的是同一個想法（結束時放到最前面），那裡是用陣列從尾端往前填。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>在輸入框用「u&gt;v」輸入有向邊（用空白隔開，頂點名稱是一個英文字母或數字，最多 10 個頂點、16 條邊；只寫一個名稱代表沒有邊的孤立頂點），按 <b>執行</b>。DFS 依名稱由小到大選起點和相鄰點，畫面上：頂點下方是 d/f，灰色（橘）表示在遞迴堆疊上，黑色（綠）表示完成；每檢查一條邊就依 v 的顏色分類並上色；下方是遞迴堆疊與輸出串列。無環時最後會把頂點照串列由左到右排開，檢查所有邊都向右。「有環」範例會在第一條 back edge 停下並標出環；按 <b>back edge：停下</b> 切換成「繼續」，可以看完所有邊的分類，最後的排列裡 back edge 會指向左邊。</p>
+        </div>
+        <div class="viz" data-viz="ts-dfs"></div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度 Θ(V + E) 與 Kahn 的比較</h2>
+        <div class="panel prose">
+          <p>相鄰串列下逐項算：</p>
+          <ul>
+            <li>topologicalSort() 初始化顏色和外層迴圈各 Θ(V)。</li>
+            <li>每個頂點只會從白變灰一次，所以 dfsVisit 剛好被呼叫 V 次；第 u 次呼叫裡 for 迴圈跑 deg(u) 次，全部加起來是 Σ deg(u) = E 次，每次 O(1)。</li>
+            <li>insertFront 每個頂點一次，O(1)，共 Θ(V)。不需要另外依 f 排序；如果寫成「先算完所有 f 再用比較排序」，會多出不必要的 O(V log V)。</li>
+          </ul>
+          <p>合計 <b>Θ(V + E)</b>，和讀一遍輸入同階，所以是最佳的。改用相鄰矩陣時，找 u 的出邊要掃一整列 V 格，變成 Θ(V²)。例如 V = 10⁴、E = 3 × 10⁴ 的稀疏圖，相鄰串列大約 4 × 10⁴ 步，相鄰矩陣是 10⁸ 步，差 2500 倍。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>DFS（finish time 遞減）</th><th>Kahn（in-degree 歸零）</th></tr></thead>
+              <tbody>
+                <tr><td>時間</td><td>Θ(V + E)</td><td>Θ(V + E)</td></tr>
+                <tr><td>偵測環</td><td>出現 back edge（v 是灰色）</td><td>輸出不到 V 個頂點</td></tr>
+                <tr><td>額外空間</td><td>遞迴深度最多 V（很深的鏈可能 stack overflow）</td><td>in-degree 陣列與 queue，O(V)</td></tr>
+                <tr><td>要求「同時可選時取最小編號」</td><td>不好控制</td><td>queue 換成 min-heap，O(V log V + E)</td></tr>
+                <tr><td>順便得到</td><td>時間戳、邊的分類（之後求強連通元件要用）</td><td>每個頂點的「層數」（排程、最少學期數）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種方法求出的順序通常不同，但都正確；題目指定方法時要照它的規則追蹤。Kahn 的追蹤與 queue／stack 差異見 <a href="../../data-structures/graph/activity-network.html#kahn">Activity Networks 活動網路</a>。</p>
+        </div>
+      </section>
+
+      <section id="count-unique">
+        <h2>拓撲順序有幾個、什麼時候唯一</h2>
+        <div class="panel prose">
+          <p>DAG 的拓撲順序通常不只一個：兩個頂點之間沒有路徑時，誰先都可以。範例 DAG 共有 <b>70</b> 種拓撲順序（用下面的 countTopoOrders() 算出）。手算時常用的技巧：</p>
+          <ul>
+            <li><b>互不相干的兩條鏈</b>：長度 a、b 的兩條鏈沒有邊相連時，交錯排列有 C(a + b, a) 種。</li>
+            <li><b>扣掉不合法的</b>：鏈 a → b → c 和 d → e 本來有 C(5, 2) = 10 種交錯；加一條 a → e 後，要扣掉 e 排在 a 前面的情況，也就是 d、e 都在 a 前面，只有 d, e, a, b, c 這 1 種，剩 9 種（<a class="q-link" href="#q-al-topological-sort-06">例題</a>）。</li>
+            <li><b>大圖用 DP</b>：dp[S] = 「先把集合 S 排好」的方法數，下一個可以排的是前置點都在 S 裡的頂點，O(2<sup>V</sup> · V)。一般圖的拓撲順序計數沒有已知的多項式演算法（它是 #P-complete 問題），考試只會出小圖。</li>
+          </ul>
+          <h3>唯一 ⇔ 有 Hamilton 路徑</h3>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>定理</b>：DAG 的拓撲順序唯一 ⇔ 它有一條經過所有頂點的有向路徑（<span class="term">Hamiltonian Path<small>（Hamilton 路徑）</small></span>）⇔ 任取一個拓撲順序 v₁, v₂, …, v<sub>n</sub>，每一對相鄰的 (v<sub>i</sub>, v<sub>i+1</sub>) 都是一條邊。</div></div>
+          <ul>
+            <li><b>相鄰兩點都有邊 ⇒ 唯一</b>：v₁ → v₂ → … → v<sub>n</sub> 是一條 Hamilton 路徑，任何拓撲順序都得讓 v₁ 在 v₂ 前、v₂ 在 v₃ 前……只剩這一種排法。</li>
+            <li><b>某一對相鄰點 v<sub>i</sub>、v<sub>i+1</sub> 沒有邊 ⇒ 不唯一</b>：把這兩個對調。其他頂點的相對位置沒變；這兩點之間沒有邊，而 v<sub>i+1</sub> 要走到 v<sub>i</sub> 只能經過排在它們中間的頂點，但它們相鄰、中間沒有頂點，所以對調後每條邊仍然由前指向後，得到第二個拓撲順序。</li>
+          </ul>
+          <p>所以判斷唯一性只要 Θ(V + E)：先求一個拓撲順序，再檢查相鄰的每一對有沒有邊（或在 Kahn 演算法中，看 queue 裡是否始終最多只有 1 個頂點）。有趣的是，一般圖找 Hamilton 路徑是 NP-complete（見 <a href="../../discrete-math/graphs/euler-hamilton.html#hamilton">Euler and Hamilton Paths 的 Hamilton 一節</a>），在 DAG 上卻是線性時間（<a class="q-link" href="#q-al-topological-sort-10">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ts-linear"></div>
+            <figcaption><b>圖 4</b>：(a) 範例 DAG 照 f 由大到小排開，所有邊都向右；但 g、h 之間、h、a 之間等相鄰點沒有邊，可以互換，所以不唯一。(b) 邊 a→b、b→c、c→d、a→c、b→d 的 DAG，相鄰兩點都有邊（橘色），拓撲順序只有 a b c d 一種。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：isUniqueOrder() / countTopoOrders()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="唯一性"><div class="code-head">isUniqueOrder()：拓撲排序後檢查相鄰兩點</div><pre class="code">int isUniqueOrder(void) {                /* 唯一 ⇔ 相鄰兩點都有邊（Hamilton 路徑） */
+  for (ListNode *p = head; p &amp;&amp; p-&gt;next; p = p-&gt;next)
+    if (!has[p-&gt;v][p-&gt;next-&gt;v]) return 0;   /* 這兩點可以對調 */
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="計數 DP"><div class="code-head">countTopoOrders()：集合 DP，V ≤ 16</div><pre class="code">long countTopoOrders(void) {             /* dp[S]：先排好集合 S 的方法數，O(2^V · V) */
+  static long dp[1 &lt;&lt; 16];
+  int pre[16] = {0};
+  for (int u = 0; u &lt; n; u++)
+    for (int i = 0; i &lt; deg[u]; i++) pre[adj[u][i]] |= 1 &lt;&lt; u;
+  memset(dp, 0, sizeof(long) * (1u &lt;&lt; n));
+  dp[0] = 1;
+  for (int S = 0; S &lt; (1 &lt;&lt; n); S++) {
+    if (!dp[S]) continue;
+    for (int v = 0; v &lt; n; v++)          /* v 的前置點都在 S 裡，v 就可以排下一個 */
+      if (!(S &gt;&gt; v &amp; 1) &amp;&amp; (pre[v] &amp; S) == pre[v]) dp[S | 1 &lt;&lt; v] += dp[S];
+  }
+  return dp[(1 &lt;&lt; n) - 1];
+}</pre></div>
+            </div>
+          </details>
+          <p>同一件事在偏序集的語言裡叫「相容全序（linear extension）」，見 <a href="../../discrete-math/relations/partial-orders.html#topological-sort">Partial Orders 偏序關係的拓撲排序一節</a>。</p>
+        </div>
+      </section>
+
+      <section id="dag-dp">
+        <h2>DAG 上的 DP：最短路徑、最長路徑、路徑計數</h2>
+        <div class="panel prose">
+          <p>拓撲順序最大的用處是當作 <b>DP 的計算順序</b>：照拓撲順序處理到 v 時，所有指向 v 的邊 (u, v) 的 u 都已經處理完，任何「由前驅決定」的值都已經算好了。每條邊只看一次，總共 Θ(V + E)。</p>
+          <pre class="formula">最短路徑：dist(s) = 0，dist(v) = min{ dist(u) + w(u, v) : (u, v) ∈ E }
+最長路徑：L(s) = 0，   L(v)    = max{ L(u) + w(u, v)    : (u, v) ∈ E }
+路徑個數：N(s) = 1，   N(v)    = Σ   N(u)               : (u, v) ∈ E
+（沒有任何前驅可以從 s 到達時：dist = ∞、L = −∞、N = 0）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ts-dag-dp"></div>
+            <figcaption><b>圖 5</b>：一個 6 個頂點、9 條邊的加權 DAG（c→d 是負邊），頂點已排成拓撲順序 a b c d e f。照這個順序掃一次，同時算出從 a 出發的最短距離、最長距離和路徑數；例如 N(f) = N(d) + N(e) = 3 + 5 = 8 條路徑。</figcaption>
+          </figure>
+          <h3>最短路徑：負邊也可以</h3>
+          <p>照拓撲順序對每個頂點的出邊 relax 一次就對了，<b>負邊也沒關係</b>（DAG 沒有環，自然沒有負環）。理由：s 到 v 的最短路徑 s = x₀, x₁, …, x<sub>k</sub> = v 在拓撲順序中由前到後出現，處理 x<sub>i</sub> 時 dist(x<sub>i</sub>) 已經正確（歸納），relax (x<sub>i</sub>, x<sub>i+1</sub>) 後 dist(x<sub>i+1</sub>) 也就正確。這相當於 Bellman-Ford 只要一輪、而且比 Dijkstra 還快（不需要 priority queue）；選演算法的比較見 <a href="bellman-ford.html#edge-order">Bellman-Ford 演算法的邊順序一節</a>與資料結構科 <a href="../../data-structures/graph/shortest-path.html#special">Shortest Path 最短路徑的特殊情況</a>。</p>
+          <h3>最長路徑：DAG 上才是多項式</h3>
+          <p>把 min 換成 max（或把權重全部取負號再求最短路徑）就是最長路徑。DAG 上的路徑不可能重複經過頂點，自動是 simple path。一般有環的圖上，最長簡單路徑是 NP-hard（它包含 Hamilton 路徑問題）；也<b>不能</b>拿 Dijkstra 來求最長路徑，權重取負號會變成負邊。考題常問「最快的演算法」：答案是拓撲排序加一次 DP，O(V + E)，不是 Dijkstra 的 O(E log V)（<a class="q-link" href="#q-nycu-115-software-6">例題</a>）。寫 DP 題時要寫出<b>子問題定義、遞迴式、計算順序與複雜度</b>（<a class="q-link" href="#q-nycu-114-software-ii-1">例題</a>）。</p>
+          <p>邏輯電路、工程排程都是 DAG：「經過最多閘的路徑」就是以頂點數計的最長路徑（<a class="q-link" href="#q-nycu-115-software-5">例題</a>），AOE 網路的專案完成時間與關鍵路徑也是 DAG 最長路徑，手算 ee、le 的流程見 <a href="../../data-structures/graph/activity-network.html#critical">Activity Networks 活動網路的關鍵路徑一節</a>。</p>
+          <h3>路徑計數</h3>
+          <p>N(v) = 所有前驅的 N 相加：到 u 的每一條路徑接上 (u, v)，就是一條到 v 的路徑，不同的 u 給出不同的路徑，所以直接相加。路徑數會隨圖的大小指數成長（ripple carry adder 每多一位大約翻倍），所以只能用 DP 數、不能列舉。要數「任一輸入到任一輸出」時，所有輸入的 N 設為 1，最後把所有輸出的 N 加起來，<b>每個輸出都要算到</b>（<a class="q-link" href="#q-nycu-115-software-4">例題</a> <a class="q-link" href="#q-al-topological-sort-11">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dagShortest() / dagLongest() / countPaths()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="最短路徑"><div class="code-head">dagShortest()：照拓撲順序 relax</div><pre class="code">void dagShortest(int s, long dist[]) {
+  for (int v = 0; v &lt; n; v++) dist[v] = INF;
+  dist[s] = 0;
+  for (ListNode *p = head; p; p = p-&gt;next) {    /* 照拓撲順序處理每個頂點 */
+    int u = p-&gt;v;
+    if (dist[u] == INF) continue;               /* s 走不到 u */
+    for (int i = 0; i &lt; deg[u]; i++) {
+      int v = adj[u][i];
+      if (dist[u] + w[u][v] &lt; dist[v]) dist[v] = dist[u] + w[u][v];   /* relax */
+    }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="最長路徑"><div class="code-head">dagLongest()：min 換成 max</div><pre class="code">void dagLongest(int s, long dist[]) {
+  for (int v = 0; v &lt; n; v++) dist[v] = -INF;
+  dist[s] = 0;
+  for (ListNode *p = head; p; p = p-&gt;next) {    /* 同樣的順序，只把 min 換成 max */
+    int u = p-&gt;v;
+    if (dist[u] == -INF) continue;
+    for (int i = 0; i &lt; deg[u]; i++) {
+      int v = adj[u][i];
+      if (dist[u] + w[u][v] &gt; dist[v]) dist[v] = dist[u] + w[u][v];
+    }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="路徑計數"><div class="code-head">countPaths()：前驅的路徑數相加</div><pre class="code">long countPaths(int s, int t) {
+  long cnt[MAXV] = {0};
+  cnt[s] = 1;
+  for (ListNode *p = head; p; p = p-&gt;next) {    /* 算到 u 時，所有進入 u 的邊都加過了 */
+    int u = p-&gt;v;
+    for (int i = 0; i &lt; deg[u]; i++)
+      cnt[adj[u][i]] += cnt[u];                 /* s 到 u 的每條路徑接上 (u,v) */
+  }
+  return cnt[t];
+}</pre></div>
+            </div>
+          </details>
+          <p>三個函式都沿著 topologicalSort() 產生的串列 head 往後走，所以要先呼叫 topologicalSort()。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用：排程、課程規劃、建置相依與 DP 子問題圖</h2>
+        <div class="panel prose">
+          <h3>排程與最少學期數</h3>
+          <p>每個工作花 1 單位時間、處理器（或每學期可修的課）不限時，令 level(v) = 1 + max{ level(u) : (u, v) ∈ E }（沒有前驅時是 1），level(v) 就是「以 v 結尾的最長路徑上的頂點數」。第 level(v) 個時間步做 v 是合法的，最少步數就是最長路徑的頂點數 L：路徑上的工作必須一個接一個做，不可能更快。</p>
+          <p>處理器只有 p 個時，⌈n / p⌉ 和 L 都是下界，所以至少要 max(⌈n / p⌉, L) 步；這個下界不一定達得到；處理器數 p 是輸入的一部分時，求最佳排程是 NP-hard（p = 2 有多項式解法），考題的小圖就直接排排看（<a class="q-link" href="#q-ntu-113-software-12">例題</a> <a class="q-link" href="#q-al-topological-sort-13">例題</a>）。</p>
+          <h3>課程排序、建置相依、試算表</h3>
+          <ul>
+            <li><b>課程排序</b>：先修關係是 DAG，任何拓撲順序都是一種合法的修課順序；若出現環（A 要先修 B、B 又要先修 A），系上的規定本身就有矛盾。</li>
+            <li><b>建置相依</b>：make、套件管理器安裝套件時，要先建好被依賴的目標。常見的做法是對相依圖做 DFS，遇到 back edge 就回報「circular dependency」（循環相依），這正是本頁的環偵測。</li>
+            <li><b>試算表重算</b>：格子 B1 = A1 + A2 是邊 A1 → B1、A2 → B1，依拓撲順序重算；循環參照就是有環。</li>
+          </ul>
+          <h3>DP 的子問題圖就是 DAG</h3>
+          <p>把每個子問題當頂點、「算 x 需要先知道 y」畫成邊，得到的子問題圖一定是 DAG：有環就代表子問題互相依賴，沒辦法定義。<b>bottom-up 填表的順序就是一個（反向的）拓撲順序</b>，而 top-down 記憶化遞迴其實就是在子問題圖上做 DFS：每個子問題在它依賴的子問題都算完（finish）之後才算完，算完的順序正是 finish time 的順序。DP 的時間 = Σ（每個子問題的選擇數）= 子問題圖的頂點數加邊數，例子見 <a href="../dynamic-programming/rod-cutting.html#subproblem-graph">Rod Cutting 鋼條切割的子問題圖</a>。</p>
+        </div>
+      </section>
+
+      <section id="finish-time">
+        <h2>finish time 的另一個用途：找源頭</h2>
+        <div class="panel prose">
+          <p>即使圖<b>有環</b>，finish time 仍然有用。考題常見的形式：判斷有向圖中有沒有一個 source vertex s，從 s 走得到所有頂點。逐點做 BFS 要 O(V(V + E))，用 finish time 可以做到 O(V + E)：</p>
+          <ol>
+            <li>對整張圖做一次完整的 DFS，記下 finish time 最大的頂點 v*（它一定是最後一棵 DFS 樹的根）。</li>
+            <li>從 v* 做一次 BFS 或 DFS，全部走得到就回答「有」（v* 就是一個 source），否則「沒有」。</li>
+          </ol>
+          <p><b>為什麼只要檢查 v*</b>：假設 source s 存在。若 s 在 v* 之前的某棵 DFS 樹裡，那棵樹會把 s 走得到的所有頂點都挖出來（白路徑定理），v* 也在其中，不可能再當新的根，矛盾；所以 s 在 v* 的樹裡，v* 走得到 s，s 又走得到所有頂點，v* 也是 source（<a class="q-link" href="#q-ncu-112-software-qa-1">例題</a>）。</p>
+          <p>DAG 是特例：DAG 中 f 最大的頂點 in-degree 一定是 0（若有邊 (x, v*)，則 x.f &gt; v*.f），f 最小的頂點 out-degree 一定是 0（<a class="q-link" href="#q-al-topological-sort-12">例題</a>）。</p>
+          <p>更一般的結論是：f 最大的頂點落在一個「沒有其他元件指進來」的強連通元件裡。Strongly Connected Components 強連通元件（籌備中）的 Kosaraju 演算法就是利用這點：先對 G 做 DFS 求 finish time，再對反向圖依 f 由大到小做 DFS，每棵樹就是一個強連通元件；把每個強連通元件縮成一點後得到的圖也是 DAG，可以再做拓撲排序。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DAG 最長／最短路徑：寫 DP、問最快的複雜度</td><td>很常考</td><td>定義 L(v)、寫 max（或 min）遞迴式；說明照拓撲順序算；每條邊一次 → O(V + E)；DAG 路徑自動 simple</td><td><a class="q-link" href="#q-nycu-114-software-ii-1">例題</a> <a class="q-link" href="#q-nycu-115-software-5">例題</a> <a class="q-link" href="#q-nycu-115-software-6">例題</a></td></tr>
+                <tr><td>DAG 路徑計數</td><td>常考</td><td>起點 N = 1，照拓撲順序 N(v) = Σ N(前驅)；多個輸出要全部加起來</td><td><a class="q-link" href="#q-nycu-115-software-4">例題</a> <a class="q-link" href="#q-al-topological-sort-11">例題</a></td></tr>
+                <tr><td>排程、最少學期數</td><td>常考</td><td>level(v) = 1 + max level(前驅)；不限處理器時答案是最長路徑頂點數；限 p 個時下界 max(⌈n/p⌉, L)</td><td><a class="q-link" href="#q-ntu-113-software-12">例題</a> <a class="q-link" href="#q-al-topological-sort-13">例題</a></td></tr>
+                <tr><td>能不能拓撲排序、偵測環</td><td>常考</td><td>只看有沒有有向環（與權重無關）；DFS 看有沒有指向灰色頂點的邊</td><td><a class="q-link" href="#q-ccu-112-software-11">例題</a> <a class="q-link" href="#q-al-topological-sort-05">例題</a></td></tr>
+                <tr><td>DFS 追蹤：d/f、邊的分類、拓撲順序</td><td>偶爾</td><td>照名稱順序 DFS，記時間；依 v 的顏色分類；依 f 遞減輸出</td><td><a class="q-link" href="#q-al-topological-sort-04">例題</a> <a class="q-link" href="#q-al-topological-sort-01">例題</a> <a class="q-link" href="#q-al-topological-sort-07">例題</a></td></tr>
+                <tr><td>證明：無環 ⇔ 無 back edge、v.f &lt; u.f</td><td>偶爾</td><td>取環上第一個被發現的頂點＋白路徑定理；檢查 (u, v) 時依 v 的三種顏色討論</td><td><a class="q-link" href="#q-al-topological-sort-08">例題</a> <a class="q-link" href="#q-al-topological-sort-09">例題</a></td></tr>
+                <tr><td>用 finish time 設計線性演算法</td><td>偶爾</td><td>f 最大的頂點是唯一候選（source、SCC 的源頭）；再做一次走訪驗證</td><td><a class="q-link" href="#q-ncu-112-software-qa-1">例題</a> <a class="q-link" href="#q-al-topological-sort-12">例題</a></td></tr>
+                <tr><td>拓撲順序個數、唯一性</td><td>偶爾</td><td>鏈交錯用組合數、扣掉不合法；唯一 ⇔ 相鄰兩點都有邊（Hamilton 路徑）</td><td><a class="q-link" href="#q-al-topological-sort-06">例題</a> <a class="q-link" href="#q-al-topological-sort-10">例題</a></td></tr>
+                <tr><td>觀念：排序依據、無向圖的邊、複雜度</td><td>偶爾</td><td>f 遞減（不是 d、不是 f 遞增）；無向只有 tree/back；Θ(V + E)</td><td><a class="q-link" href="#q-al-topological-sort-03">例題</a> <a class="q-link" href="#q-al-topological-sort-02">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「依 finish time 由小到大排就是拓撲順序。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要由<b>大</b>到小；由小到大剛好是反向，每條邊都往前指。<a class="q-link" href="#q-al-topological-sort-03">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「DFS 的拜訪順序（discovery time 遞增）就是拓撲順序。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先被碰到不代表前置都做完，cross edge 常常指向前面。<a class="q-link" href="#q-al-topological-sort-12">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「DFS 走到 visited 過的頂點就代表有環。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有指向<b>灰色</b>（還在堆疊上）的 back edge 才代表有環；指向黑色頂點的是 forward 或 cross edge。<a class="q-link" href="#q-al-topological-sort-05">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「無向圖 DFS 也有 forward edge 和 cross edge。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 無向圖只有 tree edge 和 back edge。<a class="q-link" href="#q-al-topological-sort-02">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「tree edge 和 forward edge 的時間戳不一樣，看 d、f 就分得出來。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都是 u.d &lt; v.d &lt; v.f &lt; u.f，要看 v 是不是經由這條邊被發現（parent）。<a class="q-link" href="#q-al-topological-sort-01">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「有權重就不能拓撲排序」或「權重都是 1 就能拓撲排序」。 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 拓撲排序只看圖有沒有有向環，和權重無關。<a class="q-link" href="#q-ccu-112-software-11">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「最長路徑用 Dijkstra（權重取負號）就好，O(E log V)。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 取負號會產生負邊，Dijkstra 不適用；DAG 上照拓撲順序 DP 只要 O(V + E)。<a class="q-link" href="#q-nycu-115-software-6">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「路徑計數只要算到某一個輸出」或「直接列舉路徑」。 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要照拓撲順序累加，所有輸出的 N 都加起來；路徑數會指數成長，不能列舉。<a class="q-link" href="#q-nycu-115-software-4">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「沒有 Hamilton 路徑也可能只有一種拓撲順序。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 唯一 ⇔ 拓撲順序中相鄰兩點都有邊，也就是有 Hamilton 路徑。<a class="q-link" href="#q-al-topological-sort-10">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「一般有向圖中 f 最大的頂點 in-degree 一定是 0。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 DAG 才保證；有環時它只保證落在源頭的強連通元件裡，仍是 source 的唯一候選。<a class="q-link" href="#q-ncu-112-software-qa-1">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="topological-sort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=45da0024"></script>
+  <script src="../../../assets/js/viz-core.js?v=45da0024"></script>
+  <script src="../../../assets/js/viz/algorithms/topological-sort.js?v=45da0024"></script>
+</body>
+</html>
