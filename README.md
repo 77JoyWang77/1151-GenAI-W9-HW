@@ -8,12 +8,12 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 28 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 27 個），已完成 28 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 19 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 16 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 18 個），已完成 19 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 20 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
