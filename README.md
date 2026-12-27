@@ -8,11 +8,11 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 20 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 28 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 18 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 19 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -28,6 +28,7 @@
 | Heap（堆積） | insert / delete-max / build heap（由下往上），樹和陣列同步移動 |
 | Binary Search Tree（二元搜尋樹） | insert / search / delete（三種情況，可切換左子樹最大 / 右子樹最小）、中序走訪 |
 | Set Representation (Union-Find)（集合表示法） | 輸入 n 與一串 U(a,b)／F(x)，切換 union 規則（by size／by height／simple）、collapsing 開關與平手時誰當根，森林與 parent 陣列同步顯示，find 路徑、collapsing 改接與 union 改動分色高亮，記錄每步後的陣列 |
+| Graph Representation（圖的表示法） | 相鄰矩陣、相鄰串列、多重串列、十字串列、sequential 與成本比較；動畫三種表示同步高亮 |
 | BFS & DFS（廣度與深度優先搜尋） | 自己輸入邊與起點，切換 BFS／DFS（遞迴、stack），看 queue／stack、visited、走訪順序與生成樹 |
 | Articulation Points & Biconnected Components（關節點與雙連通元件） | 輸入無向圖與起點，逐步 DFS 填 dfn、回溯更新 low，畫出 tree edge 與 back edge，判定出關節點標紅、bridge 加標籤，同時顯示 dfn/low 表與邊 stack，每 pop 出一個雙連通元件就換色 |
 | Minimum Cost Spanning Tree（最小成本生成樹） | 輸入帶權邊，切換 Kruskal／Prim，看邊被考慮、收下或因成環略過，顯示 union-find 集合或 cut 與 key |
@@ -65,6 +66,7 @@
 | Huffman Coding（霍夫曼編碼） | 輸入字元與頻率（或一段字串自動統計），逐步從 min-heap 取出兩個最小頻率合併，看樹長出來；完成後列出碼字、總位元數與固定長度的比較，也可輸入 0/1 串沿樹解碼 |
 | Amortized Analysis（攤銷分析） | 三種模式：binary counter 逐次 increment（可含 decrement），每個 1 上放一枚硬幣並列出 cᵢ、Φ、ĉᵢ 與累計成本；dynamic table 逐次 insert／delete（擴張倍率與收縮規則可切換），畫出搬家過程與抖動；multipop stack 逐步顯示實際成本與 credit |
 | Topological Sort（拓撲排序） | 輸入有向圖（邊列表），逐步做 DFS：標出每個頂點的 d/f 時間戳、遞迴堆疊，並把每條邊分類成 tree／back／forward／cross；遇到 back edge 時標出環並說明（可切換成繼續分類），無環時完成的點插到串列最前面，最後由左到右排成拓撲順序驗證所有邊都指向右 |
+| Strongly Connected Components（強連通元件） | Kosaraju 兩次 DFS、Tarjan dfn/low、縮點成 DAG、2-SAT；動畫可切兩種演算法 |
 | Bellman-Ford Algorithm（Bellman-Ford 演算法） | 輸入有向加權邊（可含負邊），照輸入的邊順序逐輪 relax，表格列出每輪的 d／π；第 V 輪檢查負環並把整個負環標紅；可切換逐邊／逐輪，比較好、壞邊順序的收斂輪數 |
 | Dijkstra's Algorithm（Dijkstra 演算法） | 輸入加權邊（有向／無向），逐步取出 d 最小的頂點並 relax 出邊，表格列出每一步的 d／π 與 priority queue，最後畫出最短路徑樹；輸入負邊時說明為什麼不適用，也可照跑並和正確答案比較 |
 | Floyd-Warshall Algorithm（Floyd-Warshall 演算法） | 輸入有向加權邊（可含負邊），逐個中繼點 k 逐格檢查 d[i][k]+d[k][j]，標出第 k 列與第 k 行、更新的格子，每輪顯示 D⁽ᵏ⁾；可切換顯示 Π、查路徑、遞移閉包（布林版），負環時在對角線標紅 |
@@ -88,6 +90,7 @@
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
 | Relations and Their Properties（關係與其性質） | 輸入集合大小與序對（或直接點矩陣格子），0-1 矩陣與有向圖同步顯示，逐一檢查自反、反自反、對稱、反對稱、非對稱、遞移並高亮反例；另一模式逐格算 R∘R 的布林乘法判斷 R²⊆R |
+| Equivalence Relations（等價關係與分割） | 三性質、等價類與分割一一對應、Bell 數與 S(n,k)、等價閉包；動畫從關係分出等價類 |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Graph Terminology, Representation and Isomorphism（圖的術語、表示與同構） | 兩個動畫：輸入度數序列，逐步跑 Havel–Hakimi 判斷能否成圖並畫出一個實現；輸入兩張圖，先比對不變量再回溯找頂點對應，同構時把 H 對齊到 G |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |

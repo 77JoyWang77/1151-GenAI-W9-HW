@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Strongly Connected Components 強連通元件 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="SCC 定義、component DAG、轉置圖、Kosaraju 正確性、Tarjan dfn/low、2-SAT 與最少加邊">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=97a78e6e">
+  <script src="../../../assets/js/theme.js?v=97a78e6e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/strongly-connected-components" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Strongly Connected Components 強連通元件</nav>
+      <div class="topic-head">
+        <h1>Strongly Connected Components 強連通元件<small>互相可達的等價類、縮點成 DAG，Kosaraju 兩次 DFS 與 Tarjan 的 low 值，以及 2-SAT 等應用</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">SCC</span>
+          <span class="chip">Kosaraju</span>
+          <span class="chip">Tarjan</span>
+          <span class="chip">2-SAT</span>
+          <span class="chip">condensation</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼要找強連通元件</h2>
+        <div class="panel prose">
+          <p>無向圖的「連通」很單純：有路就是雙向的，用一次 BFS 或 DFS 就能把圖切成幾塊連通元件（見 <a href="../../data-structures/graph/bfs-dfs.html#components">BFS 與 DFS 的連通元件一節</a>）。有向圖就不一樣了：a → b 有路，不代表 b 回得到 a。網頁之間的超連結、函式之間的呼叫、狀態機的轉移、社群網站的追蹤關係，都是有向圖，而我們常想問：<b>哪些點彼此都到得了對方？</b></p>
+          <p>答案是 <span class="term">Strongly Connected Component<small>（強連通元件，簡稱 SCC）</small></span>。把每個 SCC 縮成一個點，任何有向圖都會變成一張 DAG，於是拓撲排序、DAG 上的 DP 這些只能用在無環圖的工具，就能拿來處理<b>有環</b>的圖。這一頁要學：</p>
+          <ul>
+            <li><b>定義與結構</b>：為什麼「互相可達」能把頂點切成互不重疊的幾塊、為什麼縮點後一定沒有環、為什麼把邊全部反向 SCC 不變。</li>
+            <li><b>兩個 Θ(V + E) 演算法</b>：Kosaraju（兩次 DFS）和 Tarjan（一次 DFS 加上 low 值與 stack），以及 Kosaraju 的正確性證明。</li>
+            <li><b>應用</b>：2-SAT、判斷強連通、縮點後在 DAG 上做 DP、最少加幾條邊使圖強連通。</li>
+          </ul>
+          <p>本頁直接使用 DFS 的時間戳 d／f、括號定理、白路徑定理和四種邊的分類，這些在 <a href="topological-sort.html#timestamps">Topological Sort 拓撲排序的時間戳一節</a>與<a href="topological-sort.html#edge-classes">邊的分類一節</a>已經證明過，不再重複。以下 V 是頂點數、E 是邊數，圖用相鄰串列儲存；DFS 依頂點名稱由小到大選起點，相鄰點也由小到大檢查（考題沒有特別說明時的慣例）。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：互相可達是等價關係</h2>
+        <div class="panel prose">
+          <p>在有向圖 G = (V, E) 中，若有一條從 u 到 v 的有向路徑，寫成 u ⇝ v（長度 0 的路徑也算，所以 u ⇝ u 永遠成立）。定義關係</p>
+          <pre class="formula">u ~ v  ⇔  u ⇝ v  而且  v ⇝ u      （u、v 互相可達）</pre>
+          <p>這個關係滿足等價關係的三個條件（性質的定義見 <a href="../../discrete-math/relations/relation-properties.html#properties">Relations and Their Properties 關係與其性質</a>）：</p>
+          <ul>
+            <li><b>自反</b>：u ⇝ u（長度 0），所以 u ~ u。</li>
+            <li><b>對稱</b>：定義本身就是兩個方向都要，u ~ v 和 v ~ u 是同一句話。</li>
+            <li><b>遞移</b>：u ~ v、v ~ w 時，把 u ⇝ v 和 v ⇝ w 兩條路接起來得到 u ⇝ w，反方向同理，所以 u ~ w。</li>
+          </ul>
+          <p>等價關係會把集合切成互不相交的等價類（Equivalence Relations 等價關係與分割（籌備中）），這裡的每一個等價類就是一個 SCC：</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>定義</b>：有向圖的 <b>SCC</b> 是「互相可達」這個等價關係的等價類，也就是一個<b>最大的</b>頂點集合 C，C 裡任兩點互相可達。每個頂點<b>恰好</b>屬於一個 SCC；只有一個 SCC 的圖叫 <span class="term">Strongly Connected<small>（強連通）</small></span>。</div></div>
+          <p>幾個容易弄錯的地方：</p>
+          <ul>
+            <li><b>單獨一個頂點也是 SCC</b>：不在任何環上的頂點，自己就是一個 SCC，不需要自環。所以 DAG 有 V 個 SCC（<a class="q-link" href="#q-al-strongly-connected-components-01">例題</a>）。</li>
+            <li><b>「走得到」不夠</b>：u ⇝ v 但 v 走不回 u 時，兩者在不同的 SCC。從某點出發 DFS 走到的所有點，不是它的 SCC。</li>
+            <li><b>和環的關係</b>：兩個不同的點在同一個 SCC ⇔ 它們在同一條封閉走訪（closed walk）上。所以「一個環上的點全部在同一個 SCC」，而兩個共用頂點的環會合併成同一個 SCC。</li>
+            <li><b>弱連通</b>：忽略方向後連通叫 weakly connected（Connectivity 連通性（籌備中））。強連通一定弱連通，反之不然。</li>
+          </ul>
+          <p>本頁的範例圖有 8 個頂點、10 條邊：a→b、b→c、b→d、c→a、c→g、d→e、e→f、f→d、f→h、g→h。a → b → c → a 是環，d → e → f → d 是環，g、h 不在任何環上，所以有 4 個 SCC：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-example"></div>
+            <figcaption><b>圖 1</b>：範例圖的 4 個 SCC，同一個 SCC 的頂點同一個顏色。跨元件的邊（b→d、c→g、f→h、g→h，灰色虛線）都只有單向：例如 b 走得到 d，但 d 走不回 b，所以 {a, b, c} 和 {d, e, f} 是兩個元件。</figcaption>
+          </figure>
+          <p>判斷題給一張圖問「哪些點形成 SCC」時，最快的手算法是：先找出所有環，共用頂點的環合併；再檢查只有出邊或只有入邊的點（in-degree 或 out-degree 為 0），它們一定自成一個 SCC（<a class="q-link" href="#q-ccu-114-software-10">例題</a>）。暴力做法是算出遞移閉包（每對點的可達性），u ~ v ⇔ 閉包裡 (u, v)、(v, u) 都是 1，用 <a href="floyd-warshall.html#closure">Floyd-Warshall 演算法的遞移閉包</a>要 Θ(V³)；下面兩個演算法都只要 Θ(V + E)。</p>
+        </div>
+      </section>
+
+      <section id="condensation">
+        <h2>Component Graph 一定是 DAG</h2>
+        <div class="panel prose">
+          <p>把每個 SCC 縮成一個點：若 G 有一條邊從 SCC C 指到另一個 SCC C′，就在 C 和 C′ 之間連一條邊 C → C′（重複的只留一條，同一個 SCC 內部的邊丟掉）。得到的圖叫 <span class="term">Component Graph<small>（元件圖，記作 G<sup>SCC</sup>，也叫縮點圖、condensation）</small></span>。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>定理</b>：任何有向圖的 component graph G<sup>SCC</sup> 都是 DAG。</div></div>
+          <p><b>證明</b>（反證）：假設 G<sup>SCC</sup> 有環 C₁ → C₂ → … → C<sub>k</sub> → C₁（k ≥ 2）。任取 u ∈ C₁、v ∈ C₂。沿著這個環，C₁ 走得到 C₂（直接有邊），C₂ 也能經過 C₃、…、C<sub>k</sub> 回到 C₁；每個元件內部又互相可達，所以 u ⇝ v 而且 v ⇝ u，u、v 應該在同一個 SCC，和 C₁ ≠ C₂ 矛盾。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-condensation"></div>
+            <figcaption><b>圖 2</b>：範例圖縮點後的 component graph：4 個點、4 條邊（C1→C2 來自 b→d，C1→C3 來自 c→g，C2→C4 來自 f→h，C3→C4 來自 g→h）。它沒有環，C1 是唯一的源頭元件，C4 是唯一的匯點元件。</figcaption>
+          </figure>
+          <p>這個定理帶來兩個直接的結論：</p>
+          <ul>
+            <li><b>一定有源頭和匯點元件</b>：非空的 DAG 至少有一個 in-degree 0 的點和一個 out-degree 0 的點，所以任何有向圖都至少有一個<b>源頭元件</b>（沒有別的元件指進來）和一個<b>匯點元件</b>（沒有邊指出去）。Kosaraju 演算法就是利用轉置圖，一個一個找出「目前的匯點元件」。</li>
+            <li><b>縮點後可以拓撲排序</b>：G<sup>SCC</sup> 有拓撲順序，任何「在 DAG 上照拓撲順序做一次」的演算法，縮點後都能用在原本有環的圖上（後面的應用一節）。</li>
+          </ul>
+          <p>G 本身有環不影響這個結論：環上的頂點全部落在同一個 SCC 裡，縮點後只剩一個點（<a class="q-link" href="#q-al-strongly-connected-components-02">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="transpose">
+        <h2>轉置圖 Gᵀ：SCC 完全不變</h2>
+        <div class="panel prose">
+          <p>把 G 的每條邊反向得到 <span class="term">Transpose Graph<small>（轉置圖，記作 G<sup>T</sup>）</small></span>：E<sup>T</sup> = { (v, u) : (u, v) ∈ E }。名字來自相鄰矩陣：G<sup>T</sup> 的相鄰矩陣就是 G 的轉置。</p>
+          <p>G 中的一條路徑 u → x₁ → … → v 反過來就是 G<sup>T</sup> 中的 v → … → x₁ → u，所以</p>
+          <pre class="formula">G 中 u ⇝ v   ⇔   Gᵀ 中 v ⇝ u
+因此  G 中 u ~ v  ⇔  Gᵀ 中 u ~ v       （SCC 相同）</pre>
+          <p>SCC 一樣，但 component graph 的邊全部反向：(G<sup>T</sup>)<sup>SCC</sup> = (G<sup>SCC</sup>)<sup>T</sup>。G 的源頭元件在 G<sup>T</sup> 中變成匯點元件，反之亦然，這正是 Kosaraju 要利用的地方。</p>
+          <p>用相鄰串列建 G<sup>T</sup>：掃過每個 u 的每條出邊 (u, v)，把 u 加到 v 的串列裡，每條邊一次，Θ(V + E)。用相鄰矩陣則是把矩陣轉置，Θ(V²)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：buildTranspose()</summary>
+            <div class="code-block">
+              <div class="code-head">buildTranspose()：每條邊 (u, v) 變成 (v, u)</div>
+              <pre class="code">void buildTranspose(void) {              /* 每條邊 (u,v) 變成 (v,u)，Θ(V + E) */
+  for (int u = 0; u &lt; n; u++) rdeg[u] = 0;
+  for (int u = 0; u &lt; n; u++)
+    for (int i = 0; i &lt; deg[u]; i++) {
+      int v = adj[u][i];
+      radj[v][rdeg[v]++] = u;
+    }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="kosaraju">
+        <h2>Kosaraju 演算法：兩次 DFS</h2>
+        <div class="panel prose">
+          <p><span class="term">Kosaraju's Algorithm<small>（Kosaraju 演算法）</small></span>只有三步：</p>
+          <ol>
+            <li>對 G 做一次完整的 DFS，記下每個頂點的 finish time f。</li>
+            <li>建出轉置圖 G<sup>T</sup>。</li>
+            <li>對 G<sup>T</sup> 做 DFS，但外層迴圈<b>依 f 由大到小</b>挑還沒走過的頂點當起點。每一棵 DFS 樹的頂點，恰好就是一個 SCC。</li>
+          </ol>
+          <p>實作時不需要真的記 f 再排序：第一次 DFS 每完成一個頂點就放進陣列 order[] 的尾端，order[] 由後往前就是 f 由大到小，和拓撲排序「完成時插到最前面」是同一招。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dfs1() / dfs2() / kosaraju()</summary>
+            <div class="code-block">
+              <div class="code-head">kosaraju()：G 上求完成順序，G<sup>T</sup> 上依 f 遞減做 DFS</div>
+              <pre class="code">void dfs1(int u) {                       /* 第一次 DFS：在 G 上 */
+  visited[u] = 1;
+  for (int i = 0; i &lt; deg[u]; i++)
+    if (!visited[adj[u][i]]) dfs1(adj[u][i]);
+  order[nOrder++] = u;                   /* u 完成：f 越大越晚放進來 */
+}
+
+void dfs2(int u, int c) {                /* 第二次 DFS：在 G^T 上，整棵樹是同一個 SCC */
+  comp[u] = c;
+  for (int i = 0; i &lt; rdeg[u]; i++)
+    if (comp[radj[u][i]] == -1) dfs2(radj[u][i], c);
+}
+
+int kosaraju(void) {
+  nOrder = 0;
+  for (int u = 0; u &lt; n; u++) visited[u] = 0;
+  for (int u = 0; u &lt; n; u++)
+    if (!visited[u]) dfs1(u);
+  buildTranspose();
+  for (int u = 0; u &lt; n; u++) comp[u] = -1;
+  nComp = 0;
+  for (int i = n - 1; i &gt;= 0; i--) {     /* 依 finish time 由大到小挑起點 */
+    int u = order[i];
+    if (comp[u] == -1) dfs2(u, nComp++); /* 每棵 DFS 樹就是一個 SCC */
+  }
+  return nComp;
+}</pre>
+            </div>
+          </details>
+          <h3>範例追蹤</h3>
+          <p><b>第一次 DFS（在 G 上）</b>：a → b → c，c→a 指向灰色的 a 跳過；c → g → h，h 沒有出邊先完成（f = 6），接著 g（7）、c（8）；回到 b 走 b → d → e → f，f→d 指向灰色的 d、f→h 指向已完成的 h，f 完成（12），再來 e（13）、d（14）、b（15）、a（16）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>頂點</th><th>a</th><th>b</th><th>c</th><th>d</th><th>e</th><th>f</th><th>g</th><th>h</th></tr></thead>
+              <tbody>
+                <tr><td>d / f</td><td>1 / 16</td><td>2 / 15</td><td>3 / 8</td><td>9 / 14</td><td>10 / 13</td><td>11 / 12</td><td>4 / 7</td><td>5 / 6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>完成順序是 h, g, c, f, e, d, b, a，倒過來（f 由大到小）是 <b>a, b, d, e, f, c, g, h</b>。</p>
+          <p><b>第二次 DFS（在 G<sup>T</sup> 上）</b>：G<sup>T</sup> 的邊是 b→a、c→b、d→b、a→c、g→c、e→d、f→e、d→f、h→f、h→g。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>起點（f）</th><th>G<sup>T</sup> 上走到的頂點</th><th>被擋住的邊</th><th>得到的 SCC</th></tr></thead>
+              <tbody>
+                <tr><td>a（16）</td><td>a → c → b</td><td>b→a 回到起點</td><td>C1 = {a, b, c}</td></tr>
+                <tr><td>b（15）</td><td colspan="2">已經屬於 C1，跳過</td><td></td></tr>
+                <tr><td>d（14）</td><td>d → f → e</td><td>d→b：b 已屬於 C1</td><td>C2 = {d, e, f}</td></tr>
+                <tr><td>e、f、c</td><td colspan="2">都已分類，跳過</td><td></td></tr>
+                <tr><td>g（7）</td><td>g</td><td>g→c：c 已屬於 C1</td><td>C3 = {g}</td></tr>
+                <tr><td>h（6）</td><td>h</td><td>h→f、h→g：都已分類</td><td>C4 = {h}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-transpose"></div>
+            <figcaption><b>圖 3</b>：範例圖的轉置圖 G<sup>T</sup>，頂點下方是第一次 DFS 的 f。元件內部的環只是反過來繞，SCC 不變；4 條跨元件的邊（藍色虛線）全部反向，都從 f 小的元件指向 f 大的元件。所以從 f 最大的 a 出發只走得到 C1，之後每棵樹想出去的邊都會撞上已經處理完的元件。</figcaption>
+          </figure>
+          <p>每一棵樹「想出去」的邊，都指向<b>已經處理完</b>的元件，所以樹不會跨到別的元件。為什麼一定是這樣，就是下一節的引理。順帶一提，Kosaraju 求出的編號 C1, C2, C3, C4 剛好是 component graph 的一個拓撲順序（<a class="q-link" href="#q-al-strongly-connected-components-04">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="kosaraju-proof">
+        <h2>正確性：若 C → C′ 有邊，則 f(C) &gt; f(C′)</h2>
+        <div class="panel prose">
+          <p>對一個頂點集合 C，令 d(C) = min{ u.d : u ∈ C }（最早被發現的時間）、f(C) = max{ u.f : u ∈ C }（最晚完成的時間），這裡的 d、f 都是<b>第一次 DFS</b> 的結果。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>關鍵引理</b>：設 C、C′ 是 G 的兩個不同的 SCC，且有一條邊 (u, v)，u ∈ C、v ∈ C′。則 <b>f(C) &gt; f(C′)</b>。</div></div>
+          <p><b>證明</b>：看 C 和 C′ 誰先被 DFS 碰到。</p>
+          <ul>
+            <li><b>d(C) &lt; d(C′)</b>：令 x 是 C 中第一個被發現的頂點。在時間 x.d，C ∪ C′ 的頂點全部是白色；x 走得到 C 的每個點，也經過 (u, v) 走得到 C′ 的每個點，而且路上全是白色頂點。由白路徑定理，C ∪ C′ 的其他頂點全部成為 x 的子孫，由括號定理都比 x 先完成，所以 f(C) = x.f &gt; f(C′)。</li>
+            <li><b>d(C′) &lt; d(C)</b>：令 y 是 C′ 中第一個被發現的頂點，同理 C′ 全部是 y 的子孫，f(C′) = y.f。而 C′ <b>走不到</b> C：否則加上 C ⇝ u → v ⇝ C′，兩個元件互相可達，矛盾。所以 y 完成時 C 的頂點都還是白色，之後才被發現，每個 w ∈ C 都有 w.f &gt; w.d &gt; y.f，f(C) &gt; f(C′)。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-kosaraju-f"></div>
+            <figcaption><b>圖 4</b>：範例圖第一次 DFS 的 d/f。每個元件裡 f 最大的頂點標著 max：f(C1) = 16（a）、f(C2) = 14（d）、f(C3) = 7（g）、f(C4) = 6（h）。4 條跨元件的邊（藍色）都從 f(C) 大的元件指向小的。注意單一頂點的 f 沒有這個性質：c 在源頭元件 C1，f 卻只有 8，比 C2 的每個點都小。</figcaption>
+          </figure>
+          <h3>推論與定理</h3>
+          <p><b>推論</b>：G<sup>T</sup> 中若有一條邊從 C′ 指到 C（也就是 G 中的 C → C′），則 f(C) &gt; f(C′)。換句話說，<b>在 G<sup>T</sup> 中，離開一個元件的邊一定通往 f 更大的元件</b>。</p>
+          <p><b>定理</b>：第二次 DFS 的每一棵樹恰好是一個 SCC。用歸納法：假設前 k 棵樹都恰好是一個 SCC。第 k + 1 棵樹的起點 x 是剩下的頂點中 f 最大的，它所在的元件 C 有 f(C) = x.f，是剩下元件中最大的。</p>
+          <ul>
+            <li>C 的頂點都是白色、互相可達，由白路徑定理全部長在 x 的樹裡。</li>
+            <li>G<sup>T</sup> 中離開 C 的邊，由推論都通往 f 比 C 大的元件，這些元件都已經在前 k 棵樹裡處理完（不是白色），走不過去。所以這棵樹不多不少就是 C。</li>
+          </ul>
+          <p>考試寫證明時，要分清楚「元件的 f(C)」和「頂點的 f」：引理只保證元件的最大 finish time 有順序（<a class="q-link" href="#q-al-strongly-connected-components-08">例題</a>）。所以「f 最大的頂點一定落在源頭元件」成立（它就是某個元件的 f(C)，而且比所有元件都大），這也是 <a href="topological-sort.html#finish-time">拓撲排序頁「finish time 找源頭」</a>的根據（<a class="q-link" href="#q-ncu-112-software-qa-1">例題</a>）；但「f 最小的頂點落在匯點元件」<b>不成立</b>，例如上圖的 c。</p>
+          <h3>為什麼一定要用 Gᵀ</h3>
+          <p>如果第二次 DFS 仍在 G 上依 f 遞減做，第一個起點 a 在<b>源頭</b>元件，從它出發會沿著 G 的邊走到所有元件，整張圖變成一棵樹。G<sup>T</sup> 把源頭元件變成匯點元件，DFS 才出不去。另一種常見的錯誤改法是「在 G 上依 f 由小到大」：f 最小的頂點不一定在匯點元件，一樣會跨出去（<a class="q-link" href="#q-al-strongly-connected-components-09">例題</a>）。正確的等價寫法只有「兩次 DFS 在方向相反的兩張圖上做，第二次依第一次的 f 遞減」：先 G 後 G<sup>T</sup>，或先 G<sup>T</sup> 後 G。</p>
+        </div>
+      </section>
+
+      <section id="tarjan">
+        <h2>Tarjan 演算法：一次 DFS 加上 low 值與 stack</h2>
+        <div class="panel prose">
+          <p>Kosaraju 要走兩次圖、還要建 G<sup>T</sup>。<span class="term">Tarjan's Algorithm<small>（Tarjan 演算法）</small></span>只做<b>一次</b> DFS，靠的是兩個觀察：</p>
+          <ul>
+            <li>同一個 SCC 裡，第一個被 DFS 發現的頂點 r 叫這個 SCC 的<b>根</b>。由白路徑定理，整個 SCC 都是 r 的子孫，而且在 DFS 樹上是一塊從 r 往下連著的區域。</li>
+            <li>只要在 DFS 回溯到 r 時認出「r 是根」，r 底下還沒被別的 SCC 拿走的頂點，就是 r 的 SCC。用一個 stack 依發現順序存放頂點，回溯到根時從頂端一路 pop 到 r 即可。</li>
+          </ul>
+          <p>為了認出根，每個頂點記兩個數：</p>
+          <ul>
+            <li><b>dfn[u]</b>：u 第一次被走到的時間（和 discovery time 一樣，從 1 開始）。</li>
+            <li><b>low[u]</b>：從 u 的子樹出發，沿 tree edge 往下走，最後最多再走一條<b>指向還在 stack 上的頂點</b>的邊，能碰到的最小 dfn。</li>
+          </ul>
+          <pre class="formula">low[u] = min{ dfn[u],
+              low[v]  ：(u, v) 是 tree edge（v 是 u 的子節點）,
+              dfn[v]  ：(u, v) 不是 tree edge，而且 v 還在 stack 上 }
+u 是 SCC 的根  ⇔  所有出邊處理完時  low[u] == dfn[u]</pre>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><div><b>一句話記</b>：low[u] = dfn[u] 代表 u 的子樹「爬不上去」，碰不到更早、而且 SCC 還沒結束的頂點，u 就是這塊的入口；指向已經離開 stack 的頂點的邊一律忽略。</div></div>
+          <details class="code-fold">
+            <summary>看程式碼：tarjanDfs() / tarjan()</summary>
+            <div class="code-block">
+              <div class="code-head">tarjanDfs()：非樹邊只看還在 stack 上的點；low = dfn 時 pop 出一個 SCC</div>
+              <pre class="code">int min(int a, int b) { return a &lt; b ? a : b; }
+
+void tarjanDfs(int u) {
+  dfn[u] = low[u] = ++timer;             /* 第一次走到 u */
+  stk[top++] = u;
+  onStk[u] = 1;
+  for (int i = 0; i &lt; deg[u]; i++) {
+    int v = adj[u][i];
+    if (dfn[v] == 0) {                   /* tree edge：先遞迴，回來再用 low[v] 更新 */
+      tarjanDfs(v);
+      low[u] = min(low[u], low[v]);
+    } else if (onStk[v]) {               /* v 還在 stack 上：和 u 同一個 SCC */
+      low[u] = min(low[u], dfn[v]);
+    }                                    /* 其他：v 的 SCC 已經輸出，忽略 */
+  }
+  if (low[u] == dfn[u]) {                /* u 是這個 SCC 第一個被走到的點（根） */
+    int v;
+    do {
+      v = stk[--top];                    /* 一路 pop 到 u 為止 */
+      onStk[v] = 0;
+      comp[v] = nComp;
+    } while (v != u);
+    nComp++;
+  }
+}
+
+int tarjan(void) {
+  timer = top = nComp = 0;
+  for (int u = 0; u &lt; n; u++) dfn[u] = onStk[u] = 0;
+  for (int u = 0; u &lt; n; u++)
+    if (dfn[u] == 0) tarjanDfs(u);
+  return nComp;                          /* 編號順序 = component DAG 的反拓撲順序 */
+}</pre>
+            </div>
+          </details>
+          <h3>範例追蹤</h3>
+          <p>同一張範例圖，從 a 開始：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>事件</th><th>dfn / low 的變化</th><th>stack（底 → 頂）</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>a → b → c，依序發現</td><td>a 1/1、b 2/2、c 3/3</td><td>a b c</td></tr>
+                <tr><td>2</td><td>c→a：a 在 stack 上</td><td>low[c] = min(3, dfn[a] = 1) = 1</td><td>a b c</td></tr>
+                <tr><td>3</td><td>c → g → h，依序發現</td><td>g 4/4、h 5/5</td><td>a b c g h</td></tr>
+                <tr><td>4</td><td>h 沒有出邊，low[h] = dfn[h]</td><td>pop 出 <b>{h}</b></td><td>a b c g</td></tr>
+                <tr><td>5</td><td>回到 g，g→h 的 h 已處理；low[g] = min(4, 5) = 4 = dfn[g]</td><td>pop 出 <b>{g}</b></td><td>a b c</td></tr>
+                <tr><td>6</td><td>回到 c、再回到 b</td><td>low[c] = 1 ≠ 3，不 pop；low[b] = min(2, 1) = 1</td><td>a b c</td></tr>
+                <tr><td>7</td><td>b → d → e → f</td><td>d 6/6、e 7/7、f 8/8</td><td>a b c d e f</td></tr>
+                <tr><td>8</td><td>f→d：d 在 stack 上</td><td>low[f] = min(8, 6) = 6</td><td>a b c d e f</td></tr>
+                <tr><td>9</td><td>f→h：h <b>不在</b> stack 上（SCC 已輸出），忽略</td><td>low[f] 維持 6</td><td>a b c d e f</td></tr>
+                <tr><td>10</td><td>f、e 回溯</td><td>low[e] = min(7, 6) = 6；low[d] = min(6, 6) = 6 = dfn[d]</td><td>a b c d e f</td></tr>
+                <tr><td>11</td><td>d 是根</td><td>pop 出 <b>{f, e, d}</b></td><td>a b c</td></tr>
+                <tr><td>12</td><td>回到 b、a；low[a] = 1 = dfn[a]</td><td>pop 出 <b>{c, b, a}</b></td><td>（空）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-tarjan-tree"></div>
+            <figcaption><b>圖 5</b>：Tarjan 跑完後每個頂點的 dfn/low。青色實線是 DFS 樹；紫色虛線 c→a、f→d 指向還在 stack 上的點，拿來降低 low；灰色虛線 f→h 指向已經輸出的 h，被忽略。low = dfn 的 a、d、g、h（標著「根」）就是 4 個 SCC 的根。</figcaption>
+          </figure>
+          <p>第 9 步是整個演算法最容易寫錯的地方：h 的 dfn = 5 比 f 小，如果不檢查「在不在 stack 上」就拿來更新，low[f] 會變成 5，d 就認不出自己是根，{d, e, f} 會和 {a, b, c} 混成一個大元件（<a class="q-link" href="#q-al-strongly-connected-components-12">例題</a>）。</p>
+          <p>Tarjan 輸出 SCC 的順序是 {h}、{g}、{d, e, f}、{a, b, c}，剛好和 Kosaraju 的 C4、C3、C2、C1 相反：<b>Tarjan 依 component graph 的反拓撲順序輸出</b>（先輸出匯點元件），因為一個 SCC 被 pop 時，它指得到的元件一定都已經先 pop 完了。</p>
+          <h3>為什麼 low[u] = dfn[u] ⇔ u 是根</h3>
+          <p>關鍵是一個不變量：<b>還在 stack 上的頂點，它所在 SCC 的根一定還在遞迴中</b>（根回溯時會把整個 SCC pop 掉）。</p>
+          <ul>
+            <li><b>u 是根 ⇒ low[u] = dfn[u]</b>：假設 low[u] &lt; dfn[u]，代表 u 的子樹中有一條邊指向還在 stack 上、dfn 比 u 小的頂點 w。w 還在 stack 上，表示 w 所在 SCC 的根 r 還沒回溯完（否則 w 早就被 pop 了），r 是灰色，而且 dfn[r] ≤ dfn[w] &lt; dfn[u]。灰色頂點都在「DFS 樹的根 → 目前頂點」這條路徑上，所以 r 是 u 的祖先。於是 u ⇝ w ⇝ r ⇝ u，r 和 u 在同一個 SCC，而 r 比 u 早被發現，u 不是根，矛盾。</li>
+            <li><b>u 不是根 ⇒ low[u] &lt; dfn[u]</b>：設根是 r（u 的真祖先）。u ⇝ r，這條路從 u 的子樹出發，一定有一條邊 (x, y) 第一次離開 u 的子樹。y 和 u 同一個 SCC；y 不可能在 u 之後才被發現（否則 x 檢查 (x, y) 時 y 是白色，y 會變成 x 的子孫、還在 u 的子樹裡），所以 dfn[y] &lt; dfn[u]，而 r 的 SCC 還沒 pop，y 在 stack 上。這條邊把 low 拉到 dfn[y] 以下，再沿 tree edge 傳回 u，low[u] &lt; dfn[u]。</li>
+          </ul>
+          <p>有些寫法在「v 在 stack 上」時改用 low[v] 更新，對 SCC 來說結果一樣正確（low 只要能把非根的頂點壓到 dfn 以下就夠），但找關節點時就不能這樣做，考題照它給的定義算即可（<a class="q-link" href="#q-al-strongly-connected-components-05">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>在輸入框用「u&gt;v」輸入有向邊（用空白隔開，頂點名稱是一個英文字母或數字，最多 10 個頂點、18 條邊；只寫一個名稱代表孤立頂點；同時輸入 a&gt;b 和 b&gt;a 時會畫成一條雙箭頭線），按 <b>執行</b>。按 <b>模式</b> 在兩種演算法之間切換：</p>
+          <ul>
+            <li><b>Kosaraju</b>：第一次 DFS 在 G 上標出 d/f，下方是遞迴堆疊和完成順序；接著把邊全部反向畫出 G<sup>T</sup>，依 f 由大到小挑起點做第二次 DFS，每棵樹塗一種顏色，就是一個 SCC；最後縮點畫出 component DAG，並算出最少要加幾條邊才能強連通。</li>
+            <li><b>Tarjan</b>：頂點下方是 dfn/low，下方是遞迴路徑與 stack。每條非樹邊依「v 在不在 stack 上」決定要不要更新 low（紫色虛線：更新；灰色虛線：忽略）；回溯時用子節點的 low 更新父節點；low = dfn 時 stack 中要 pop 的頂點標紅框，接著彈出成一個 SCC 並上色。</li>
+          </ul>
+          <p>快捷例子：「範例」是本頁的圖；「單一 SCC」是整張強連通的圖；「DAG」每個頂點自成一個 SCC；「互指加支線」是 a↔b 加上 a→c，f 最小的 b 落在源頭元件，可以用來驗證「f 最小不一定在匯點」。</p>
+        </div>
+        <div class="viz" data-viz="scc-run"></div>
+      </section>
+
+      <section id="low-compare">
+        <h2>和無向圖的 low 值（關節點）有什麼不同</h2>
+        <div class="panel prose">
+          <p>資料結構科找關節點時也用了 dfn 和 low（見 <a href="../../data-structures/graph/articulation-point.html#dfn-low">Articulation Points 關節點的 dfn 與 low 一節</a>），寫法很像，但細節不同，考題很愛混著考：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>無向圖：關節點、bridge、雙連通元件</th><th>有向圖：Tarjan 求 SCC</th></tr></thead>
+              <tbody>
+                <tr><td>非樹邊的種類</td><td>只有 back edge（無向 DFS 沒有 forward、cross edge）</td><td>back、forward、cross 都有</td></tr>
+                <tr><td>哪些非樹邊拿來更新 low</td><td>所有 back edge，但<b>排除連回父節點的那條邊</b></td><td>只有指向<b>還在 stack 上</b>的頂點的邊；指向已輸出 SCC 的 cross edge 忽略</td></tr>
+                <tr><td>判斷條件</td><td>看<b>子節點</b>：存在子節點 w 使 low(w) ≥ dfn(u) ⇒ u 是關節點（根另外看子節點個數）；low(w) &gt; dfn(u) ⇒ (u, w) 是 bridge</td><td>看<b>自己</b>：low[u] = dfn[u] ⇒ u 是 SCC 的根</td></tr>
+                <tr><td>用的 stack</td><td>邊的 stack（pop 出一個雙連通元件的邊）</td><td>頂點的 stack（pop 出一個 SCC 的頂點）</td></tr>
+                <tr><td>一個頂點屬於幾個元件</td><td>關節點可以同時屬於好幾個雙連通元件</td><td>恰好一個 SCC</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「父節點那條邊」在有向圖不是問題：若 u 的子節點 v 有一條邊 v → u，它是真正的 back edge，u、v 確實互相可達，本來就該用。反過來，在無向圖把父邊算進去，每個子節點都會有 low(w) ≤ dfn(父)，bridge 一條都找不到。</p>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度 Θ(V + E) 與兩種做法比較</h2>
+        <div class="panel prose">
+          <p>兩個演算法都是 DFS 的變形，用相鄰串列時逐項算：</p>
+          <ul>
+            <li><b>Kosaraju</b>：第一次 DFS Θ(V + E)；建 G<sup>T</sup> 每條邊一次 Θ(V + E)；第二次 DFS 每個頂點只會被 dfs2 拜訪一次、每條反向邊只看一次，Θ(V + E)。外層依 order[] 掃一遍 Θ(V)，不需要排序。合計 <b>Θ(V + E)</b>。</li>
+            <li><b>Tarjan</b>：tarjanDfs 對每個頂點呼叫一次，for 迴圈總共跑 E 次；每個頂點 push 一次、pop 一次，所以所有 do-while 加起來是 Θ(V)。合計 <b>Θ(V + E)</b>。</li>
+          </ul>
+          <p>兩者都和讀一遍輸入同階，是最佳的。改用相鄰矩陣時，找每個頂點的出邊要掃一整列，變成 Θ(V²)。考題寫「找 SCC 要 O(VE)」或「O(V(V + E))」都是錯的（<a class="q-link" href="#q-nycu-115-software-8">例題</a>），那是「每個點各做一次 BFS／DFS 求可達性」的暴力做法。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Kosaraju</th><th>Tarjan</th></tr></thead>
+              <tbody>
+                <tr><td>時間</td><td>Θ(V + E)</td><td>Θ(V + E)</td></tr>
+                <tr><td>走訪圖的次數</td><td>2 次（G 一次、G<sup>T</sup> 一次）</td><td>1 次</td></tr>
+                <tr><td>額外空間</td><td>G<sup>T</sup> 的相鄰串列 Θ(V + E)、order[] Θ(V)</td><td>dfn、low、onStk、stack 各 Θ(V)</td></tr>
+                <tr><td>SCC 的輸出順序</td><td>component graph 的<b>拓撲順序</b>（先源頭）</td><td><b>反拓撲順序</b>（先匯點）</td></tr>
+                <tr><td>好理解、好證明</td><td>步驟直觀，證明靠一個引理</td><td>要理解 low 和 stack 的不變量</td></tr>
+                <tr><td>遞迴深度</td><td>最多 V（兩次）</td><td>最多 V</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有了 SCC 編號，縮點只要再掃一次所有邊：comp[u] ≠ comp[v] 的邊 (u, v) 就是 component graph 的一條邊，Θ(V + E)。重複的邊在多數應用（算 in-degree 是否為 0、DP）中不影響結果，不必去除。</p>
+        </div>
+      </section>
+
+      <section id="two-sat">
+        <h2>應用：2-SAT</h2>
+        <div class="panel prose">
+          <p><span class="term">2-SAT<small>（2-satisfiability）</small></span>：給一個 CNF 公式，每個子句恰好有兩個字面（例如 (x ∨ ¬y)），問有沒有一組真假指派讓所有子句都成立。3-SAT 是 NP-complete，2-SAT 卻在 P 裡，而且是<b>線性時間</b>，靠的就是 SCC（分類表見 <a href="../np-completeness/np-reductions.html#p-or-hard">NP-Completeness Reductions NP 完備歸約的「P 還是 NP-hard」一節</a>）（<a class="q-link" href="#q-nycu-115-software-7">例題</a>）。</p>
+          <h3>Implication Graph</h3>
+          <p>子句 (a ∨ b) 的意思是「a、b 至少一個為真」，等價於兩句蘊含：<b>a 為假就一定要 b 為真</b>、<b>b 為假就一定要 a 為真</b>：</p>
+          <pre class="formula">(a ∨ b)   ≡   (¬a → b)  ∧  (¬b → a)</pre>
+          <p>對 n 個變數、m 個子句建一張有向圖，叫 <span class="term">Implication Graph<small>（蘊含圖）</small></span>：每個變數 x 有 x、¬x 兩個頂點，每個子句加兩條邊。所以頂點有 <b>2n</b> 個、邊有 <b>2m</b> 條，是有向圖（<a class="q-link" href="#q-nycu-115-software-8">例題</a>）。圖上的路徑 ℓ₁ ⇝ ℓ₂ 表示「ℓ₁ 為真就逼得 ℓ₂ 為真」。這張圖有對稱性：有邊 a → b 就一定有邊 ¬b → ¬a（同一個子句產生的另一條）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>定理</b>：2-SAT 公式可滿足 ⇔ 沒有任何變數 x 使 x 和 ¬x 在 implication graph 的<b>同一個 SCC</b>。可滿足時，對每個變數取「它和它的否定中，所在 SCC 在拓撲順序中比較<b>後面</b>的那一個」為真，就是一組解。</div></div>
+          <ul>
+            <li><b>同一個 SCC ⇒ 無解</b>：x ⇝ ¬x 表示 x 為真會逼出 x 為假，所以 x 只能為假；¬x ⇝ x 又表示 x 只能為真。兩者同時成立，怎麼指派都矛盾。只有單向（例如只有 x ⇝ ¬x）並不是無解，只是強迫 x = 0。</li>
+            <li><b>不同 SCC ⇒ 依拓撲順序指派可行</b>：令 t(ℓ) 是字面 ℓ 所在 SCC 在拓撲順序中的位置，規則是「t(ℓ) &gt; t(¬ℓ) 時 ℓ 為真」。假設某個子句對應的邊 a → b 被違反（a 真、b 假）：a 真表示 t(¬a) &lt; t(a)；b 假表示 t(b) &lt; t(¬b)；邊 a → b 表示 t(a) ≤ t(b)（邊不會往拓撲順序的前面指）；對稱的邊 ¬b → ¬a 表示 t(¬b) ≤ t(¬a)。串起來 t(¬a) &lt; t(a) ≤ t(b) &lt; t(¬b) ≤ t(¬a)，矛盾，所以每條邊、每個子句都成立。</li>
+          </ul>
+          <p>用 Tarjan 時，SCC 編號是反拓撲順序，「拓撲順序較後面」就是「編號較小」，所以規則寫成 val[x] = (comp[x] &lt; comp[¬x])。總時間 Θ(n + m)。</p>
+          <h3>例子</h3>
+          <p>F = (¬x ∨ y)(¬y ∨ x)(x ∨ z)(¬z ∨ ¬y)(x ∨ y)。10 條邊：x→y、¬y→¬x、y→x、¬x→¬y、¬x→z、¬z→x、z→¬y、y→¬z、¬x→y、¬y→x。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-2sat"></div>
+            <figcaption><b>圖 6</b>：F 的 implication graph（雙箭頭表示兩個方向都有邊）。x → y → ¬z → x 形成 A = {x, y, ¬z}，¬x → z → ¬y → ¬x 形成 B = {¬x, ¬y, z}；跨元件的邊 ¬x→y、¬y→x 都從 B 指向 A，所以拓撲順序是 B、A。</figcaption>
+          </figure>
+          <p>每個變數和它的否定都在不同的 SCC，可滿足。A 在拓撲順序的後面，取 A 裡的字面為真：<b>x = 1、y = 1、z = 0</b>，代回 F 五個子句都成立（窮舉 8 種指派，這是唯一解）。如果再加一個子句 (¬x ∨ ¬y)，多出 x→¬y、y→¬x 兩條從 A 指向 B 的邊，A、B 合併成一個 SCC，x 和 ¬x 同在其中，公式變成不可滿足（<a class="q-link" href="#q-al-strongly-connected-components-07">例題</a>）。</p>
+          <p>手算選擇題時，常用的捷徑是 (x ∨ y)(¬x ∨ y) = y：兩個子句只差 x 的正負，直接強迫 y = 1，再一路代下去；但題目問 implication graph 的頂點數、邊數、SCC 個數時，就要老老實實建圖。</p>
+          <details class="code-fold">
+            <summary>看程式碼：addClause() / twoSat()</summary>
+            <div class="code-block">
+              <div class="code-head">twoSat()：x<sub>i</sub> 是頂點 2i、¬x<sub>i</sub> 是頂點 2i+1，用 Tarjan 的編號決定真假</div>
+              <pre class="code">int NOT(int lit) { return lit ^ 1; }
+
+void addClause(int a, int b) {           /* 子句 (a ∨ b) 等價於 ¬a → b 且 ¬b → a */
+  addEdge(NOT(a), b);
+  addEdge(NOT(b), a);
+}
+
+int twoSat(int vars, int val[]) {
+  tarjan();
+  for (int i = 0; i &lt; vars; i++) {
+    if (comp[2 * i] == comp[2 * i + 1]) return 0;   /* x 和 ¬x 互推，無解 */
+    val[i] = comp[2 * i] &lt; comp[2 * i + 1];         /* 取拓撲順序較後面的那一個為真 */
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>其他應用：判斷強連通、縮點 DP、最少加邊</h2>
+        <div class="panel prose">
+          <h3>判斷整張圖是否強連通</h3>
+          <p>不需要求出所有 SCC：任選一點 s，在 G 上從 s 做 DFS，再在 G<sup>T</sup> 上從 s 做 DFS，<b>兩次都走到全部 V 個頂點</b>才是強連通。第一次保證 s ⇝ v，第二次保證 v ⇝ s，任兩點 u、v 就有 u ⇝ s ⇝ v。只做第一次是錯的：a → b 從 a 走得到全部，b 卻回不去。時間 Θ(V + E)（<a class="q-link" href="#q-al-strongly-connected-components-03">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：isStronglyConnected()</summary>
+            <div class="code-block">
+              <div class="code-head">isStronglyConnected()：從同一點在 G 和 G<sup>T</sup> 上各走一次</div>
+              <pre class="code">void mark(int u, int (*a)[MAXV], int *dg) {   /* 從 u 出發標記走得到的點 */
+  reach[u] = 1;
+  for (int i = 0; i &lt; dg[u]; i++)
+    if (!reach[a[u][i]]) mark(a[u][i], a, dg);
+}
+
+int isStronglyConnected(void) {          /* 從 0 出發，G 和 G^T 都要走到全部 */
+  buildTranspose();
+  for (int pass = 0; pass &lt; 2; pass++) {
+    memset(reach, 0, sizeof reach);
+    if (pass == 0) mark(0, adj, deg);
+    else mark(0, radj, rdeg);
+    for (int v = 0; v &lt; n; v++)
+      if (!reach[v]) return 0;
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <h3>縮點後在 DAG 上解題</h3>
+          <p>很多有向圖的問題，「同一個 SCC 裡的點可以隨意來回」，所以把 SCC 縮成一點後，問題就變成 DAG 上的問題，再照拓撲順序做 DP（DAG DP 的寫法見 <a href="topological-sort.html#dag-dp">拓撲排序頁的 DAG 上的 DP</a>）：</p>
+          <ul>
+            <li><b>找 source vertex</b>（從它走得到所有點）：存在 ⇔ component graph 恰好有 1 個 in-degree 0 的元件，那個元件裡的每個點都是 source。也可以直接用「f 最大的頂點是唯一候選，再驗證一次」（<a class="q-link" href="#q-ncu-112-software-qa-1">例題</a>）。</li>
+            <li><b>點權重的最大走訪</b>：可以重複經過頂點、每個頂點只計分一次時，進入一個 SCC 就能把整個元件拿滿，縮點後變成 DAG 最長路徑（<a class="q-link" href="#q-al-strongly-connected-components-10">例題</a>）。</li>
+            <li><b>semi-connected</b>（任兩點至少一方走得到另一方）：⇔ component graph 的拓撲順序中相鄰的兩個元件都有邊，也就是拓撲順序唯一，論證和 <a href="topological-sort.html#count-unique">拓撲順序唯一 ⇔ Hamilton 路徑</a>相同（<a class="q-link" href="#q-al-strongly-connected-components-11">例題</a>）。</li>
+          </ul>
+          <h3>最少加幾條邊使圖強連通</h3>
+          <p>設 component graph 有 k 個元件，其中 s 個源頭元件（in-degree 0）、t 個匯點元件（out-degree 0）。</p>
+          <pre class="formula">最少加邊數 = 0                 （k = 1，已經強連通）
+           = max(s, t)         （k ≥ 2）</pre>
+          <ul>
+            <li><b>下界</b>：強連通之後每個元件都要有人指進來、也要能指出去。每個源頭元件至少要有一條新邊的終點落在它裡面，每個匯點元件至少要有一條新邊的起點在它裡面；一條新邊只有一個起點、一個終點，所以至少 max(s, t) 條。</li>
+            <li><b>做得到</b>：可以構造出剛好 max(s, t) 條的加法（大致是把匯點接回源頭，串成一個大環；完整證明較長，考題通常只要結論和下界的理由）。</li>
+            <li><b>孤立點</b>（沒有任何邊的頂點）同時是源頭也是匯點，兩邊都要算；k = 1 時唯一的元件同時是源頭和匯點，套公式會得到 max(1, 1) = 1，但答案是 0，要分開寫（<a class="q-link" href="#q-al-strongly-connected-components-06">例題</a>）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="scc-add-edges"></div>
+            <figcaption><b>圖 7</b>：邊 a→c、b→c、c→d、d→e、e→c、e→f、d→g 的圖有 5 個 SCC：{a}、{b}、{c, d, e}、{f}、{g}。源頭 {a}、{b}（藍色）2 個，匯點 {f}、{g}（綠色）2 個，所以最少加 max(2, 2) = 2 條；加 g→a、f→b（紫色虛線）後整張圖強連通：c 經過 d→g→a 或 e→f→b 都能回到 c（程式窮舉驗證 1 條不夠）。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：minEdgesToStrong()</summary>
+            <div class="code-block">
+              <div class="code-head">minEdgesToStrong()：數縮點後 in-degree、out-degree 為 0 的元件</div>
+              <pre class="code">int minEdgesToStrong(void) {             /* 最少加幾條邊使 G 強連通 */
+  int in[MAXV] = {0}, out[MAXV] = {0}, src = 0, sink = 0;
+  int k = tarjan();
+  if (k == 1) return 0;                  /* 已經強連通 */
+  for (int u = 0; u &lt; n; u++)
+    for (int i = 0; i &lt; deg[u]; i++) {
+      int v = adj[u][i];
+      if (comp[u] != comp[v]) {          /* 縮點後的邊 comp[u] → comp[v] */
+        out[comp[u]] = 1;
+        in[comp[v]] = 1;
+      }
+    }
+  for (int c = 0; c &lt; k; c++) {
+    if (!in[c]) src++;                   /* in-degree 0 的元件 */
+    if (!out[c]) sink++;                 /* out-degree 0 的元件 */
+  }
+  return src &gt; sink ? src : sink;
+}</pre>
+            </div>
+          </details>
+          <p>本頁的範例圖只有 1 個源頭 C1、1 個匯點 C4，加一條 h→a 就強連通了。</p>
+          <h3>強連通圖的奇數環</h3>
+          <p>強連通保證「走得出去就回得來」，常被拿來設計演算法。例如判斷強連通有向圖有沒有奇數長度的有向環：從任一點 s 做 BFS 求距離 d(v)，若某條邊 (u, v) 的 d(u)、d(v) 同奇偶，則 s ⇝ u → v ⇝ s 和 s ⇝ v ⇝ s 兩條封閉走訪的長度差是奇數，其中一條是奇數長度，可以拆出一個奇數環；反之所有邊都在奇偶之間交替，每個環都是偶數長度。這裡「v 回得到 s」就是用強連通（<a class="q-link" href="#q-ncku-111-software-15">例題</a>）。一般有向圖則先求 SCC，再對每個 SCC 分別檢查，因為環一定整個落在某一個 SCC 裡。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>看圖找 SCC、追蹤 Kosaraju／Tarjan</td><td>很常考</td><td>先找環並合併共用頂點的環；in／out-degree 為 0 的點自成一塊；Kosaraju 寫出 d/f 再在 G<sup>T</sup> 依 f 遞減；Tarjan 列 dfn/low 與 stack</td><td><a class="q-link" href="#q-ccu-114-software-10">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-04">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-05">例題</a></td></tr>
+                <tr><td>2-SAT：implication graph、可滿足性</td><td>常考</td><td>每個子句兩條邊（2n 點、2m 邊）；x 與 ¬x 同 SCC ⇔ 無解；有解時取拓撲順序後面的字面為真；手算可用 (x ∨ y)(¬x ∨ y) = y</td><td><a class="q-link" href="#q-nycu-115-software-7">例題</a> <a class="q-link" href="#q-nycu-115-software-8">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-07">例題</a></td></tr>
+                <tr><td>縮點後在 DAG 上解題：source、最少加邊、DP</td><td>常考</td><td>求 SCC → 縮點 → 數 in／out-degree 0 的元件或照拓撲順序 DP；最少加邊 max(s, t)，單一 SCC 為 0</td><td><a class="q-link" href="#q-ncu-112-software-qa-1">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-06">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-10">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-11">例題</a></td></tr>
+                <tr><td>Kosaraju 的正確性、finish time 的性質</td><td>偶爾</td><td>引理 f(C) &gt; f(C′)：依 d(C)、d(C′) 誰先分兩種情況，用白路徑定理；f 最大的點在源頭元件，f 最小的點不保證在匯點</td><td><a class="q-link" href="#q-ncu-112-software-qa-1">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-08">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-09">例題</a></td></tr>
+                <tr><td>利用強連通設計演算法</td><td>偶爾</td><td>強連通 ⇔ 從 s 在 G、G<sup>T</sup> 都走到全部；強連通時任一點都回得到起點，BFS 層數奇偶判奇數環</td><td><a class="q-link" href="#q-ncku-111-software-15">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-03">例題</a></td></tr>
+                <tr><td>觀念：定義、G<sup>T</sup>、G<sup>SCC</sup>、複雜度</td><td>偶爾</td><td>互相可達的等價類；G<sup>T</sup> 的 SCC 相同；G<sup>SCC</sup> 是 DAG；Θ(V + E)，不是 O(VE)；Tarjan 只看 stack 上的點</td><td><a class="q-link" href="#q-nycu-115-software-8">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-01">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-02">例題</a> <a class="q-link" href="#q-al-strongly-connected-components-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「從 u 走得到的點都和 u 在同一個 SCC。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SCC 要<b>互相</b>可達；只有一個方向的點在不同的 SCC，DAG 有 V 個 SCC。<a class="q-link" href="#q-al-strongly-connected-components-01">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「in-degree 不為 0 的點一定在某個環上，屬於大的 SCC。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要逐一檢查互相可達；只有入邊或只有出邊的點一定自成一塊，其他點也要找到共同的環才能合併。<a class="q-link" href="#q-ccu-114-software-10">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「G 有環，所以縮點後的 component graph 也可能有環。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 環上的點都在同一個 SCC，component graph 一定是 DAG。<a class="q-link" href="#q-al-strongly-connected-components-02">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「Kosaraju 第二次 DFS 在 G 上依 f 由小到大就好，f 最小的點在匯點元件。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有元件的最大 f 有順序；f 最大的點在源頭元件，f 最小的點不保證在匯點。第二次一定要在 G<sup>T</sup> 上依 f 遞減。<a class="q-link" href="#q-al-strongly-connected-components-09">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「引理是說：有邊 u → v 就有 u.f &gt; v.f。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那只在 DAG 成立；一般圖的引理是元件之間的 f(C) &gt; f(C′)，證明要分 d(C) &lt; d(C′) 和 d(C′) &lt; d(C) 兩種情況。<a class="q-link" href="#q-al-strongly-connected-components-08">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「Tarjan 中 v 已經拜訪過，就用 dfn[v] 更新 low[u]。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 v <b>還在 stack 上</b>才更新；指向已輸出 SCC 的邊要忽略，否則兩個 SCC 會被併在一起。<a class="q-link" href="#q-al-strongly-connected-components-12">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「Tarjan 判斷 SCC 和找關節點一樣，看子節點的 low(w) ≥ dfn(u)。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SCC 看<b>自己</b>的 low[u] = dfn[u]；關節點才看子節點。<a class="q-link" href="#q-al-strongly-connected-components-05">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「求 SCC 要 O(VE) 或每點做一次 DFS。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Kosaraju、Tarjan 都是 Θ(V + E)，所以 2-SAT 也是線性時間。<a class="q-link" href="#q-nycu-115-software-8">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「2-SAT 和 3-SAT 一樣是 NP-complete。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2-SAT 在 P 裡，建 implication graph 後求 SCC，Θ(n + m)。<a class="q-link" href="#q-nycu-115-software-7">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「implication graph 每個子句一條邊」或「x 走得到 ¬x 就無解」。 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個子句兩條邊；x 和 ¬x 要<b>互相</b>可達（同一個 SCC）才無解，單向只是強迫 x = 0。<a class="q-link" href="#q-al-strongly-connected-components-07">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「最少加邊數 = 源頭數 + 匯點數」或忘了孤立點。 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 max(s, t)，孤立點同時算源頭和匯點，已經強連通時是 0。<a class="q-link" href="#q-al-strongly-connected-components-06">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「判斷強連通只要從一點 DFS 走到全部。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要在 G<sup>T</sup> 上從同一點走到全部（或說每個點都回得到起點）。<a class="q-link" href="#q-al-strongly-connected-components-03">例題</a></li>
+            <li><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「一般圖中 f 最大的頂點 in-degree 是 0，直接拿它當 source。」 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它只保證落在源頭元件，是 source 的唯一候選，還要再走一次驗證。<a class="q-link" href="#q-ncu-112-software-qa-1">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="strongly-connected-components"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=97a78e6e"></script>
+  <script src="../../../assets/js/viz-core.js?v=97a78e6e"></script>
+  <script src="../../../assets/js/viz/algorithms/strongly-connected-components.js?v=97a78e6e"></script>
+</body>
+</html>

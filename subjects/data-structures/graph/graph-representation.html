@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graph Representation 圖的表示法 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="相鄰矩陣、相鄰串列、反相鄰與十字串列、多重串列、sequential 與邊串列的空間與操作成本比較。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=97a78e6e">
+  <script src="../../../assets/js/theme.js?v=97a78e6e"></script>
+</head>
+<body data-subject="data-structures" data-chapter="graph" data-chno="6" data-topic="data-structures/graph/graph-representation" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch6 Graphs 圖 › Graph Representation 圖的表示法</nav>
+      <div class="topic-head">
+        <h1>Graph Representation 圖的表示法<small>矩陣按頂點付費，串列按邊付費</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">adjacency matrix</span>
+          <span class="chip">adjacency list</span>
+          <span class="chip">multilist</span>
+          <span class="chip">sequential</span>
+          <span class="chip">space</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼要講究圖的表示法</h2>
+        <div class="panel prose">
+          <p>一張 <span class="term">Graph<small>（圖）</small></span> G = (V, E) 在紙上就是圈圈和線，但要交給程式處理，就得決定「頂點和邊要放在哪些變數裡」。這個決定會直接影響每一個圖演算法的速度：同樣是 BFS，用相鄰串列是 O(n + e)，用相鄰矩陣卻是 O(n²)（理由見 <a href="bfs-dfs.html#complexity">BFS & DFS 的時間複雜度</a>）。本頁一律用 <b>n 表示頂點數、e 表示邊數</b>，頂點編號 0 ～ n − 1。</p>
+          <p>相鄰矩陣、關聯矩陣的數學定義與性質（握手定理、A<sup>k</sup> 數路徑、同構）在離散數學的 <a href="../../discrete-math/graphs/graph-basics.html#representation">圖的表示：相鄰矩陣、關聯矩陣、相鄰串列</a> 已經講過，這裡不重複。本頁站在<b>資料結構</b>的角度，回答三個考試最愛問的問題：</p>
+          <ul>
+            <li><b>怎麼存</b>：C 裡的宣告長什麼樣、要幾個節點、幾個指標、幾個位元組。</li>
+            <li><b>操作多快</b>：判斷 (u, v) 有沒有邊、列出鄰居、求度數、算邊數、走訪全圖，各要多少時間。</li>
+            <li><b>什麼時候用哪一種</b>：稀疏圖（e 遠小於 n²）和稠密圖（e 接近 n²）的選擇。</li>
+          </ul>
+          <p>除了最基本的 <span class="term">Adjacency Matrix<small>（相鄰矩陣）</small></span>和 <span class="term">Adjacency List<small>（相鄰串列）</small></span>，還有幾種為特定需求設計的變形：有向圖要快速查入邊時用的 <span class="term">Inverse Adjacency List<small>（反相鄰串列）</small></span>與 <span class="term">Orthogonal List<small>（十字鏈結串列）</small></span>、無向圖「一條邊只存一次」的 <span class="term">Adjacency Multilist<small>（相鄰多重串列）</small></span>、沒有指標的 <span class="term">Sequential Representation<small>（循序表示）</small></span>，以及最簡單的 <span class="term">Edge List<small>（邊串列）</small></span>。下面先用同一張小圖把最基本的兩種畫出來。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-undirected"></div>
+            <figcaption><b>圖 1</b>：本頁的無向範例圖（5 個頂點、6 條邊）與它的相鄰矩陣、相鄰串列。藍色是頂點 3：矩陣第 3 列有三個 1、串列 head[3] 有三個節點，兩者都等於 deg(3) = 3。</figcaption>
+          </figure>
+          <p>先記住圖 1 的兩個數字：矩陣有 5 × 5 = <b>25 格</b>，不管邊多少都一樣；串列有 5 個頭節點加 <b>12 個節點</b>，12 = 2 × 6 是因為每條無向邊在兩端各記一次。邊越少，串列越划算；邊越多，矩陣越划算，整頁都在把這個直覺講精確。</p>
+        </div>
+      </section>
+
+      <section id="adjacency-matrix">
+        <h2>相鄰矩陣：n × n 的 0 / 1 表格</h2>
+        <div class="panel prose">
+          <p>相鄰矩陣是一個 n × n 的二維陣列 <code>adj</code>：<code>adj[u][v] = 1</code> 表示有邊 (u, v)，沒有邊就是 0。它的優點是<b>隨機存取</b>：想知道 u 和 v 相不相鄰，直接看 adj[u][v]，O(1)。缺點是空間固定 Θ(n²)，就算整張圖只有幾條邊也一樣。</p>
+          <h3>無向圖：對稱矩陣</h3>
+          <p>無向邊 (u, v) 同時讓 adj[u][v] 和 adj[v][u] 變成 1，所以矩陣<b>對稱</b>（adj = adj<sup>T</sup>）。由此得到三個常考的性質（簡單圖、沒有自迴圈）：</p>
+          <ul>
+            <li>第 v 列的和 = 第 v 行的和 = deg(v)，求度數要掃一整列，<b>O(n)</b>。</li>
+            <li>全部 n² 格的和 = Σ deg(v) = <b>2e</b>，所以算邊數要把整個矩陣看完再除以 2，<b>O(n²)</b>，即使 e 很小也一樣（<a class="q-link" href="#q-nycu-111-software-35">例題</a>）。</li>
+            <li>對角線全是 0（沒有自迴圈）。</li>
+          </ul>
+          <h3>只存上三角：省一半多的空間</h3>
+          <p>既然 adj[u][v] = adj[v][u]、對角線又全是 0，真正有資訊的只有 i &lt; j 的那些格子，共 <b>n(n − 1)/2 格</b>，比 n² 省了一半以上。做法是把上三角「以列為主」排進一維陣列 tri[]：第 0 列有 n − 1 格、第 1 列有 n − 2 格……，所以 (i, j)（i &lt; j）前面共有 i·n − i(i + 1)/2 格，再加上同一列前面的 j − i − 1 格：</p>
+          <pre class="formula">index(i, j) = i·n − i(i + 1)/2 + (j − i − 1)      （i &lt; j；查 (j, i) 時先交換）
+總格數 = (n − 1) + (n − 2) + … + 1 = n(n − 1)/2</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-triangle"></div>
+            <figcaption><b>圖 2</b>：圖 1 的矩陣只保留對角線以上的 10 格（淡色是不存的部分）。(1, 3) 排在 tri[5]：列 0 先用掉 4 格，列 1 裡 (1, 2) 是第 0 格、(1, 3) 是第 1 格，4 + 1 = 5。</figcaption>
+          </figure>
+          <p>這和 Array Address &amp; Special Matrices 陣列位址與特殊矩陣（籌備中）裡三角矩陣的位址計算是同一個公式（考題常改成從 1 開始編號，或是以行為主，記得照題目規定重推一次，<a class="q-link" href="#q-ds-graph-representation-06">例題</a>）。如果每格只需要 0 / 1，還可以用一個 bit 存一格：n = 1000 時，int 矩陣要 4,000,000 bytes，bit 上三角只要 499,500 bits ≈ 62,438 bytes，差了 64 倍。</p>
+          <h3>有向圖：列和是出度、行和是入度</h3>
+          <p>有向邊 u → v 只設 adj[u][v] = 1，矩陣<b>不一定對稱</b>。第 u 列記的是從 u 出發的邊，所以<b>列和 = out-degree（出度）</b>；第 v 行記的是指向 v 的邊，所以<b>行和 = in-degree（入度）</b>。全部元素和就是 e（每條弧只算一次）。出度、入度都是 O(n)，這是矩陣比串列「公平」的地方：兩個方向一樣好查（<a class="q-link" href="#q-nycu-112-software-7">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：相鄰矩陣：建邊、度數、邊數</summary>
+            <div class="code-block">
+              <div class="code-head">相鄰矩陣：addEdgeMatrix()、出度 / 入度、edgeCountMatrix()</div>
+              <pre class="code">int adj[MAXV][MAXV];                     /* adj[u][v] = 1 表示有邊 (u, v) */
+
+void addEdgeMatrix(int u, int v, int directed) {
+  adj[u][v] = 1;
+  if (!directed) adj[v][u] = 1;          /* 無向圖：對稱位置也要設 */
+}
+
+int outDegreeMatrix(int v) {             /* 有向圖：列和 = 出度 */
+  int d = 0;
+  for (int j = 0; j &lt; n; j++) d += adj[v][j];
+  return d;
+}
+
+int inDegreeMatrix(int v) {              /* 有向圖：行和 = 入度 */
+  int d = 0;
+  for (int i = 0; i &lt; n; i++) d += adj[i][v];
+  return d;
+}
+
+int edgeCountMatrix(int directed) {      /* 算邊數：一定要看完 n * n 格，O(n^2) */
+  int sum = 0;
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) sum += adj[i][j];
+  return directed ? sum : sum / 2;       /* 無向邊被算了兩次 */
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：只存上三角的對稱矩陣</summary>
+            <div class="code-block">
+              <div class="code-head">triIndex()、triAdjacent()</div>
+              <pre class="code">int tri[MAXV * (MAXV - 1) / 2];
+
+int triIndex(int i, int j) {             /* 要求 i &lt; j；以列為主存上三角 */
+  return i * n - i * (i + 1) / 2 + (j - i - 1);
+}
+
+int triAdjacent(int u, int v) {
+  if (u == v) return 0;                  /* 簡單圖沒有自迴圈 */
+  if (u &gt; v) { int t = u; u = v; v = t; }   /* (u, v) 和 (v, u) 是同一格 */
+  return tri[triIndex(u, v)];
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="adjacency-list">
+        <h2>相鄰串列：頭節點陣列＋每個頂點一條鏈結串列</h2>
+        <div class="panel prose">
+          <p>稀疏圖用矩陣很浪費：一個 1000 個頂點、3000 條邊的圖，矩陣 1,000,000 格裡只有 6000 格是 1。相鄰串列只記「真的存在的邊」：準備一個 <b>頭節點陣列</b> <code>head[0..n−1]</code>，head[v] 指向一條鏈結串列，串列的每個節點存一個和 v 相鄰的頂點（鏈結串列的基本操作見 <a href="../lists/singly-linked-list.html">單向鏈結串列</a>）。</p>
+          <ul>
+            <li><b>無向圖</b>：邊 (u, v) 要在 head[u] 放一個 v、在 head[v] 放一個 u，共 <b>2e 個節點</b>。圖 1 的 6 條邊就有 12 個節點。</li>
+            <li><b>有向圖</b>：弧 u → v 只在 head[u] 放一個 v，共 <b>e 個節點</b>。串列只記<b>出邊</b>。</li>
+            <li>總空間 = n 個頭指標 + 節點數，也就是 <b>Θ(n + e)</b>。題目若說 e ≫ n，就可以寫成 Θ(e)（<a class="q-link" href="#q-ncu-112-software-7">例題</a>）。</li>
+          </ul>
+          <h3>操作成本</h3>
+          <ul>
+            <li><b>度數（有向圖是出度）</b>：數 head[v] 有幾個節點，O(deg v)。也可以在頭節點多存一個欄位直接記下來，O(1)。</li>
+            <li><b>判斷 (u, v) 是否相鄰</b>：沿 head[u] 一個一個找 v，O(deg u)，最差 Θ(n)。這是串列輸給矩陣的地方。</li>
+            <li><b>列出 v 的所有鄰居</b>：剛好走一次串列，O(deg v)；矩陣卻要掃整列 n 格。BFS / DFS 每個頂點都要列一次鄰居，所以串列版合計 O(n + 2e) = O(n + e)。</li>
+            <li><b>算邊數</b>：把所有串列走一遍再除以 2，O(n + e)，比矩陣的 O(n²) 快。</li>
+          </ul>
+          <h3>節點插在哪裡會影響走訪順序</h3>
+          <p>新節點插在串列<b>前端</b>只要 O(1)，但串列順序會和輸入順序相反；考題通常規定「相鄰點由小到大」，就要像有序串列那樣找位置插入，O(deg)。同一張圖、不同的串列順序，BFS / DFS 的順序就不一樣，這個陷阱在 <a href="bfs-dfs.html#order">BFS & DFS 的「串列順序與走訪順序」</a>有完整的例子。</p>
+          <details class="code-fold">
+            <summary>看程式碼：相鄰串列的宣告、建邊、度數、相鄰判斷</summary>
+            <div class="code-block">
+              <div class="code-head">Node、head[]、addEdgeList()、degreeList()、isAdjacentList()</div>
+              <pre class="code">typedef struct Node {
+  int vertex;                            /* 相鄰的頂點 */
+  struct Node *link;                     /* 同一條串列的下一個節點 */
+} Node;
+
+Node *head[MAXV];                        /* head[v]：v 的相鄰串列（頭節點陣列） */
+
+void addEdgeList(int u, int v, int directed) {
+  insertSorted(&amp;head[u], v);
+  if (!directed) insertSorted(&amp;head[v], u);   /* 無向邊兩端各一個節點：共 2e 個 */
+}
+
+int degreeList(int v) {                  /* 度數（有向圖是出度）：走過整條串列，O(deg v) */
+  int d = 0;
+  for (Node *p = head[v]; p != NULL; p = p-&gt;link) d++;
+  return d;
+}
+
+int isAdjacentMatrix(int u, int v) {     /* 相鄰矩陣：一格就知道，O(1) */
+  return adj[u][v];
+}
+
+int isAdjacentList(int u, int v) {       /* 相鄰串列：沿 u 的串列找 v，O(deg u) */
+  for (Node *p = head[u]; p != NULL; p = p-&gt;link)
+    if (p-&gt;vertex == v) return 1;
+  return 0;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：插入串列（由小到大／插在前端）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="由小到大"><div class="code-head">insertSorted()：依編號由小到大</div><pre class="code">void insertSorted(Node **list, int v) {  /* 依編號由小到大：O(deg)，考題最常用的順序 */
+  Node *p = newNode(v);
+  while (*list != NULL &amp;&amp; (*list)-&gt;vertex &lt; v)
+    list = &amp;(*list)-&gt;link;
+  p-&gt;link = *list;
+  *list = p;
+}</pre></div>
+              <div class="code-block" data-tab="插在前端"><div class="code-head">insertFront()：O(1) 插在前端</div><pre class="code">void insertFront(Node **list, int v) {   /* 插在前端：O(1)，但串列順序和輸入相反 */
+  Node *p = newNode(v);
+  p-&gt;link = *list;
+  *list = p;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="directed">
+        <h2>有向圖：反相鄰串列與十字鏈結串列</h2>
+        <div class="panel prose">
+          <p>有向圖的相鄰串列只記出邊，所以出度很好算，<b>入度卻很麻煩</b>：想知道誰指向 v，只能把 n 條串列全部走完、數有幾個節點的 vertex 是 v，O(n + e)。拓撲排序（<a href="activity-network.html#complexity">活動網路的 count 欄位</a>）這類演算法一開始就要所有頂點的入度，常見的做法是在頭節點加一個 count 欄，建圖時順便累計。如果之後還要反覆「找出指向 v 的頂點」，就需要下面兩種結構。</p>
+          <h3>反相鄰串列（inverse adjacency list）</h3>
+          <p>另外準備 inv[0..n−1]：每條弧 u → v 在 inv[v] 放一個 u。inv[v] 的長度就是入度，走 inv[v] 就能列出所有指向 v 的頂點，O(in-degree)。代價是每條弧存兩次（head[u] 一次、inv[v] 一次），節點數變成 2e。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-directed"></div>
+            <figcaption><b>圖 3</b>：有向範例圖（4 個頂點、6 條弧）。矩陣右邊是列和（出度）、下面是行和（入度）。head[] 只能看出邊；要找指向 1 的弧 0→1、3→1，只有 head[] 時得走遍所有串列，有了 inv[] 一步就到 inv[1]。</figcaption>
+          </figure>
+          <h3>十字鏈結串列（orthogonal list）</h3>
+          <p>反相鄰串列讓每條弧有兩個節點，修改時要同步改兩份。<b>十字鏈結串列</b>把兩者合併：每條弧只有<b>一個</b>弧節點，欄位是 tail、head、<code>tlink</code>（下一條同樣從 tail 出發的弧）與 <code>hlink</code>（下一條同樣指向 head 的弧）；每個頂點節點有 firstOut、firstIn 兩個指標。把弧節點畫在「第 tail 列、第 head 行」的位置，tlink 橫著串、hlink 直著串，就像把相鄰矩陣裡的 1 用指標串起來，所以叫「十字」或「正交」串列。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-orthogonal"></div>
+            <figcaption><b>圖 4</b>：圖 3 的十字鏈結串列。藍色實線沿列走（某頂點的出邊），青色虛線沿行走（某頂點的入邊）；圖中每條串列依編號排列（程式插在前端時順序會反過來，結構不變）。</figcaption>
+          </figure>
+          <p>十字串列的出度、入度都是走一條串列（O(out-degree)、O(in-degree)），空間仍是 Θ(n + e)，每條弧一個節點但每個節點多一個指標。它就是有向圖版的相鄰多重串列（見後面的 <a href="#multilist">相鄰多重串列</a>）：兩者的共同想法都是「<b>一條邊一個節點，同時掛在兩條串列上</b>」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：反相鄰串列、只靠相鄰串列求入度</summary>
+            <div class="code-block">
+              <div class="code-head">buildInverse()、inDegreeInverse()、inDegreeList()</div>
+              <pre class="code">Node *inv[MAXV];                         /* inv[v]：反相鄰串列，記「誰指向 v」 */
+
+void buildInverse(void) {                /* 反相鄰串列：每條 u -&gt; v 在 inv[v] 放一個 u */
+  for (int u = 0; u &lt; n; u++)
+    for (Node *p = head[u]; p != NULL; p = p-&gt;link)
+      insertSorted(&amp;inv[p-&gt;vertex], u);
+}
+
+int inDegreeInverse(int v) {             /* 有了反相鄰串列，入度就是 inv[v] 的長度 */
+  int d = 0;
+  for (Node *p = inv[v]; p != NULL; p = p-&gt;link) d++;
+  return d;
+}
+
+int inDegreeList(int v) {                /* 只有相鄰串列時求入度：要看遍所有串列，O(n + e) */
+  int d = 0;
+  for (int u = 0; u &lt; n; u++)
+    for (Node *p = head[u]; p != NULL; p = p-&gt;link)
+      if (p-&gt;vertex == v) d++;
+  return d;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：十字鏈結串列</summary>
+            <div class="code-block">
+              <div class="code-head">ArcNode、VexNode、addArc()、inDegreeOrtho()</div>
+              <pre class="code">typedef struct ArcNode {
+  int tail, head;                        /* 這條弧是 tail -&gt; head */
+  struct ArcNode *tlink;                 /* 下一條「同樣從 tail 出發」的弧（出邊串列） */
+  struct ArcNode *hlink;                 /* 下一條「同樣指向 head」的弧（入邊串列） */
+} ArcNode;
+
+typedef struct {
+  ArcNode *firstOut;                     /* 第一條出邊 */
+  ArcNode *firstIn;                      /* 第一條入邊 */
+} VexNode;
+
+VexNode olist[MAXV];
+
+void addArc(int u, int v) {              /* 一條弧只有一個節點，同時掛進兩條串列 */
+  ArcNode *a = malloc(sizeof(ArcNode));
+  if (a == NULL) exit(1);
+  a-&gt;tail = u;
+  a-&gt;head = v;
+  a-&gt;tlink = olist[u].firstOut;          /* 插在 u 的出邊串列前端 */
+  olist[u].firstOut = a;
+  a-&gt;hlink = olist[v].firstIn;           /* 插在 v 的入邊串列前端 */
+  olist[v].firstIn = a;
+}
+
+int inDegreeOrtho(int v) {
+  int d = 0;
+  for (ArcNode *a = olist[v].firstIn; a != NULL; a = a-&gt;hlink) d++;
+  return d;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：同一張圖的幾種表示</h2>
+        <div class="panel prose">
+          <p>在第一個輸入框用「頂點-頂點」輸入邊（空白隔開，頂點 0～7、最多 14 條邊；加權寫成 <code>0-1:5</code>），按「建立無向圖」或「建立有向圖」，就會一條邊一條邊加入，左邊的圖、中間的矩陣、右邊的串列同步更新。「串列插入」可以切換由小到大或插在前端（加權圖一律插在前端）。右側的表示法可以換成：</p>
+          <ul>
+            <li><b>多重串列</b>（無向圖）：每條邊一個節點，建立時看得到 link1、link2 怎麼被接上。</li>
+            <li><b>反相鄰串列</b>（有向圖）：看 inv[] 怎麼從 head[] 掃出來。</li>
+            <li><b>Sequential</b>：看 node[] 一格一格填起來。</li>
+          </ul>
+          <p>在第二個輸入框（查詢框）輸入頂點按「度數」或「入度」，或輸入「u-v」按「相鄰？」，動畫會先在矩陣上數格子、再在右側的結構上逐節點走訪，底部紅字記錄兩邊各花了幾步，最後在三種表示中同時標出這個頂點或這條邊。建議比較：同一個頂點的入度在「相鄰串列」和「反相鄰串列」下各要走幾步。</p>
+        </div>
+        <div class="viz" data-viz="graph-rep"></div>
+      </section>
+
+      <section id="multilist">
+        <h2>相鄰多重串列：每條邊只存一次</h2>
+        <div class="panel prose">
+          <p>無向圖的相鄰串列把每條邊存了兩次，這在某些操作上很不方便：例如要把邊 (u, v) <b>標記成「已處理」</b>（像找尤拉路徑、輸出每條邊恰好一次），或是要刪除一條邊，都得在兩條串列裡各找一次、改兩個地方。<b>相鄰多重串列</b>讓每條邊只有一個<b>邊節點</b>，同時掛在兩個端點的串列上：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>mark</th><th>vertex1</th><th>vertex2</th><th>link1</th><th>link2</th></tr></thead>
+              <tbody><tr><td>這條邊處理過了沒（1 bit 就夠）</td><td>端點 1</td><td>端點 2</td><td>vertex1 的下一條邊</td><td>vertex2 的下一條邊</td></tr></tbody>
+            </table>
+          </div>
+          <p>每個頂點仍有一個 head[v] 指向它的第一條邊。<b>走訪 v 的串列時，每到一個邊節點都要先判斷 v 是哪一端</b>：v 是 vertex1 就取 vertex2 當鄰居、往 link1 走；v 是 vertex2 就取 vertex1、往 link2 走。一律走 link1 是最常見的錯誤。</p>
+          <h3>例子：圖 1 依序加入 6 條邊</h3>
+          <p>邊照輸入順序編號 N0 = (0, 1)、N1 = (0, 2)、N2 = (0, 3)、N3 = (1, 2)、N4 = (2, 3)、N5 = (3, 4)，每條邊接到兩個端點串列的<b>尾端</b>（考題最常見的畫法，每個頂點的邊依編號排列）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>邊</th><th>vertex1</th><th>vertex2</th><th>link1（vertex1 的下一條）</th><th>link2（vertex2 的下一條）</th></tr></thead>
+              <tbody>
+                <tr><td>N0</td><td>0</td><td>1</td><td>N1</td><td>N3</td></tr>
+                <tr><td>N1</td><td>0</td><td>2</td><td>N2</td><td>N3</td></tr>
+                <tr><td>N2</td><td>0</td><td>3</td><td>NULL</td><td>N4</td></tr>
+                <tr><td>N3</td><td>1</td><td>2</td><td>NULL</td><td>N4</td></tr>
+                <tr><td>N4</td><td>2</td><td>3</td><td>NULL</td><td>N5</td></tr>
+                <tr><td>N5</td><td>3</td><td>4</td><td>NULL</td><td>NULL</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>head[0] = N0、head[1] = N0、head[2] = N1、head[3] = N2、head[4] = N5。讀表的方法：例如頂點 3 的邊依序是 N2、N4、N5，N2 裡 3 是 vertex2，所以 N2 的 <b>link2</b> 指向 N4；N4 裡 3 也是 vertex2，link2 指向 N5；N5 裡 3 是 vertex1，link1 = NULL 結束。這張表已用程式依同樣規則建出並核對。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-multilist"></div>
+            <figcaption><b>圖 5</b>：圖 1 的相鄰多重串列。藍色是頂點 2 的三條邊 N1、N3、N4，橘色是走訪時實際用到的那個 link（2 在 N1、N3 是 vertex2，走 link2；在 N4 是 vertex1，走 link1）。6 條邊只有 6 個邊節點。</figcaption>
+          </figure>
+          <h3>空間：節點數少了，位元組不一定少</h3>
+          <p>多重串列有 n 個頭指標加 <b>e 個邊節點</b>，空間 Θ(n + e)，和相鄰串列同級（<a class="q-link" href="#q-ncu-112-software-7">例題</a>）。但每個邊節點比串列節點大：串列節點是 1 個 int + 1 個指標，多重串列節點是 mark + 2 個 int + 2 個指標。在 int 4 bytes、指標 8 bytes、不考慮對齊時，相鄰串列是 2e × 12 = 24e bytes，多重串列是 e × 28 = 28e bytes，反而比較大。多重串列的價值在於<b>一條邊只有一份資料</b>（mark、權重、刪除都只要改一個地方），不在省空間（<a class="q-link" href="#q-ds-graph-representation-07">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：相鄰多重串列：建立、列出鄰居、用 mark 數邊</summary>
+            <div class="code-block">
+              <div class="code-head">Edge、linkAfter()、addEdgeMulti()、neighborsMulti()、countEdgesMulti()</div>
+              <pre class="code">typedef struct Edge {
+  int mark;                              /* 這條邊處理過了沒 */
+  int vertex1, vertex2;                  /* 邊的兩個端點 */
+  struct Edge *link1;                    /* vertex1 的下一條邊 */
+  struct Edge *link2;                    /* vertex2 的下一條邊 */
+} Edge;
+
+Edge *mhead[MAXV];                       /* mhead[v]：v 的第一條邊 */
+Edge *mlast[MAXV];                       /* 建立時用：v 目前的最後一條邊 */
+
+void linkAfter(int v, Edge *e) {         /* 把 e 接到 v 的串列尾端 */
+  if (mlast[v] == NULL) mhead[v] = e;
+  else if (mlast[v]-&gt;vertex1 == v) mlast[v]-&gt;link1 = e;   /* v 在舊邊的哪一端，就改哪一個 link */
+  else mlast[v]-&gt;link2 = e;
+  mlast[v] = e;
+}
+
+Edge *addEdgeMulti(int u, int v) {       /* 每條邊只有一個節點 */
+  Edge *e = malloc(sizeof(Edge));
+  if (e == NULL) exit(1);
+  e-&gt;mark = 0;
+  e-&gt;vertex1 = u;
+  e-&gt;vertex2 = v;
+  e-&gt;link1 = e-&gt;link2 = NULL;
+  linkAfter(u, e);
+  linkAfter(v, e);
+  return e;
+}
+
+int neighborsMulti(int v, int out[]) {   /* 列出 v 的鄰居：v 是哪一端，就走哪一個 link */
+  int k = 0;
+  for (Edge *e = mhead[v]; e != NULL; ) {
+    if (e-&gt;vertex1 == v) {
+      out[k++] = e-&gt;vertex2;
+      e = e-&gt;link1;
+    } else {
+      out[k++] = e-&gt;vertex1;
+      e = e-&gt;link2;
+    }
+  }
+  return k;
+}
+
+int countEdgesMulti(void) {              /* 用 mark 讓每條邊只算一次 */
+  int cnt = 0;
+  for (int v = 0; v &lt; n; v++)
+    for (Edge *e = mhead[v]; e != NULL; e = (e-&gt;vertex1 == v) ? e-&gt;link1 : e-&gt;link2)
+      if (!e-&gt;mark) {
+        e-&gt;mark = 1;
+        cnt++;
+      }
+  return cnt;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="sequential">
+        <h2>Sequential 表示：把相鄰串列壓成一維陣列</h2>
+        <div class="panel prose">
+          <p>如果圖建好之後<b>不會再改</b>，相鄰串列的指標就是多餘的：同一個頂點的鄰居本來就可以連續放在一起。<b>Sequential 表示</b>只用一個整數陣列 node[]：</p>
+          <ul>
+            <li>node[0] ～ node[n − 1]：頂點 v 的鄰居從第幾格開始；node[n] 放「最後一格的下一格」當哨兵。</li>
+            <li>從 node[n + 1] 開始依序放頂點 0 的鄰居、頂點 1 的鄰居……</li>
+            <li>v 的鄰居在 node[node[v]] ～ node[node[v + 1] − 1]，<b>度數 = node[v + 1] − node[v]</b>，O(1)。</li>
+            <li>總共 <b>n + 1 + 2e</b> 格（有向圖是 n + 1 + e 格），沒有任何指標。</li>
+          </ul>
+          <p>圖 1 的 node[] 是 <code>6 9 11 14 17 18 | 1 2 3 | 0 2 | 0 1 3 | 0 2 4 | 3</code>，共 5 + 1 + 12 = 18 格（程式驗算）。例如 node[3] = 14、node[4] = 17，所以頂點 3 的鄰居在 node[14..16] = 0, 2, 4，度數 17 − 14 = 3。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-sequential"></div>
+            <figcaption><b>圖 6</b>：圖 1 的 sequential 表示。上方數字是索引，粗體的 0～5 是起始位置區；藍色是讀頂點 2 時用到的 node[2]、node[3]，綠色是它的鄰居。</figcaption>
+          </figure>
+          <p>代價是<b>不能隨便改</b>：加一條邊 (u, v) 要在 u 和 v 的區段各插一格，後面所有格子都要往後搬，起始位置也要全部更新，O(n + e)（<a class="q-link" href="#q-ds-graph-representation-05">例題</a>）。它適合「讀進來就不再改」的大圖，實務上叫 CSR（Compressed Sparse Row）格式，和稀疏矩陣的列壓縮是同一個想法（Sparse Matrices and Polynomials 稀疏矩陣與多項式（籌備中））。</p>
+          <details class="code-fold">
+            <summary>看程式碼：buildSequential()、度數與相鄰判斷</summary>
+            <div class="code-block">
+              <div class="code-head">buildSequential()、degreeSequential()、isAdjacentSequential()</div>
+              <pre class="code">int node[MAXV + 1 + 2 * MAXE];
+
+int buildSequential(void) {              /* 回傳用掉的格數 n + 1 + (串列節點總數) */
+  int pos = n + 1;                       /* node[0..n] 放起始位置，鄰居從 node[n+1] 開始 */
+  for (int v = 0; v &lt; n; v++) {
+    node[v] = pos;
+    for (Node *p = head[v]; p != NULL; p = p-&gt;link) node[pos++] = p-&gt;vertex;
+  }
+  node[n] = pos;                         /* 哨兵：最後一個頂點的結尾 */
+  return pos;
+}
+
+int degreeSequential(int v) {            /* 度數 = 下一個頂點的起點 - 自己的起點 */
+  return node[v + 1] - node[v];
+}
+
+int isAdjacentSequential(int u, int v) {
+  for (int k = node[u]; k &lt; node[u + 1]; k++)
+    if (node[k] == v) return 1;
+  return 0;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="weighted">
+        <h2>加權圖與邊串列</h2>
+        <div class="panel prose">
+          <p>邊上有權重（距離、成本、時間）時，每一種表示法都只要「多存一個數字」：</p>
+          <ul>
+            <li><b>成本矩陣</b>：cost[u][v] 直接存權重。沒有邊不能存 0（0 可能是合法的權重），一般存 <b>∞</b>（程式裡用很大的數），對角線存 0。Dijkstra、Floyd 都用這種矩陣（<a href="shortest-path.html#dijkstra">最短路徑</a>）。</li>
+            <li><b>相鄰串列</b>：節點多一個 weight 欄位。</li>
+            <li><b>多重串列</b>：邊節點多一個 weight 欄位，而且只存一次。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-representation-weighted"></div>
+            <figcaption><b>圖 7</b>：加權無向圖（4 個頂點、5 條邊）的成本矩陣與相鄰串列。串列節點寫成「頂點/權重」，這裡照 addWeighted() 插在前端，所以 head[0] 先看到後加入的 (0, 2)。</figcaption>
+          </figure>
+          <h3>邊串列（edge list）</h3>
+          <p>最簡單的表示是把每條邊寫成一筆 (u, v, w)，存進長度 e 的陣列，空間 Θ(e)。它幾乎回答不了「v 的鄰居是誰」（要掃全部 e 筆），但很適合「<b>把邊整批處理</b>」的演算法：Kruskal 要把所有邊依權重排序（<a href="minimum-spanning-tree.html#kruskal">最小成本生成樹</a>）、Bellman-Ford 每一輪都要把每條邊 relax 一次（<a href="../../algorithms/graph-algorithms/bellman-ford.html">Bellman-Ford</a>）。考卷上用「邊列表」描述的圖也很常見，先把它轉成題目需要的表示法再作答（<a class="q-link" href="#q-nycu-115-software-10">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：成本矩陣／加權相鄰串列、邊串列</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="成本矩陣"><div class="code-head">cost[][]、initCost()</div><pre class="code">int cost[MAXV][MAXV];                    /* cost[u][v]：權重；沒有邊為 INF，對角線為 0 */
+
+void initCost(void) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) cost[i][j] = (i == j) ? 0 : INF;
+}</pre></div>
+              <div class="code-block" data-tab="加權串列"><div class="code-head">WNode、addWeighted()</div><pre class="code">typedef struct WNode {
+  int vertex;
+  int weight;                            /* 邊的權重放在串列節點裡 */
+  struct WNode *link;
+} WNode;
+
+void addWeighted(int u, int v, int w, int directed) {
+  WNode *p = malloc(sizeof(WNode));
+  if (p == NULL) exit(1);
+  cost[u][v] = w;                        /* 矩陣的格子直接存權重 */
+  p-&gt;vertex = v;
+  p-&gt;weight = w;                         /* 串列節點多一個 weight 欄位 */
+  p-&gt;link = whead[u];                    /* 插在 u 的串列前端 */
+  whead[u] = p;
+  if (!directed) addWeighted(v, u, w, 1);   /* 無向：反方向再加一次 */
+}</pre></div>
+              <div class="code-block" data-tab="邊串列"><div class="code-head">EdgeRec、totalWeight()</div><pre class="code">typedef struct {
+  int u, v, w;                           /* 一條邊：兩端點與權重 */
+} EdgeRec;
+
+EdgeRec elist[MAXE];
+
+int totalWeight(void) {                  /* 邊串列：一次掃過所有邊，O(e) */
+  int s = 0;
+  for (int k = 0; k &lt; e; k++) s += elist[k].w;
+  return s;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>操作成本比較：稀疏圖與稠密圖怎麼選</h2>
+        <div class="panel prose">
+          <p>把各表示法的空間與常見操作整理成一張表（無向圖；deg 是相關頂點的度數）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>相鄰矩陣</th><th>相鄰串列</th><th>多重串列</th><th>Sequential</th><th>邊串列</th></tr></thead>
+              <tbody>
+                <tr><td>空間</td><td>Θ(n²)（上三角 n(n−1)/2）</td><td>Θ(n + e)，2e 個節點</td><td>Θ(n + e)，e 個節點</td><td>n + 1 + 2e 格</td><td>Θ(e)</td></tr>
+                <tr><td>(u, v) 相鄰嗎</td><td><b>O(1)</b></td><td>O(deg u)</td><td>O(deg u)</td><td>O(deg u)</td><td>O(e)</td></tr>
+                <tr><td>列出 v 的鄰居</td><td>Θ(n)</td><td><b>O(deg v)</b></td><td>O(deg v)</td><td>O(deg v)</td><td>O(e)</td></tr>
+                <tr><td>求度數</td><td>Θ(n)</td><td>O(deg v)</td><td>O(deg v)</td><td><b>O(1)</b></td><td>O(e)</td></tr>
+                <tr><td>算邊數</td><td>Θ(n²)</td><td>O(n + e)</td><td>O(n + e)</td><td>O(1)：(node[n] − n − 1)/2</td><td>O(1)</td></tr>
+                <tr><td>BFS / DFS、判斷連通</td><td>Θ(n²)</td><td>O(n + e)</td><td>O(n + e)</td><td>O(n + e)</td><td>不適合</td></tr>
+                <tr><td>加一條邊</td><td>O(1)</td><td>O(1)（插前端）</td><td>O(1)（插前端）</td><td>O(n + e)：要搬移</td><td>O(1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有向圖再補兩列：出度在矩陣是列和 Θ(n)、在相鄰串列是 O(out-degree)；入度在矩陣是行和 Θ(n)，在只有相鄰串列時是 O(n + e)，加了反相鄰串列或改用十字串列後是 O(in-degree)。</p>
+          <h3>怎麼選</h3>
+          <ul>
+            <li><b>稀疏圖</b>（e 和 n 同級，例如道路網、社群網路、樹）：用相鄰串列。走訪 O(n + e) 和 Θ(n²) 差很多：n = 10<sup>4</sup>、e = 3 × 10<sup>4</sup> 時，前者約 7 × 10<sup>4</sup> 步，後者 10<sup>8</sup> 步，差了一千多倍。</li>
+            <li><b>稠密圖</b>（e 接近 n²/2，例如完全圖）：n + e 本身就是 Θ(n²)，兩者走訪一樣快，矩陣反而常數小、O(1) 判斷相鄰，Floyd 這類矩陣演算法也直接用它。</li>
+            <li><b>常常問「(u, v) 有沒有邊」</b>：矩陣。<b>常常列鄰居</b>：串列。</li>
+            <li><b>e ≫ n 不等於稠密</b>：e = n<sup>1.5</sup> 時 e ≫ n，但仍遠小於 n²，矩陣走訪 Θ(n²) 不能寫成 O(e)（<a class="q-link" href="#q-ncu-112-software-7">例題</a>）。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>矩陣按頂點付費（n²），串列按邊付費（n + e）</b>。問「有沒有這條邊」矩陣快；問「這個點連到誰」串列快。</p></div>
+        </div>
+      </section>
+
+      <section id="memory">
+        <h2>記憶體計算：位元組怎麼算</h2>
+        <div class="panel prose">
+          <p>計算題會給 n、e 和各型別的大小，要你算出每種表示法的總位元組。步驟固定：<b>先數「有幾個什麼」，再乘上「每個幾 bytes」</b>。以 n = 1000、e = 3000 的無向圖為例，假設 int 4 bytes、指標 8 bytes、bool 矩陣一格 1 bit：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>表示法</th><th>有幾個什麼</th><th>總位元組</th></tr></thead>
+              <tbody>
+                <tr><td>int 相鄰矩陣</td><td>n² = 10<sup>6</sup> 個 int</td><td>4,000,000</td></tr>
+                <tr><td>bit 相鄰矩陣</td><td>10<sup>6</sup> bits</td><td>125,000</td></tr>
+                <tr><td>bit 上三角</td><td>n(n − 1)/2 = 499,500 bits</td><td>62,438（無條件進位）</td></tr>
+                <tr><td>相鄰串列（不考慮對齊）</td><td>n 個頭指標 + 2e = 6000 個節點 ×（4 + 8）</td><td>8,000 + 72,000 = 80,000</td></tr>
+                <tr><td>相鄰多重串列（mark 用 int）</td><td>n 個頭指標 + e = 3000 個節點 ×（4 + 4 + 4 + 8 + 8）</td><td>8,000 + 84,000 = 92,000</td></tr>
+                <tr><td>Sequential</td><td>n + 1 + 2e = 7001 個 int</td><td>28,004</td></tr>
+                <tr><td>邊串列（不含權重）</td><td>e 筆 × 2 個 int</td><td>24,000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個讀數字的重點：</p>
+          <ul>
+            <li>int 矩陣是相鄰串列的 <b>50 倍</b>，這就是稀疏圖不用矩陣的原因；但 bit 矩陣只比串列多一半多，bit 上三角（62,438）甚至比串列（80,000）還小。題目說「每格用 1 bit」時結論可能反過來，一定要照題目給的大小算。</li>
+            <li>實際的 C 程式會<b>對齊</b>：在 64 位元環境 <code>sizeof(Node)</code> = 16、<code>sizeof(Edge)</code> = 32（已用 gcc 量過），串列變成 8,000 + 6000 × 16 = 104,000，多重串列 8,000 + 3000 × 32 = 104,000，兩者一樣大。題目沒提對齊就照欄位直接加。</li>
+            <li>相鄰串列要比 bit 矩陣省，條件是 8n + 24e &lt; n²/8；n = 1000 時 e 要小於約 4875 條，只佔所有可能邊數 499,500 的 1%。「多稀疏才算稀疏」和存法有關（<a class="q-link" href="#q-ds-graph-representation-09">例題</a>）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>各表示法的空間複雜度</td><td>很常考</td><td>矩陣 Θ(n²)；串列、多重串列 Θ(n + e)；e ≫ n 時可寫 Θ(e)</td><td><a class="q-link" href="#q-ncu-112-software-7">例題</a> <a class="q-link" href="#q-ds-graph-representation-01">例題</a></td></tr>
+                <tr><td>相鄰矩陣的性質</td><td>很常考</td><td>無向對稱、列和 = 度數、總和 = 2e、奇度點有偶數個；有向列和出度、行和入度</td><td><a class="q-link" href="#q-nycu-111-software-35">例題</a> <a class="q-link" href="#q-ds-graph-representation-02">例題</a></td></tr>
+                <tr><td>讀矩陣或邊列表重建圖，再判斷性質</td><td>常考</td><td>先把每條邊列出來（無向只讀上三角），再數度數、連通元件、cycle</td><td><a class="q-link" href="#q-ncku-114-software-11">例題</a> <a class="q-link" href="#q-ntu-114-software-5">例題</a></td></tr>
+                <tr><td>有向圖的表示與入度</td><td>常考</td><td>矩陣行和；只有串列時 O(n + e)；反相鄰串列、十字串列 O(in-degree)</td><td><a class="q-link" href="#q-nycu-112-software-7">例題</a> <a class="q-link" href="#q-ds-graph-representation-02">例題</a></td></tr>
+                <tr><td>由邊列表求可達關係</td><td>偶爾</td><td>建出相鄰串列，每個頂點走一次 BFS / DFS 數可到達的點</td><td><a class="q-link" href="#q-nycu-115-software-10">例題</a></td></tr>
+                <tr><td>相鄰多重串列：畫表、走訪</td><td>常考</td><td>邊依序編號、接到兩端尾端；走訪時 v 是 vertex1 走 link1，否則走 link2</td><td><a class="q-link" href="#q-ds-graph-representation-04">例題</a> <a class="q-link" href="#q-ds-graph-representation-03">例題</a> <a class="q-link" href="#q-ncu-112-software-7">例題</a></td></tr>
+                <tr><td>位元組計算、上三角索引、sequential 陣列</td><td>常考</td><td>先數「幾個節點、幾個指標、幾格」再乘大小；上三角 index = i·n − i(i+1)/2 + (j − i − 1)；node[] 共 n + 1 + 2e 格</td><td><a class="q-link" href="#q-ds-graph-representation-07">例題</a> <a class="q-link" href="#q-ds-graph-representation-06">例題</a> <a class="q-link" href="#q-ds-graph-representation-05">例題</a> <a class="q-link" href="#q-ncu-112-software-7">例題</a></td></tr>
+                <tr><td>操作時間與稀疏／稠密的選擇</td><td>很常考</td><td>相鄰判斷矩陣 O(1)、列鄰居串列 O(deg)；走訪 Θ(n²) vs O(n + e)；算出分界的 e</td><td><a class="q-link" href="#q-ncu-112-software-7">例題</a> <a class="q-link" href="#q-ds-graph-representation-08">例題</a> <a class="q-link" href="#q-ds-graph-representation-09">例題</a></td></tr>
+                <tr><td>術語與表示法、走訪的綜合判斷</td><td>常考</td><td>complete graph、strongly connected 的定義；有向圖兩種表示都可以用</td><td><a class="q-link" href="#q-nycu-111-software-10">例題</a> <a class="q-link" href="#q-nycu-112-software-7">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 無向圖相鄰矩陣所有元素的和就是邊數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每條邊在 adj[u][v]、adj[v][u] 各算一次，總和是 2e；有向圖才是 e</span> <a class="q-link" href="#q-nycu-111-software-35">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 無向圖的相鄰串列有 e 個節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩端各記一次，共 2e 個節點（外加 n 個頭節點）；有向圖才是 e 個</span> <a class="q-link" href="#q-ds-graph-representation-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> e ≫ n，所以用矩陣判斷連通是 O(e)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 矩陣找鄰居要掃整列，不管 e 多少都是 Θ(n²)；只有串列才是 O(n + e)</span> <a class="q-link" href="#q-ncu-112-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多重串列每條邊只存一次，所以位元組一定比相鄰串列少</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 節點數少一半但每個節點多了 mark、一個頂點、一個指標，實際位元組可能更多</span> <a class="q-link" href="#q-ds-graph-representation-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 走訪多重串列時一律沿 link1 往下走</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先看 v 是 vertex1 還是 vertex2，是 vertex1 走 link1、是 vertex2 走 link2</span> <a class="q-link" href="#q-ds-graph-representation-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有向圖用相鄰串列，入度和出度一樣好算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 串列只記出邊，入度要走遍所有串列 O(n + e)；要快就加反相鄰串列或改用十字串列</span> <a class="q-link" href="#q-ds-graph-representation-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 給了相鄰矩陣，圖就是連通的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 矩陣只告訴你有哪些邊，要把邊讀出來再找連通元件；8 個頂點的圖可能分成兩塊</span> <a class="q-link" href="#q-ncku-114-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 題目畫成雙線的化學鍵，degree 要算 2</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先看題目怎麼定義：「number of incident edges」在簡單圖表示下一條鍵就是一條邊，相鄰矩陣仍只存 1</span> <a class="q-link" href="#q-ntu-114-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> complete graph 是任兩點之間都沒有邊</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是<b>每一對</b>頂點之間都有邊，n 點共 n(n − 1)/2 條，相鄰矩陣除了對角線全是 1，是最稠密的圖</span> <a class="q-link" href="#q-nycu-111-software-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="graph-representation"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=97a78e6e"></script>
+  <script src="../../../assets/js/viz-core.js?v=97a78e6e"></script>
+  <script src="../../../assets/js/viz/data-structures/graph-representation.js?v=97a78e6e"></script>
+</body>
+</html>
