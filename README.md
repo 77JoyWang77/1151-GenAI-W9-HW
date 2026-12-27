@@ -10,10 +10,10 @@
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 15 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 16 個 | Leon《Linear Algebra with Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 16 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 17 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -85,6 +85,7 @@
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
+| GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
 
 ### 線性代數已完成的主題
 
@@ -97,6 +98,7 @@
 | Linear Independence（線性獨立） | 輸入 2～4 個向量（可用分數，精確計算），逐步化簡解 Ac=0，相依時解出非零係數並寫出關係式，ℝ²／ℝ³ 時畫出向量與 span；向量含參數 k 時算出 det(k) 並因式分解，解出使向量相依的 k 值 |
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
+| Linear Transformations（線性變換） | 兩個動畫：輸入 2×2 矩陣或指令（旋轉、鏡射、投影、剪切、伸縮與合成），單位方格、e₁、e₂ 與小旗子逐步變換，看 T(eⱼ) 就是第 j 行、面積倍率 |det|，不可逆時畫出 range 與 ker；輸入 T 在非標準基底上的像，逐步解出標準矩陣並驗算 |
 | Inner Products and Projections（內積與投影） | 兩個動畫：輸入向量（可用分數），逐步算投影係數、投影與誤差並驗證垂直，可切換投影到平面（不正交時先示範錯誤做法再解 Gram 方程組）；輸入 2×2 矩陣 M 檢查 uᵀMv 是否為內積並給反例，畫出 ⟨u,u⟩=1 的形狀 |
 | Orthogonal Subspaces（正交子空間與四大子空間） | 輸入矩陣（可用分數，精確計算），由 RREF 求出 C(Aᵀ)、N(A)、C(A)、N(Aᵀ) 的基底，用內積表驗證兩兩正交並核對維度；輸入 x 時解出 x = x_r + x_n 並驗證最小範數，3 維時畫出平面、法線與分解 |
 | Least Squares Problems（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
@@ -125,6 +127,7 @@
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
 | Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |
 | Cache Coherence（快取一致性） | 輸入 2～4 顆核心的讀寫序列，切換 MSI／MESI／MOESI／Dragon（write-update），逐步畫出各快取的狀態、bus 交易、被作廢的快取與資料來源（記憶體或哪個快取），累計 bus 交易、作廢、寫回次數，並累積成整段狀態表 |
+| Flynn's Taxonomy and Multithreading（Flynn 分類與硬體多執行緒） | 輸入 2～4 個執行緒的指令流與發射寬度，切換 superscalar／fine-grained（跳過停頓或固定輪流）／coarse-grained（可設切換成本）／SMT，逐 cycle 填 issue slot 網格並以顏色區分執行緒，標出垂直與水平浪費，最後對照四種做法的 cycle 數、使用率與 IPC |
 | Multiprocessors and GPUs（多處理器與 GPU） | 兩個動畫：多核心對共享變數的交錯執行（可窮舉所有交錯結果、加鎖比較）；MSI／MESI snooping 快取一致性逐步模擬，顯示各快取狀態、bus 交易、作廢與 false sharing |
 
 ### 作業系統已完成的主題

@@ -9417,6 +9417,159 @@
       ],
       "answer": "(B)(C)(D)",
       "explanation": "<ul><li>(A) 錯：S 代表別人可能也有副本，寫之前一定要送 BusUpgr（invalidate）作廢別人，否則別人會讀到舊值。</li><li>(B) 對：inclusive 保證「上層有的，下層一定有」，所以 L2 的 tag 可以當 <b>snoop filter</b>：L2 沒有就代表 L1 也沒有，擋掉大部分不相干的監聽。代價是 L2 替換一個 block 時，必須同時把 L1 裡的副本也作廢（back-invalidation）。</li><li>(C) 對：coherence miss 是因為別的處理器（或其他寫入者）作廢了你的副本，3C 模型只考慮單一快取，沒有這一類。</li><li>(D) 對：DMA 寫記憶體不經過 CPU 快取，快取裡留著舊值；反過來快取裡的髒資料還沒寫回時，DMA 讀到的是記憶體的舊值。解法是讓 DMA 也參與監聽，或由作業系統在 DMA 前後 flush／invalidate 快取。</li><li>(E) 錯：E 的定義就是「只有我有」，所以可以直接變 M、不上 bus，這正是 MESI 比 MSI 好的地方。</li></ul>"
+    },
+    {
+      "id": "co-flynn-taxonomy-01",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 Flynn 分類，下列敘述哪些正確？",
+      "choices": [
+        "(A) 一顆 5 級管線、4-issue superscalar 的單核心處理器，因為同時處理多條指令，屬於 MIMD。",
+        "(B) 8 核心 CPU，每個核心各跑一個不同的 process，屬於 MIMD。",
+        "(C) 一條 AVX 指令同時把 8 個 float 相加，屬於 SIMD。",
+        "(D) MISD 是目前最常見的多核心架構。",
+        "(E) 用 MPI 讓叢集裡每個節點跑同一支程式、依節點編號處理不同部分的資料，是 SPMD 的寫法，硬體上屬於 MIMD。"
+      ],
+      "answer": "(B)(C)(E)",
+      "explanation": "<ul><li>(A) 錯：管線化和 superscalar 都還是<b>一個指令流</b>（一個 PC、一個程式依序執行），只是同時處理好幾條指令的不同階段或同時發好幾條，仍然屬於 SISD；它們利用的是 ILP，不是多個指令流。</li><li>(B) 對：每個核心有自己的 PC，跑自己的指令、處理自己的資料，是 MIMD。</li><li>(C) 對：一條指令、8 筆資料，是 SIMD 的定義。</li><li>(D) 錯：MISD（多個指令流處理同一個資料流）幾乎沒有商用產品；多核心是 MIMD。</li><li>(E) 對：SPMD 是在 MIMD 硬體上最常見的寫法：大家跑同一支程式，但各自有自己的 PC，依自己的編號處理不同的資料，可以走不同的分支。</li></ul>"
+    },
+    {
+      "id": "co-flynn-taxonomy-02",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一種硬體多執行緒，能在<b>同一個 clock cycle</b> 發出來自不同 thread 的指令？",
+      "choices": [
+        "(A) Fine-grained multithreading",
+        "(B) Coarse-grained multithreading",
+        "(C) Simultaneous multithreading（SMT）",
+        "(D) 三種都可以"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>Fine-grained 和 coarse-grained 在任何一個 cycle 都只有<b>一個</b> thread 在發指令，差別只在多久換一次：fine-grained 每個 cycle 換，coarse-grained 碰到長停頓才換。所以它們只能減少「整個 cycle 都空著」的<b>垂直浪費</b>，一個 thread 填不滿的槽（<b>水平浪費</b>）還是浪費。</p><p><b>SMT</b>（simultaneous multithreading）在同一個 cycle 從多個 thread 挑指令一起發，才能把水平浪費也填掉，所以答案是 (C)。它需要的是多發射（superscalar）的核心，不需要多個核心。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-03",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）一顆支援 2 個硬體執行緒（hardware thread）的核心，下列哪些資源是<b>每個硬體執行緒各有一份</b>的？",
+      "choices": [
+        "(A) Program counter（PC）",
+        "(B) 架構暫存器（register file 裡各自的暫存器值）",
+        "(C) L1 data cache",
+        "(D) 整數 ALU 與浮點運算單元",
+        "(E) 分支預測器"
+      ],
+      "answer": "(A)(B)",
+      "explanation": "<p>硬體多執行緒的重點是：讓切換 thread 不必把狀態存回記憶體。所以<b>屬於 thread 自己的架構狀態</b>要各有一份：<b>PC</b>（各自執行到哪裡）和<b>暫存器檔</b>（各自的暫存器值，亂序核心則是改名表與實體暫存器的分配）。</p><p>真正花面積的執行資源則是共用的：功能單元（ALU、FPU）、快取、分支預測器、TLB 等。這也是 SMT 的代價：兩個 thread 搶同一份快取和功能單元，單一 thread 可能變慢。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-04",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆 4-issue 的處理器（每個 cycle 有 4 個 issue slot）要執行兩個 thread。每個 thread 的指令流寫成每個 cycle 能發幾條，0 代表停頓一個 cycle（停頓照真實時間經過，就算沒輪到它也一樣在等）；同一個 thread 依序執行：<br>A：3 0 0 1 2<br>B：1 2 0 0 2<br>(1) 沒有多執行緒：先把 A 跑完再跑 B（不算切換成本），共要幾個 cycle？slot 使用率多少？<br>(2) Fine-grained：每個 cycle 換下一個 thread（cycle 1 從 A 開始），輪到的 thread 若正在停頓就跳過它；共要幾個 cycle？<br>(3) SMT：每個 cycle 只要槽還有空，就讓沒有停頓的 thread 一起發；優先順序每個 cycle 輪換（奇數 cycle A 先、偶數 cycle B 先）。共要幾個 cycle？使用率與 IPC 各是多少？",
+      "answer": "(1) 10 cycles，使用率 27.5%　(2) 6 cycles　(3) 5 cycles，使用率 55%、IPC 2.2",
+      "explanation": "<p>兩個 thread 共 3 + 1 + 2 + 1 + 2 + 2 = <b>11</b> 條指令。</p><p><b>(1)</b> A 單獨跑 5 個 cycle（3、停、停、1、2），B 也是 5 個 cycle，共 <b>10</b> 個 cycle、40 個槽，使用率 11 ÷ 40 = <b>27.5%</b>。A 停頓的 cycle 2、3 和 B 停頓的 cycle 8、9 都是整列空白（垂直浪費 16 槽）。</p><p><b>(2)</b></p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>輪到誰、發什麼</th></tr><tr><td>1</td><td>A 發 3</td></tr><tr><td>2</td><td>B 發 1</td></tr><tr><td>3</td><td>輪到 A，但 A 要停到 cycle 4 → 跳過；B 發 2</td></tr><tr><td>4</td><td>A 發 1（A 的停頓在 cycle 2、3 已經過去了）</td></tr><tr><td>5</td><td>輪到 B，B 停到 cycle 6 → 跳過；A 發 2，A 做完</td></tr><tr><td>6</td><td>B 發 2，B 做完</td></tr></table></div><p>共 <b>6</b> 個 cycle，沒有整列空白，但每列都只有一個 thread，水平浪費 24 − 11 = 13 槽。</p><p><b>(3)</b></p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>發什麼</th><th>用掉的槽</th></tr><tr><td>1（A 先）</td><td>A 3 條 ＋ B 1 條</td><td>4</td></tr><tr><td>2（B 先）</td><td>B 2 條；A 停頓</td><td>2</td></tr><tr><td>3</td><td>A 要到 cycle 4、B 要到 cycle 5，都在停頓</td><td>0</td></tr><tr><td>4（B 先）</td><td>B 還在停頓；A 1 條</td><td>1</td></tr><tr><td>5（A 先）</td><td>A 2 條 ＋ B 2 條</td><td>4</td></tr></table></div><p>共 <b>5</b> 個 cycle、20 個槽，使用率 11 ÷ 20 = <b>55%</b>，IPC = 11 ÷ 5 = <b>2.2</b>，是 (1) 的 2 倍。cycle 3 兩個 thread 剛好同時停頓，SMT 也救不了（垂直浪費 4 槽），要更多 thread 才能填。已用程式驗算（和本頁動畫同一套規則，可以把這組輸入貼進動畫看）。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-05",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 512-bit 的 SIMD 指令處理 100 個 32-bit 整數：<code>for (i = 0; i &lt; 100; i++) if (a[i] &lt; 0) a[i] = -a[i];</code>，用 mask 實作 if。<br>(1) 一條 SIMD 指令有幾個 lane？主迴圈要跑幾次（最後一次不滿也算一次）？最後一次有幾個有效元素？<br>(2) 假設其中 30 個元素是負的。SIMD 版本總共在幾個 lane 上做了「取負」的運算（包含結果被 mask 丟掉的）？真正寫回的有幾個？",
+      "answer": "(1) 16 個 lane，7 次，最後一次 4 個　(2) 112 個 lane 做了運算，寫回 30 個",
+      "explanation": "<p><b>(1)</b> lane 數 = 暫存器寬度 ÷ 元素寬度 = 512 ÷ 32 = <b>16</b>。100 ÷ 16 = 6 餘 4，要跑 ⌈100 ÷ 16⌉ = <b>7</b> 次，第 7 次只有 100 − 96 = <b>4</b> 個有效元素，另外 12 個 lane 要用 mask 關掉（或另寫一段純量迴圈處理餘數），否則會讀寫到陣列外面。</p><p><b>(2)</b> SIMD 的 if 不能讓某些 lane 跳過指令：先用比較指令算出 mask（a[i] &lt; 0 的 lane 為 1），再讓<b>每個 lane 都做取負</b>，最後只把 mask = 1 的 lane 寫回。所以 7 次 × 16 個 lane = <b>112</b> 個 lane 做了運算，真正寫回的只有 <b>30</b> 個。</p><p>這就是條件執行的代價：分支兩邊都要做、被 mask 的 lane 白做工。條件越少成立，效率越低；if-else 兩邊都有運算時，兩邊都要各做一次。GPU 的 warp divergence 是同一件事。已用程式驗算。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-06",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆 4-issue 的 coarse-grained 多執行緒處理器跑兩個 thread（指令流寫法：每個 cycle 能發幾條，0 = 停頓一個 cycle，停頓照真實時間經過）：<br>A：2 0 0 0 0 0 0 0 2 2<br>B：3 3 0 0 0 0 0 0 0 1<br>規則：從 A 開始；目前的 thread 停頓時，若它還要等的 cycle 數<b>大於</b>切換成本，而且另一個 thread 在切換完成時已經可以發，就切換；thread 做完時也切換。切換需要清空管線，從決定切換的那個 cycle 起，有「切換成本」個 cycle 不能發任何指令。<br>(1) 切換成本 = 3 個 cycle 時，共要幾個 cycle？<br>(2) 切換成本 = 0 時呢？<br>(3) 不用多執行緒、A 跑完再跑 B，要幾個 cycle？",
+      "answer": "(1) 15 cycles　(2) 11 cycles　(3) 20 cycles",
+      "explanation": "<p><b>(1) 切換成本 3</b></p><div class=\"table-scroll\"><table><tr><th>cycle</th><th>發生什麼</th></tr><tr><td>1</td><td>A 發 2；A 下一組要到 cycle 9</td></tr><tr><td>2–4</td><td>A 還要等 7 個 cycle &gt; 3，B 可以發 → 切到 B，清空管線 3 個 cycle</td></tr><tr><td>5、6</td><td>B 發 3、3；B 下一組要到 cycle 14</td></tr><tr><td>7–9</td><td>B 還要等 7 &gt; 3，A 在 cycle 9 可以發（≤ 7 + 3 = 10）→ 切到 A</td></tr><tr><td>10、11</td><td>A 發 2、2，A 做完</td></tr><tr><td>12–14</td><td>A 做完 → 切到 B（B 在 cycle 14 就能發，≤ 12 + 3）</td></tr><tr><td>15</td><td>B 發 1，做完</td></tr></table></div><p>共 <b>15</b> 個 cycle，其中 9 個 cycle 花在切換。</p><p><b>(2) 切換成本 0</b>：停頓的 cycle 2 立刻換 B（cycle 2、3 發 3、3），cycle 4 起兩個都在停頓（A 到 9、B 到 12），cycle 9 換回 A（9、10 發 2、2），cycle 11 換 B 發 1，共 <b>11</b> 個 cycle。這時 coarse 和 fine-grained、SMT 一樣快，因為兩個 thread 的停頓本來就重疊、沒有別人可以填。</p><p><b>(3)</b> A 單獨 10 個 cycle、B 單獨 10 個 cycle，共 <b>20</b>。</p><p>結論：coarse-grained 能把長停頓（這裡 7 個 cycle）藏起來，但每次切換的管線清空成本會吃掉一部分好處；停頓若只有 1～2 個 cycle，切換成本 3 的機器根本不會切。已用程式驗算（可以把這組輸入貼進本頁動畫，切換成本分別設 3 和 0）。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-07",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一顆單發射、依序（in-order）的處理器，每個 cycle 抓取並發出一條指令；指令因資料相依不能發出時就停頓。lw 的延遲 20 個 cycle（fully pipelined，發出後可以繼續發不相依的指令），整數指令延遲 1 個 cycle（下一個 cycle 就能用），分支預測完美、沒有 penalty。每個 thread 都執行：<pre class=\"code\">loop: lw   x5, 0(x1)\n      addi x1, x1, 4\n      add  x6, x6, x5\n      addi x7, x7, -1\n      bnez x7, loop</pre>(1) 只有一個 thread 時，穩定狀態一圈要幾個 cycle？使用率多少？<br>(2) 加上零成本的硬體多執行緒，每個 cycle 固定輪到下一個 thread（N 個 thread 時，每個 thread 每 N 個 cycle 發一條；輪到時不能發就浪費）。最少要幾個 thread 才能每個 cycle 都發出指令？<br>(3) 改成只有在目前的 thread 因相依不能發時才換 thread（零成本），最少要幾個 thread？<br>(4) 用 (2) 的固定輪流、但只有 5 個 thread 時，使用率多少？",
+      "answer": "(1) 23 cycles，約 21.7%　(2) 10 個　(3) 5 個　(4) 5 ÷ 7 ≈ 71.4%",
+      "explanation": "<p><b>(1)</b> lw 在 cycle 1 發出，addi 在 2；add 要用 x5，最早 1 + 20 = 21 才能發，停 18 個 cycle；接著 addi 22、bnez 23，下一圈的 lw 在 24。一圈 <b>23</b> 個 cycle 只發 5 條，使用率 5 ÷ 23 ≈ <b>21.7%</b>。</p><p><b>(2) 固定輪流</b>：同一個 thread 相隔 k 條指令，實際相隔 k × N 個 cycle，必須 ≥ 延遲。lw → add 相隔 2 條：2N ≥ 20 → N ≥ 10；addi x7 → bnez 相隔 1 條，延遲 1 → N ≥ 1；addi x1 → 下一圈 lw 相隔 4 條，也沒問題。取最嚴格的，最少 <b>10</b> 個 thread。</p><p><b>(3) 停住才換</b>：每個 thread 輪到時可以連續發 add、addi、bnez、lw、addi 共 <b>5</b> 條，下一條 add 又卡住才換人。自己一圈 23 個 cycle，要讓處理器一直有事做，大家輪一輪的總長度要 ≥ 23：5N ≥ 23 → N ≥ 4.6，最少 <b>5</b> 個（含自己）。只有 4 個時每 23 個 cycle 只有 20 個 cycle 有事做，約 87%。</p><p><b>(4)</b> 5 個 thread 固定輪流：某 thread 在 T 發 lw、T + 5 發 addi；add 要到 T + 20 才能發，輪到它的 T + 10、T + 15 都只能浪費；T + 20 add、T + 25 addi、T + 30 bnez、T + 35 下一圈 lw。每 7 次輪到只發 5 條，使用率 5 ÷ 7 ≈ <b>71.4%</b>。</p><p>同樣是 5 個 thread，「停住才換」能填滿、「固定輪流」只有約 71%：固定輪流讓每個 thread 的每一條指令都被拉開 N 倍，連沒有相依的指令也一起變慢。已用程式模擬驗算。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-08",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "兩個獨立的 thread X、Y 各有 1200 條指令，在同一顆 4-issue 的核心上執行。單獨執行時 X 的 IPC 是 1.5、Y 的 IPC 是 1.2。開啟 SMT 讓兩個 thread 同時執行時，兩者都還沒做完的期間，核心整體 IPC 為 2.0，由兩個 thread 平分（各 1.0）。<br>(1) 不用 SMT、先跑 X 再跑 Y，共要幾個 cycle？<br>(2) 用 SMT，共要幾個 cycle？throughput 是 (1) 的幾倍？X、Y 各自的完成時間比單獨執行時慢幾倍？<br>(3) 如果改成兩顆一樣的核心（不用 SMT），X、Y 各跑一顆，共要幾個 cycle？和 (2) 比較說明 SMT 的取捨。",
+      "answer": "(1) 1800 cycles　(2) 1200 cycles，throughput 1.5 倍；X 慢 1.5 倍、Y 慢 1.2 倍　(3) 1000 cycles",
+      "explanation": "<p><b>(1)</b> X 單獨要 1200 ÷ 1.5 = 800 cycles，Y 要 1200 ÷ 1.2 = 1000 cycles，依序執行共 <b>1800</b> cycles。</p><p><b>(2)</b> SMT 時兩者各以 IPC 1.0 前進，1200 條都要 1200 ÷ 1.0 = <b>1200</b> cycles，同時做完。完成同樣的工作從 1800 變 1200 cycles，throughput 是 1800 ÷ 1200 = <b>1.5</b> 倍。但 X 從 800 變 1200 cycles，慢了 <b>1.5</b> 倍；Y 從 1000 變 1200，慢了 <b>1.2</b> 倍：兩個 thread 搶同一份功能單元與快取，每個人分到的資源都比獨佔時少。</p><p><b>(3)</b> 兩顆核心各跑各的，時間是 max(800, 1000) = <b>1000</b> cycles，比 SMT 的 1200 快，而且單一 thread 不會變慢。代價是多一整顆核心的面積與功耗；SMT 只多了一份 PC、暫存器與少量控制邏輯（通常只增加幾個百分比的面積），就換到 1.5 倍的 throughput。</p><p>結論：SMT 提高的是<b>整體 throughput 與資源使用率</b>，不會讓單一 thread 變快，反而常讓它變慢；要縮短單一 thread 的時間，要靠更強的核心或把程式平行化到多顆核心。</p>"
+    },
+    {
+      "id": "co-flynn-taxonomy-09",
+      "topics": [
+        "flynn-taxonomy"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於硬體多執行緒，下列敘述哪些正確？",
+      "choices": [
+        "(A) Fine-grained multithreading 每個 cycle 切換 thread，可以隱藏短停頓與長停頓，但會拉長單一 thread 的執行時間。",
+        "(B) Coarse-grained multithreading 通常只在長停頓（例如 last-level cache miss）時切換，因為切換要清空並重新填滿管線，短停頓切了不划算。",
+        "(C) SMT 必須搭配多個核心才能運作，因為不同 thread 的指令要送到不同核心上執行。",
+        "(D) SMT 處理器上，同一顆核心的兩個 thread 共用 L1 cache，可能互相踢掉資料，使單一 thread 的效能下降。",
+        "(E) Intel Hyper-Threading 讓一顆實體核心在 OS 看來是兩個邏輯處理器，所以同時跑兩個 thread 時效能一定加倍。"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對：每個 cycle 換 thread，任何長短的停頓都能由別的 thread 填上；代價是一個本來沒有停頓的 thread 也只能每 N 個 cycle 發一次，單一 thread 的執行時間被拉長。</li><li>(B) 對：coarse-grained 切換時，管線裡原本 thread 的指令要清掉、新 thread 的指令要從頭填入，有好幾個 cycle 的啟動成本；停頓若比這個成本還短，切了反而更慢，所以只在 L2/L3 miss 這類長停頓時才切。</li><li>(C) 錯：SMT 是在<b>一顆</b>多發射核心裡讓多個 thread 共用功能單元，不需要多個核心；現代處理器常同時有多核心與每核 SMT，但兩者是獨立的。</li><li>(D) 對：SMT 的 thread 共用 L1 cache、TLB、分支預測器，彼此的資料可能互相踢掉，單一 thread 的效能可能下降。</li><li>(E) 錯：Hyper-Threading 讓一顆實體核心在 OS 看來是兩個邏輯處理器，但功能單元、快取只有一份，實際增益通常只有一到三成，記憶體或運算單元已經吃滿的工作甚至沒有增益。</li></ul>"
     }
   ]
 }

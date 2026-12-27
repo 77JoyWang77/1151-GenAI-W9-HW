@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="Flynn 四類、SPMD、SIMD 的 mask、三種硬體多執行緒的 issue slot 與 thread 數計算。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d5428ec2">
+  <script src="../../../assets/js/theme.js?v=d5428ec2"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="parallel" data-chno="6" data-topic="computer-organization/parallel/flynn-taxonomy" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch6 Parallel Processors 平行處理器 › Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒</nav>
+      <div class="topic-head">
+        <h1>Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒<small>一把尺分清 SISD、SIMD、MIMD，再看一顆核心怎麼同時跑好幾個 thread</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Parallel Processors</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">SISD/SIMD/MIMD</span>
+          <span class="chip">SPMD</span>
+          <span class="chip">fine-grained</span>
+          <span class="chip">coarse-grained</span>
+          <span class="chip">SMT</span>
+        </div>
+      </div>
+
+      <section id="why-taxonomy">
+        <h2>平行硬體怎麼分類：指令流 × 資料流</h2>
+        <div class="panel prose">
+          <p>「平行」這個詞在計算機組織裡用得很廣：管線化、一次發好幾條指令、一條指令處理一整串資料、很多顆核心一起跑，都叫平行。考題常常把它們混在一起問：「向量處理器是哪一類？」「GPU 和多核心 CPU 差在哪？」要回答這些，先要有一把尺。最常用的一把是 <span class="term">Flynn's Taxonomy<small>（Flynn 分類）</small></span>：只問兩件事：</p>
+          <ul>
+            <li><span class="term">Instruction Stream<small>（指令流）</small></span>：硬體同時在執行<b>幾個獨立的程式流程</b>？判斷方法是看有幾個 PC 各自往前走。</li>
+            <li><span class="term">Data Stream<small>（資料流）</small></span>：一個運算同時作用在<b>幾筆資料</b>上？</li>
+          </ul>
+          <p>兩個問題各有「單一（Single）」和「多個（Multiple）」兩種答案，組出四類：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="flynn-four-classes"></div>
+            <figcaption><b>圖 1</b>：Flynn 分類的四格。橫的看資料流、直的看指令流；藍色的 SIMD 與綠色的 MIMD 是現在最重要的兩類，灰色的 MISD 幾乎沒有實際產品。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>類別</th><th>意思</th><th>例子</th><th>利用哪種平行</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">SISD<small>（單指令流單資料流）</small></span></td><td>一個程式、一次處理一筆資料</td><td>傳統單核心處理器，<b>包含</b>管線化、superscalar、VLIW</td><td>ILP（指令之間）</td></tr>
+                <tr><td><span class="term">SIMD<small>（單指令流多資料流）</small></span></td><td>一條指令同時對多筆資料做<b>同一種</b>運算</td><td>向量處理器、x86 SSE／AVX、ARM NEON；GPU（以 SIMT 的形式）</td><td>DLP（資料之間）</td></tr>
+                <tr><td><span class="term">MISD<small>（多指令流單資料流）</small></span></td><td>多個程式處理同一串資料</td><td>幾乎沒有商用產品</td><td>—</td></tr>
+                <tr><td><span class="term">MIMD<small>（多指令流多資料流）</small></span></td><td>多個程式各自處理自己的資料</td><td>多核心 CPU、多處理器伺服器、叢集</td><td>TLP（執行緒之間）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>容易分錯的地方</h3>
+          <ul>
+            <li><b>管線化和 superscalar 還是 SISD</b>。它們同時處理好幾條指令，但這些指令都來自<b>同一個</b>程式、同一個 PC，只是把指令之間的平行（ILP）挖出來（見 <a href="../processor/instruction-level-parallelism.html">Instruction-Level Parallelism 指令層級平行</a>）。「同時執行多條指令」不等於「多個指令流」。</li>
+            <li><b>SIMD 的「單指令」是指同一種運算</b>：所有資料做的事一模一樣，只是資料不同。「不同指令作用在多筆資料上」是 MIMD。</li>
+            <li><b>MISD 為什麼幾乎不存在</b>：要讓好幾個不同的程式同時處理<b>同一串</b>資料，實際用途很少；想要容錯時（例如飛航電腦讓幾台機器算同一件事再投票），通常是好幾台完整的電腦各跑一份，比較像 MIMD 的用法。有些教材把 systolic array（資料一路流過一排各做不同運算的單元）或這類冗餘系統歸成 MISD，但這個歸類有爭議，考試時說「沒有常見的商用 MISD」就夠了。</li>
+            <li><b>分類是粗略的</b>：現代晶片常常同時是好幾類。一顆 8 核心 CPU 整體是 MIMD，每個核心裡又有 SIMD 指令；GPU 介於 SIMD 與 MIMD 之間。分類的價值在於說清楚「這個硬體靠哪一種平行變快」。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷口訣：<b>數 PC、數資料</b>。有幾個獨立往前走的 PC，就是幾個指令流；一個運算同時處理幾筆資料，就是幾個資料流。</p></div>
+        </div>
+      </section>
+
+      <section id="spmd">
+        <h2>MIMD 上的程式模型：SPMD</h2>
+        <div class="panel prose">
+          <p>MIMD 的硬體允許每個核心跑完全不同的程式，但真的替每個核心各寫一支程式非常難維護。實務上幾乎都是 <span class="term">SPMD<small>（Single Program, Multiple Data，單一程式多重資料）</small></span>：所有處理器跑<b>同一支程式</b>，每個人依自己的編號（rank、thread id）決定要處理哪一段資料。</p>
+          <pre class="formula">/* 每個 thread 都執行這段，id = 0..P-1 */
+lo = id * n / P;   hi = (id + 1) * n / P;
+for (i = lo; i &lt; hi; i++) sum[id] += a[i];</pre>
+          <p>SPMD 和 SIMD 看起來很像（都是「同一份程式、不同資料」），差別在於<b>有沒有綁在一起走</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>SIMD</th><th>SPMD（跑在 MIMD 上）</th></tr></thead>
+              <tbody>
+                <tr><td>PC</td><td>只有一個，所有 lane 同步執行同一條指令</td><td>每個處理器各有一個，各走各的</td></tr>
+                <tr><td>遇到 if</td><td>不能各走各的，只能兩邊都做、用 mask 關掉不該寫的 lane</td><td>每個處理器自己決定走哪邊，沒有額外代價</td></tr>
+                <tr><td>同步</td><td>天生同步（同一條指令）</td><td>需要時才用 barrier、lock</td></tr>
+                <tr><td>是什麼</td><td>硬體分類</td><td>程式寫法（程式模型）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>MPI 讓叢集的每個節點跑同一支程式、OpenMP 讓多個 thread 執行同一個迴圈的不同區段，都是 SPMD。CUDA 寫的 kernel 也是「同一支程式、每個 thread 用自己的 id」，寫法上是 SPMD，但 GPU 硬體把 32 個 thread 綁成一個 warp 用 SIMD 的方式執行，所以叫 SIMT（下一節）。少數情況會讓不同處理器跑不同程式（例如一個負責讀檔、一個負責運算），叫 MPMD。</p>
+          <p>怎麼切工作、負載不平衡、同步的成本，以及加速比的上限，都在 <a href="multiprocessors.html#scaling">Multiprocessors and GPUs 多處理器與 GPU</a> 和 <a href="../performance/amdahls-law.html">Amdahl's Law Amdahl 定律</a> 詳細介紹。</p>
+        </div>
+      </section>
+
+      <section id="simd">
+        <h2>SIMD 的幾種形式與條件執行</h2>
+        <div class="panel prose">
+          <p>SIMD 利用的是 <span class="term">Data-Level Parallelism<small>（資料層級平行，DLP）</small></span>：同樣的運算要對大量資料各做一次，而且彼此獨立，例如陣列相加、矩陣乘法、影像每個像素調亮度。一條 SIMD 指令只要抓取、解碼一次，就讓好幾個 <span class="term">Lane<small>（通道）</small></span>同時處理不同元素，省下大量的指令與控制成本。</p>
+          <h3>三種常見的 SIMD</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>形式</th><th>重點</th><th>一次處理幾個</th></tr></thead>
+              <tbody>
+                <tr><td>向量架構（vector processor）</td><td>向量暫存器放一整串元素，向量長度暫存器 VL 在執行期決定這次做幾個；長度不剛好就用 strip mining 分段</td><td>VL 個（≤ 最大向量長度 MVL）</td></tr>
+                <tr><td>多媒體 SIMD 擴充（SSE、AVX、NEON）</td><td>一般 CPU 加上的寬暫存器，寬度寫死在指令裡，換更寬的硬體要用新指令</td><td>暫存器寬度 ÷ 元素寬度</td></tr>
+                <tr><td>GPU（SIMT）</td><td>程式寫成單一 thread，硬體把 32 個 thread 綁成一個 warp 共用一個 PC 執行</td><td>一個 warp 32 個</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>向量暫存器、lane、strip mining 的例子與程式碼，以及向量與 SIMD 擴充的詳細比較，在 <a href="multiprocessors.html#vector-simd">Multiprocessors and GPUs 的向量處理器與 SIMD 指令</a>；warp、延遲隱藏、coalescing 在同一頁的 <a href="multiprocessors.html#gpu">GPU 一節</a>。這裡只整理考題最常用的兩個結論：</p>
+          <ul>
+            <li><b>lane 數 = 暫存器寬度 ÷ 元素寬度</b>：128-bit 處理 32-bit 整數是 4 個 lane，理想上快 4 倍；256-bit 處理 double（64-bit）也是 4 個；512-bit 處理 16-bit 是 32 個。和處理器是不是「64-bit」無關，字長講的是整數暫存器與位址的寬度。</li>
+            <li><b>改寫成 SIMD</b>：找出在記憶體裡連續、彼此獨立的那一個迴圈方向，一次前進 lane 數個元素；在這個方向上不變的值（例如矩陣乘法裡的 B[k][j]）用 broadcast 複製到每個 lane。</li>
+          </ul>
+          <h3>條件執行：mask</h3>
+          <p>SIMD 只有一個 PC，所有 lane 一定執行同一條指令，沒辦法讓「條件成立的 lane 做、不成立的跳過」。迴圈裡有 if 時的做法是 <span class="term">Mask<small>（遮罩）</small></span>，向量架構稱為 vector mask register，AVX-512 叫 mask register、較舊的 SSE／AVX 用 blend 指令達到同樣效果：</p>
+          <ol>
+            <li>用一條<b>比較指令</b>對每個 lane 算條件，得到 mask（成立的 lane 為 1）。</li>
+            <li><b>每個 lane 都把運算做完</b>，不管條件成不成立。</li>
+            <li>寫回時只寫 mask = 1 的 lane，其他 lane 保留舊值。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="flynn-simd-mask"></div>
+            <figcaption><b>圖 2</b>：<code>if (x[i] &gt; 0) y[i] = y[i] + x[i];</code> 用 8 個 lane 一次做完。mask 只有 lane 0、3、5、6 是 1；第四列每個 lane 都算了 y + x（虛線格是白算的），最後只有綠色的 4 個 lane 寫回。</figcaption>
+          </figure>
+          <p>所以條件執行的代價是：被 mask 掉的 lane <b>白做工</b>。圖 2 的 8 個 lane 只有 4 個有用，效率 50%；if-else 兩邊都有運算時，兩邊都要各做一次，時間是兩邊相加。GPU 的 <b>warp divergence</b> 就是同一件事由硬體自動做 mask，例子在 <a href="multiprocessors.html#gpu">GPU 一節</a>。mask 也用來處理迴圈最後不滿一整個暫存器的元素：100 個 32-bit 元素用 16 個 lane 處理，第 7 次只有 4 個有效，其餘 12 個 lane 要關掉，否則會讀寫到陣列外面。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lanes() 與 maskedAdd()</summary>
+            <div class="code-block"><div class="code-head">lane 數、用 mask 實作 SIMD 的 if</div><pre class="code">/* 一個 SIMD 暫存器可以放幾個元素（lane 數） */
+int lanes(int regBits, int elemBits) {
+  return regBits / elemBits;
+}
+
+/* if (x[i] &gt; 0) y[i] = y[i] + x[i]; 的 SIMD 寫法：
+   先算出 mask，每個 lane 都做加法，mask 為 0 的 lane 不寫回 */
+int maskedAdd(int y[], const int x[], int n) {
+  int written = 0;
+  for (int i = 0; i &lt; n; i++) {        /* 真的 SIMD 時，這 n 個 lane 同時做 */
+    int mask = x[i] &gt; 0;               /* 比較指令產生 mask 暫存器 */
+    int sum = y[i] + x[i];             /* 所有 lane 都算，不管條件 */
+    if (mask) { y[i] = sum; written++; }   /* 只有 mask = 1 的 lane 寫回 */
+  }
+  return written;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="hw-multithreading">
+        <h2>硬體多執行緒：讓停頓的時間有人用</h2>
+        <div class="panel prose">
+          <p>前面的 SIMD 靠「一條指令做很多資料」，這一節換一個方向：一顆核心的功能單元其實<b>大部分時間都閒著</b>。原因有兩種：</p>
+          <ul>
+            <li><b>長停頓</b>：一次 last-level cache miss 要等上百個 cycle，亂序執行的視窗再大也找不到那麼多不相依的指令，整顆核心空轉。</li>
+            <li><b>ILP 不夠</b>：4-issue 的核心每個 cycle 有 4 個發射槽，但一般程式平均只找得到 1～2 條可以同時發的指令（<a href="../processor/instruction-level-parallelism.html#limits">ILP 的極限</a>）。</li>
+          </ul>
+          <p>如果手上有好幾個互相獨立的 thread（不同程式，或同一程式的多個 thread），就可以讓它們<b>共用同一顆核心的功能單元</b>：一個 thread 在等記憶體，另一個 thread 的指令拿來填空。這叫 <span class="term">Hardware Multithreading<small>（硬體多執行緒）</small></span>。</p>
+          <h3>要多準備什麼</h3>
+          <p>關鍵是切換 thread 要非常快，快到每個 cycle 都能換。作法是把每個 thread 的<b>架構狀態</b>都在硬體裡放一份，切換時只要改用另一份，不必存回記憶體：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>每個硬體執行緒各一份</th><th>所有硬體執行緒共用</th></tr></thead>
+              <tbody>
+                <tr><td>PC、暫存器檔（亂序核心是各自的改名表）、少數控制與狀態暫存器（例如頁表基底，讓不同 process 的 thread 也能同時在核心上）</td><td>功能單元（ALU、FPU、load/store）、快取、TLB、分支預測器、發射佇列、ROB 等大部分的管線資源</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這和作業系統的 context switch 是兩回事：OS 切換 thread 要把暫存器存到記憶體、載入另一組，花幾千個 cycle，只適合每幾毫秒換一次；硬體多執行緒的切換是 0 到幾個 cycle。作業系統看到的每個硬體執行緒就是一顆<b>邏輯 CPU</b>，會把軟體 thread 排上去（見 <a href="../../operating-systems/cpu-scheduling/realtime-scheduling.html#multicore">Multiprocessor and Real-Time Scheduling 的多核心與硬體執行緒</a>；軟體 thread 本身見 <a href="../../operating-systems/processes/threads.html">Threads and Multithreading Models 執行緒與多執行緒模型</a>）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 硬體多執行緒改善的是<b>整體 throughput</b>（每秒完成的總工作量）與功能單元使用率；單一 thread 不會因此變快，因為它要和別人分享核心。</p></div>
+        </div>
+      </section>
+
+      <section id="mt-kinds">
+        <h2>Fine-grained、Coarse-grained 與 SMT</h2>
+        <div class="panel prose">
+          <p>三種做法的差別在於「什麼時候換 thread」以及「一個 cycle 可以有幾個 thread 發指令」：</p>
+          <ul>
+            <li><span class="term">Fine-grained Multithreading<small>（細粒度多執行緒）</small></span>：<b>每個 cycle 都換</b>下一個 thread，通常跳過正在停頓的 thread。任何長短的停頓都能被別人填上；代價是一個完全沒有停頓的 thread 也只能每幾個 cycle 輪到一次，<b>單一 thread 變慢</b>。</li>
+            <li><span class="term">Coarse-grained Multithreading<small>（粗粒度多執行緒）</small></span>：一直跑同一個 thread，<b>碰到長停頓</b>（例如 L2／L3 miss）才換。單一 thread 幾乎不受影響；但換的時候，原 thread 已經進管線的指令要清掉、新 thread 的指令要從 IF 重新填，有好幾個 cycle 的<b>啟動成本</b>（pipeline start-up cost），所以短停頓藏不住，切了反而更慢。</li>
+            <li><span class="term">Simultaneous Multithreading<small>（同時多執行緒，SMT）</small></span>：在多發射、動態排程的核心上，<b>同一個 cycle</b> 可以從好幾個 thread 挑指令一起發。暫存器改名讓不同 thread 的暫存器不會撞在一起，亂序排程的硬體本來就在挑「運算元到齊的指令」，不在乎它來自哪個 thread，所以多加的硬體不多。</li>
+          </ul>
+          <h3>Issue slot 圖：垂直浪費與水平浪費</h3>
+          <p>比較這幾種做法最好的工具是 issue slot 圖：橫的是一個 cycle 的幾個發射槽，往下是時間。空著的槽分成兩種：</p>
+          <ul>
+            <li><span class="term">Vertical Waste<small>（垂直浪費）</small></span>：<b>整個 cycle 一條都沒發</b>，在圖上是一整列空白，通常來自長停頓。</li>
+            <li><span class="term">Horizontal Waste<small>（水平浪費）</small></span>：這個 cycle 有發，但<b>沒填滿</b>，來自單一 thread 的 ILP 不夠。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="flynn-mt-compare"></div>
+            <figcaption><b>圖 3</b>：同一組輸入（4-issue；A：2 3 0 0 1，B：3 1 0 0 2，數字是那個 cycle 能發幾條，0 是停頓）在四種做法下的 issue slot 圖，藍色是 A、橘色是 B，紅框整列是垂直浪費，虛線格是水平浪費，灰色整列是 coarse-grained 切換的成本（設 1 個 cycle）。只有 SMT 會在同一列出現兩種顏色。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>Superscalar（無多執行緒）</th><th>Coarse-grained</th><th>Fine-grained</th><th>SMT</th></tr></thead>
+              <tbody>
+                <tr><td>什麼時候換 thread</td><td>不換（OS 才換）</td><td>長停頓時</td><td>每個 cycle</td><td>不用換，同時發</td></tr>
+                <tr><td>一個 cycle 幾個 thread 發指令</td><td>1</td><td>1</td><td>1</td><td>多個</td></tr>
+                <tr><td>垂直浪費</td><td>很多</td><td>長停頓的部分消除，但多了切換成本</td><td>大致消除</td><td>大致消除</td></tr>
+                <tr><td>水平浪費</td><td>有</td><td>有</td><td>有</td><td>大幅減少</td></tr>
+                <tr><td>單一 thread 的速度</td><td>最快</td><td>幾乎不變</td><td>明顯變慢</td><td>略慢（和別人搶資源）</td></tr>
+                <tr><td>圖 3 的 cycle 數</td><td>10</td><td>9</td><td>7</td><td>6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>圖 3 的 12 條指令放在 4-issue 上，最少要 ⌈12 ÷ 4⌉ = 3 個 cycle。沒有多執行緒時 A、B 各自停頓 2 個 cycle，10 個 cycle 只用掉 30% 的槽；coarse-grained 碰到停頓就切走（停 2 個 cycle &gt; 切換成本 1），但切了 3 次、每次多花 1 個 cycle，只省下 1 個 cycle；fine-grained 讓 A 的停頓由 B 填，縮到 7 個 cycle，但每列只有一個 thread，水平浪費還在，cycle 5 兩個 thread 又剛好同時停頓；SMT 再把同一列的空槽分給另一個 thread，6 個 cycle、使用率 50%，只剩 cycle 4 兩個 thread 同時停頓，誰也救不了（要更多 thread）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記法：fine 和 coarse 處理的是<b>垂直</b>浪費（決定這一列給誰），只有 SMT 能處理<b>水平</b>浪費（同一列塞好幾個 thread）。</p></div>
+        </div>
+      </section>
+
+      <section id="issue-slot-sim">
+        <h2>動手操作：issue slot 模擬器</h2>
+        <div class="panel prose">
+          <p>下面的模擬器用和圖 3 一樣的模型：每個 thread 的指令流寫成每個 cycle 能發幾條（0 = 停頓一個 cycle），thread 之間用「/」隔開，可以輸入 2～4 個 thread；也可以改處理器寬度（1～8）和 coarse-grained 的切換成本（0～4）。模型的規則：</p>
+          <ul>
+            <li>同一個 thread 依序執行；數字代表的那一組指令一起發，SMT 時槽不夠就把剩下的留到下一個 cycle。</li>
+            <li><b>停頓照真實時間經過</b>：thread 在等 cache miss 時，就算沒輪到它，等的時間也在流逝。所以別的 thread 在跑的時候，它的停頓就被「藏」起來了。</li>
+            <li>Superscalar：沒有硬體多執行緒，一個 thread 跑完才換下一個（不算 OS 切換的成本）。</li>
+            <li>Fine-grained：每個 cycle 換下一個 thread，預設跳過正在停頓的 thread；按「Fine：跳過停頓」可以切成<b>固定輪流</b>（輪到停頓中的 thread 就浪費那個 cycle），對應「每個 thread 每 N 個 cycle 發一次」的考法。</li>
+            <li>Coarse-grained：目前的 thread 還要等的 cycle 數<b>大於切換成本</b>、而且另一個 thread 在切換完成時能發，才換；thread 做完也換。從決定切換的那個 cycle 起，有「切換成本」個 cycle 不能發。</li>
+            <li>SMT：每個 cycle 從沒有停頓的 thread 挑指令填滿槽，優先順序每個 cycle 輪換。</li>
+          </ul>
+          <p>預設例子（4-issue，3 個 thread，共 21 條指令，切換成本 2）四種做法的結果：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>cycles</th><th>使用率</th><th>IPC</th><th>主要的浪費</th></tr></thead>
+              <tbody>
+                <tr><td>Superscalar</td><td>24</td><td>21.9%</td><td>0.88</td><td>每個 thread 的 4 cycle 停頓都是整列空白</td></tr>
+                <tr><td>Coarse-grained</td><td>21</td><td>25.0%</td><td>1.00</td><td>停頓藏起來了，但 5 次切換 × 2 cycle = 10 cycle 在清空管線</td></tr>
+                <tr><td>Fine-grained</td><td>13</td><td>40.4%</td><td>1.62</td><td>每列只有一個 thread，水平浪費 23 槽</td></tr>
+                <tr><td>SMT</td><td>10</td><td>52.5%</td><td>2.10</td><td>剩下的空槽多半是大家同時在停頓</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可以試試快捷例子：「長停頓」裡 A 停 6 個 cycle，coarse-grained 終於比 superscalar 快；「短停頓」裡每次只停 1 個 cycle，比切換成本 2 還短，coarse-grained 根本不切，和沒有多執行緒一樣；「每個 cycle 只有 1 條」4 個 thread 都沒有停頓但 ILP 只有 1，fine-grained 一點幫助都沒有（全是水平浪費），SMT 卻能把使用率從 25% 拉到 100%。</p>
+          <details class="code-fold">
+            <summary>看程式碼：simulate()：四種做法逐 cycle 填 issue slot</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="simulate()"><div class="code-head">simulate()：回傳總 cycle 數，grid 記下每個槽給了誰</div><pre class="code">/* 回傳總 cycle 數；grid[c][s] = cycle c+1 的第 s 個槽給了哪個 thread */
+int simulate(const Thread th[], int nt, int width, int mode, int switchCost,
+             int fixedRR, int grid[][MAXW]) {
+  State st[MAXT];
+  for (int t = 0; t &lt; nt; t++) {
+    st[t].next = 0; st[t].left = th[t].k[0]; st[t].ready = 1 + th[t].gap[0];
+  }
+  int cycle = 0, cur = 0, last = nt - 1, penalty = 0, done = 0;
+  while (!done &amp;&amp; cycle &lt; MAXC) {
+    cycle++;
+    int *row = grid[cycle - 1], used = 0;
+    for (int s = 0; s &lt; width; s++) row[s] = EMPTY;
+
+    if (mode == SUPERSCALAR) {                    /* 一次只有一個 thread，做完才換下一個 */
+      if (isDone(&amp;st[cur], &amp;th[cur])) {
+        cur++;
+        st[cur].ready = cycle + th[cur].gap[0];   /* 下一個 thread 現在才開始 */
+      }
+      if (st[cur].ready &lt;= cycle) {
+        int k = issue(&amp;st[cur], &amp;th[cur], width, cycle);
+        while (k--) row[used++] = cur;
+      }
+    } else if (mode == FINE) {                    /* 每個 cycle 換一個 thread */
+      for (int i = 1; i &lt;= nt; i++) {
+        int u = (last + i) % nt;
+        if (isDone(&amp;st[u], &amp;th[u])) continue;
+        if (!fixedRR &amp;&amp; st[u].ready &gt; cycle) continue;   /* 跳過正在停頓的 thread */
+        last = u;
+        if (st[u].ready &lt;= cycle) {
+          int k = issue(&amp;st[u], &amp;th[u], width, cycle);
+          while (k--) row[used++] = u;
+        }
+        break;
+      }
+    } else if (mode == COARSE) {                  /* 遇到長停頓才換 thread */
+      if (penalty &gt; 0) {
+        penalty--;
+        for (int s = 0; s &lt; width; s++) row[s] = SWITCH;
+      } else if (!isDone(&amp;st[cur], &amp;th[cur]) &amp;&amp; st[cur].ready &lt;= cycle) {
+        int k = issue(&amp;st[cur], &amp;th[cur], width, cycle);
+        while (k--) row[used++] = cur;
+      } else if (isDone(&amp;st[cur], &amp;th[cur]) || st[cur].ready - cycle &gt; switchCost) {
+        for (int i = 1; i &lt; nt; i++) {            /* 找切過去後就能發的 thread */
+          int u = (cur + i) % nt;
+          if (isDone(&amp;st[u], &amp;th[u]) || st[u].ready &gt; cycle + switchCost) continue;
+          cur = u;
+          if (switchCost == 0) {
+            int k = issue(&amp;st[u], &amp;th[u], width, cycle);
+            while (k--) row[used++] = u;
+          } else {
+            penalty = switchCost - 1;             /* 清空管線：這個 cycle 起共 switchCost 個 cycle */
+            for (int s = 0; s &lt; width; s++) row[s] = SWITCH;
+          }
+          break;
+        }
+      }
+    } else {                                      /* SMT：同一個 cycle 多個 thread 一起發 */
+      int start = (cycle - 1) % nt;               /* 優先順序每個 cycle 輪換，比較公平 */
+      for (int i = 0; i &lt; nt &amp;&amp; used &lt; width; i++) {
+        int u = (start + i) % nt;
+        if (isDone(&amp;st[u], &amp;th[u]) || st[u].ready &gt; cycle) continue;
+        int k = issue(&amp;st[u], &amp;th[u], width - used, cycle);
+        while (k--) row[used++] = u;
+      }
+    }
+
+    done = 1;
+    for (int t = 0; t &lt; nt; t++)
+      if (!isDone(&amp;st[t], &amp;th[t])) done = 0;
+  }
+  return cycle;
+}</pre></div>
+              <div class="code-block" data-tab="資料結構與 issue()"><div class="code-head">指令流的表示、解析與發出一組指令</div><pre class="code">/* 一個 thread 的指令流："2 2 0 0 1 3" 代表：這個 cycle 能發 2 條、下個 cycle 2 條、
+   接著停 2 個 cycle（等 cache miss 之類）、再 1 條、再 3 條。
+   存成「組」：第 g 組有 k[g] 條，前面要先等 gap[g] 個 cycle */
+typedef struct { int n; int k[MAXG]; int gap[MAXG]; } Thread;
+
+typedef struct {
+  int next;    /* 下一組的編號；== n 代表做完了 */
+  int left;    /* 下一組還剩幾條沒發 */
+  int ready;   /* 下一組最早可以發的 cycle */
+} State;
+
+int parseStream(const char *s, Thread *t) {
+  int gap = 0, v, used;
+  t-&gt;n = 0;
+  while (sscanf(s, "%d%n", &amp;v, &amp;used) == 1) {
+    s += used;
+    if (v &lt; 0) return 0;
+    if (v == 0) { gap++; continue; }            /* 0：這個 cycle 停住 */
+    if (t-&gt;n == MAXG) return 0;
+    t-&gt;k[t-&gt;n] = v; t-&gt;gap[t-&gt;n] = gap; t-&gt;n++;
+    gap = 0;                                    /* 結尾的 0 不影響結果，直接忽略 */
+  }
+  return t-&gt;n &gt; 0;
+}
+
+/* thread 在 cycle 發出最多 room 條；整組發完就排好下一組最早的 cycle */
+static int issue(State *st, const Thread *th, int room, int cycle) {
+  int k = st-&gt;left &lt; room ? st-&gt;left : room;
+  st-&gt;left -= k;
+  if (st-&gt;left == 0) {
+    st-&gt;next++;
+    if (st-&gt;next &lt; th-&gt;n) {
+      st-&gt;left = th-&gt;k[st-&gt;next];
+      st-&gt;ready = cycle + 1 + th-&gt;gap[st-&gt;next];   /* 停頓的 cycle 照真實時間經過 */
+    }
+  }
+  return k;
+}</pre></div>
+              <div class="code-block" data-tab="slotStats()"><div class="code-head">slotStats()：用掉的槽、垂直浪費、水平浪費</div><pre class="code">/* 統計：用掉的槽、垂直浪費（整個 cycle 都空）、水平浪費（cycle 有用但沒填滿） */
+void slotStats(int grid[][MAXW], int cycles, int width, int *used, int *vert, int *horiz) {
+  *used = *vert = *horiz = 0;
+  for (int c = 0; c &lt; cycles; c++) {
+    int u = 0;
+    for (int s = 0; s &lt; width; s++) if (grid[c][s] &gt;= 0) u++;
+    *used += u;
+    if (u == 0) *vert += width;
+    else *horiz += width - u;
+  }
+}</pre></div>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="mt-issue-slots"></div>
+      </section>
+
+      <section id="mt-calc">
+        <h2>計算題：IPC、使用率與要幾個 thread</h2>
+        <div class="panel prose">
+          <h3>類型一：畫 issue slot 圖算 cycle 數</h3>
+          <p>題目給每個 thread 每個 cycle 能發幾條（或給指令與相依，要你先排出單一 thread 的發射表），問各種做法的總 cycle 數、浪費的槽數。步驟：</p>
+          <ol>
+            <li>先把每個 thread <b>單獨執行</b>的發射表排出來，標出停頓的 cycle。</li>
+            <li>照做法的規則一列一列填：fine 每列只能給一個 thread；coarse 注意切換成本；SMT 同一列可以混，題目通常會規定優先順序。</li>
+            <li>總槽數 = 寬度 × cycles（多核心再乘核心數）；使用率 = 用掉的槽 ÷ 總槽數；IPC = 指令數 ÷ cycles。</li>
+          </ol>
+          <p>詳細的槽數計算規則（多 cycle 指令佔幾個槽、依序與亂序發射）見 <a href="../processor/instruction-level-parallelism.html#ipc-slots">IPC、CPI 與 issue slot 怎麼算</a>。</p>
+          <h3>類型二：要幾個 thread 才能把管線填滿</h3>
+          <p>單發射、依序的處理器上，一個 thread 常常因為 load 延遲而停很久。考題問：加上零成本的硬體多執行緒，最少要幾個 thread，處理器才能<b>每個 cycle 都發出一條指令</b>？答案依切換方式不同：</p>
+          <p><b>(a) 固定輪流</b>（fine-grained，每個 cycle 換下一個 thread，不跳過）：N 個 thread 時，同一個 thread 每 N 個 cycle 才發一條。若某個相依的生產者和消費者相隔 d 條指令，它們實際相隔 d × N 個 cycle，必須不小於生產者的延遲 L：</p>
+          <pre class="formula">d × N ≥ L   →   N ≥ ⌈L ÷ d⌉，每一組相依都要成立，取最大的</pre>
+          <p><b>(b) 停住才換</b>（coarse-grained 的極端：零切換成本，只在不能發時換）：一個 thread 每次輪到時能<b>連續發 r 條</b>，直到下一個相依卡住；它自己一圈要 T 個 cycle。其他 thread 要把剩下的 T − r 個 cycle 補滿：</p>
+          <pre class="formula">N × r ≥ T   →   N ≥ ⌈T ÷ r⌉（包含它自己）</pre>
+          <p><b>例子</b>：每個 thread 跑 <code>lw x5,0(x1)；addi x1,x1,4；add x6,x6,x5；addi x7,x7,-1；bnez x7,loop</code>，lw 延遲 8 個 cycle，整數指令延遲 1。</p>
+          <ul>
+            <li><b>單一 thread</b>：lw 在 1、addi 在 2，add 要等到 1 + 8 = 9；addi 10、bnez 11，下一圈 lw 在 12。一圈 T = 11 個 cycle 只發 5 條，使用率約 45%。</li>
+            <li><b>固定輪流</b>：lw → add 相隔 d = 2 條，2N ≥ 8 → N ≥ <b>4</b>。其他相依（addi x7 → bnez 相隔 1 條、延遲 1）不會更嚴格。</li>
+            <li><b>停住才換</b>：每次輪到可以連續發 add、addi、bnez、lw、addi 共 r = 5 條，N ≥ ⌈11 ÷ 5⌉ = <b>3</b>。</li>
+          </ul>
+          <p>停住才換需要的 thread 比較少：固定輪流把同一個 thread 的<b>每一條</b>指令都拉開 N 倍，連不相依的指令也一起等；停住才換讓 thread 一口氣把不相依的指令發完，只有真正卡住時才讓出。代價是硬體要能在發現停頓的那個 cycle 立刻換人，實際的 coarse-grained 還要付清空管線的成本。</p>
+          <p>GPU 用的是同一個想法，問法換成「要幾個 warp 才能藏住記憶體延遲」，見 <a href="multiprocessors.html#gpu">GPU 一節</a>的 warpsToHide()。</p>
+          <details class="code-fold">
+            <summary>看程式碼：minThreadsFixed() 與 minThreadsOnStall()</summary>
+            <div class="code-block"><div class="code-head">兩種切換方式需要的最少 thread 數</div><pre class="code">/* 單發射、固定輪流（每個 cycle 換下一個 thread）：
+   同一個 thread 相隔 dist 道指令的相依，實際相隔 dist × N 個 cycle，要 ≥ latency */
+int minThreadsFixed(const int dist[], const int lat[], int m) {
+  int need = 1;
+  for (int i = 0; i &lt; m; i++) {
+    int n = (lat[i] + dist[i] - 1) / dist[i];     /* ceil(lat / dist) */
+    if (n &gt; need) need = n;
+  }
+  return need;
+}
+
+/* 單發射、停住才換：每個 thread 一圈要 loop 個 cycle，其中能連續發 run 道；
+   其他 thread 要補滿剩下的 loop - run 個 cycle */
+int minThreadsOnStall(int loop, int run) {
+  return (loop + run - 1) / run;                  /* ceil(loop / run)，包含自己 */
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="smt-multicore">
+        <h2>SMT、superscalar 與多核心的關係</h2>
+        <div class="panel prose">
+          <p>這幾個名詞常常在同一題出現，要分清楚它們是不同層次的東西，可以疊在一起用：</p>
+          <ul>
+            <li><b>Superscalar</b> 是<b>一個 thread</b> 在一顆核心上，每個 cycle 發多條指令，靠硬體挖 ILP。</li>
+            <li><b>SMT</b> 建立在 superscalar 之上：同一顆核心的多個發射槽，開放給<b>多個 thread</b> 一起用。沒有多發射就沒有「同一個 cycle 填好幾個 thread」可言，所以 SMT 一定是多發射的核心。</li>
+            <li><b>多核心</b>（chip multiprocessor）是在同一顆晶片上放<b>好幾顆完整的核心</b>，各有自己的功能單元與 L1 快取，屬於 MIMD。</li>
+          </ul>
+          <p>現代處理器通常三個都有：例如 8 顆核心、每顆 2 個硬體執行緒，OS 看到 16 顆邏輯 CPU。Intel 把它的 SMT 稱為 <span class="term">Hyper-Threading<small>（超執行緒）</small></span>，每顆實體核心有 2 個硬體執行緒；AMD 的 Zen 系列也是每核 2 個；IBM POWER 系列做到每核 4 或 8 個。</p>
+          <h3>throughput 與單一 thread 的延遲</h3>
+          <p>同一顆核心開 SMT，增加的硬體只有多一份 PC、暫存器與一些控制邏輯，換到的是功能單元使用率與總 throughput 提高；但每個 thread 分到的槽、快取、TLB 都比獨佔時少，<b>單一 thread 的執行時間通常變長</b>。實際的效能增益看工作而定，常見的是一到三成；如果兩個 thread 都在搶同一種功能單元，或都是記憶體頻寬吃滿的工作，可能幾乎沒有增益，快取互相踢掉時甚至會變慢。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>例：X、Y 各 1200 條指令</th><th>總 cycles</th><th>X 完成</th><th>Y 完成</th></tr></thead>
+              <tbody>
+                <tr><td>一顆 4-issue 核心，依序跑（X 的 IPC 1.5、Y 的 IPC 1.2）</td><td>800 + 1000 = 1800</td><td>800</td><td>1800</td></tr>
+                <tr><td>同一顆核心開 SMT（兩個都在跑時各 IPC 1.0）</td><td>1200</td><td>1200（比獨佔慢 1.5 倍）</td><td>1200</td></tr>
+                <tr><td>兩顆核心各跑一個</td><td>1000</td><td>800</td><td>1000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>SMT 用很少的硬體把總時間從 1800 縮到 1200 cycles（throughput 1.5 倍），但 X 自己從 800 變 1200 cycles；兩顆核心最快、也不拖慢任何人，代價是多一整顆核心的面積與功耗。所以要追求每秒處理的請求數（伺服器）時，SMT 很划算；要讓單一程式跑最快（例如對延遲敏感的即時工作），有時反而會把 SMT 關掉。</p>
+          <h3>和 VLIW、array processor 的關係</h3>
+          <p>VLIW、superscalar、array processor（SIMD）三者都在同一個 cycle 做多個運算，差別在誰找平行、每個運算能不能不同，比較表在 <a href="../processor/instruction-level-parallelism.html#limits">ILP 的極限與其他平行方式</a>。用 Flynn 分類來看，VLIW 和 superscalar 都還是 SISD（一個指令流），array processor 是 SIMD；硬體多執行緒則是讓一顆核心同時掛好幾個指令流，往 MIMD 的方向走。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 三個層次的平行：<b>ILP</b> 靠 superscalar／VLIW 在一個 thread 的指令之間找；<b>DLP</b> 靠 SIMD／向量／GPU 讓一條指令處理多筆資料；<b>TLP</b> 靠硬體多執行緒（一顆核心多個 thread）和多核心（多顆核心）同時跑多個 thread。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Flynn 分類、SIMD 的特性、各種平行屬於哪一類</td><td>很常考</td><td>數 PC（指令流）、數一個運算處理幾筆資料（資料流）；管線、superscalar 是 SISD；vector、SIMD 擴充、GPU 是 SIMD；多核心是 MIMD；不同指令多資料是 MIMD</td><td><a class="q-link" href="#q-ncu-113-hardware-10">例題</a> <a class="q-link" href="#q-nycu-111-hardware-15">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-01">例題</a></td></tr>
+                <tr><td>SIMD 加速倍數、把迴圈改寫成 SIMD、mask</td><td>常考</td><td>lane 數 = 暫存器寬度 ÷ 元素寬度（和字長無關）；沿連續的方向一次走 lane 個，不變的值 broadcast；if 用 mask，每個 lane 都做、只寫回成立的</td><td><a class="q-link" href="#q-ncku-113-hardware-6">例題</a> <a class="q-link" href="#q-ncku-110-hardware-1-5">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-05">例題</a></td></tr>
+                <tr><td>要幾個 thread 才能填滿管線（固定輪流 vs 停住才換）</td><td>常考</td><td>固定輪流：每組相依 d × N ≥ L，取最大；停住才換：先排單一 thread 一圈 T 個 cycle、每次連續 r 條，N ≥ ⌈T ÷ r⌉（含自己）</td><td><a class="q-link" href="#q-nsysu-112-hardware-3">例題</a> <a class="q-link" href="#q-nsysu-114-hardware-5">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-07">例題</a></td></tr>
+                <tr><td>fine-grained、coarse-grained、SMT 的差別與取捨</td><td>常考</td><td>fine 每 cycle 換、單 thread 變慢；coarse 長停頓才換、有管線清空成本；SMT 同 cycle 多 thread、消除水平浪費、只要多發射核心；每個硬體執行緒各有 PC 與暫存器</td><td><a class="q-link" href="#q-ntu-110-hardware-8">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-02">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-03">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-09">例題</a></td></tr>
+                <tr><td>issue slot 圖：算 cycle 數、使用率、IPC</td><td>常考</td><td>先排單一 thread 的發射表；照規則一列一列填；總槽 = 寬度 × cycles；分清楚垂直浪費（整列空）與水平浪費（沒填滿）</td><td><a class="q-link" href="#q-nsysu-112-hardware-3">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-04">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-06">例題</a></td></tr>
+                <tr><td>GPU 的 SIMT 與 warp divergence</td><td>常考（近年）</td><td>warp 共用 PC → 分歧時兩路都跑、mask 掉不走的；連續位址才能 coalesce；詳見多處理器頁</td><td><a class="q-link" href="#q-ncu-115-hardware-8">例題</a></td></tr>
+                <tr><td>throughput 與單一 thread 延遲：SMT vs 多核心</td><td>偶爾</td><td>SMT 共用資源，總時間變短、單 thread 變慢；多核心各有資源、最快但面積大；要用滿多核心只要有夠多可平行的工作</td><td><a class="q-link" href="#q-nycu-111-hardware-15">例題</a> <a class="q-link" href="#q-co-flynn-taxonomy-08">例題</a></td></tr>
+                <tr><td>VLIW、superscalar、array processor 比較</td><td>偶爾</td><td>都在一個 cycle 做多個運算；VLIW 編譯器排、硬體簡單；superscalar 硬體排、能利用執行期資訊；array processor 只解碼一條、所有單元做同一種運算</td><td><a class="q-link" href="#q-nsysu-114-hardware-6">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 管線化、superscalar 同時執行多條指令，所以是 MIMD</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指令都來自同一個 PC、同一個程式，仍然是 SISD，利用的是 ILP</span> <a class="q-link" href="#q-co-flynn-taxonomy-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SIMD 是不同指令作用在多筆資料上，或多個處理器合作做同一件事</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SIMD 是同一條指令、同一種運算作用在多筆資料；不同指令或多個處理器合作是 MIMD</span> <a class="q-link" href="#q-ncu-113-hardware-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 128-bit SIMD 處理 32-bit 整數，在 64-bit 處理器上只快 2 倍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> lane 數 = 128 ÷ 32 = 4，理想快 4 倍，和處理器的字長無關</span> <a class="q-link" href="#q-ncku-113-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SIMD 遇到 if，條件不成立的 lane 就跳過，不花時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 所有 lane 執行同一條指令，每個 lane 都要算，再用 mask 決定寫不寫回；if-else 兩邊都要做</span> <a class="q-link" href="#q-co-flynn-taxonomy-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fine-grained 每個 cycle 換 thread，也能把一個 cycle 的空槽填滿</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> fine 和 coarse 每個 cycle 都只有一個 thread 發指令，只能減少垂直浪費；同一個 cycle 混多個 thread 的只有 SMT</span> <a class="q-link" href="#q-co-flynn-taxonomy-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> coarse-grained 一停頓就換 thread 最好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 換一次要清空、重填管線；停頓比切換成本短時切了更慢，所以只在長停頓時切</span> <a class="q-link" href="#q-co-flynn-taxonomy-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SMT 要搭配多核心，不同 thread 的指令送到不同核心</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SMT 是一顆多發射核心裡的多個 thread 共用功能單元；多核心是另一個層次，可以同時存在</span> <a class="q-link" href="#q-co-flynn-taxonomy-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 開了 SMT，每個 thread 都跑得比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 提高的是總 throughput；單一 thread 和別人搶槽與快取，通常變慢</span> <a class="q-link" href="#q-co-flynn-taxonomy-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 固定輪流需要的 thread 數 = 延遲最長的那條指令 ÷ 一圈的指令數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每一組相依都要檢查「相隔 d 條 × N ≥ 延遲」，相隔越近越嚴格，取最大的 N</span> <a class="q-link" href="#q-nsysu-114-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 停住才換的 thread 數 = 停頓的 cycle 數 ÷ 每次連續發的條數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要讓整圈 T 個 cycle 都有人用：N ≥ ⌈T ÷ r⌉，算出來已經包含自己，不要再加 1，也不要漏掉自己</span> <a class="q-link" href="#q-nsysu-112-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 硬體多執行緒的每個 thread 都有自己的快取與 ALU</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 各一份的只有 PC、暫存器等架構狀態；功能單元、快取、TLB、分支預測器都共用</span> <a class="q-link" href="#q-co-flynn-taxonomy-03">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="flynn-taxonomy"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d5428ec2"></script>
+  <script src="../../../assets/js/viz-core.js?v=d5428ec2"></script>
+  <script src="../../../assets/js/viz/computer-organization/flynn-taxonomy.js?v=d5428ec2"></script>
+</body>
+</html>

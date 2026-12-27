@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GCD and Euclidean Algorithm 最大公因數與輾轉相除法 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="gcd 與 lcm、輾轉相除法的正確性與 Lamé 定理、Bézout 等式、擴展歐幾里得兩種算法、線性丟番圖方程。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d5428ec2">
+  <script src="../../../assets/js/theme.js?v=d5428ec2"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="number-theory" data-chno="9" data-topic="discrete-math/number-theory/gcd-euclid" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch9 Number Theory 數論 › GCD and Euclidean Algorithm 最大公因數與輾轉相除法</nav>
+      <div class="topic-head">
+        <h1>GCD and Euclidean Algorithm 最大公因數與輾轉相除法<small>從 gcd 的定義、輾轉相除的正確性與 Lamé 步數上界，到 Bézout 等式、擴展歐幾里得與 ax + by = c</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Number Theory</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">gcd</span>
+          <span class="chip">Euclidean algorithm</span>
+          <span class="chip">Bézout</span>
+          <span class="chip">Lamé</span>
+          <span class="chip">Diophantine</span>
+        </div>
+      </div>
+
+      <section id="gcd-lcm">
+        <h2>gcd 與 lcm 的定義與性質</h2>
+        <div class="panel prose">
+          <p>分數約分要找分子分母的最大公因數，兩個週期事件何時再同時發生要找最小公倍數；求模反元素、解 ax + by = c、RSA 選金鑰，全都卡在「gcd 是多少、怎麼寫成 a、b 的組合」。這一頁從定義出發，講清楚怎麼<b>快速</b>算 gcd、為什麼算法是對的、要算幾步，以及 gcd 寫成線性組合（Bézout 等式）之後能解決哪些問題。整除的基本性質和同餘的工具在 <a href="modular-arithmetic.html#divisibility">Divisibility and Modular Arithmetic 整除與同餘</a>，這裡直接拿來用。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：a、b 是不全為 0 的整數。同時整除 a、b 的最大整數叫 <span class="term">Greatest Common Divisor<small>（最大公因數）</small></span>，記作 <b>gcd(a, b)</b>；a、b 都不為 0 時，同時是 a、b 倍數的最小正整數叫 <span class="term">Least Common Multiple<small>（最小公倍數）</small></span>，記作 <b>lcm(a, b)</b>。gcd(a, b) = 1 時說 a、b <span class="term">Relatively Prime<small>（互質）</small></span>。</p></div>
+          <p>幾個邊界情況要記住：</p>
+          <ul>
+            <li><b>gcd(a, 0) = |a|</b>：每個整數都整除 0，所以 a 和 0 的公因數就是 a 的因數，最大的是 |a|。這是輾轉相除法的終止條件。</li>
+            <li><b>gcd(0, 0) 沒有定義</b>：每個正整數都整除 0，沒有「最大」的。</li>
+            <li><b>gcd 只看絕對值</b>：gcd(−12, 18) = gcd(12, 18) = 6，因為 d | a ⇔ d | −a。gcd 一律是正數。</li>
+          </ul>
+          <h3>用質因數分解求 gcd、lcm</h3>
+          <p>把 a、b 都分解成質數次方（<a href="modular-arithmetic.html#primes">算術基本定理</a>保證寫法唯一），缺的質數補成 0 次方：a = ∏ p<sub>i</sub><sup>e<sub>i</sub></sup>、b = ∏ p<sub>i</sub><sup>f<sub>i</sub></sup>。d 整除 a ⇔ d 的每個質數次方都不超過 a 的，所以公因數的每個次方 ≤ min(e<sub>i</sub>, f<sub>i</sub>)，公倍數的每個次方 ≥ max(e<sub>i</sub>, f<sub>i</sub>)：</p>
+          <pre class="formula">gcd(a, b) = ∏ pᵢ^min(eᵢ, fᵢ)
+lcm(a, b) = ∏ pᵢ^max(eᵢ, fᵢ)</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gcd-euclid-exponents"></div>
+            <figcaption><b>圖 1</b>：360 = 2<sup>3</sup>·3<sup>2</sup>·5、84 = 2<sup>2</sup>·3·7。每個質數一欄，gcd 取較小的次方（綠）、lcm 取較大的次方（紫）。同一欄的 min + max 剛好等於兩個次方相加，所以 gcd × lcm = a × b。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>gcd(a, b) × lcm(a, b) = |ab|</b>。證明：每個質數 p<sub>i</sub> 在左邊的次方是 min(e<sub>i</sub>, f<sub>i</sub>) + max(e<sub>i</sub>, f<sub>i</sub>) = e<sub>i</sub> + f<sub>i</sub>，正好是右邊的次方。</p></div>
+          <p>這個公式最常用來「已知其中三個求第四個」：gcd(72, b) = 12、lcm(72, b) = 360，則 b = 12 × 360 / 72 = 60 <a class="q-link" href="#q-dm-gcd-euclid-01">例題</a>。程式算 lcm 也靠它：先算 gcd，再用 a / gcd × b，<b>先除再乘</b>才不會在乘 a × b 時溢位。</p>
+          <p><b>只對兩個數成立</b>：三個數時 gcd(2, 4, 8) × lcm(2, 4, 8) = 2 × 8 = 16，但 2 × 4 × 8 = 64。n 個數時，每個質數的次方總和介於「一個取 min、其他取 max」和「一個取 max、其他取 min」之間，所以乘積介於 g<sup>n−1</sup>·l 和 g·l<sup>n−1</sup> 之間 <a class="q-link" href="#q-nycu-110-math-3">例題</a>。反過來給定 gcd、lcm 數數對也用同一招：gcd = 12、lcm = 360 時，360/12 = 30 = 2·3·5，每個質數決定給 a 還是給 b，共 2<sup>3</sup> = 8 組有序對 <a class="q-link" href="#q-dm-gcd-euclid-12">例題</a>。</p>
+          <h3>其他常用性質</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>為什麼</th></tr></thead>
+              <tbody>
+                <tr><td>gcd(ka, kb) = k · gcd(a, b)（k &gt; 0）</td><td>每個質數次方都加上 k 的次方，min 也跟著加</td></tr>
+                <tr><td>d = gcd(a, b) ⇒ gcd(a/d, b/d) = 1</td><td>若 a/d、b/d 還有公因數 c &gt; 1，cd 就是比 d 大的公因數</td></tr>
+                <tr><td>gcd(a, b) = gcd(a − kb, b)（k 任意整數）</td><td>下一節的關鍵引理，輾轉相除法的基礎</td></tr>
+                <tr><td>每個公因數都整除 gcd；每個公倍數都是 lcm 的倍數</td><td>前者由 Bézout 等式證（後面），後者由除法演算法：公倍數 m 除以 lcm 的餘數也是公倍數，又比 lcm 小，只能是 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>質因數分解的方法看起來很直接，但<b>分解大數非常慢</b>：試除法要試到 √n，1066601 = 967 × 1103 要一路試到 967 才找到第一個因數；幾百位數的整數至今沒有已知的有效率分解方法（RSA 的安全性就建立在這上面）。下一節的輾轉相除法完全不用分解，只要做幾次除法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lcm()</summary>
+            <div class="code-block">
+              <div class="code-head">lcm()：先除再乘避免溢位</div>
+              <pre class="code">long long lcm(long long a, long long b) {
+  return a / gcd(a, b) * b;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="euclid">
+        <h2>輾轉相除法：步驟與正確性</h2>
+        <div class="panel prose">
+          <p><span class="term">Euclidean Algorithm<small>（歐幾里得演算法、輾轉相除法）</small></span>只靠一個引理：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>引理</b>：若 a = qb + r（q、r 是整數），則 <b>gcd(a, b) = gcd(b, r)</b>。特別地，gcd(a, b) = gcd(b, a mod b)。</p></div>
+          <p><b>證明</b>：證明兩組數的<b>公因數集合完全相同</b>，最大的那個自然也相同。</p>
+          <ul>
+            <li>若 d | a 且 d | b，則 d 整除線性組合 a − qb = r，所以 d 是 b、r 的公因數。</li>
+            <li>若 d | b 且 d | r，則 d 整除 qb + r = a，所以 d 是 a、b 的公因數。</li>
+          </ul>
+          <p>兩個方向都要寫，只寫一個方向只證明了一邊包含另一邊。同樣的手法可以證明 a ≡ b (mod n) ⇒ gcd(a, n) = gcd(b, n)（a = b + kn，所以 {a, n} 和 {b, n} 的公因數相同）<a class="q-link" href="#q-nsysu-112-math-8">例題</a>。</p>
+          <h3>演算法</h3>
+          <p>反覆用引理把數字變小：令 r<sub>0</sub> = a、r<sub>1</sub> = b，用除法演算法寫 r<sub>i−1</sub> = q<sub>i</sub> r<sub>i</sub> + r<sub>i+1</sub>（0 ≤ r<sub>i+1</sub> &lt; r<sub>i</sub>），直到餘數是 0：</p>
+          <pre class="formula">gcd(r₀, r₁) = gcd(r₁, r₂) = ⋯ = gcd(rₖ, 0) = rₖ</pre>
+          <p>所以答案是<b>最後一個非零餘數</b>，也就是「餘數變成 0 那一式的除數」。為什麼一定會停：餘數嚴格遞減 r<sub>1</sub> &gt; r<sub>2</sub> &gt; ⋯ ≥ 0，非負整數不可能無限遞減。例：求 gcd(1066601, 343033) <a class="q-link" href="#q-nsysu-115-math-a4">例題</a>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾次除法</th><th>被除數 = 商 × 除數 + 餘數</th><th>目前 gcd 等於</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1066601 = 3 × 343033 + 37502</td><td>gcd(343033, 37502)</td></tr>
+                <tr><td>2</td><td>343033 = 9 × 37502 + 5515</td><td>gcd(37502, 5515)</td></tr>
+                <tr><td>3</td><td>37502 = 6 × 5515 + 4412</td><td>gcd(5515, 4412)</td></tr>
+                <tr><td>4</td><td>5515 = 1 × 4412 + 1103</td><td>gcd(4412, 1103)</td></tr>
+                <tr><td>5</td><td>4412 = 4 × 1103 + <b>0</b></td><td>gcd(1103, 0) = <b>1103</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>7 位數只做了 5 次除法；用試除法分解 1066601 要試到 967。<b>如果一開始 a &lt; b</b>，第一步 a = 0 × b + a，商是 0、兩數自動對調，不用另外判斷大小，只多一次除法。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gcd-euclid-squares"></div>
+            <figcaption><b>圖 2</b>：輾轉相除的幾何意義。42 × 30 的長方形每次切掉能放的最大正方形：商是切幾個、餘數是剩下那條的寬。最後剛好鋪滿的 6 × 6 正方形邊長就是 gcd(42, 30) = 6：它能鋪滿上一層的 12 × 6，於是也能鋪滿每一層，一路回到整個長方形。</figcaption>
+          </figure>
+          <h3>遞迴與迴圈寫法</h3>
+          <p>引理直接翻成遞迴：gcd(a, b) = gcd(b, a % b)，b = 0 時回傳 a。它是<span class="term">Tail Recursion<small>（尾遞迴）</small></span>，遞迴深度 = 除法次數 + 1（最後一層 b = 0 不做除法），例如 gcdRec(1066601, 343033) 共 6 層呼叫。下一節會看到除法次數是 O(log min(a, b))，所以堆疊深度也只有 O(log min(a, b))，不怕 stack overflow；尾遞迴改成迴圈的對應方式見 <a href="../../data-structures/basic-concepts/recursion.html#more-examples">Recursion 遞迴的 GCD 例子</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gcd()（迴圈版／遞迴版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="迴圈版"><div class="code-head">gcd()：迴圈版</div><pre class="code">long long gcd(long long a, long long b) {
+  while (b != 0) {
+    long long r = a % b;                 /* a = q b + r */
+    a = b;                               /* gcd(a, b) = gcd(b, r) */
+    b = r;
+  }
+  return a;                              /* b = 0 時 gcd(a, 0) = a */
+}</pre></div>
+              <div class="code-block" data-tab="遞迴版"><div class="code-head">gcdRec()：遞迴版</div><pre class="code">long long gcdRec(long long a, long long b) {
+  if (b == 0) return a;                  /* 終止：gcd(a, 0) = a */
+  return gcdRec(b, a % b);               /* 尾遞迴，深度 = 除法次數 + 1 */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>要除幾次：Lamé 定理</h2>
+        <div class="panel prose">
+          <p>輾轉相除快在哪？先看一個簡單的界：<b>每兩次除法，餘數至少減半</b>，也就是 r<sub>i+2</sub> &lt; r<sub>i</sub> / 2。分兩種情況：</p>
+          <ul>
+            <li>r<sub>i+1</sub> ≤ r<sub>i</sub> / 2：r<sub>i+2</sub> &lt; r<sub>i+1</sub> ≤ r<sub>i</sub> / 2。</li>
+            <li>r<sub>i+1</sub> &gt; r<sub>i</sub> / 2：r<sub>i</sub> 除以 r<sub>i+1</sub> 的商只能是 1，餘數 r<sub>i+2</sub> = r<sub>i</sub> − r<sub>i+1</sub> &lt; r<sub>i</sub> / 2。</li>
+          </ul>
+          <p>所以 2 log<sub>2</sub> b 次以內 b 就降到 0，除法次數是 <b>O(log min(a, b))</b>。更精確的界要找「最慢」的輸入：每一步餘數都縮得最少，也就是每個商都是 1，r<sub>i−1</sub> = r<sub>i</sub> + r<sub>i+1</sub>，倒過來看正是 Fibonacci 數列。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Lamé's Theorem<small>（Lamé 定理）</small></span></b>：a ≥ b &gt; 0，若輾轉相除做了 n 次除法，則 b ≥ F<sub>n+1</sub>（F<sub>1</sub> = F<sub>2</sub> = 1 的 Fibonacci 數）。因此除法次數 <b>≤ 5 × (b 的十進位位數)</b>。</p></div>
+          <p><b>證明</b>：n 次除法是 r<sub>i−1</sub> = q<sub>i</sub> r<sub>i</sub> + r<sub>i+1</sub>（i = 1…n），r<sub>n+1</sub> = 0。</p>
+          <ol>
+            <li>r<sub>n</sub> ≥ 1 = F<sub>2</sub>；最後一步 r<sub>n−1</sub> = q<sub>n</sub> r<sub>n</sub> 且 r<sub>n−1</sub> &gt; r<sub>n</sub>，所以 q<sub>n</sub> ≥ 2，r<sub>n−1</sub> ≥ 2 = F<sub>3</sub>。</li>
+            <li>其他步驟商至少是 1：r<sub>i−1</sub> ≥ r<sub>i</sub> + r<sub>i+1</sub>。往上歸納得 r<sub>n−j</sub> ≥ F<sub>j+2</sub>，取 j = n − 1 得 b = r<sub>1</sub> ≥ F<sub>n+1</sub>。</li>
+            <li>n ≥ 2 時 F<sub>n+1</sub> &gt; φ<sup>n−1</sup>，φ = (1 + √5)/2 ≈ 1.618。若 b 有 k 位數，b &lt; 10<sup>k</sup>，所以 (n − 1) log<sub>10</sub> φ &lt; k；log<sub>10</sub> φ ≈ 0.209 &gt; 1/5，得 n − 1 &lt; 5k，即 <b>n ≤ 5k</b>。</li>
+          </ol>
+          <p>數字的意義：b 每多一位數，最多只多 5 次除法；7 位數最多 35 次。實際上 gcd(F<sub>n+1</sub>, F<sub>n</sub>) 剛好要 n − 1 次除法（每步商都是 1，最後一步 2 = 2 × 1 + 0），例如 gcd(377, 233) 要 12 次，而 233 是 3 位數，上界是 15。</p>
+          <h3>Θ(log) 是哪一種情況</h3>
+          <ul>
+            <li><b>最壞情況</b>：相鄰 Fibonacci 數，步數 Θ(log min(a, b))。因為 log min ≤ log max，說成 O(log max(a, b)) 也對，考題寫「Euclid's algorithm is Θ(log max(a, b))」是以最壞情況來說 <a class="q-link" href="#q-ncu-110-math-9">例題</a>。</li>
+            <li><b>最好情況</b>：b 整除 a 時一次就結束，例如 gcd(1000000, 10) 只要 1 次。所以「每組輸入都要 Θ(log) 步」是錯的。</li>
+            <li><b>步數看較小的數</b>：gcd(10<sup>100</sup> + 1, 2) 只要 2 次，大數再大都沒用；第一步之後兩數都 ≤ b。</li>
+            <li><b>減法版不一樣</b>：每次用 a − b 取代 a（不用除法），gcd(n, 1) 要減 n − 1 次，是 O(max(a, b))，不是對數 <a class="q-link" href="#q-dm-gcd-euclid-11">例題</a>。</li>
+          </ul>
+          <p>下面的動畫輸入 n，展示 (F<sub>n+1</sub>, F<sub>n</sub>) 每一步商都是 1 的過程，再抽 5 組同樣位數的隨機數對比較除法次數，最後畫出 Lamé 上界 <a class="q-link" href="#q-dm-gcd-euclid-04">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gcdSteps()</summary>
+            <div class="code-block">
+              <div class="code-head">gcdSteps()：數輾轉相除做了幾次除法</div>
+              <pre class="code">int gcdSteps(long long a, long long b) {
+  int steps = 0;
+  while (b != 0) {
+    long long r = a % b;
+    a = b; b = r;
+    steps++;
+  }
+  return steps;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="gcd-lame"></div>
+      </section>
+
+      <section id="bezout">
+        <h2>Bézout 等式：gcd 是最小的正線性組合</h2>
+        <div class="panel prose">
+          <p>形如 ax + by（x、y 是整數）的數叫 a、b 的<b>線性組合</b>。任何公因數 d 都整除所有線性組合，所以線性組合一定是 gcd 的倍數。反過來，gcd 本身也能寫成線性組合：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Bézout's Identity<small>（Bézout 等式）</small></span></b>：a、b 不全為 0，則存在整數 s、t 使 <b>gcd(a, b) = sa + tb</b>。而且 gcd(a, b) 是所有 a、b 的<b>正</b>線性組合中<b>最小</b>的。</p></div>
+          <p><b>證明</b>（良序原理）：令 S = { ax + by : x、y 是整數，ax + by &gt; 0 }。</p>
+          <ol>
+            <li>S 不是空集合：a·a + b·b = a<sup>2</sup> + b<sup>2</sup> &gt; 0。由良序原理，S 有最小元素 d = as + bt。</li>
+            <li><b>d | a</b>：用除法演算法 a = qd + r，0 ≤ r &lt; d。r = a − q(as + bt) = a(1 − qs) + b(−qt) 也是線性組合；若 r &gt; 0，r 就是 S 中比 d 小的元素，矛盾。所以 r = 0，d | a。同理 d | b，d 是公因數。</li>
+            <li><b>d 是最大的</b>：任何公因數 c 都整除 as + bt = d，所以 c ≤ d。</li>
+          </ol>
+          <p>所以 d = gcd(a, b)。這個證明同時給出三個常用推論：</p>
+          <ul>
+            <li><b>每個公因數都整除 gcd</b>（第 3 步），不只是「不超過」。</li>
+            <li><b>a、b 的線性組合全體 = gcd 的倍數全體</b>：組合是 gcd 的倍數，gcd 的倍數 k·d = (ks)a + (kt)b 也是組合。</li>
+            <li><b>gcd(a, b) = 1 ⇔ 存在 s、t 使 sa + tb = 1</b>。⇐ 方向是證明互質最快的方法：任何公因數 d 都整除 1。例：證 12n + 17 和 8n + 11 互質，湊出 2(12n + 17) − 3(8n + 11) = 1 <a class="q-link" href="#q-nsysu-112-math-2">例題</a>。gcd = 1 時任何整數 n 都能寫成 pa + qb（兩邊乘 n）<a class="q-link" href="#q-ncu-110-math-3">例題</a>。</li>
+          </ul>
+          <p><b>注意方向</b>：找到 as + bt = 6 <b>不能</b>推出 gcd(a, b) = 6，只能推出 gcd | 6（例如 3 × 4 + (−1) × 6 = 6，但 gcd(4, 6) = 2）。只有等號右邊是 1 時能反推，因為 1 的正因數只有 1 <a class="q-link" href="#q-dm-gcd-euclid-03">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="extended-euclid">
+        <h2>擴展歐幾里得：回代法與表格法</h2>
+        <div class="panel prose">
+          <p>Bézout 的證明只說 s、t 存在，<span class="term">Extended Euclidean Algorithm<small>（擴展歐幾里得演算法）</small></span>把它們算出來。有兩種算法，手算考試兩種都要會。以 gcd(252, 198) 為例：</p>
+          <pre class="formula">252 = 1 × 198 + 54
+198 = 3 × 54  + 36
+ 54 = 1 × 36  + 18
+ 36 = 2 × 18  + 0      → gcd = 18</pre>
+          <h3>方法一：回代法（往下除，再往上代）</h3>
+          <p>從倒數第二式（餘數 = gcd 那一式）開始，把 gcd 寫成「被除數 − 商 × 除數」，再把式子裡的餘數一個一個用上一式換掉。每換一次就合併同類項，<b>保持「兩個相鄰餘數的組合」</b>這個形狀：</p>
+          <pre class="formula">18 = 54 − 1 × 36
+   = 54 − 1 × (198 − 3 × 54)        = 4 × 54 − 1 × 198
+   = 4 × (252 − 1 × 198) − 1 × 198  = 4 × 252 − 5 × 198</pre>
+          <p>驗算：4 × 252 − 5 × 198 = 1008 − 990 = 18。考題問「怎麼用 Euclidean algorithm 求 a<sup>−1</sup> mod b」，標準答案就是這兩段：往下除到餘數 1，再往上代成 ax + by = 1，x mod b 就是反元素 <a class="q-link" href="#q-nsysu-113-math-4">例題</a>。回代的缺點是要記住每一式、從下往上做，步驟多時容易代錯。</p>
+          <h3>方法二：表格法（往下除的同時更新係數）</h3>
+          <p>讓每一個餘數 r<sub>i</sub> 都帶著自己的係數：<b>r<sub>i</sub> = s<sub>i</sub> a + t<sub>i</sub> b</b>。前兩列是 a、b 自己：(s<sub>0</sub>, t<sub>0</sub>) = (1, 0)、(s<sub>1</sub>, t<sub>1</sub>) = (0, 1)。之後 r、s、t 三欄<b>用同一條遞推式</b>：</p>
+          <pre class="formula">qᵢ   = ⌊rᵢ₋₁ / rᵢ⌋
+rᵢ₊₁ = rᵢ₋₁ − qᵢ rᵢ
+sᵢ₊₁ = sᵢ₋₁ − qᵢ sᵢ
+tᵢ₊₁ = tᵢ₋₁ − qᵢ tᵢ</pre>
+          <p><b>為什麼對</b>（歸納法）：若 r<sub>i−1</sub> = s<sub>i−1</sub>a + t<sub>i−1</sub>b、r<sub>i</sub> = s<sub>i</sub>a + t<sub>i</sub>b，則 r<sub>i+1</sub> = r<sub>i−1</sub> − q<sub>i</sub>r<sub>i</sub> = (s<sub>i−1</sub> − q<sub>i</sub>s<sub>i</sub>)a + (t<sub>i−1</sub> − q<sub>i</sub>t<sub>i</sub>)b，正好是 s<sub>i+1</sub>a + t<sub>i+1</sub>b。所以 r 變成 0 時，前一列（r = gcd）的 s、t 就是 Bézout 係數。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>r<sub>i</sub></th><th>q<sub>i</sub></th><th>s<sub>i</sub></th><th>t<sub>i</sub></th><th>檢查 s<sub>i</sub>·252 + t<sub>i</sub>·198</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>252</td><td></td><td>1</td><td>0</td><td>252</td></tr>
+                <tr><td>1</td><td>198</td><td>1</td><td>0</td><td>1</td><td>198</td></tr>
+                <tr><td>2</td><td>54</td><td>3</td><td>1 − 1·0 = 1</td><td>0 − 1·1 = −1</td><td>252 − 198 = 54</td></tr>
+                <tr><td>3</td><td>36</td><td>1</td><td>0 − 3·1 = −3</td><td>1 − 3·(−1) = 4</td><td>−756 + 792 = 36</td></tr>
+                <tr><td>4</td><td><b>18</b></td><td>2</td><td>1 − 1·(−3) = <b>4</b></td><td>−1 − 1·4 = <b>−5</b></td><td>1008 − 990 = 18</td></tr>
+                <tr><td>5</td><td>0</td><td></td><td>−3 − 2·4 = −11</td><td>4 − 2·(−5) = 14</td><td>−2772 + 2772 = 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>q<sub>i</sub> 寫在 r<sub>i</sub> 那一列，代表「上一列除以這一列的商」。表格法只要由上往下填，<b>每一列都能隨手驗算</b>，不容易出錯；程式也是這樣寫。兩種方法得到同一組 (4, −5)。再練一題：240 和 46 要做 5 次除法，最後 2 = (−9)·240 + 47·46 <a class="q-link" href="#q-dm-gcd-euclid-07">例題</a>。</p>
+          <p>最後一列 (s<sub>5</sub>, t<sub>5</sub>) = (−11, 14) 不是沒用：−11·252 + 14·198 = 0，而 11 = 198/18、14 = 252/18。把它加到 Bézout 係數上等號不變，這就是下面「係數不唯一」的來源。</p>
+          <h3>遞迴寫法</h3>
+          <p>也可以跟著 gcd 的遞迴走：先遞迴求出 gcd(b, a mod b) 的係數 b·x<sub>1</sub> + (a mod b)·y<sub>1</sub> = g，再把 a mod b = a − ⌊a/b⌋·b 代進去整理：</p>
+          <pre class="formula">g = b·x₁ + (a − ⌊a/b⌋·b)·y₁ = a·y₁ + b·(x₁ − ⌊a/b⌋·y₁)
+⇒ x = y₁，y = x₁ − ⌊a/b⌋·y₁        終止：gcd(a, 0) = a·1 + 0·0</pre>
+          <p>它其實就是回代法：遞迴往下是「往下除」，回傳時一層一層「往上代」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：extgcd()（表格法／遞迴版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="表格法"><div class="code-head">extgcd()：表格法（迴圈）</div><pre class="code">long long extgcd(long long a, long long b, long long *x, long long *y) {
+  long long r0 = a, r1 = b;              /* 每一列都滿足 r = s a + t b */
+  long long s0 = 1, s1 = 0;              /* a = 1·a + 0·b */
+  long long t0 = 0, t1 = 1;              /* b = 0·a + 1·b */
+  while (r1 != 0) {
+    long long q = r0 / r1, tmp;
+    tmp = r0 - q * r1; r0 = r1; r1 = tmp; /* r(i+1) = r(i-1) − q r(i) */
+    tmp = s0 - q * s1; s0 = s1; s1 = tmp; /* s、t 用同一條式子更新 */
+    tmp = t0 - q * t1; t0 = t1; t1 = tmp;
+  }
+  *x = s0; *y = t0;                      /* r1 = 0 時，r0 那一列就是 gcd */
+  return r0;
+}</pre></div>
+              <div class="code-block" data-tab="遞迴版"><div class="code-head">extgcdRec()：遞迴版（回代）</div><pre class="code">long long extgcdRec(long long a, long long b, long long *x, long long *y) {
+  if (b == 0) { *x = 1; *y = 0; return a; }   /* a·1 + 0·0 = a */
+  long long x1, y1;
+  long long g = extgcdRec(b, a % b, &amp;x1, &amp;y1); /* b x1 + (a mod b) y1 = g */
+  *x = y1;                               /* a mod b = a − (a/b) b 代進去整理 */
+  *y = x1 - (a / b) * y1;
+  return g;
+}</pre></div>
+            </div>
+          </details>
+          <h3>Bézout 係數不唯一</h3>
+          <p>若 sa + tb = d，則對任意整數 k，<b>(s + k·b/d)·a + (t − k·a/d)·b = d</b> 也成立，因為多出來的 k(ab/d − ab/d) = 0。例如 18 = 4·252 − 5·198 = 15·252 − 19·198 = (−7)·252 + 9·198。下一節的丟番圖方程會證明<b>所有</b>解都長這樣。倒代算出負數不代表算錯，求反元素時再 mod 拉回 0～m−1 就好 <a class="q-link" href="#q-dm-gcd-euclid-05">例題</a>。</p>
+          <h3>應用：模反元素</h3>
+          <p>gcd(a, m) = 1 時，as + mt = 1 兩邊 mod m 得 as ≡ 1，s mod m 就是 a<sup>−1</sup>。條件、唯一性和線性同餘式 ax ≡ b (mod m) 的解法已經寫在 <a href="modular-arithmetic.html#inverse">整除與同餘的模反元素與線性同餘式</a>，中國剩餘定理裡求 M<sub>i</sub><sup>−1</sup> 也是用這張表（<a href="modular-arithmetic.html#crt">中國剩餘定理</a>）。考古題常見的是 23<sup>−1</sup> mod 82 <a class="q-link" href="#q-nsysu-110-math-7">例題</a>、72<sup>−1</sup> mod 233 <a class="q-link" href="#q-ccu-110-math-7">例題</a>，表格法填到 r = 1 就能停。</p>
+          <p>下面的動畫輸入 a、b（最多 7 位數），逐步做輾轉相除並同時填 (r, q, s, t) 表，最後寫出 Bézout 等式並驗算；按「解 ax + by = c」再加上後面丟番圖方程的通解與非負解。</p>
+        </div>
+        <div class="viz" data-viz="gcd-ext"></div>
+      </section>
+
+      <section id="coprime">
+        <h2>互質的性質與 Euclid 引理</h2>
+        <div class="panel prose">
+          <p>gcd(a, b) = 1 等價於「存在 sa + tb = 1」，所以互質的性質幾乎都是「拿出 sa + tb = 1，兩邊乘上某個東西」。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>a | bc 且 gcd(a, b) = 1 ⇒ a | c</b>。</p></div>
+          <p><b>證明</b>：sa + tb = 1，兩邊乘 c：c = a(sc) + t(bc)。a 整除第一項，也整除 bc，所以整除兩項的和 c。∎ 條件 gcd = 1 不能拿掉：6 | 4 × 3，但 6 ∤ 4、6 ∤ 3。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Euclid's Lemma<small>（Euclid 引理）</small></span></b>：p 是質數，p | ab ⇒ p | a 或 p | b。推廣：p | a<sub>1</sub>a<sub>2</sub>⋯a<sub>n</sub> ⇒ p 整除其中某個 a<sub>i</sub>。</p></div>
+          <p><b>證明</b>：若 p ∤ a，p 的正因數只有 1 和 p，所以 gcd(p, a) = 1，由上一條 p | b。推廣版對 n 歸納。∎ 它是<a href="modular-arithmetic.html#primes">算術基本定理</a>「分解唯一」的關鍵：兩種分解中 p<sub>1</sub> 整除另一邊的乘積，就一定等於另一邊的某個質數，約掉後歸納。存在性那一半要用到「每個大於 1 的整數都有質因數」，用良序原理取最小的大於 1 的因數即可 <a class="q-link" href="#q-nsysu-110-math-2">例題</a>。</p>
+          <h3>其他常用性質</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>證明要點</th></tr></thead>
+              <tbody>
+                <tr><td>a | c、b | c、gcd(a, b) = 1 ⇒ ab | c</td><td>c = ak，b | ak 且 gcd(b, a) = 1 ⇒ b | k，所以 ab | c。不互質不行：4 | 12、6 | 12，但 24 ∤ 12</td></tr>
+                <tr><td>gcd(a, b) = gcd(a, c) = 1 ⇒ gcd(a, bc) = 1</td><td>(sa + tb)(ua + vc) = 1 展開，除了 tv·bc 之外每項都有 a，得 a(…) + bc(tv) = 1</td></tr>
+                <tr><td>相鄰整數互質：gcd(n, n + 1) = 1</td><td>(n + 1) − n = 1</td></tr>
+                <tr><td>相鄰 Fibonacci 數互質</td><td>gcd(F<sub>n+1</sub>, F<sub>n</sub>) = gcd(F<sub>n</sub>, F<sub>n−1</sub>) = ⋯ = gcd(F<sub>2</sub>, F<sub>1</sub>) = 1</td></tr>
+                <tr><td>gcd(f(n), g(n)) 的可能值</td><td>對多項式做輾轉相除消掉 n：n<sup>2</sup> + 1 = (n + 1)(n − 1) + 2，所以 gcd(n<sup>2</sup> + 1, n + 1) = gcd(n + 1, 2) ∈ {1, 2}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列是證明題的常見套路：把兩個含 n 的式子「輾轉相除」或湊線性組合，直到剩下常數 <a class="q-link" href="#q-dm-gcd-euclid-08">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-09">例題</a>。1～n 中和 n 互質的個數是 Euler φ 函數，公式與 Euler 定理在 <a href="modular-arithmetic.html#fermat-euler">Fermat 小定理與 Euler 定理</a> <a class="q-link" href="#q-ntu-113-math-3">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="diophantine">
+        <h2>線性丟番圖方程 ax + by = c</h2>
+        <div class="panel prose">
+          <p>只找整數解的方程叫 <span class="term">Diophantine Equation<small>（丟番圖方程）</small></span>。最基本的 ax + by = c 正好是在問「c 是不是 a、b 的線性組合」，Bézout 等式直接給出答案。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 令 d = gcd(a, b)。<b>ax + by = c 有整數解 ⇔ d | c</b>。有解時，若 (x<sub>0</sub>, y<sub>0</sub>) 是一組解，<b>全部</b>的解是</p>
+          <pre class="formula">x = x₀ + (b/d)·k,  y = y₀ − (a/d)·k,  k 是任意整數</pre></div>
+          <p><b>有解的條件</b>：⇒ 左邊永遠是 d 的倍數；⇐ 擴展歐幾里得得 sa + tb = d，兩邊乘 c/d，得特解 <b>x<sub>0</sub> = s·c/d、y<sub>0</sub> = t·c/d</b>。</p>
+          <p><b>通解為什麼是全部</b>：設 (x, y) 是任一解，和 (x<sub>0</sub>, y<sub>0</sub>) 相減得 a(x − x<sub>0</sub>) = b(y<sub>0</sub> − y)。兩邊除以 d：(a/d)(x − x<sub>0</sub>) = (b/d)(y<sub>0</sub> − y)。a/d 和 b/d 互質，由上一節 b/d | (x − x<sub>0</sub>)，寫成 x − x<sub>0</sub> = (b/d)k，代回去得 y<sub>0</sub> − y = (a/d)k。∎ 間隔是 <b>b/d、a/d</b>，不是 b、a；直接用 b、a 只會找到每 d 個解中的一個。</p>
+          <h3>例：3x + 5y = 47</h3>
+          <p>gcd(3, 5) = 1 | 47，有解。擴展歐幾里得得 3·2 + 5·(−1) = 1，乘 47 得特解 (94, −47)，通解 x = 94 + 5k、y = −47 − 3k。要求<b>非負解</b>時解兩個不等式：</p>
+          <ul>
+            <li>x ≥ 0：94 + 5k ≥ 0 ⇔ k ≥ −18.8，k ≥ −18。</li>
+            <li>y ≥ 0：−47 − 3k ≥ 0 ⇔ k ≤ −15.67，k ≤ −16。</li>
+          </ul>
+          <p>k ∈ {−18, −17, −16}，共 3 組：(4, 7)、(9, 4)、(14, 1)。驗算 3·4 + 5·7 = 47。特解的數字很大沒關係，非負解個數只看 k 的範圍：<b>個數 = ⌊y<sub>0</sub>/(a/d)⌋ − ⌈−x<sub>0</sub>/(b/d)⌉ + 1</b>（小於 0 就是 0 組）。手算時也可以先找最小的非負 x（這裡 x ≡ 47·3<sup>−1</sup> ≡ 4 (mod 5)），再每次 x + 5、y − 3，直到 y 變負 <a class="q-link" href="#q-dm-gcd-euclid-06">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="gcd-euclid-lattice"></div>
+            <figcaption><b>圖 3</b>：直線 3x + 5y = 47 上的整數點。相鄰兩個整數解差 (5, −3) = (b/d, −a/d)，沿著直線等距排列；第一象限（含座標軸）內的綠色 3 點是非負解，紅色的點是整數解但有一個座標是負的。</figcaption>
+          </figure>
+          <p>和同餘的關係：ax + by = c 有解 ⇔ ax ≡ c (mod b) 有解，兩邊是同一件事；mod b 的解恰有 d 個，就是通解中 x 落在 0～b−1 的那幾個（<a href="modular-arithmetic.html#inverse">線性同餘式</a>）。</p>
+          <h3>延伸：湊不出的最大數</h3>
+          <p>gcd(a, b) = 1 時任何整數都是 a、b 的整數組合，但<b>限定 x、y ≥ 0</b>（例如只有 a 元、b 元郵票）就不一定湊得出來。結論：湊不出的最大數是 <b>ab − a − b</b>，湊不出的正整數共 <b>(a − 1)(b − 1)/2</b> 個。例如 3 元和 5 元：湊不出 1、2、4、7，最大是 15 − 3 − 5 = 7，個數 2 × 4 / 2 = 4 <a class="q-link" href="#q-dm-gcd-euclid-10">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：solveDiophantine() / countNonneg()</summary>
+            <div class="code-block">
+              <div class="code-head">特解、通解與非負解個數</div>
+              <pre class="code">int solveDiophantine(long long a, long long b, long long c,
+                     long long *x0, long long *y0, long long *g) {
+  long long s, t;
+  *g = extgcd(a, b, &amp;s, &amp;t);             /* a s + b t = g */
+  if (c % *g != 0) return 0;             /* g 不整除 c：無解 */
+  *x0 = s * (c / *g);                    /* 兩邊乘 c/g */
+  *y0 = t * (c / *g);
+  return 1;
+}
+
+long long floorDiv(long long n, long long d) {
+  long long q = n / d;
+  if (n % d != 0 &amp;&amp; n &lt; 0) q--;
+  return q;
+}
+
+long long countNonneg(long long a, long long b, long long c) {
+  long long x0, y0, g;
+  if (!solveDiophantine(a, b, c, &amp;x0, &amp;y0, &amp;g)) return 0;
+  long long db = b / g, da = a / g;      /* x 每次加 b/g、y 每次減 a/g */
+  long long kmin = -floorDiv(x0, db);    /* x0 + k db ≥ 0 ⇔ k ≥ ⌈−x0/db⌉ */
+  long long kmax = floorDiv(y0, da);     /* y0 − k da ≥ 0 ⇔ k ≤ ⌊y0/da⌋ */
+  return kmax &gt;= kmin ? kmax - kmin + 1 : 0;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="related">
+        <h2>和其他主題的關係</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>主題</th><th>關係</th></tr></thead>
+              <tbody>
+                <tr><td><a href="modular-arithmetic.html">Divisibility and Modular Arithmetic 整除與同餘</a></td><td>整除性質、算術基本定理、模反元素、線性同餘式、中國剩餘定理都用到本頁的 gcd 與 Bézout 等式</td></tr>
+                <tr><td>Modular Exponentiation and RSA 模冪與 RSA（籌備中）</td><td>選 e 時要 gcd(e, φ(n)) = 1，d = e<sup>−1</sup> mod φ(n) 用擴展歐幾里得</td></tr>
+                <tr><td><a href="../../data-structures/basic-concepts/recursion.html">Recursion 遞迴</a></td><td>gcd 是尾遞迴的標準例子，可以直接改寫成迴圈</td></tr>
+                <tr><td><a href="../advanced-counting/recurrence-relations.html">Recurrence Relations 遞迴關係</a></td><td>Lamé 定理的最壞情況是 Fibonacci 數列，F<sub>n</sub> 的閉合式給出 φ<sup>n</sup> 的成長速度</td></tr>
+                <tr><td><a href="../../data-structures/hashing/collision-resolution.html">Collision Resolution 碰撞處理</a></td><td>Double hashing 的探測序列要走遍 m 格，需要 gcd(h<sub>2</sub>(k), m) = 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>大數的 gcd</td><td>很常考</td><td>列 a = qb + r，被除數 ← 除數、除數 ← 餘數 → 餘數 0 那一式的除數就是答案 → 可以用最後答案整除原來兩數驗算</td><td><a class="q-link" href="#q-nsysu-115-math-a4">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-02">例題</a></td></tr>
+                <tr><td>擴展歐幾里得：Bézout 係數、模反元素</td><td>很常考</td><td>表格法：(1, 0)、(0, 1) 起頭，r、s、t 都用「前前列 − q × 前列」→ r = gcd 那列的 s、t → 乘開驗算；求反元素時 s mod m</td><td><a class="q-link" href="#q-nsysu-113-math-4">例題</a> <a class="q-link" href="#q-nsysu-110-math-7">例題</a> <a class="q-link" href="#q-ccu-110-math-7">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-05">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-07">例題</a></td></tr>
+                <tr><td>gcd 與互質的證明</td><td>常考</td><td>互質：湊出常數線性組合 = 1；gcd 相等：證兩邊的公因數集合互相包含；含 n 的式子：對 n 做輾轉相除消掉 n</td><td><a class="q-link" href="#q-nsysu-112-math-2">例題</a> <a class="q-link" href="#q-nsysu-112-math-8">例題</a> <a class="q-link" href="#q-nsysu-110-math-2">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-08">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-09">例題</a></td></tr>
+                <tr><td>敘述判斷：Bézout、反元素、互質性質</td><td>常考</td><td>as + bt = 1 才能反推互質（= 6 只能推 gcd | 6）；a | bc 要 gcd(a, b) = 1 才推 a | c；係數不唯一</td><td><a class="q-link" href="#q-ncu-110-math-3">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-03">例題</a></td></tr>
+                <tr><td>gcd、lcm 與質因數分解</td><td>偶爾</td><td>每個質數分開看次方：gcd 取 min、lcm 取 max → 兩個數時 gcd × lcm = ab；多個數或計數題逐個質數討論</td><td><a class="q-link" href="#q-nycu-110-math-3">例題</a> <a class="q-link" href="#q-ntu-113-math-3">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-01">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-12">例題</a></td></tr>
+                <tr><td>演算法複雜度（Lamé 定理）</td><td>偶爾</td><td>最壞情況是相鄰 Fibonacci 數，步數 Θ(log min(a, b)) ≤ 5 × 較小數的位數；最好情況 1 步；減法版是線性</td><td><a class="q-link" href="#q-ncu-110-math-9">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-04">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-11">例題</a></td></tr>
+                <tr><td>線性丟番圖方程、非負解、湊不出的最大數</td><td>偶爾</td><td>先檢查 gcd | c → Bézout 乘 c/d 得特解 → 通解間隔 b/d、a/d → 非負解解兩個不等式數 k；互質時最大湊不出 ab − a − b</td><td><a class="q-link" href="#q-ncu-110-math-3">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-06">例題</a> <a class="q-link" href="#q-dm-gcd-euclid-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 輾轉相除的答案是最後的商，或最後一式的餘數 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 答案是最後一個非零餘數，也就是餘數變 0 那一式的除數（4412 = 4 × 1103 + 0，答案 1103）</span> <a class="q-link" href="#q-nsysu-115-math-a4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> gcd × lcm = 所有數的乘積，三個數也成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只對兩個數成立；n 個數時乘積介於 g<sup>n−1</sup>·l 和 g·l<sup>n−1</sup> 之間</span> <a class="q-link" href="#q-nycu-110-math-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到 as + bt = 6 就說 gcd(a, b) = 6</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只能推出 gcd | 6；只有等於 1 時能反推 gcd = 1</span> <a class="q-link" href="#q-dm-gcd-euclid-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Bézout 係數只有一組，倒代出負數就是算錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 係數有無限多組：(s + k·b/d, t − k·a/d)；負的照樣正確，要正的再加 b/d</span> <a class="q-link" href="#q-dm-gcd-euclid-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ax + by = c 的通解是 x = x<sub>0</sub> + bk、y = y<sub>0</sub> − ak</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 間隔要除以 d = gcd(a, b)：x<sub>0</sub> + (b/d)k、y<sub>0</sub> − (a/d)k，否則漏解</span> <a class="q-link" href="#q-dm-gcd-euclid-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> gcd(a, b) = 1，所以任何正整數都能用非負的 x、y 寫成 ax + by</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 允許負係數才對；限定非負時 ab − a − b 湊不出來（3、5 湊不出 7）</span> <a class="q-link" href="#q-dm-gcd-euclid-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 輾轉相除每組輸入都要 Θ(log max(a, b)) 步</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是最壞情況（相鄰 Fibonacci 數）；b | a 時 1 步就結束，步數由較小的數決定</span> <a class="q-link" href="#q-ncu-110-math-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用減法取代除法（a − b 取代 a）也是對數步</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 減法版 gcd(n, 1) 要 n − 1 步，是線性；對數靠的是一次除掉很多個 b</span> <a class="q-link" href="#q-dm-gcd-euclid-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> a | bc ⇒ a | b 或 a | c</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> a 是質數才成立（Euclid 引理）；一般要 gcd(a, b) = 1 才能推出 a | c</span> <a class="q-link" href="#q-dm-gcd-euclid-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 證兩式互質時代 n = 1, 2, 3 檢查</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要湊出不含 n 的線性組合：2(12n + 17) − 3(8n + 11) = 1，公因數都整除 1</span> <a class="q-link" href="#q-nsysu-112-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 證 gcd(a, n) = gcd(b, n) 時只證「b、n 的公因數是 a、n 的公因數」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩個方向都要證，公因數集合才相同，最大值才相等</span> <a class="q-link" href="#q-nsysu-112-math-8">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="gcd-euclid"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d5428ec2"></script>
+  <script src="../../../assets/js/viz-core.js?v=d5428ec2"></script>
+  <script src="../../../assets/js/viz/discrete-math/gcd-euclid.js?v=d5428ec2"></script>
+</body>
+</html>
