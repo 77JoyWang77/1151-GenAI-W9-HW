@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Protection and Access Matrix 保護與存取矩陣 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="domain 與存取矩陣、copy／owner／control、ACL 與 capability list、撤銷、RBAC 與 MAC。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=f8d7a286">
+  <script src="../../../assets/js/theme.js?v=f8d7a286"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="protection-security" data-chno="11" data-topic="operating-systems/protection-security/protection" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch11 Protection and Security 保護與安全 › Protection and Access Matrix 保護與存取矩陣</nav>
+      <div class="topic-head">
+        <h1>Protection and Access Matrix 保護與存取矩陣<small>誰可以對哪個資源做什麼：domain、存取矩陣與它的四種實作</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch11 Protection and Security</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">protection domain</span>
+          <span class="chip">access matrix</span>
+          <span class="chip">ACL / capability list</span>
+          <span class="chip">revocation</span>
+          <span class="chip">RBAC / MAC</span>
+        </div>
+      </div>
+
+      <section id="why-protection">
+        <h2>保護與安全：要防的是什麼</h2>
+        <div class="panel prose">
+          <p>一台電腦上同時有很多使用者、很多 process，大家共用同一顆 CPU、同一塊記憶體、同一個檔案系統。如果任何程式都能讀別人的檔案、改 kernel 的資料、霸占印表機，系統就不可能可靠。作業系統需要一套規則，回答「<b>誰</b>可以對<b>哪個資源</b>做<b>什麼事</b>」，並且在每次存取時真的去檢查。</p>
+          <p>這件事分成兩個層次，考題很喜歡問兩者的差別：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Protection<small>（保護）</small></span></th><th><span class="term">Security<small>（安全）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>處理的問題</td><td>系統<b>內部</b>：已經進入系統的 process、使用者，只能用被授權的資源</td><td>系統<b>內外</b>的威脅：入侵、竊取、竄改、阻斷服務</td></tr>
+                <tr><td>前提</td><td>假設身分已經確認（誰在執行是知道的）</td><td>要先驗證身分，還要防範有人假冒、繞過機制</td></tr>
+                <tr><td>主要工具</td><td>protection domain、access matrix、ACL、capability</td><td>使用者認證、加密、防毒、防火牆、稽核</td></tr>
+                <tr><td>一句話</td><td>提供控制存取的<b>機制</b></td><td>保證這套機制和資料在惡意環境下仍然有效</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>換句話說，protection 是 security 的基礎零件：沒有可靠的存取控制，加密和認證做得再好也沒用；但只有 protection 也不夠，因為攻擊者可能偷到密碼、利用程式漏洞冒充合法使用者。攻擊類型、加密與認證留在 <a href="security.html">Security（安全）</a>講，這一頁專心處理「內部的存取控制」。</p>
+          <h3>政策與機制分開</h3>
+          <p>保護系統要區分 <b>policy</b>（政策：決定<b>要</b>允許什麼，例如「學生只能讀作業規定」）和 <b>mechanism</b>（機制：<b>怎麼</b>強制執行，例如每次 open 時查表）。OS 應該提供彈性的機制，讓不同的政策都能用同一套機制實現；政策可能由系統設計者、管理者或檔案擁有者決定，而且會隨時間改變。這個原則在 OS 結構裡也出現過，見 <a href="../overview/os-structures.html#policy-mechanism">設計原則：Policy 與 Mechanism 分離</a>。存取矩陣就是一個典型的「機制」：它不管格子裡填什麼，只負責照格子檢查。</p>
+        </div>
+      </section>
+
+      <section id="principles">
+        <h2>設計原則：Least Privilege 與 Need-to-Know</h2>
+        <div class="panel prose">
+          <p>設計保護系統時，最重要的指導原則是 <span class="term">Principle of Least Privilege<small>（最小權限原則）</small></span>：程式、使用者、甚至整個系統，只應該拿到完成工作<b>所需要的最少權限</b>。理由很實際：程式一定會有 bug，帳號也可能被盜，權限給得越少，出事時能造成的傷害就越小。</p>
+          <ul>
+            <li>以 root 身分執行一個有漏洞的網頁伺服器，被攻破就等於整台機器淪陷；如果它只能讀網站目錄、只能綁定 80 port，攻擊者拿到的也只有這些。</li>
+            <li>OS 本身也要遵守：kernel 裡的驅動程式不需要讀取使用者的所有檔案，就不該給。</li>
+            <li>權限要能<b>細緻地</b>授予，也要能<b>動態地</b>開啟和關閉：只在需要的那幾行程式碼拿到權限，用完立刻放掉（例如 setuid 程式盡早降回一般使用者身分）。</li>
+          </ul>
+          <p>和它相近的是 <span class="term">Need-to-Know Principle<small>（僅知原則）</small></span>：在<b>任何時刻</b>，一個 process 只能存取它<b>目前</b>完成工作所需要的資源。兩個原則常被一起考，差別在於觀點：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>原則</th><th>重點</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>Least privilege</td><td>授予的<b>權限</b>要最少（能做的操作種類與範圍）</td><td>備份程式可以讀所有檔案，但不給它刪除或修改的權限</td></tr>
+                <tr><td>Need-to-know</td><td>強調<b>時間點</b>：現在用不到的資源，現在就不該碰得到</td><td>呼叫一個排序程序時，它只能看到要排序的那個陣列，看不到呼叫者的其他變數</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>要做到 need-to-know，保護機制必須能讓 process 在執行過程中<b>改變</b>可以存取的資源集合，這就是後面「domain 切換」要解決的事。此外還有兩個常見的配套原則：<span class="term">Compartmentalization<small>（區隔化）</small></span>，把系統切成彼此隔離的區塊，一塊被攻破不會連帶影響其他塊；以及 <span class="term">Audit Trail<small>（稽核紀錄）</small></span>，記錄誰在什麼時候存取了什麼，事後可以追查。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：least privilege 管「給多少」，need-to-know 管「什麼時候給」。填空題問「at any time, a process can access only resources that it currently requires」，答案是 need-to-know。</p></div>
+        </div>
+      </section>
+
+      <section id="hardware-basis">
+        <h2>保護的硬體基礎：特權模式與記憶體保護</h2>
+        <div class="panel prose">
+          <p>存取矩陣、ACL 這些都是軟體的規則，要能被強制執行，前提是使用者程式<b>不能繞過 OS</b>。這要靠硬體提供三樣東西，在 <a href="../overview/os-basics.html#dual-mode">雙重模式與 Mode Bit</a>、<a href="../overview/os-basics.html#hw-protection">三種硬體保護</a> 已經詳細講過，這裡只整理和保護有關的重點：</p>
+          <ul>
+            <li><b>特權模式</b>：x86 提供 4 個 <span class="term">Protection Ring<small>（保護環）</small></span>，Ring 0 是 kernel、Ring 3 是使用者程式（Linux、Windows 只用這兩層）。寫控制暫存器（<code>MOV CR0</code>）、停機（<code>HLT</code>）、載入描述表（<code>LGDT</code>、<code>LIDT</code>）、關中斷、直接做 I/O 都是 <a href="../overview/os-basics.html#privileged">特權指令</a>，在 Ring 3 執行會觸發 general protection fault，而不是「默默沒效果」。</li>
+            <li><b>記憶體保護</b>：每個 process 有自己的 page table，MMU 開啟後使用者程式產生的位址一律是虛擬位址、一律經過轉換，碰不到不屬於自己的 frame；每一頁還有 read／write／execute 保護位元（見 <a href="../main-memory/paging.html#protection-sharing">分頁的保護與共享</a>）。</li>
+            <li><b>Timer</b>：確保 OS 一定拿得回 CPU。</li>
+          </ul>
+          <h3>Segmentation fault：違反記憶體保護的結果</h3>
+          <p>程式存取「沒有對映」或「權限不允許」的位址時，MMU 在硬體層就擋下來並 trap 給 OS，UNIX 上 OS 送出 SIGSEGV，也就是 <span class="term">Segmentation Fault<small>（區段錯誤）</small></span>。常見的成因：解參考 NULL（位址 0 那一頁故意不對映）、未初始化的指標（指到哪裡不知道，可能出錯）、無限遞迴讓 stack 長過上限、寫入唯讀的程式碼頁。合法地存取自己 malloc 來的 heap 不會出錯。</p>
+          <p>程式也可以自己用 <code>mprotect()</code> 改某些頁的保護位元。例如先用 <code>aligned_alloc(pagesize, pagesize)</code> 從 heap 拿一塊<b>頁對齊</b>的記憶體（位址是頁大小的倍數，mprotect 要求如此），寫入字串後呼叫 <code>mprotect(buf, pagesize, PROT_NONE)</code>，之後再讀那一頁就會 segfault。這就是 OS 把「頁層級的存取控制」開放給程式使用。</p>
+          <h3>沒有硬體特權模式怎麼辦</h3>
+          <p>有些早期或簡單的機器沒有 dual mode。這時 OS 只能確保使用者程式<b>根本沒有機會</b>直接下危險指令：(1) 用軟體<b>直譯</b>所有使用者程式，每條指令先檢查再模擬；(2) 規定程式只能用高階語言撰寫，由受信任的編譯器產生 object code 並插入硬體缺少的檢查。第二種做法就是本頁最後的 <a href="#language-based">以語言為基礎的保護</a>。把 OS 放在 ROM、改到雲端執行、開放原始碼，都沒有解決「使用者程式能直接下特權指令」這個核心問題。</p>
+        </div>
+      </section>
+
+      <section id="domain">
+        <h2>Protection Domain 保護領域</h2>
+        <div class="panel prose">
+          <p>有了硬體基礎，接下來要描述「誰能做什麼」。系統裡要保護的東西統稱 <b>object</b>（物件），分成硬體物件（CPU、記憶體區段、印表機、磁碟）和軟體物件（檔案、程式、semaphore）。每種物件有自己能做的操作：檔案可以 read、write、execute，印表機只能 print，CPU 只能被執行。</p>
+          <p>一個 <span class="term">Access Right<small>（存取權）</small></span> 寫成一對 <code>&lt;object-name, rights-set&gt;</code>，例如 <code>&lt;F1, {read, write}&gt;</code> 表示可以讀寫 F1。<span class="term">Protection Domain<small>（保護領域）</small></span> 就是<b>一組 access right 的集合</b>。每個 process 在某個 domain 裡執行，只能做這個 domain 允許的事。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-domains"></div>
+            <figcaption><b>圖 1</b>：三個 domain 各自是一組 &lt;object, rights&gt;。&lt;P, {print}&gt; 同時屬於 D1、D2，&lt;F2, {r, w}&gt; 同時屬於 D2、D3：domain 之間可以重疊，共用同一個 access right。</figcaption>
+          </figure>
+          <p>domain 可以用不同的單位來定義，粒度越細越接近 need-to-know：</p>
+          <ul>
+            <li><b>每個使用者一個 domain</b>：能存取什麼取決於使用者是誰，換使用者（登出再登入）時切換 domain。UNIX 傳統上就是這樣，用 UID 區分。</li>
+            <li><b>每個 process 一個 domain</b>：能存取什麼取決於 process 本身，process 之間傳訊息、等待回應時切換。</li>
+            <li><b>每個 procedure 一個 domain</b>：每個程序有自己的區域變數集合，呼叫程序就是切換 domain。這最符合 need-to-know。</li>
+          </ul>
+          <p>process 和 domain 的關係有兩種：<b>static</b>（靜態）表示 process 一生只用一個固定的 domain，那這個 domain 必須包含它整個生命週期會用到的所有權利，就算某些權利只在一開始用到，也會一直帶著，<b>違反 need-to-know</b>；要補救就必須允許修改 domain 的內容。<b>dynamic</b>（動態）表示 process 可以從一個 domain 切換到另一個，不同階段使用不同的權利。</p>
+          <p>Android 是「每個 app 一個 domain」的好例子：系統安裝 app 時替它配一個<b>獨立的 UID</b>，直接沿用 UNIX 的使用者隔離，讓每個 app 只能碰自己的資料，彼此不能互相讀取。所以 Android 的隔離並不比傳統 UNIX 弱，只是「使用者」的意義從人變成了 app。</p>
+        </div>
+      </section>
+
+      <section id="domain-switching">
+        <h2>Domain 切換：UNIX setuid 與 MULTICS 保護環</h2>
+        <div class="panel prose">
+          <p>dynamic domain 需要一個<b>受控的</b>切換方式：不能讓 process 想切到哪就切到哪，否則等於沒有保護。兩個經典做法：</p>
+          <h3>UNIX：setuid 與 effective UID</h3>
+          <p>UNIX 的 domain 和使用者綁在一起，切換 domain 就是暫時換成另一個使用者的身分。每個檔案有一個 <span class="term">setuid bit<small>（設定使用者身分位元）</small></span>，每個 process 有兩個 UID：</p>
+          <ul>
+            <li><b>real UID</b>（ruid）：真正啟動這個 process 的使用者，用來記錄「是誰」。</li>
+            <li><b>effective UID</b>（euid）：做權限檢查時用的身分，決定「能做什麼」。</li>
+          </ul>
+          <p>平常兩者相同。當使用者執行一個 setuid 位元為 1 的程式時，exec 會把 euid 設成<b>檔案擁有者</b>的 UID，ruid 不變。經典例子是改密碼的 <code>passwd</code>：它的擁有者是 root、權限 <code>-rwsr-xr-x</code>（s 代表 setuid），一般使用者執行它時 euid 變成 0，才寫得進只有 root 能寫的 <code>/etc/shadow</code>。setgid 位元同理，切換的是 group。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-rings-setuid"></div>
+            <figcaption><b>圖 2</b>：(a) 同心保護環，ring 0 在最內層、權力最大，外層的權利是內層的子集；(b) Alice 執行 setuid root 的 passwd，euid 暫時變成 root，用 euid 檢查才能寫 /etc/shadow。</figcaption>
+          </figure>
+          <p>要注意 euid 並不是「一路固定到程式結束」：設計良好的 setuid 程式會在需要特權的那段做完後，呼叫 <code>seteuid(getuid())</code> 把 euid 降回 ruid（least privilege），之後也可以再切回來（saved set-user-ID 記著原本的 euid）。setuid 的風險在於：程式本身的任何漏洞都會變成以 root 身分執行的漏洞，所以這類程式要越少越好、越短越好。另一種替代做法是把特權操作交給一個常駐的 daemon，使用者程式透過 IPC 請它代勞，自己完全不碰特權。</p>
+          <h3>MULTICS：同心的保護環</h3>
+          <p>MULTICS 把 domain 排成 8 個同心環 ring 0～7。若 j &lt; i，ring i 的權利是 ring j 的<b>子集</b>：越內層權力越大，ring 0 擁有全部權利。每個 segment（程式或資料）標記它屬於哪個 ring，process 目前所在的 ring 由 PCB 中的 current ring number 記錄。</p>
+          <ul>
+            <li><b>往外呼叫</b>（呼叫權力較小的程序）：一定可以，但傳出去的參數要放在外層看得到的地方。</li>
+            <li><b>往內呼叫</b>（要更大的權力）：不能直接跳，只能透過指定的 <b>gate</b>（入口點），並由硬體檢查 access bracket 與 call bracket，確認允許後才切換 ring。這和 system call 只能從固定入口進 kernel 是同一個道理。</li>
+          </ul>
+          <p>保護環的缺點是<b>無法實現 need-to-know</b>：環是全序關係，內層一定擁有外層的一切。如果程序 A 需要物件 X、程序 B 需要物件 Y，而 A 不該看到 Y、B 不該看到 X，不管把 A、B 放在哪兩個環，內層的那一個都會看到外層的物件。要表達「各自只看各自的」，需要更一般的模型，也就是存取矩陣。x86 的 4 個 ring 就是這個想法的硬體版本。</p>
+        </div>
+      </section>
+
+      <section id="access-matrix">
+        <h2>Access Matrix 存取矩陣</h2>
+        <div class="panel prose">
+          <p><span class="term">Access Matrix<small>（存取矩陣）</small></span>把所有保護資訊放進一張表：<b>列（row）是 domain、欄（column）是物件</b>，格子 <code>access(i, j)</code> 寫的是「在 domain D<sub>i</sub> 執行的 process，可以對物件 O<sub>j</sub> 做哪些操作」。process 在 D<sub>i</sub> 想對 O<sub>j</sub> 做操作 M，OS 就檢查 M 是否在 <code>access(i, j)</code> 裡，不在就拒絕。</p>
+          <p>下面是本頁的範例矩陣（o = owner、r = read、w = write、x = execute、p = print、s = switch、c = control，* 代表可以複製）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>domain ＼ 物件</th><th>F1</th><th>F2</th><th>F3</th><th>P（印表機）</th><th>D1</th><th>D2</th><th>D3</th></tr></thead>
+              <tbody>
+                <tr><td><b>D1</b></td><td>o r* w</td><td>r</td><td></td><td></td><td></td><td>s</td><td></td></tr>
+                <tr><td><b>D2</b></td><td></td><td>r w*</td><td>x</td><td>p</td><td></td><td></td><td>s c</td></tr>
+                <tr><td><b>D3</b></td><td></td><td></td><td>o r</td><td>p</td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>讀法：D1 是 F1 的擁有者，可以讀寫 F1，還能把 read 權複製給別人；D2 能讀 F2、寫 F2（而且 write 可以複製）、執行 F3、使用印表機；D3 是 F3 的擁有者但只能讀它。這張 3 × 7 = 21 格的表只有 9 格非空，實際系統的矩陣更是<b>極度稀疏</b>，這決定了後面的實作方式。</p>
+          <h3>domain 本身也是物件：switch</h3>
+          <p>要用存取矩陣控制 domain 切換，就把每個 domain 也當成一個物件、加成矩陣的一欄。process 在 D<sub>i</sub> 想切換到 D<sub>j</sub>，只有在 <code>access(i, j)</code> 含有 <b>switch</b> 權時才允許。範例中 D1 能切到 D2、D2 能切到 D3，但 D1 <b>不能直接</b>切到 D3（要先切到 D2 再切一次）；D2 也不能切回 D1，因為 access(D2, D1) 是空的。UNIX 的 setuid、MULTICS 的 gate 都可以看成這種有條件的 switch。</p>
+          <details class="code-fold">
+            <summary>看程式碼：allowed() 與 switchDomain()</summary>
+            <div class="code-block">
+              <div class="code-head">allowed()、switchDomain()：查一格，switch 也是查一格</div>
+              <pre class="code">int allowed(int d, int o, unsigned right) {
+  return (A[d][o] &amp; right) == right;    /* 格子裡有這個權利才允許 */
+}
+
+int switchDomain(int *cur, int target) {
+  if (!allowed(*cur, NF + target, SWITCH)) return 0;   /* 要有 switch 權 */
+  *cur = target;                        /* 之後用 Dtarget 那一列的權利 */
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <p>權利用位元表示：r = 1、w = 2、x = 4……，<code>COPY(r)</code> 是把同一個權利左移 8 位元當成「r*」。測試：<code>allowed(D1, F2, R)</code> = 1、<code>allowed(D3, F1, W)</code> = 0；從 D1 切到 D2 成功（cur 變成 D2），接著從 D2 切回 D1 失敗（cur 仍是 D2）。</p>
+        </div>
+      </section>
+
+      <section id="matrix-rights">
+        <h2>修改矩陣的權利：copy、owner、control</h2>
+        <div class="panel prose">
+          <p>存取矩陣不是固定不變的：使用者會建立新檔案、把檔案分享給同學、收回分享。修改矩陣本身也是一種要受保護的操作，所以存取矩陣用三種特殊權利來控制「誰可以改哪些格子」。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>權利</th><th>放在哪</th><th>允許做什麼</th><th>改的範圍</th></tr></thead>
+              <tbody>
+                <tr><td><b>copy</b>（R*）</td><td>access(i, j) 裡的某個權利 R 標上 *</td><td>D<sub>i</sub> 可以把 R 複製到<b>同一欄</b>的其他格子 access(k, j)</td><td>同一欄，只能加 R</td></tr>
+                <tr><td><b>owner</b></td><td>access(i, j)</td><td>D<sub>i</sub> 可以在<b>第 j 欄</b>任意新增或移除任何權利</td><td>同一欄，加減都可以</td></tr>
+                <tr><td><b>control</b></td><td>access(i, D<sub>k</sub>)（domain 欄）</td><td>D<sub>i</sub> 可以移除<b>D<sub>k</sub> 那一列</b>的任何權利</td><td>同一列，只能移除</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>記法：copy 和 owner 都作用在<b>欄</b>（以物件為中心，「這個檔案要分享給誰」），control 作用在<b>列</b>（以 domain 為中心，「這個 domain 能做的事要收回哪些」）。</p>
+          <h3>copy 的三種變化</h3>
+          <p>同樣是「D1 把 F1 的 read 給 D3」，差別只在兩件事：複製過去的權利帶不帶 *、來源還留不留著。</p>
+          <ul>
+            <li><b>Limited copy</b>（限制傳播）：D3 只拿到 r，不帶 *，D3 可以讀但不能再轉給別人。權利不會無限擴散，是最常用的預設。</li>
+            <li><b>Copy 帶 *</b>：D3 拿到 r*，之後還能再複製給 D2、D2 再給別人……權利可能擴散到擁有者控制不了的地方。</li>
+            <li><b>Transfer</b>（轉移）：D3 拿到 r*，D1 失去 r*，權利從 D1 搬到 D3，總數不變。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-copy-modes"></div>
+            <figcaption><b>圖 3</b>：只看 F1 這一欄。紫色是新增的權利、紅色是被拿走的。limited copy 讓 D3 不能再傳，帶 * 的 copy 讓 D3 還能再傳，transfer 讓 D1 失去 read。</figcaption>
+          </figure>
+          <h3>owner 與 control</h3>
+          <p>owner 權讓擁有者管理自己物件的那一欄：範例中 D3 是 F3 的 owner，可以給 D1 write（access(D1, F3) 加上 w），也可以把 D2 的 x 拿掉。D1 不是 F3 的 owner，就不能動 F3 那一欄。owner 權本身也可以被複製或轉移，對應現實中「把檔案擁有權交給別人」。</p>
+          <p>control 權讓一個 domain 管理另一個 domain：範例中 access(D2, D3) 有 control，D2 可以拿掉 D3 對印表機的 p，讓 D3 不能再列印；但 control <b>不能替 D3 新增</b>權利，要新增只能透過 owner 或 copy。D1 對 D2 沒有 control，所以 D1 不能拿掉 D2 的任何權利。</p>
+          <details class="code-fold">
+            <summary>看程式碼：copyRight()、ownerSet()、controlRemove()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="copy"><div class="code-head">copyRight()：三種 copy 模式</div><pre class="code">enum { LIMITED, PROPAGATE, TRANSFER };
+int copyRight(int from, int to, int o, unsigned r, int mode) {
+  if (!allowed(from, o, COPY(r))) return 0;            /* 來源格要有 r* */
+  if (mode == LIMITED) A[to][o] |= r;                  /* 只給 r，不能再往下傳 */
+  else A[to][o] |= r | COPY(r);                        /* 連 * 一起給 */
+  if (mode == TRANSFER) A[from][o] &amp;= ~(r | COPY(r));  /* 轉移：來源失去這個權利 */
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="owner"><div class="code-head">ownerSet()：擁有者改同一欄</div><pre class="code">int ownerSet(int d, int o, int target, unsigned rights, int add) {
+  if (!allowed(d, o, OWNER)) return 0;                 /* 要是這個物件的 owner */
+  if (add) A[target][o] |= rights;                     /* 同一欄裡任意加權 */
+  else A[target][o] &amp;= ~(rights | COPY(rights));       /* 或拿掉權利（連 * 一起） */
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="control"><div class="code-head">controlRemove()：control 拿掉另一個 domain 那一列的權利</div><pre class="code">int controlRemove(int d, int target, int o, unsigned rights) {
+  if (!allowed(d, NF + target, CONTROL)) return 0;     /* 要對 Dtarget 有 control */
+  A[target][o] &amp;= ~(rights | COPY(rights));            /* 只能拿掉 Dtarget 列的權利 */
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+          <p>測試：limited copy 後 D3 想把 read 再傳給 D2 會失敗（D3 只有 r，沒有 r*）；改用帶 * 的 copy 後就成功；transfer 後 D1 自己讀 F1 失敗。D3 給 D1 寫 F3 成功，D1 想給 D2 寫 F3 失敗；D2 用 control 拿掉 D3 的 print 後，D3 列印被拒。</p>
+          <h3>Confinement problem</h3>
+          <p>存取矩陣能控制「誰拿得到權利」，但無法保證「資料不被洩漏」：D3 合法讀到 F1 之後，可以把內容寫到自己的檔案，再分享給其他人，這時資料已經離開 F1 的保護範圍。保證資訊不會流出某個環境的問題稱為 <span class="term">Confinement Problem<small>（侷限問題）</small></span>，一般情況下是<b>無法解決</b>的，這也是後面 MAC 要用標籤限制資訊流向的原因。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：對存取矩陣下指令</h2>
+        <div class="panel prose">
+          <p>下面的動畫從上一節的範例矩陣開始，可以下這幾種指令（大小寫不拘），矩陣的修改會保留下來，可以連續操作；「重設矩陣」回到初始狀態：</p>
+          <ul>
+            <li><code>D1 read F2</code>：存取檢查，操作可以是 read、write、execute、print。</li>
+            <li><code>D1 switch D2</code>：domain 切換，查 domain 欄的 s。</li>
+            <li><code>D1 copy read F1 D3</code>：D1 把 F1 的 read 複製給 D3，需要 r*；「copy」按鈕切換 limited、帶 *、transfer 三種模式。</li>
+            <li><code>D3 owner +write F3 D1</code>、<code>D3 owner -read F3 D2</code>：owner 加權或移除，+write* 可以連 copy 權一起給。</li>
+            <li><code>D2 control -print P D3</code>：control 移除另一個 domain 的權利。</li>
+            <li><code>D1 F2 = r* w</code>：直接設定一格（相當於管理者設定政策），<code>=</code> 後面不寫就是清空。</li>
+          </ul>
+          <p>「檢視」按鈕把同一個矩陣改用 <b>ACL</b>（每個物件一串）或 <b>capability list</b>（每個 domain 一串）呈現，會用同一個起始狀態重跑剛才的指令。比較同一個查詢在兩種實作下各要走過哪幾筆資料，就能理解下一節的優缺點。</p>
+        </div>
+        <div class="viz" data-viz="protection-matrix"></div>
+      </section>
+
+      <section id="implementation">
+        <h2>四種實作：Global Table、ACL、Capability List、Lock-Key</h2>
+        <div class="panel prose">
+          <p>存取矩陣是一個概念模型，真的存成二維陣列會非常浪費：1000 個 domain × 10 萬個物件就有 1 億格，絕大多數是空的。實際系統只存非空的格子，存法有四種。</p>
+          <h3>1. Global Table（全域表）</h3>
+          <p>把每個非空格子存成一筆三元組 <code>&lt;domain, object, rights-set&gt;</code>，所有三元組放在一張大表。檢查時找 &lt;D<sub>i</sub>, O<sub>j</sub>, R<sub>k</sub>&gt;，找到且 M ∈ R<sub>k</sub> 就允許。最簡單，但表太大放不進記憶體、要額外 I/O；而且無法利用物件或 domain 的分組，例如「所有人都可以讀這個檔案」要替每個 domain 各存一筆。</p>
+          <h3>2. Access List（存取串列，依欄切）</h3>
+          <p>把矩陣<b>依欄切開</b>：每個物件附一串 <span class="term">Access Control List<small>（存取控制串列，ACL）</small></span>，裡面是 <code>&lt;domain, rights-set&gt;</code>，空格不存。還可以加一個「預設權利」，串列裡沒有的 domain 就用預設值。檢查時到物件 O<sub>j</sub> 的 ACL 裡找 D<sub>i</sub>。</p>
+          <ul>
+            <li>優點：符合使用者的直覺（建立檔案時就決定誰能用）；要回答「誰能存取這個檔案」很容易；撤銷權利只要改一串 ACL。UNIX 的 owner／group／others 九個位元就是濃縮版的 ACL，見 <a href="../file-systems/file-system-interface.html#protection">保護：存取控制與 UNIX 權限</a>。</li>
+            <li>缺點：每次存取都要搜尋一串 ACL，串列很長時很慢；要回答「某個 domain 能存取哪些東西」要掃過所有物件。</li>
+          </ul>
+          <h3>3. Capability List（能力串列，依列切）</h3>
+          <p>把矩陣<b>依列切開</b>：每個 domain 擁有一串 <span class="term">Capability<small>（能力）</small></span>，每個 capability 是「物件的名稱（或位址）＋允許的操作」，持有它就代表有權利。process 存取物件時直接出示 capability，OS 只要確認 capability 合法，不用搜尋。</p>
+          <ul>
+            <li>capability 必須<b>不能被偽造</b>：capability list 本身是受保護的物件，由 OS 維護，使用者程式只能間接引用（例如用索引號），不能直接修改。硬體上的做法有：每個字附 <b>tag</b> 位元標示是不是 capability（tagged architecture），或把位址空間分成程式可存取的部分和只有 OS 能存取的 capability 部分。</li>
+            <li>優點：存取快（直接持有、不用搜尋）；權利跟著 domain 走，很容易回答「這個 domain 能做什麼」，也很適合實現 least privilege。</li>
+            <li>缺點：要回答「誰能存取某個物件」得掃過所有 domain 的串列；<b>撤銷很困難</b>，因為 capability 散落在各個 domain 裡（下一節）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-matrix-slices"></div>
+            <figcaption><b>圖 4</b>：同一張存取矩陣，取一欄得到 F2 的 ACL，取一列得到 D2 的 capability list；空格不存，所以兩種實作的總筆數都等於非空格數。</figcaption>
+          </figure>
+          <h3>4. Lock-Key（鎖與鑰匙）</h3>
+          <p>折衷做法：每個物件有一串不重複的位元樣式，稱為 <b>lock</b>（每把 lock 搭配一組權利）；每個 domain 有一串 <b>key</b>。domain 有一把 key 和物件的某把 lock 相同，就可以做那把 lock 允許的操作。key 和 capability 一樣由 OS 管理、使用者不能直接改。好處是撤銷很方便：<b>換掉物件上的 lock</b>，所有持有舊 key 的 domain 一次失效，不用去找 key 在哪裡；它兼具 capability 的效率和 ACL 的撤銷彈性。</p>
+          <details class="code-fold">
+            <summary>看程式碼：四種實作的檢查</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="ACL"><div class="code-head">buildACL()、aclCheck()：依欄切，到物件的串列找 domain</div><pre class="code">typedef struct { int who; unsigned rights; } Entry;   /* ACL：who = domain；C-list：who = 物件 */
+int buildACL(int o, Entry acl[]) {
+  int n = 0;
+  for (int d = 0; d &lt; ND; d++)
+    if (A[d][o]) { acl[n].who = d; acl[n].rights = A[d][o]; n++; }
+  return n;
+}
+
+int aclCheck(const Entry acl[], int n, int d, unsigned right, int *steps) {
+  for (int i = 0; i &lt; n; i++) {         /* 從物件的 ACL 找這個 domain */
+    (*steps)++;
+    if (acl[i].who == d) return (acl[i].rights &amp; right) == right;
+  }
+  return 0;                             /* 串列裡沒有這個 domain：拒絕 */
+}</pre></div>
+              <div class="code-block" data-tab="capability list"><div class="code-head">buildCList()、capCheck()：依列切，在 domain 的串列找物件</div><pre class="code">int buildCList(int d, Entry cl[]) {
+  int n = 0;
+  for (int o = 0; o &lt; NO; o++)
+    if (A[d][o]) { cl[n].who = o; cl[n].rights = A[d][o]; n++; }
+  return n;
+}
+
+int capCheck(const Entry cl[], int n, int o, unsigned right, int *steps) {
+  for (int i = 0; i &lt; n; i++) {         /* 從 domain 的 capability list 找這個物件 */
+    (*steps)++;
+    if (cl[i].who == o) return (cl[i].rights &amp; right) == right;
+  }
+  return 0;                             /* 手上沒有這個物件的 capability：拒絕 */
+}</pre></div>
+              <div class="code-block" data-tab="global table"><div class="code-head">buildGlobal()、globalCheck()：一張大表的三元組</div><pre class="code">typedef struct { int d, o; unsigned rights; } Triple;
+int buildGlobal(Triple t[]) {
+  int n = 0;
+  for (int d = 0; d &lt; ND; d++)
+    for (int o = 0; o &lt; NO; o++)
+      if (A[d][o]) { t[n].d = d; t[n].o = o; t[n].rights = A[d][o]; n++; }
+  return n;                             /* 空格不存，只存非空的格子 */
+}
+
+int globalCheck(const Triple t[], int n, int d, int o, unsigned right) {
+  for (int i = 0; i &lt; n; i++)
+    if (t[i].d == d &amp;&amp; t[i].o == o) return (t[i].rights &amp; right) == right;
+  return 0;
+}</pre></div>
+              <div class="code-block" data-tab="lock-key"><div class="code-head">lockKeyCheck()：key 和 lock 比對</div><pre class="code">typedef struct { unsigned lock[MAXL]; unsigned rights[MAXL]; int n; } LockList;
+int lockKeyCheck(const LockList *obj, const unsigned keys[], int nk, unsigned right) {
+  for (int i = 0; i &lt; obj-&gt;n; i++)      /* 物件上的每一把 lock */
+    for (int k = 0; k &lt; nk; k++)        /* 和 domain 手上的每一把 key 比對 */
+      if (keys[k] == obj-&gt;lock[i] &amp;&amp; (obj-&gt;rights[i] &amp; right) == right) return 1;
+  return 0;
+}</pre></div>
+            </div>
+          </details>
+          <p>測試同一個範例：global table 只有 9 筆（矩陣 21 格）；查「D2 能不能寫 F2」，F2 的 ACL 有 2 筆、第 2 筆找到 D2，允許；D2 的 capability list 有 4 個，第 1 個就是 F2，允許。查「D3 能不能讀 F1」，F1 的 ACL 只有 1 筆（D1），找不到 D3，拒絕；D3 的 capability list 有 2 個，都不是 F1，拒絕。lock-key：F1 的第二把 lock 換掉後，D3 原本能讀，現在被拒。</p>
+          <h3>比較與實際系統的組合</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>實作</th><th>存的是</th><th>一次存取的成本</th><th>「誰能用這個物件」</th><th>「這個 domain 能做什麼」</th><th>撤銷</th></tr></thead>
+              <tbody>
+                <tr><td>Global table</td><td>&lt;D, O, R&gt; 三元組</td><td>查大表，可能要 I/O</td><td>要掃全表</td><td>要掃全表</td><td>刪掉三元組</td></tr>
+                <tr><td>ACL</td><td>每個物件一串 &lt;D, R&gt;</td><td>搜尋物件的串列</td><td><b>容易</b></td><td>要掃所有物件</td><td><b>容易</b></td></tr>
+                <tr><td>Capability list</td><td>每個 domain 一串 &lt;O, R&gt;</td><td><b>直接出示，快</b></td><td>要掃所有 domain</td><td><b>容易</b></td><td><b>困難</b></td></tr>
+                <tr><td>Lock-key</td><td>物件的 lock、domain 的 key</td><td>比對 key 與 lock</td><td>看 lock</td><td>看 key</td><td>換 lock，容易</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>多數系統把 ACL 和 capability 組合起來用：<b>第一次存取（open）時查 ACL</b>，通過後 OS 在 open-file table 裡建一筆資料，回傳 file descriptor 給 process；之後的 read、write 只要出示這個 fd，OS 直接看那一筆記錄的權限，不用再查 ACL。這個 fd 本質上就是一個 capability：它在 kernel 裡、使用者偽造不了，close 時就失效。這也解釋了為什麼檔案權限在 open 之後被改掉，已經開著的 fd 通常還能繼續用。</p>
+        </div>
+      </section>
+
+      <section id="revocation">
+        <h2>撤銷權限：Revocation</h2>
+        <div class="panel prose">
+          <p>在動態的保護系統裡，常常要收回之前給出去的權利（例如同學退出專題組、員工離職）。設計撤銷機制時要考慮四個面向：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>面向</th><th>選項</th></tr></thead>
+              <tbody>
+                <tr><td>Immediate vs delayed</td><td>立刻生效，還是過一段時間才生效（能不能知道何時生效）</td></tr>
+                <tr><td>Selective vs general</td><td>只撤銷<b>部分</b>使用者，還是撤銷所有人的這個權利</td></tr>
+                <tr><td>Partial vs total</td><td>只撤銷物件的<b>部分</b>權利（例如只收回 write），還是全部</td></tr>
+                <tr><td>Temporary vs permanent</td><td>撤銷後還能不能再取得</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>ACL 的撤銷很簡單</b>：權利都集中在物件的 ACL 上，到串列裡刪掉或修改對應的項目就好，立即、選擇性、部分、永久或暫時都做得到。</p>
+          <p><b>Capability 的撤銷很困難</b>：capability 已經發到各個 domain 手上，OS 要先找到它們。常見的四種方法：</p>
+          <ul>
+            <li><b>Reacquisition</b>（重新取得）：定期把所有 domain 的 capability 刪掉，process 要用時再重新申請，被撤銷的申請不到。屬於延遲撤銷。</li>
+            <li><b>Back-pointers</b>（反向指標）：每個物件記住所有指向它的 capability，撤銷時沿著指標一個個改掉。很通用，但實作成本高（MULTICS 用過）。</li>
+            <li><b>Indirection</b>（間接）：capability 不直接指向物件，而是指向一張全域表的某一項，表項再指向物件。撤銷時刪掉那一項，所有指向它的 capability 一起失效。缺點是<b>不能選擇性撤銷</b>：同一項表的 capability 一起被撤。</li>
+            <li><b>Keys</b>（金鑰）：每個 capability 帶一把 key，物件有一把 master key，使用時比對兩者是否相同。撤銷時換掉 master key，舊 capability 全部失效。只有一把 master key 時也<b>不能選擇性撤銷</b>；改成每個物件存一串 key，刪掉其中一把就能撤銷持有那把 key 的那一群。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-revocation"></div>
+            <figcaption><b>圖 5</b>：(a) indirection：D2、D3 的 capability 都指向表格第 7 項，刪掉這一項兩個一起失效；(b) key：F2 的 master key 從 K1 改成 K2，帶 K1 的 capability 就對不上了。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="mac-dac-rbac">
+        <h2>DAC、MAC 與 RBAC</h2>
+        <div class="panel prose">
+          <p>存取矩陣說明了「怎麼存」權利，另一個問題是「<b>誰有資格設定</b>」權利。實際系統常見三種模型：</p>
+          <h3>Discretionary Access Control（自主存取控制）</h3>
+          <p><span class="term">Discretionary Access Control<small>（自主存取控制，DAC）</small></span>由<b>物件的擁有者</b>自行決定誰可以存取，對應存取矩陣的 owner 權。UNIX 的 chmod、Windows 的檔案 ACL 都是 DAC。彈性高，但安全完全取決於使用者自己：擁有者可以（不小心或被騙）把機密檔案開放給所有人，惡意程式以使用者身分執行時也能任意改權限。root 不受 DAC 限制，是單一的超級權力。</p>
+          <h3>Mandatory Access Control（強制存取控制）</h3>
+          <p><span class="term">Mandatory Access Control<small>（強制存取控制，MAC）</small></span>由<b>系統政策</b>決定，使用者（包括物件擁有者，<b>連 root 也不行</b>）不能修改或繞過。做法通常是給主體（process）和物件都貼上 <b>label</b>（例如機密等級：公開、機密、極機密），存取時比較兩邊的標籤，例如「低等級的 process 不能讀高等級的資料、高等級的 process 不能把資料寫到低等級的物件」，藉此控制資訊的流向。政策只能由安全管理者在受控的方式下修改（有些系統甚至要重新開機才生效）。SELinux、macOS／iOS 的 sandbox 機制、Windows 的 integrity level 都屬於 MAC。MAC 通常和 DAC 疊加：兩者都允許才能存取。</p>
+          <h3>Role-Based Access Control（以角色為基礎的存取控制）</h3>
+          <p><span class="term">Role-Based Access Control<small>（以角色為基礎的存取控制，RBAC）</small></span>把 root 的超級權力拆成很多小份。一個 <span class="term">Privilege<small>（特權）</small></span> 是執行某個 system call，或使用該 system call 某個選項（例如以特權開啟檔案）的權利；privilege 指派給 <b>role</b>（角色），使用者被授予角色，需要時才扮演（assume）角色、取得該角色的 privilege。privilege 也可以直接指派給 process，讓它只拿到工作需要的那幾個。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="protection-rbac"></div>
+            <figcaption><b>圖 6</b>：RBAC 在使用者和 privilege 之間加一層角色。Amy 同時有兩個角色，Ken 只能管印表機；沒有人拿到完整的 root。</figcaption>
+          </figure>
+          <p>RBAC 的好處是實現 least privilege：備份管理員只能讀檔案，不能改密碼；就算這個帳號被盜，損害也被限制在角色範圍內。所以 RBAC <b>降低</b>（而不是增加）超級使用者帶來的風險。管理上也方便：人員異動時只要改「誰扮演哪個角色」，不用逐一修改每個物件的權限。Solaris 10 之後的 RBAC 是經典例子。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>模型</th><th>誰決定權限</th><th>擁有者能否改</th><th>典型例子</th></tr></thead>
+              <tbody>
+                <tr><td>DAC</td><td>物件擁有者</td><td>可以</td><td>UNIX rwx、chmod</td></tr>
+                <tr><td>MAC</td><td>系統政策（安全管理者）</td><td>不行，root 也不行</td><td>SELinux、sandbox</td></tr>
+                <tr><td>RBAC</td><td>依角色指派 privilege</td><td>依政策</td><td>Solaris RBAC、sudo 規則</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="real-systems">
+        <h2>實際系統中的保護：Sandbox、Capability 與 App 權限</h2>
+        <div class="panel prose">
+          <p>現代作業系統把上面的觀念組合起來，常見的機制如下：</p>
+          <ul>
+            <li><b>Linux capabilities</b>：把 root 的權力拆成大約 40 個 capability（例如 <code>CAP_NET_BIND_SERVICE</code> 允許綁定 1024 以下的 port、<code>CAP_SYS_TIME</code> 允許改系統時間），程式只拿需要的那幾個，不必整個以 root 執行。名字叫 capability，作用上很像 RBAC 的 privilege。</li>
+            <li><b><span class="term">Sandbox<small>（沙盒）</small></span></b>：替 process 套上一組<b>無法移除</b>的限制，例如不能開網路、只能存取某個目錄。限制要在 process 啟動<b>很早的階段</b>（執行 main() 之前、還沒處理任何不可信輸入時）就套上，之後就算程式被攻破也拿不掉。瀏覽器的每個分頁、手機上的 app 都跑在 sandbox 裡。</li>
+            <li><b>Apple 的 entitlements</b>：寫在 app 程式碼簽章裡的權限宣告（例如「可以使用相機」），OS 只讓 app 做它宣告且被核准的事。持有 entitlement 就代表有權利，屬於 <b>capability-based protection</b>，搭配 System Integrity Protection（連 root 也不能改系統檔案，屬於 MAC）。</li>
+            <li><b>Android</b>：每個 app 一個 UID（domain），再加上安裝或執行時由使用者核准的 permission，以及 SELinux 的 MAC 政策。</li>
+            <li><b>Address space isolation 與 user／kernel 分離</b>：本頁第 3 節的硬體機制，是以上所有軟體保護的地基。</li>
+          </ul>
+          <p>Data at rest 加密、惡意程式偵測這類主題屬於 <a href="security.html">Security（安全）</a>，這裡不展開。</p>
+        </div>
+      </section>
+
+      <section id="language-based">
+        <h2>Language-Based Protection 以語言為基礎的保護</h2>
+        <div class="panel prose">
+          <p>上面的機制都由 kernel 在 system call 或硬體層強制執行，粒度通常是「檔案」「頁」「process」。如果想要更細的保護（例如某個物件的某個方法只有特定類別能呼叫），可以把保護規則寫進<b>程式語言</b>，由 compiler 或執行環境負責檢查，這就是 <span class="term">Language-Based Protection<small>（以語言為基礎的保護）</small></span>。</p>
+          <ul>
+            <li><b>Compiler-based enforcement</b>：程式宣告它需要哪些資源、要怎麼用，compiler 產生檢查碼。優點是宣告清楚、不用改 OS、檢查可以在編譯時就做掉一部分；缺點是安全取決於 compiler 和執行時期函式庫是否正確，不如硬體或 kernel 強制來得可靠。沒有硬體特權模式的機器，就只能靠這種方式（第 3 節）。</li>
+            <li><b>Java 的做法</b>：class loader 載入類別時，依來源（本機或網路、誰簽章）把類別放進不同的 protection domain；型別安全保證程式不能直接操作指標或偽造物件參考。要做敏感操作時用 <b>stack inspection</b>：從呼叫堆疊往回檢查，每個呼叫者所在的 domain 都要有權限，遇到標記了 <code>doPrivileged</code> 的可信程式碼就停止往回查。這樣不受信任的程式碼不能借用可信程式碼的權限去做壞事。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>原則與名詞填空（need-to-know、least privilege、privilege）</td><td>很常考</td><td>看關鍵字：「at any time … currently requires」→ need-to-know；「最少權限」→ least privilege；「執行 system call 或其選項的權利」→ RBAC 的 privilege</td><td><a class="q-link" href="#q-nsysu-115-software-1">例題</a> <a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-os-protection-03">例題</a></td></tr>
+                <tr><td>DAC／MAC／RBAC、sandbox、capability 敘述判斷</td><td>很常考</td><td>先問「誰決定權限」：擁有者 → DAC；系統政策、root 也改不了 → MAC；角色拆分 root → RBAC（降低風險）；持有即授權 → capability</td><td><a class="q-link" href="#q-ntu-115-hardware-4">例題</a> <a class="q-link" href="#q-ncku-112-hardware-1-1">例題</a></td></tr>
+                <tr><td>硬體保護：特權指令、保護環、沒有 dual mode 怎麼辦</td><td>常考</td><td>會影響整個系統或 OS 控制權的指令都是特權指令；沒有硬體模式只能軟體直譯或靠受信任的 compiler</td><td><a class="q-link" href="#q-nycu-113-hardware-1">例題</a> <a class="q-link" href="#q-ncu-112-hardware-20">例題</a> <a class="q-link" href="#q-ncu-113-hardware-11">例題</a></td></tr>
+                <tr><td>記憶體保護與 segmentation fault</td><td>常考</td><td>每個 process 有自己的 page table，MMU 檢查每個位址與保護位元；NULL、野指標、stack overflow、PROT_NONE 的頁都會 segfault</td><td><a class="q-link" href="#q-ncu-112-hardware-2">例題</a> <a class="q-link" href="#q-nycu-113-hardware-3">例題</a> <a class="q-link" href="#q-nycu-114-hardware-1">例題</a> <a class="q-link" href="#q-nycu-114-hardware-2">例題</a></td></tr>
+                <tr><td>domain、存取矩陣與權利操作（switch／setuid、copy、owner、control）</td><td>常考</td><td>列 = domain、欄 = 物件；switch 查 domain 欄；copy 要 *、只在同一欄；owner 改同一欄；control 只能移除同一列；setuid 讓 euid 變成檔案擁有者，可主動降回</td><td><a class="q-link" href="#q-ncku-113-hardware-2">例題</a> <a class="q-link" href="#q-os-protection-04">例題</a> <a class="q-link" href="#q-os-protection-09">例題</a> <a class="q-link" href="#q-os-protection-06">例題</a></td></tr>
+                <tr><td>ACL、capability list、lock-key 比較與撤銷</td><td>常考</td><td>ACL 依欄切、撤銷容易、存取要搜尋；capability 依列切、存取快、撤銷難（reacquisition、back-pointer、indirection、key）；空間只和非空格數有關</td><td><a class="q-link" href="#q-ncku-112-hardware-1-1">例題</a> <a class="q-link" href="#q-os-protection-02">例題</a> <a class="q-link" href="#q-os-protection-05">例題</a> <a class="q-link" href="#q-os-protection-07">例題</a></td></tr>
+                <tr><td>保護環與 need-to-know 的關係</td><td>偶爾</td><td>環是全序，內層擁有外層全部權利，不能讓兩個程序「各看各的」；需要存取矩陣這種一般的模型</td><td><a class="q-link" href="#q-nycu-113-hardware-1">例題</a> <a class="q-link" href="#q-os-protection-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> protection 和 security 是同一件事</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> protection 是控制內部存取的機制；security 還要對付外部攻擊、身分假冒，以 protection 為基礎</span> <a class="q-link" href="#q-ntu-115-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「任何時刻只能存取目前需要的資源」是 least privilege</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 強調「目前、任何時刻」的是 need-to-know；least privilege 講權限給最少</span> <a class="q-link" href="#q-nsysu-115-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MAC 下擁有者可以自由修改自己檔案的權限，root 也能改政策</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 DAC；MAC 由系統政策決定，擁有者和 root 都不能任意更改</span> <a class="q-link" href="#q-ntu-115-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RBAC 讓更多人拿到特權，增加超級使用者的風險</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RBAC 把 root 拆成小份 privilege，只給需要的角色，是降低風險；Apple entitlements 則是 capability</span> <a class="q-link" href="#q-ncku-112-hardware-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 執行 setuid 程式後，euid 一直是檔案擁有者直到程式結束</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 程式可以用 seteuid() 主動降回 ruid、需要時再切回；好的 setuid 程式應盡早放掉特權</span> <a class="q-link" href="#q-ncku-113-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 硬體沒有特權模式，把 OS 放在 ROM 或丟到雲端就能保護</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只能讓使用者程式沒機會直接下特權指令：軟體直譯全部程式，或只跑受信任 compiler 產生、插入檢查的程式</span> <a class="q-link" href="#q-ncu-112-hardware-20">例題</a> <a class="q-link" href="#q-ncu-113-hardware-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Ring 3 執行 HLT、LIDT 只是沒有效果</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 特權指令在 Ring 3 執行會觸發 general protection fault，由 OS 處理（通常終止程式）</span> <a class="q-link" href="#q-nycu-113-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 存取 heap 就會 segfault；mprotect 改成 0 之後還能讀</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> heap 是自己的合法記憶體；segfault 是存取未對映或權限不允許的頁，PROT_NONE 的頁讀了就 segfault</span> <a class="q-link" href="#q-ncu-112-hardware-2">例題</a> <a class="q-link" href="#q-nycu-113-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> paging 的目的是讓實體記憶體變大；user 程式仍可直接用實體位址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> paging 讓每個 process 只對映到自己的 frame，達到隔離；MMU 開啟後 user 程式只看得到虛擬位址</span> <a class="q-link" href="#q-nycu-114-hardware-1">例題</a> <a class="q-link" href="#q-nycu-114-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 存取矩陣的一列是一個物件，所以一列就是 ACL</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 列是 domain、欄是物件；一欄是 ACL，一列是 capability list</span> <a class="q-link" href="#q-os-protection-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 read 就能把 read 複製給別人；control 可以替別的 domain 加權</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要有 read* 才能 copy；control 只能移除另一個 domain 那一列的權利，新增要靠 owner 或 copy</span> <a class="q-link" href="#q-os-protection-04">例題</a> <a class="q-link" href="#q-os-protection-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> capability 的撤銷和 ACL 一樣簡單；indirection 可以只撤銷某幾個 domain</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> capability 散在各 domain，要用 reacquisition、back-pointer、indirection 或 key；indirection 和單一 master key 都不能選擇性撤銷</span> <a class="q-link" href="#q-os-protection-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 保護環越多層，就越能實現 need-to-know</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 環是全序，內層一定看得到外層的所有東西，無法讓兩個程序各看各的</span> <a class="q-link" href="#q-os-protection-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="protection"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=f8d7a286"></script>
+  <script src="../../../assets/js/viz-core.js?v=f8d7a286"></script>
+  <script src="../../../assets/js/viz/operating-systems/protection.js?v=f8d7a286"></script>
+</body>
+</html>

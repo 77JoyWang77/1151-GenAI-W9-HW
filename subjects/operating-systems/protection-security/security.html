@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security 安全 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="CIA 與威脅分類、惡意程式、buffer overflow 與 canary／NX／ASLR、加密、簽章、憑證、密碼與 salt。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=f8d7a286">
+  <script src="../../../assets/js/theme.js?v=f8d7a286"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="protection-security" data-chno="11" data-topic="operating-systems/protection-security/security" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch11 Protection and Security 保護與安全 › Security 安全</nav>
+      <div class="topic-head">
+        <h1>Security 安全<small>攻擊者想做什麼、程式與網路的威脅、buffer overflow 怎麼劫持控制流程，以及密碼學與認證怎麼擋</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch11 Protection and Security</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">buffer overflow</span>
+          <span class="chip">malware</span>
+          <span class="chip">cryptography</span>
+          <span class="chip">digital signature</span>
+          <span class="chip">authentication</span>
+        </div>
+      </div>
+
+      <section id="goals">
+        <h2>安全在保護什麼：目標與威脅分類</h2>
+        <div class="panel prose">
+          <p>前面的章節都假設每個程式「乖乖照規則來」：process 只用自己的記憶體、只透過 system call 進 kernel、只開有權限的檔案。這些機制叫 <span class="term">Protection<small>（保護）</small></span>，處理的是<b>系統內部</b>誰可以存取什麼資源，細節（domain、access matrix、ACL、capability）在 <a href="protection.html">Protection and Access Matrix（保護與存取矩陣）</a>。</p>
+          <p><span class="term">Security<small>（安全）</small></span>要處理的則是<b>有人故意不照規則來</b>：外部的攻擊者、偷偷藏在程式裡的惡意碼、竊聽網路的人。保護機制是安全的基礎，但只有保護不夠：密碼被猜中、程式有漏洞被利用，保護機制會「正確地」把權限交給壞人。一句話分：protection 是<b>機制</b>（怎麼限制存取），security 是<b>目標</b>（在有人惡意攻擊時，資源仍然只被正當使用）。</p>
+          <h3>三個目標：CIA</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>目標</th><th>意思</th><th>被破壞時叫</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Confidentiality<small>（機密性）</small></span></td><td>只有被授權的人能<b>讀</b></td><td>breach of confidentiality：未經授權<b>讀取</b>資料</td><td>偷信用卡號、偷看病歷</td></tr>
+                <tr><td><span class="term">Integrity<small>（完整性）</small></span></td><td>只有被授權的人能<b>改</b>，資料可信</td><td>breach of integrity：未經授權<b>修改</b>資料</td><td>竄改轉帳金額、在程式裡塞惡意碼</td></tr>
+                <tr><td><span class="term">Availability<small>（可用性）</small></span></td><td>合法使用者要用的時候用得到</td><td>breach of availability：未經授權<b>破壞</b>資料或系統</td><td>刪掉網站資料、勒索軟體加密硬碟</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>常見的分類還多兩種：<span class="term">Theft of Service<small>（竊取服務）</small></span>是未經授權<b>使用資源</b>（偷偷拿別人的伺服器挖礦、架站），<span class="term">Denial of Service<small>（阻斷服務，DoS）</small></span>是讓<b>合法使用者</b>無法使用系統。注意 DoS 的目的不是闖進主機或偷資料，只是讓服務癱瘓 <a class="q-link" href="#q-ncu-114-hardware-15">例題</a>。</p>
+          <p>這幾種破壞彼此<b>獨立</b>：偷看資料（破壞機密性）不一定會改到資料（完整性不受影響）；反過來，在不知道內容的情況下也可能把資料改壞 <a class="q-link" href="#q-ncu-115-hardware-17">例題</a>。考題常把「讀」和「改」對調：未經授權<b>讀</b>是 confidentiality，<b>改</b>是 integrity <a class="q-link" href="#q-nsysu-115-software-1">例題</a>。</p>
+          <h3>攻擊的手法</h3>
+          <p>攻擊者（intruder、cracker）要達到上面的目的，常見的手法有：</p>
+          <ul>
+            <li><span class="term">Masquerading<small>（偽裝）</small></span>：假裝成別人（例如偷到密碼後登入），取得原本拿不到的權限。</li>
+            <li><span class="term">Replay Attack<small>（重送攻擊）</small></span>：把錄下來的<b>合法</b>訊息原封不動再送一次，例如重送一次「轉帳 100 元」。訊息本身完全是真的，所以只檢查「內容是不是真的」擋不住它。</li>
+            <li><span class="term">Message Modification<small>（訊息竄改）</small></span>：改掉傳送中的內容。</li>
+            <li><span class="term">Man-in-the-Middle Attack<small>（中間人攻擊，MITM）</small></span>：攻擊者夾在通訊雙方中間，兩邊都以為在直接跟對方講話，他可以偷看也可以竄改。如果是在連線建立後才插進來接手，叫 <span class="term">Session Hijacking<small>（連線劫持）</small></span>。</li>
+            <li><b>Privilege escalation（權限提升）</b>：一般使用者利用漏洞拿到 root 權限，常是前面幾種手法的下一步。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-attack-kinds"></div>
+            <figcaption><b>圖 1</b>：四種常見手法。(a)(b) 攻擊者自己發訊息；(c) 攻擊者夾在 A、B 中間；(d) 灌爆伺服器 S，讓正常使用者 U 用不到。紅色是攻擊者與被影響的地方。</figcaption>
+          </figure>
+          <h3>四個層級：最弱的一環</h3>
+          <p>要讓系統安全，必須同時顧好四個層級，任何一層破了，其他層做得再好也沒用：</p>
+          <ol>
+            <li><b>Physical（實體）</b>：機房、終端機、硬碟要鎖好，偷走硬碟就能直接讀資料。</li>
+            <li><b>Human（人員）</b>：只讓可信任的人使用；也要防 <span class="term">Social Engineering<small>（社交工程）</small></span>，例如 <span class="term">Phishing<small>（網路釣魚）</small></span> 用假的登入頁騙密碼、翻垃圾桶找寫了密碼的紙。</li>
+            <li><b>Operating System（作業系統）</b>：OS 自己要能防止意外或故意的破壞：漏洞、預設密碼、權限設錯、執行不明程式。</li>
+            <li><b>Network（網路）</b>：資料在網路上傳送時可能被攔截、竄改、阻斷。</li>
+          </ol>
+          <p>另一種常見分法把 human 併入每一層，改成 physical、network、operating system、<b>application</b>（應用程式本身的漏洞）四層。不管用哪種分法，重點是：<b>安全取決於最弱的一環</b>。實務上最弱的通常是人。</p>
+        </div>
+      </section>
+
+      <section id="program-threats">
+        <h2>程式威脅：Trojan Horse、Trap Door、Logic Bomb</h2>
+        <div class="panel prose">
+          <p>攻擊者最常見的目標是讓「別人的程式」替他做事，或在系統上留下自己的程式。這類程式統稱 <span class="term">Malware<small>（惡意軟體）</small></span>。考題愛考這幾個名詞的差別，重點是<b>它躲在哪裡、什麼時候發作、會不會自己散播</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名稱</th><th>怎麼運作</th><th>重點</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Trojan Horse<small>（特洛伊木馬）</small></span></td><td>看起來是正常、有用的程式，執行時順便做壞事</td><td>靠使用者自己執行；以<b>執行它的使用者的權限</b>做事。變形：spyware（偷蒐集資料）、ransomware（加密檔案勒索）、假的登入畫面騙密碼</td></tr>
+                <tr><td><span class="term">Trap Door<small>（暗門，又叫 back door）</small></span></td><td>設計者在程式裡故意留的祕密入口，例如輸入特定帳號就跳過驗證</td><td>可以藏在 compiler 裡：編譯出來的每個程式都帶暗門，看原始碼也找不到</td></tr>
+                <tr><td><span class="term">Logic Bomb<small>（邏輯炸彈）</small></span></td><td>平常不動作，<b>特定條件成立</b>才發作</td><td>條件例如某個日期、某個員工的帳號從薪資名單消失；平常完全正常，很難事先發現</td></tr>
+                <tr><td>Stack／Buffer Overflow</td><td>利用程式沒檢查長度的漏洞，讓程式執行攻擊者的碼</td><td>不需要使用者配合，是最常見的入侵方式，下一節詳細講</td></tr>
+                <tr><td>Virus、Worm</td><td>會自我複製、散播</td><td>virus 要寄生在別的程式上，worm 自己就是獨立的程式（後面專門一節）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Logic bomb 是名詞解釋題的常客：寫出「平常潛伏、<b>條件成立才觸發</b>」這個關鍵 <a class="q-link" href="#q-nsysu-112-software-9">例題</a>。</p>
+          <p>Trojan horse 的危險在於權限：它以<b>執行者</b>的身分執行，如果執行者是系統管理員，木馬就有管理員權限。這也是 <span class="term">Principle of Least Privilege<small>（最小權限原則）</small></span>的理由：平常用一般帳號，只在必要時才提升權限，被騙執行木馬時損害也比較小。另一個老例子是把惡意程式取名為 <code>ls</code> 放在目前目錄，如果使用者的搜尋路徑 PATH 把「目前目錄」放在系統目錄前面，打 <code>ls</code> 執行到的就是木馬。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 木馬<b>偽裝</b>成好程式、暗門是<b>後門</b>入口、邏輯炸彈<b>等條件</b>、病毒<b>寄生</b>、蠕蟲<b>自己跑</b>。</p></div>
+        </div>
+      </section>
+
+      <section id="buffer-overflow">
+        <h2>Stack 與 Buffer Overflow 緩衝區溢位</h2>
+        <div class="panel prose">
+          <h3>呼叫函式時 stack 上放了什麼</h3>
+          <p>C 程式呼叫函式時，會在 stack 上建立一個 <span class="term">Stack Frame<small>（堆疊框，又叫 activation record）</small></span>。以 32 位元 x86 的慣例為例（64 位元前幾個參數改用暫存器傳，但 return address、saved frame pointer、區域變數的相對位置一樣），呼叫 <code>vulnerable(str)</code> 時從<b>高位址往低位址</b>依序放：</p>
+          <ol>
+            <li><b>參數</b>：這裡是指標 <code>str</code>。</li>
+            <li><b>Return address</b>：call 指令把「呼叫完要回到哪裡」push 上去。</li>
+            <li><b>Saved frame pointer</b>：呼叫者的 frame pointer（ebp），return 前要還原，呼叫者才能繼續用它找自己的區域變數。</li>
+            <li><b>區域變數</b>：例如 <code>char buffer[8]</code>。</li>
+          </ol>
+          <p>行程記憶體的整體配置（text、data、heap、stack）見 <a href="../processes/process-concept.html#what-is-process">程式與行程：記憶體裡長什麼樣</a>；函式呼叫的指令層細節在 Procedure Calls and the Stack 程序呼叫與堆疊（籌備中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pushFrame()（用陣列模擬 stack frame）</summary>
+            <div class="code-block">
+              <div class="code-head">pushFrame()：模擬呼叫 vulnerable(str) 時的 stack frame</div>
+              <pre class="code">/* 呼叫 vulnerable(str) 時的 stack frame（低位址 → 高位址）：
+   buffer[8] | canary（有開保護才有） | saved fp | return address | 參數 str */
+void pushFrame(Frame *f, int useCanary) {
+  int off = BUF_SIZE;
+  memset(f-&gt;mem, 0xCC, sizeof f-&gt;mem);       /* buffer 裡原本是殘留的垃圾值 */
+  f-&gt;useCanary = useCanary;
+  f-&gt;canaryOff = -1;
+  if (useCanary) { f-&gt;canaryOff = off; putWord(f-&gt;mem + off, CANARY); off += 4; }
+  f-&gt;fpOff = off;  putWord(f-&gt;mem + off, SAVED_FP); off += 4;
+  f-&gt;retOff = off; putWord(f-&gt;mem + off, RET_ADDR); off += 4;
+  f-&gt;argOff = off; putWord(f-&gt;mem + off, ARG_PTR);  off += 4;
+  f-&gt;top = off;
+}</pre>
+            </div>
+          </details>
+          <h3>溢位是怎麼發生的</h3>
+          <p>關鍵在方向：stack 往低位址長，但<b>陣列是從低位址往高位址存</b>。<code>buffer[0]</code> 在最低的位址，<code>buffer[7]</code> 往上一格，再往上就是 saved fp、return address。<code>strcpy(buffer, str)</code> 會一直複製到 <code>'\0'</code> 為止，<b>完全不管 buffer 只有 8 byte</b>：str 有 16 個字元，就寫 17 個 byte，多出來的 9 個 byte 往上蓋掉 saved fp、return address，最後的 <code>'\0'</code> 落在參數上。<code>gets()</code>、<code>sprintf()</code>、<code>scanf("%s")</code> 都有同樣的問題。</p>
+          <details class="code-fold">
+            <summary>看程式碼：copyUnsafe()（模擬 strcpy）</summary>
+            <div class="code-block">
+              <div class="code-head">copyUnsafe()：一直複製到 '\0'，不檢查長度</div>
+              <pre class="code">/* strcpy(buffer, str)：一直複製到 '\0'（含），完全不看 buffer 有多大 */
+int copyUnsafe(Frame *f, const char *str) {
+  int i = 0;
+  for (;;) {
+    if (i &gt;= f-&gt;top) return -1;              /* 超出模擬範圍（真的程式會繼續往上蓋） */
+    f-&gt;mem[i] = (unsigned char)str[i];       /* 第 i 個 byte 寫到 buffer 起點 + i */
+    if (str[i] == '\0') return i + 1;        /* 連 '\0' 共寫了 i + 1 個 byte */
+    i++;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>函式 return 時，CPU 從 stack 取出 return address 跳過去。如果它已經被改成攻擊者指定的值，程式就<b>跳到攻擊者想去的地方</b>：</p>
+          <ul>
+            <li><span class="term">Code Injection<small>（程式碼注入）</small></span>：攻擊者在字串裡放一段機器碼（叫 <b>shellcode</b>，通常是開一個 shell），再把 return address 改成指向 buffer 裡的那段碼。程式如果以 root 執行，攻擊者就拿到 root shell <a class="q-link" href="#q-ntu-112-hardware-13">例題</a>。</li>
+            <li><b>Return-to-libc</b>：不塞自己的碼，直接把 return address 改成函式庫裡現成的函式（例如 <code>system("/bin/sh")</code>）。</li>
+            <li>位址不合法時，程式 <b>segmentation fault</b> 當掉，這本身也是一種 DoS。</li>
+          </ul>
+          <p>只差 1 byte 也會出事：8 個字元的字串連 <code>'\0'</code> 要 9 byte，最後的 <code>'\0'</code> 蓋掉 saved fp 的最低位元組。這種 <b>off-by-one</b> 錯誤不會立刻當掉，而是讓呼叫者之後用錯 frame pointer。</p>
+          <p>stack 被破壞時，被影響的是 stack 上的東西：<b>區域變數、參數、saved fp、return address</b>（進而影響控制流程）；程式碼放在 text segment，通常是唯讀、也不在 stack 上，<b>最不可能被改到</b> <a class="q-link" href="#q-nycu-113-hardware-21-22">例題</a>。至於什麼輸入會出事，看的是<b>長度</b>，不是內容：空白、不可列印字元只要總長度沒超過 buffer 都沒事，一長串電話號碼就會溢位。</p>
+          <p>這種漏洞不只出現在讀命令列參數的程式。網路服務解析封包時如果信任封包裡寫的長度、或用 strcpy 複製欄位，攻擊者送一個特製的封包就能遠端入侵；1988 年的 Morris worm 就是用超長字串打 finger daemon 的 buffer overflow <a class="q-link" href="#q-ncu-114-hardware-15">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-stack-compare"></div>
+            <figcaption><b>圖 2</b>：同一個 8 byte 的 buffer。(a) "hello" 只用到 buffer；(b) 16 個 A 蓋掉 saved fp 與 return address（0x41 是 'A'）；(c) 有 canary 時，寫出界一定先經過 canary，return 前檢查就會發現。</figcaption>
+          </figure>
+        </div>
+        <div class="viz" data-viz="sec-overflow"></div>
+      </section>
+
+      <section id="overflow-defense">
+        <h2>防禦：檢查長度、Canary、NX 與 ASLR</h2>
+        <div class="panel prose">
+          <p>防 buffer overflow 有好幾層，各自擋住攻擊的不同步驟，實務上會一起用：</p>
+          <h3>1. 從原始碼解決：檢查長度</h3>
+          <p>根本的解法是不要寫出溢位：用 <code>fgets(buf, sizeof buf, stdin)</code>、<code>snprintf</code>、<code>strncpy</code>（注意它不一定補 <code>'\0'</code>）這類有長度限制的函式，或改用會自動檢查陣列邊界的語言。上面的動畫切到「限制長度」，多出來的字元會被截掉，stack 永遠不會被蓋到。</p>
+          <details class="code-fold">
+            <summary>看程式碼：copyBounded() / returnFrom()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="限制長度"><div class="code-head">copyBounded()：最多寫 BUF_SIZE − 1 個字元</div>
+              <pre class="code">/* 有長度檢查的版本：最多寫 BUF_SIZE − 1 個字元，最後一定補 '\0'（像 snprintf） */
+int copyBounded(Frame *f, const char *str) {
+  int i = 0;
+  while (i &lt; BUF_SIZE - 1 &amp;&amp; str[i] != '\0') {
+    f-&gt;mem[i] = (unsigned char)str[i];
+    i++;
+  }
+  f-&gt;mem[i] = '\0';                          /* 超過的部分直接截掉 */
+  return i + 1;
+}</pre>
+</div>
+              <div class="code-block" data-tab="檢查 canary"><div class="code-head">returnFrom()：return 前先檢查 canary</div>
+              <pre class="code">/* epilogue：return 前先檢查 canary，再取出 return address 跳回去 */
+int returnFrom(const Frame *f, unsigned *jumpTo) {
+  if (f-&gt;useCanary &amp;&amp; getWord(f-&gt;mem + f-&gt;canaryOff) != CANARY)
+    return SMASHED;                          /* __stack_chk_fail：直接終止程式 */
+  *jumpTo = getWord(f-&gt;mem + f-&gt;retOff);
+  if (*jumpTo != RET_ADDR) return HIJACKED;  /* 跳到攻擊者寫進去的位址 */
+  if (getWord(f-&gt;mem + f-&gt;fpOff) != SAVED_FP) return FP_BROKEN;  /* 回得去，但呼叫者的 frame 壞了 */
+  return RET_OK;
+}</pre>
+</div>
+            </div>
+          </details>
+          <h3>2. Stack Canary：偵測</h3>
+          <p>編譯器在 buffer 和 saved fp 之間放一個隨機值，叫 <span class="term">Stack Canary<small>（金絲雀值，又叫 stack guard）</small></span>（名字來自礦工帶金絲雀下礦坑，金絲雀先倒下就代表有毒氣）。因為字串只能從 buffer 連續往上寫，要蓋到 return address <b>一定會先蓋過 canary</b>。函式 return 前比對 canary，不一樣就呼叫 <code>__stack_chk_fail</code> 直接終止程式，根本不會用到被改過的 return address。</p>
+          <ul>
+            <li>canary 每次執行都隨機產生，攻擊者猜不到；實作上常讓它的最低位元組是 0x00，strcpy 遇到 0x00 就停，想把 canary 原值抄回去也抄不完整。</li>
+            <li>canary 只能<b>事後偵測</b>，不能阻止寫入，偵測到的結果是程式被終止（變成 DoS，但不會被入侵）。</li>
+            <li>它保護的是 return address 與 saved fp；同一個 frame 裡、位於 buffer 上方的其他區域變數仍可能被改（編譯器會把陣列排到其他變數上方來減少這種情況）。</li>
+          </ul>
+          <h3>3. NX：讓資料區不能執行</h3>
+          <p>Code injection 要 CPU 去執行 stack 上的 shellcode。<span class="term">NX bit<small>（No-eXecute，Windows 叫 DEP）</small></span>在 page table 的每一頁加一個「不可執行」位元：stack、heap 這些可寫的頁標成不可執行，CPU 去那裡抓指令就觸發例外。原則叫 <b>W^X</b>：一頁可以寫或可以執行，不能兩者都可以。頁的權限位元怎麼放在 page table entry 裡，見 <a href="../main-memory/paging.html#protection-sharing">保護與共享</a>。</p>
+          <p>Linux 的 <code>/proc/&lt;pid&gt;/maps</code> 可以直接看到每一段的權限：程式碼段是 <code>r-xp</code>（可讀、可執行），<code>[heap]</code>、<code>[stack]</code>、malloc 用的匿名對映都是 <code>rw-p</code>，<b>沒有 x</b>，所以把 shellcode 放在 malloc 出來的 buffer 也不能執行 <a class="q-link" href="#q-nycu-114-hardware-7">例題</a>。NX 擋不住 return-to-libc：攻擊者跳去執行的是函式庫裡本來就可以執行的程式碼。</p>
+          <h3>4. ASLR：讓位址猜不到</h3>
+          <p><span class="term">Address Space Layout Randomization<small>（位址空間配置隨機化，ASLR）</small></span>讓 stack、heap、共享函式庫（編成 PIE 的話連程式本身）的起始位址每次執行都不同。攻擊者要把 return address 改成「shellcode 的位址」或「system() 的位址」，但事先不知道這些位址在哪，猜錯程式就當掉。ASLR 的強度看隨機的位元數：只有少數位元時可以暴力嘗試，64 位元系統的位址空間大，隨機範圍也大得多。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-nx-aslr"></div>
+            <figcaption><b>圖 3</b>：同一個程式執行兩次。綠色的程式碼段可執行；紅色的可寫區域都不能執行（NX）。開了 ASLR，stack、heap、libc 的起始位址每次都不一樣。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>防禦</th><th>擋住哪一步</th><th>擋不住</th></tr></thead>
+              <tbody>
+                <tr><td>檢查長度</td><td>溢位本身</td><td>程式設計師漏寫的地方</td></tr>
+                <tr><td>Canary</td><td>用被改的 return address（偵測後終止）</td><td>蓋其他區域變數、heap overflow、能先洩漏 canary 值的攻擊</td></tr>
+                <tr><td>NX</td><td>執行 stack／heap 上注入的碼</td><td>return-to-libc 這類重用現成程式碼的攻擊</td></tr>
+                <tr><td>ASLR</td><td>猜出要跳去的位址</td><td>先洩漏位址再攻擊、隨機位元太少可暴力猜</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="virus-worm">
+        <h2>Virus 與 Worm</h2>
+        <div class="panel prose">
+          <p>兩者都會自我複製，差別在<b>需不需要宿主</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Virus<small>（病毒）</small></span></th><th><span class="term">Worm<small>（蠕蟲）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>形式</td><td>一段寄生在別的程式、文件或開機磁區裡的碼</td><td>一個<b>獨立</b>的程式（process）</td></tr>
+                <tr><td>怎麼散播</td><td>宿主被執行或開啟時感染其他檔案；要靠使用者複製、傳送被感染的檔案</td><td>利用網路服務的漏洞，<b>自己</b>連到別台機器複製過去，不需要使用者動作</td></tr>
+                <tr><td>危害</td><td>破壞或竄改檔案、當成木馬的載體</td><td>用 <b>spawn</b> 機制不斷複製自己，耗盡 CPU、記憶體與網路頻寬</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Worm「用 spawn 機制複製自己」是標準說法 <a class="q-link" href="#q-ncu-114-hardware-15">例題</a>。經典例子 Morris worm（1988）由兩部分組成：一個小的 <b>grappling hook</b>（抓鉤程式，又叫 bootstrap）先透過 rsh 的信任關係、finger daemon 的 buffer overflow、sendmail 的 debug 模式進入對方主機，再把主程式抓過去執行。它原本只想偷偷散播，但程式錯誤讓它在同一台機器上重複複製，讓幾千台主機癱瘓。</p>
+          <h3>病毒的種類</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>種類</th><th>特點</th></tr></thead>
+              <tbody>
+                <tr><td>File（寄生型）</td><td>把自己接到執行檔上，執行時先跑病毒碼再跑原程式</td></tr>
+                <tr><td>Boot（開機磁區）</td><td>感染開機磁區，比 OS 還早執行；不出現在檔案系統裡</td></tr>
+                <tr><td>Macro（巨集）</td><td>用文件的巨集語言寫（例如 Office 文件），打開文件就執行</td></tr>
+                <tr><td>Source code</td><td>找原始碼檔案，把自己插進去，重新編譯後散播</td></tr>
+                <tr><td>Polymorphic（多型）</td><td>每次感染都改變自己的樣子，讓<b>特徵碼比對</b>（signature）抓不到</td></tr>
+                <tr><td>Encrypted（加密）</td><td>本體加密，只留一小段解密碼，防止被分析</td></tr>
+                <tr><td><span class="term">Stealth Virus<small>（隱形病毒）</small></span></td><td><b>修改系統中可能被用來偵測它的部分</b>，例如改掉 read 系統呼叫，讓掃毒程式讀到的是沒中毒的內容</td></tr>
+                <tr><td>Tunneling（穿隧）</td><td>把自己裝在 interrupt handler、device driver 這種低層的位置，繞過掃毒程式</td></tr>
+                <tr><td>Multipartite（多重）</td><td>同時感染開機磁區、記憶體、檔案等多個地方</td></tr>
+                <tr><td>Armored（裝甲）</td><td>用混淆、壓縮讓自己難以被反組譯分析</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>填空題會直接給描述問名稱，例如「藉由修改可用來偵測它的系統部分來躲避偵測」是 stealth <a class="q-link" href="#q-nsysu-113-software-8">例題</a>。</p>
+          <p>防毒軟體的基本做法是 <b>signature-based</b>：比對已知病毒的特徵碼，所以多型病毒要靠行為分析或在 sandbox 裡先執行看看。最好的預防仍然是只安裝可信來源的軟體、不開不明附件。</p>
+        </div>
+      </section>
+
+      <section id="network-threats">
+        <h2>系統與網路威脅：Port Scan、DoS、MITM、Replay</h2>
+        <div class="panel prose">
+          <p>程式威脅利用的是程式的漏洞；系統與網路威脅利用的是<b>服務與網路連線</b>，攻擊者常常根本不需要帳號。系統開的服務越多、預設越寬鬆，可攻擊的面（attack surface）就越大，所以現代 OS 傾向 <b>secure by default</b>：服務預設關閉，需要才開。</p>
+          <h3>Port Scanning：先摸清楚</h3>
+          <p><span class="term">Port Scanning<small>（埠掃描）</small></span>是對目標主機的一連串 port 嘗試建立連線，看哪些 port 有服務在聽、跑的是什麼版本，再找這個版本已知的漏洞。nmap 是常見的工具。掃描本身不是攻擊，但通常是攻擊的第一步；攻擊者常透過已經入侵的其他主機（zombie）來掃，隱藏自己的身分。類似的資訊蒐集還有用 <code>nslookup</code>、<code>dig</code> 查 DNS，得到網域名稱和 IP 位址的對應 <a class="q-link" href="#q-ncu-113-hardware-20">例題</a>。</p>
+          <h3>Denial of Service</h3>
+          <p>DoS 的目標是讓服務無法使用，常見做法：</p>
+          <ul>
+            <li><b>耗盡資源</b>：例如 <b>SYN flood</b> 送大量 TCP 連線請求卻不完成三向交握，讓伺服器的半開連線表塞滿；或在系統裡不斷遞迴呼叫 <code>fork()</code>（<b>fork bomb</b>），process 表與記憶體被吃光，其他人什麼都不能做 <a class="q-link" href="#q-ntu-112-hardware-13">例題</a>。fork 本身的行為見 <a href="../processes/process-concept.html#process-creation">建立行程：fork、exec、wait</a>。</li>
+            <li><b>破壞設施</b>：例如利用漏洞讓服務當掉。</li>
+            <li><span class="term">Distributed Denial of Service<small>（分散式阻斷服務，DDoS）</small></span>：從成千上萬台被控制的主機（botnet）同時發動，流量看起來來自各地的「正常」使用者，很難只靠封鎖來源擋掉。</li>
+          </ul>
+          <p>DoS 和 MITM 是不同類的攻擊：DoS 讓服務<b>用不了</b>，MITM 是<b>夾在中間</b>偷看或竄改，DoS 不是 MITM 的一種 <a class="q-link" href="#q-ncu-113-hardware-20">例題</a>。DoS 通常比入侵更難防，因為攻擊流量和正常流量很難區分。</p>
+          <h3>竊聽、偽造與重送</h3>
+          <ul>
+            <li><b>Sniffing（竊聽）</b>：在網路上攔截封包看內容。加密可以防內容外洩，但<b>封包的來源、目的位址、大小、時間</b>仍看得到，攻擊者可以做 <b>traffic analysis</b>（流量分析：誰和誰在什麼時候通訊、量有多大）。傳輸層加密（TLS）擋得住偷看內容，擋不住流量分析 <a class="q-link" href="#q-ncu-115-hardware-17">例題</a>。</li>
+            <li><b>Spoofing（偽造）</b>：偽造來源 IP、MAC 位址或 DNS 回應，冒充成別台主機。</li>
+            <li><b>Replay</b>：把錄下的合法訊息重送。防法是讓每則訊息都「只能用一次」：加上 <b>nonce</b>（隨機數）、<b>序號</b>或<b>時間戳</b>，再用 MAC 或簽章把它和內容綁在一起，收方發現重複就丟掉。</li>
+            <li><b>MITM</b>：網路上最典型的場景是攻擊者在雙方交換公鑰時，把公鑰換成自己的（後面講憑證時詳細說）。</li>
+          </ul>
+          <h3>Side-Channel Attack</h3>
+          <p><span class="term">Side-Channel Attack<small>（旁通道攻擊）</small></span>不攻擊演算法的數學，而是觀察<b>實作時洩漏的物理資訊</b>：執行時間（比對密碼時第一個字錯就提早結束，量時間就能一個字一個字猜）、耗電、電磁波、cache 的命中情形。演算法在數學上再安全，實作洩漏了資訊照樣被破解 <a class="q-link" href="#q-ncu-115-hardware-17">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="isolation">
+        <h2>OS 本身的防線：隔離、Sandbox 與 TEE</h2>
+        <div class="panel prose">
+          <p>作業系統提供的很多機制，本身就是安全的基礎：</p>
+          <ul>
+            <li><b>User／kernel mode 分離</b>：使用者程式不能直接執行 I/O 指令、改 page table，只能透過 system call 請 kernel 做，kernel 先檢查權限（見 <a href="../overview/os-basics.html#dual-mode">雙重模式與 Mode Bit</a>）。</li>
+            <li><b>位址空間隔離</b>：每個 process 有自己的 page table，摸不到別人的記憶體（見 <a href="../overview/os-basics.html#hw-protection">三種硬體保護</a>）。</li>
+            <li><b>存取控制</b>：檔案權限、ACL。<span class="term">Discretionary Access Control<small>（自主存取控制，DAC）</small></span>讓擁有者自己決定權限（UNIX 的 rwx）；<span class="term">Mandatory Access Control<small>（強制存取控制）</small></span>由系統政策決定，連擁有者也不能任意更改（SELinux）。這部分詳見 <a href="protection.html">Protection and Access Matrix（保護與存取矩陣）</a>。</li>
+            <li><b>Data at rest 加密</b>：把磁碟上的資料加密（全磁碟加密、加密檔案系統），硬碟被偷或被拆下來直接讀也看不到內容。</li>
+          </ul>
+          <p>這幾項常一起出成多選題 <a class="q-link" href="#q-ntu-115-hardware-4">例題</a>。</p>
+          <h3>Sandbox：把不信任的程式關起來</h3>
+          <p><span class="term">Sandbox<small>（沙箱）</small></span>讓不信任的程式在一個<b>受控制、權限受限的環境</b>裡執行：只能碰指定的檔案、不能隨便開網路連線、不能呼叫危險的 system call。早期 Java applet 跑在 JVM 裡就是經典例子；瀏覽器的分頁、手機 App 也各自跑在沙箱裡。重點是「受控制的環境」，虛擬機是一種實現方式，但不必真的模擬一整個 OS，也不需要另外一台電腦或 CPU <a class="q-link" href="#q-ccu-113-hardware-1-12">例題</a>。</p>
+          <p>沙箱的限制要在 process <b>一開始</b>、執行 <code>main()</code> 之前就套上，而且套上之後程式自己移除不了；如果等程式跑起來才加，在那之前的程式碼仍有完整權限。虛擬機與 container 的隔離方式見 <a href="../overview/os-structures.html#virtual-machines">Virtual Machine 與 Hypervisor</a>、<a href="../overview/os-structures.html#containers">Container</a>。</p>
+          <h3>TEE：連 OS 都不信任</h3>
+          <p>前面的機制都假設 kernel 是可信任的。如果 kernel 本身被入侵呢？<span class="term">Trusted Execution Environment<small>（可信執行環境，TEE）</small></span>由硬體隔出一塊區域，連 OS 和 hypervisor 都看不到裡面的內容。Intel SGX 的 TEE 叫 <b>enclave</b>，跑在 user mode，code 和 data 在記憶體裡是加密的：</p>
+          <ul>
+            <li>enclave 只能跑 user-level 的程式，不能執行特權指令，<b>不能把整個 OS kernel 放進去</b>。</li>
+            <li>載入 enclave 需要不可信的 OS 幫忙，所以 SGX 提供 <b>remote attestation（遠端證明）</b>：讓遠端確認 enclave 裡載入的確實是預期的程式碼。</li>
+            <li>enclave 的 page table 仍由 OS 管：惡意的 kernel 雖然讀不到內容，卻可以改 page table、故意觸發 page fault 觀察存取模式，影響 enclave 的執行（一種 side channel）。</li>
+            <li>要把秘密存到磁碟時用 <b>sealing</b>：用 CPU 內建、和 enclave 身分綁定的金鑰加密，只有同一個 enclave 才解得開。</li>
+            <li>TEE 保護的是機密性與完整性，<b>不保證程式不會當掉</b>，OS 隨時可以不排程它（availability 不在保護範圍）。</li>
+          </ul>
+          <p>這題考的就是 TEE 能保證什麼、不能保證什麼 <a class="q-link" href="#q-ntu-111-hardware-16">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="crypto">
+        <h2>加密：對稱式與非對稱式</h2>
+        <div class="panel prose">
+          <p>網路上的訊息會經過很多不受控制的機器，OS 的保護機制管不到。這時唯一的工具是 <span class="term">Cryptography<small>（密碼學）</small></span>：讓<b>沒有 key 的人</b>拿到資料也看不懂、改了也會被發現。加密演算法本身是公開的，安全性全部靠 key 的保密。</p>
+          <p>一個加密系統包含：明文 M、密文 C、加密函數 E(k, M) = C、解密函數 D(k, C) = M。要求是<b>有 key 時很容易算，沒 key 時算不出來</b>。</p>
+          <h3>對稱式加密</h3>
+          <p><span class="term">Symmetric Encryption<small>（對稱式加密）</small></span>加密和解密用<b>同一把 key</b>（或可以互相輕易推出），所以 key 必須保密，且通訊雙方要事先安全地拿到這把 key。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>類型</th><th>區塊大小</th><th>金鑰長度</th><th>備註</th></tr></thead>
+              <tbody>
+                <tr><td>DES</td><td>block cipher</td><td>64 bit</td><td>56 bit</td><td>金鑰太短，已可暴力破解，不再安全</td></tr>
+                <tr><td>Triple DES</td><td>block cipher</td><td>64 bit</td><td>2 或 3 把 DES key</td><td>做三次 DES（加密－解密－加密），比 DES 安全但慢</td></tr>
+                <tr><td>AES（Rijndael）</td><td>block cipher</td><td>128 bit</td><td><b>128、192、256 bit</b></td><td>目前的標準，取代 DES</td></tr>
+                <tr><td>RC4</td><td>stream cipher</td><td>逐 byte</td><td>可變</td><td>產生一串偽隨機的 keystream 和明文 XOR；已發現弱點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>AES 的金鑰長度是填空題的考點：128、<b>192</b>、256 bit，區塊固定 128 bit <a class="q-link" href="#q-nsysu-113-software-8">例題</a>。</p>
+          <p><b>Block cipher</b> 一次處理一個固定大小的區塊，資料比較長時要搭配工作模式（例如 CBC 把前一塊的密文先 XOR 進下一塊，讓相同的明文區塊不會產生相同的密文）；<b>stream cipher</b> 逐 byte 或逐 bit 加密，適合即時的資料流。</p>
+          <h3>非對稱式加密</h3>
+          <p>對稱式的麻煩是 <b>key distribution（金鑰分配）</b>：n 個人兩兩之間都要一把不同的 key，共要 n(n − 1)/2 把，而且每一把都要事先用安全的管道交換。<span class="term">Asymmetric Encryption<small>（非對稱式加密，公開金鑰加密）</small></span>讓每個人有一對 key：<b>公鑰</b>公開給所有人，<b>私鑰</b>只有自己知道。用公鑰加密的東西只有對應的私鑰能解，所以要送秘密給 Bob，直接拿 Bob 的公鑰加密就好，n 個人只需要 n 對 key。</p>
+          <p>最常見的是 <span class="term">RSA<small>（RSA 公開金鑰演算法）</small></span>：</p>
+          <ol>
+            <li>選兩個大質數 p、q，n = pq，φ(n) = (p − 1)(q − 1)。</li>
+            <li>選 e 和 φ(n) 互質，算 d = e<sup>−1</sup> mod φ(n)。<b>公鑰 (n, e)，私鑰 d</b>。</li>
+            <li>加密 C = M<sup>e</sup> mod n，解密 M = C<sup>d</sup> mod n（M 要小於 n）。</li>
+          </ol>
+          <p>例如 p = 7、q = 13：n = 91、φ(n) = 72，取 e = 5，d = 29（5 × 29 = 145 = 2 × 72 + 1）。M = 42 加密成 42<sup>5</sup> mod 91 = 35，解密 35<sup>29</sup> mod 91 = 42。安全性建立在「<b>從 n 分解出 p、q 很難</b>」：知道 p、q 就能算 φ(n) 和 d。實際使用的 n 是 2048 bit 以上。</p>
+          <p>為什麼解得回來（Euler 定理）、d 怎麼用擴展歐幾里得求、大次方怎麼用平方乘法算，在 <a href="../../discrete-math/number-theory/modular-arithmetic.html#rsa">RSA：同餘的應用</a> 已經推導過，這裡只用結論。</p>
+          <details class="code-fold">
+            <summary>看程式碼：RSA 產生金鑰與加解密</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="產生金鑰"><div class="code-head">rsaKeygen()：n = pq、d = e⁻¹ mod φ(n)</div>
+              <pre class="code">typedef struct { long n, e; } PublicKey;     /* 公開給所有人 */
+typedef struct { long n, d; } PrivateKey;    /* 只有本人知道 */
+
+/* 產生金鑰：n = pq、phi = (p−1)(q−1)、d = e^(−1) mod phi */
+int rsaKeygen(long p, long q, long e, PublicKey *pub, PrivateKey *priv) {
+  long n = p * q, phi = (p - 1) * (q - 1);
+  long d = modInverse(e, phi);
+  if (d &lt; 0) return 0;
+  pub-&gt;n = n;  pub-&gt;e = e;
+  priv-&gt;n = n; priv-&gt;d = d;
+  return 1;
+}</pre>
+</div>
+              <div class="code-block" data-tab="加密／解密"><div class="code-head">rsaEncrypt() / rsaDecrypt()</div>
+              <pre class="code">/* 保密：用「收件人」的公鑰加密，只有收件人的私鑰解得開 */
+long rsaEncrypt(long m, PublicKey pub)   { return modPow(m, pub.e, pub.n); }
+long rsaDecrypt(long c, PrivateKey priv) { return modPow(c, priv.d, priv.n); }</pre>
+</div>
+              <div class="code-block" data-tab="modPow／modInverse"><div class="code-head">modPow()：平方乘法；modInverse()：擴展歐幾里得</div>
+              <pre class="code">/* 平方乘法：算 b^e mod m（詳細推導見離散數學的同餘頁） */
+long modPow(long b, long e, long m) {
+  long r = 1;
+  b %= m;
+  while (e &gt; 0) {
+    if (e &amp; 1) r = r * b % m;                /* 這個 bit 是 1：乘進答案 */
+    b = b * b % m;                           /* 底數平方 */
+    e &gt;&gt;= 1;
+  }
+  return r;
+}
+
+/* 擴展歐幾里得求 e 在 mod phi 下的反元素；不互質時回傳 -1 */
+long modInverse(long e, long phi) {
+  long r0 = phi, r1 = e % phi, t0 = 0, t1 = 1;
+  while (r1 != 0) {
+    long q = r0 / r1, tmp;
+    tmp = r0 - q * r1; r0 = r1; r1 = tmp;
+    tmp = t0 - q * t1; t0 = t1; t1 = tmp;
+  }
+  if (r0 != 1) return -1;                    /* gcd(e, phi) ≠ 1，e 不能用 */
+  return (t0 % phi + phi) % phi;
+}</pre>
+</div>
+            </div>
+          </details>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-sym-asym"></div>
+            <figcaption><b>圖 4</b>：(a) 對稱式加解密用同一把 K，K 要事先祕密分享；(b) 非對稱式用 Bob 的公鑰加密、Bob 的私鑰解密，公鑰可以公開。</figcaption>
+          </figure>
+          <h3>實務上兩種一起用</h3>
+          <p>非對稱式的運算（大數的模冪）比對稱式慢上百到上千倍，不適合加密大量資料。所以實務上是 <b>hybrid（混合）</b>：用非對稱式安全地交換一把隨機產生的 <b>session key</b>，之後的資料都用這把 key 做對稱式加密（例如 AES）。TLS 就是這樣做的。</p>
+        </div>
+      </section>
+
+      <section id="signature">
+        <h2>Hash、MAC 與數位簽章</h2>
+        <div class="panel prose">
+          <p>加密解決的是「別人看不到」。另一個問題是 <b>authentication（認證）</b>：訊息真的是對方送的嗎？中途有沒有被改？這需要另一組工具。</p>
+          <h3>Hash：固定長度的摘要</h3>
+          <p><span class="term">Cryptographic Hash Function<small>（密碼學雜湊函數）</small></span> H(M) 把任意長度的訊息算成固定長度的摘要（message digest），例如 SHA-256 輸出 256 bit。要求：<b>單向</b>（從 H(M) 推不回 M）、<b>抗碰撞</b>（找不到 M ≠ M′ 但 H(M) = H(M′)）。MD5、SHA-1 已被找到碰撞，不再安全。它和雜湊表用的雜湊函數有什麼不同，見 <a href="../../data-structures/hashing/hash-functions.html#comparison">方法比較與密碼學雜湊</a>。</p>
+          <p>單靠 hash 只能檢查<b>意外的損壞</b>（下載的檔案和網站公布的 SHA-256 一樣嗎），擋不住攻擊者：他改掉 M 之後，自己重算一個 H 就好，因為任何人都算得出來。</p>
+          <h3>MAC：用共享 key 認證</h3>
+          <p><span class="term">Message Authentication Code<small>（訊息認證碼，MAC）</small></span>是 F(K, M)：用雙方共享的秘密 key K 和訊息一起算（常見的做法是 HMAC，把 K 和 M 混在一起算兩次 hash）。寄件人送出 (M, MAC)，收件人用自己的 K 重算一次比對：</p>
+          <ul>
+            <li><b>能確認內容沒被改</b>：M 改了，重算的 MAC 就對不上，而攻擊者沒有 K，算不出新的正確 MAC。</li>
+            <li><b>能確認來自持有 K 的對方</b>：只有握有 K 的人做得出正確的 MAC。</li>
+            <li><b>不能防 replay</b>：攻擊者把一則合法的 (M, MAC) 原封不動再送一次，MAC 照樣正確。要另外加 nonce、序號或時間戳 <a class="q-link" href="#q-ntu-112-hardware-13">例題</a>。</li>
+            <li><b>不能做到不可否認</b>：雙方都有 K，收件人自己也做得出同樣的 MAC，所以無法向第三者證明「是對方送的」。</li>
+          </ul>
+          <h3>Digital Signature：用私鑰認證</h3>
+          <p><span class="term">Digital Signature<small>（數位簽章）</small></span>用非對稱式的 key 反過來用：寄件人用<b>自己的私鑰</b>對 H(M) 運算得到簽章 S = D(私鑰, H(M))，連同 M 送出；任何人都能用寄件人的<b>公鑰</b>把 S 還原，比對是不是等於 H(M)。只有寄件人有私鑰，所以簽章能證明：</p>
+          <ul>
+            <li><b>Authentication</b>：確實是寄件人送的。</li>
+            <li><b>Integrity</b>：M 被改過，H(M) 就對不上。</li>
+            <li><b>Non-repudiation（不可否認）</b>：寄件人事後不能否認，因為別人做不出這個簽章。</li>
+          </ul>
+          <p>注意簽章只能<b>偵測</b>竄改，不能<b>阻止</b>別人修改訊息，更管不到收到之後的事 <a class="q-link" href="#q-ccu-111-hardware-1-10">例題</a>。簽的是 H(M) 而不是 M 本身，是因為 RSA 運算慢，而 hash 很短。</p>
+          <p>考題常問「用自己的私鑰加密文件提供什麼」：任何人都能用公鑰解開，所以<b>沒有保密效果</b>；但只有本人做得出來，提供的是<b>認證</b>，這就是簽章的原理 <a class="q-link" href="#q-ncu-115-hardware-17">例題</a>。要同時保密和簽章：先用自己的私鑰簽，再用收件人的公鑰加密。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-sign-flow"></div>
+            <figcaption><b>圖 5</b>：上排 Alice 對 H(M) 做私鑰運算得到 S；下排 Bob 自己算一次 H(M)，再用 Alice 的公鑰把 S 還原，兩者相等才接受。</figcaption>
+          </figure>
+          <p>三種檢查訊息的方式整理如下，從上到下做得出來的人越來越少，能證明的事情越來越多：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>誰做得出來</th><th>提供</th><th>限制</th></tr></thead>
+              <tbody>
+                <tr><td>Hash：H(M)</td><td>任何人</td><td>完整性（只防意外損壞）</td><td>攻擊者改了 M 再重算 H 就騙過去</td></tr>
+                <tr><td>MAC：F(K, M)</td><td>共享 K 的兩方</td><td>完整性 + 來源認證</td><td>雙方都做得出來，不能向第三者證明；不防 replay</td></tr>
+                <tr><td>數位簽章：私鑰運算 H(M)</td><td>只有寄件人</td><td>完整性 + 認證 + 不可否認</td><td>要靠憑證確認公鑰屬於誰；不防 replay</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：rsaSign() / rsaVerify()</summary>
+            <div class="code-block">
+              <div class="code-head">rsaSign() / rsaVerify()：私鑰簽、公鑰驗</div>
+              <pre class="code">/* 簽章：用「寄件人」的私鑰簽，任何人都能用寄件人的公鑰驗證 */
+long rsaSign(long h, PrivateKey priv)    { return modPow(h, priv.d, priv.n); }
+int rsaVerify(long h, long s, PublicKey pub) { return modPow(s, pub.e, pub.n) == h; }</pre>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>保密用對方的公鑰加密；簽章用自己的私鑰。</b>MAC 和簽章都檢查完整性與來源，只有簽章能做到不可否認；兩者都不防 replay。</p></div>
+        </div>
+        <div class="viz" data-viz="sec-rsa"></div>
+      </section>
+
+      <section id="key-distribution">
+        <h2>金鑰分配、憑證與安全協定</h2>
+        <div class="panel prose">
+          <p>公開金鑰省掉了「事先祕密交換 key」的麻煩，卻帶來新問題：<b>你拿到的公鑰真的是 Bob 的嗎？</b>如果 Alice 向 Bob 要公鑰時，Eve 在中間把它換成自己的公鑰，Alice 用「Eve 的公鑰」加密，Eve 就能解開、看完再用 Bob 真正的公鑰重新加密轉給 Bob。雙方都沒發現，這就是對公鑰交換的 man-in-the-middle 攻擊。</p>
+          <h3>Certificate 與 CA</h3>
+          <p>解法是找一個大家都信任的第三方 <span class="term">Certificate Authority<small>（憑證機構，CA）</small></span>：CA 確認 Bob 的身分後，用<b>CA 的私鑰</b>對「Bob 的名字＋Bob 的公鑰＋有效期限」簽章，這份東西叫 <span class="term">Digital Certificate<small>（數位憑證）</small></span>（格式標準是 X.509）。Alice 收到憑證，用 CA 的公鑰驗證簽章：Eve 換掉裡面的公鑰，簽章就驗不過；Eve 也做不出新的有效簽章，因為她沒有 CA 的私鑰。</p>
+          <p>那 CA 的公鑰又怎麼來？它們事先內建在作業系統和瀏覽器裡（root certificate），根 CA 可以再簽發中繼 CA，形成一條<b>憑證鏈</b>。整套管理公鑰與憑證的架構叫 PKI（public key infrastructure）。私鑰外洩的憑證要列入撤銷清單（CRL）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-cert-mitm"></div>
+            <figcaption><b>圖 6</b>：(a) 公鑰直接傳送時，Eve 可以把它換成自己的；(b) 公鑰包在 CA 簽過的憑證裡，Alice 用 CA 公鑰驗證，換過的憑證會被發現。</figcaption>
+          </figure>
+          <h3>在網路的哪一層加密</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>協定</th><th>層</th><th>做什麼</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">TLS<small>（Transport Layer Security，前身是 SSL）</small></span></td><td>傳輸層之上（應用程式呼叫）</td><td>HTTPS 用的協定：用伺服器憑證認證伺服器、交換 session key，之後用對稱式加密與 MAC 保護資料</td></tr>
+                <tr><td><span class="term">IPSec<small>（IP Security）</small></span></td><td>網路層（IP）</td><td>用 AH（認證）、ESP（加密＋認證）保護每個 IP 封包，對上層應用程式透明；常用來建立 <b>VPN</b>（virtual private network）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>IPSec 可以用來建立 VPN <a class="q-link" href="#q-ncu-112-hardware-15">例題</a>；但 IPSec 自己用 AH／ESP 做加密與認證，<b>不是</b>靠 TLS，兩者是在不同層、互相獨立的協定 <a class="q-link" href="#q-ncu-113-hardware-20">例題</a>。</p>
+          <p>加密的層越低，保護的範圍越大（IPSec 連 TCP 的 port 都藏起來），但越不知道應用程式的語意；層越高越能做細緻的認證（TLS 認證的是「這個網站」）。不論哪一層，封包的大小與時間仍然看得到，擋不住流量分析。</p>
+        </div>
+      </section>
+
+      <section id="user-authentication">
+        <h2>使用者認證：密碼、Salt、OTP 與多因素</h2>
+        <div class="panel prose">
+          <p>OS 要先知道「你是誰」，才能決定你能做什麼，這叫 <span class="term">User Authentication<small>（使用者認證）</small></span>。依據有三類：</p>
+          <ul>
+            <li><b>Something you know</b>：密碼、PIN、答案。</li>
+            <li><b>Something you have</b>：晶片卡、手機、硬體 token。</li>
+            <li><b>Something you are</b>：指紋、人臉、虹膜等生物特徵（biometrics）。</li>
+          </ul>
+          <p>「something you see」不在其中：別人也看得到，證明不了身分 <a class="q-link" href="#q-ccu-113-hardware-1-11">例題</a>。合用<b>兩種以上不同類</b>的依據叫 <span class="term">Multifactor Authentication<small>（多因素認證）</small></span>，例如密碼＋手機上的驗證碼；兩個密碼仍然只算一種因素。</p>
+          <h3>密碼的弱點</h3>
+          <p>密碼可能被猜中（太短、用生日、用常見字）、被偷看（shoulder surfing）、被竊聽（明文傳送），或系統的密碼檔被偷。對策：強制足夠的長度與複雜度、連續失敗就鎖定、定期更換（太頻繁反而讓人寫在紙上），以及最重要的：<b>系統不存密碼本身</b>。</p>
+          <h3>存 hash，再加 salt</h3>
+          <p>系統只存 H(密碼)，登入時把輸入的密碼算一次 hash 比對。hash 是單向的，偷到檔案也不能直接反推密碼。但攻擊者可以先把一本字典（常見密碼）每個字都算好 hash，偷到檔案後直接查表，所有用常見密碼的人一次全破；而且兩個人密碼一樣，hash 也一樣，一眼就看得出來。</p>
+          <p>解法是 <span class="term">Salt<small>（鹽）</small></span>：每個使用者設定密碼時產生一個隨機的 salt，存 salt（明文）和 H(salt + 密碼)。同樣的密碼配上不同的 salt，hash 就完全不同；攻擊者預先算好的表要<b>對每一種 salt 各算一份</b>，salt 有 12 bit 就要多算 2<sup>12</sup> = 4096 倍。salt 不需要保密，它的作用是讓預先計算失效、讓每個帳號都得單獨破解。實務上還會用 bcrypt、scrypt、Argon2 這種<b>刻意算很慢</b>的雜湊函數，讓暴力猜測更費時。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-salt"></div>
+            <figcaption><b>圖 7</b>：alice 和 bob 的密碼一樣，但 salt 不同，存下來的 hash 也完全不同（數值由下方程式算出）。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：setPassword() / checkPassword()</summary>
+            <div class="code-block">
+              <div class="code-head">setPassword() / checkPassword()：存 salt 與 hash(salt + 密碼)</div>
+              <pre class="code">/* 玩具雜湊（FNV-1a 32-bit）：只示範流程。真正的系統要用 bcrypt、scrypt、Argon2 這類刻意算很慢的函數 */
+unsigned toyHash(const char *s) {
+  unsigned h = 2166136261u;
+  for (; *s; s++) { h ^= (unsigned char)*s; h *= 16777619u; }
+  return h;
+}
+
+typedef struct { char user[16]; char salt[8]; unsigned hash; } PwEntry;
+
+/* 設定密碼：存 salt 與 hash(salt + 密碼)，不存密碼本身 */
+void setPassword(PwEntry *e, const char *user, const char *salt, const char *pw) {
+  char buf[64];
+  snprintf(e-&gt;user, sizeof e-&gt;user, "%s", user);
+  snprintf(e-&gt;salt, sizeof e-&gt;salt, "%s", salt);
+  snprintf(buf, sizeof buf, "%s%s", salt, pw);
+  e-&gt;hash = toyHash(buf);
+}
+
+/* 登入：用同一個 salt 重算一次，比對 hash */
+int checkPassword(const PwEntry *e, const char *pw) {
+  char buf[64];
+  snprintf(buf, sizeof buf, "%s%s", e-&gt;salt, pw);
+  return toyHash(buf) == e-&gt;hash;
+}</pre>
+            </div>
+          </details>
+          <h3>One-Time Password</h3>
+          <p>密碼被竊聽一次就永遠外洩。<span class="term">One-Time Password<small>（一次性密碼，OTP）</small></span>讓每次登入用的密碼都不同，被錄下來也沒用（等於自帶防 replay）：</p>
+          <ul>
+            <li><b>Challenge-response</b>：系統給一個隨機數 challenge，使用者用秘密 key 算 f(key, challenge) 回傳，秘密本身從不在網路上出現。</li>
+            <li><b>時間型（TOTP）</b>：手機 App 和伺服器共用一把 key，用「key＋目前時間」每 30 秒算出一組 6 位數。</li>
+            <li><b>Code book</b>：事先列好一張一次性密碼表，用一個劃掉一個。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="defense">
+        <h2>防火牆、入侵偵測與安全管理</h2>
+        <div class="panel prose">
+          <p>前面的工具保護的是單一程式或單一連線，最後是系統與組織層級的防禦。沒有一種方法能擋住全部攻擊，所以採用 <b>defense in depth（縱深防禦）</b>：多層防線，一層被突破還有下一層。</p>
+          <h3>Firewall</h3>
+          <p><span class="term">Firewall<small>（防火牆）</small></span>放在可信的網路和不可信的網路之間，依規則（來源、目的位址、port、連線狀態）決定封包能不能通過。常見的架構是把對外服務（Web、Mail）放在 <b>DMZ</b>（demilitarized zone）：外面只能連到 DMZ，DMZ 連到內部網路也受限制，對外的伺服器被攻破時，內部網路還有一道防線。</p>
+          <p>防火牆的限制：擋不住走<b>允許的 port</b> 進來的攻擊（例如藏在 HTTP 裡的 buffer overflow）、擋不住內部的人、也擋不住偽造來源位址的封包。所以還有 <b>personal firewall</b>（每台主機自己一層）與 <b>application proxy firewall</b>（看懂應用協定的內容再轉送）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sec-firewall-dmz"></div>
+            <figcaption><b>圖 8</b>：防火牆把網路分成三區，外部只能連到 DMZ 的公開服務，不能直接連到內部網路。</figcaption>
+          </figure>
+          <h3>Intrusion Detection</h3>
+          <p><span class="term">Intrusion Detection System<small>（入侵偵測系統，IDS）</small></span>監看系統呼叫、網路流量、log，找出入侵的跡象；能自動擋下的叫 IPS（prevention）。偵測方式有兩種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方式</th><th>做法</th><th>優點</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td>Signature-based</td><td>比對已知攻擊的特徵（例如特定的封包內容）</td><td>誤報少</td><td>抓不到新的攻擊（zero-day）</td></tr>
+                <tr><td>Anomaly detection</td><td>先學「正常行為」，偏離太多就警告</td><td>可能抓到沒見過的攻擊</td><td>誤報（false alarm）多</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>誤報率是 anomaly detection 的大問題：正常事件比攻擊多太多，就算每 10 萬筆只誤報 1 筆，每天幾百萬筆紀錄也會產生幾十個假警報，管理者久了就不看。另外還有 <b>honeypot</b>（故意放一台看起來有漏洞的主機，引誘並觀察攻擊者）、<b>tripwire</b> 這類檔案完整性檢查（定期比對重要檔案的 hash，發現被改過就警告）。</p>
+          <h3>管理面</h3>
+          <ul>
+            <li><b>Security policy</b>：先寫清楚要保護什麼、誰可以做什麼，技術才有依據。</li>
+            <li><b>Vulnerability assessment</b>：定期掃描與 penetration test（滲透測試），找出漏洞、更新修補。</li>
+            <li><b>Auditing 與 logging</b>：記錄誰在什麼時候做了什麼，事後才能追查。</li>
+            <li><b>標準</b>：ISO/IEC 27001 是資訊安全管理系統（ISMS）的國際標準，規範組織如何建立、維護資訊安全的管理流程 <a class="q-link" href="#q-ncu-113-hardware-20">例題</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>威脅分類與 CIA</td><td>很常考</td><td>讀 = confidentiality、改 = integrity、毀 = availability、偷用 = theft of service；DoS 讓合法使用者用不了，不是偷資源；各項彼此獨立</td><td><a class="q-link" href="#q-ncu-114-hardware-15">例題</a> <a class="q-link" href="#q-nsysu-115-software-1">例題</a> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a> <a class="q-link" href="#q-os-security-01">例題</a></td></tr>
+                <tr><td>程式威脅與病毒名詞</td><td>很常考</td><td>抓關鍵字：偽裝（trojan）、祕密入口（trap door）、條件觸發（logic bomb）、寄生（virus）、獨立程式＋spawn（worm）、改系統躲偵測（stealth）</td><td><a class="q-link" href="#q-nsysu-112-software-9">例題</a> <a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-ncu-114-hardware-15">例題</a> <a class="q-link" href="#q-os-security-02">例題</a></td></tr>
+                <tr><td>Buffer overflow 追蹤</td><td>常考</td><td>看長度不看內容；字串含 '\0' 從 buffer[0] 往高位址寫；依序蓋 canary、saved fp、return address；程式碼在 text 段不受影響</td><td><a class="q-link" href="#q-nycu-113-hardware-21-22">例題</a> <a class="q-link" href="#q-ntu-112-hardware-13">例題</a> <a class="q-link" href="#q-os-security-05">例題</a> <a class="q-link" href="#q-os-security-10">例題</a></td></tr>
+                <tr><td>Canary、NX、ASLR</td><td>常考</td><td>canary 偵測（return 前比對）、NX 讓 rw 頁不可執行（看 maps 有沒有 x）、ASLR 讓位址猜不到；各自擋不住什麼</td><td><a class="q-link" href="#q-nycu-114-hardware-7">例題</a> <a class="q-link" href="#q-os-security-09">例題</a> <a class="q-link" href="#q-os-security-10">例題</a></td></tr>
+                <tr><td>隔離、Sandbox、TEE</td><td>常考</td><td>sandbox = 受控環境、限制在 main() 前套上；MAC 擁有者也不能改；TEE 擋 OS 讀內容但 OS 仍管 page table、不保證不當機</td><td><a class="q-link" href="#q-ntu-115-hardware-4">例題</a> <a class="q-link" href="#q-ccu-113-hardware-1-12">例題</a> <a class="q-link" href="#q-ntu-111-hardware-16">例題</a></td></tr>
+                <tr><td>網路攻擊分辨</td><td>常考</td><td>DoS ≠ MITM；fork bomb 是 DoS；replay 要 nonce／序號／時間戳；加密擋不住 traffic analysis；side channel 攻擊的是實作不是數學</td><td><a class="q-link" href="#q-ncu-113-hardware-20">例題</a> <a class="q-link" href="#q-ntu-112-hardware-13">例題</a> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a> <a class="q-link" href="#q-os-security-12">例題</a></td></tr>
+                <tr><td>金鑰用法與 RSA 計算</td><td>常考</td><td>保密：收件人公鑰；簽章：自己私鑰；n = pq、φ = (p−1)(q−1)、d = e⁻¹ mod φ；C = M<sup>e</sup> mod n</td><td><a class="q-link" href="#q-ncu-115-hardware-17">例題</a> <a class="q-link" href="#q-os-security-03">例題</a> <a class="q-link" href="#q-os-security-06">例題</a> <a class="q-link" href="#q-os-security-11">例題</a></td></tr>
+                <tr><td>MAC 與數位簽章</td><td>常考</td><td>兩者都驗完整性與來源；只有簽章不可否認；都只能偵測不能阻止竄改；都不防 replay</td><td><a class="q-link" href="#q-ntu-112-hardware-13">例題</a> <a class="q-link" href="#q-ccu-111-hardware-1-10">例題</a> <a class="q-link" href="#q-os-security-07">例題</a></td></tr>
+                <tr><td>演算法、協定與憑證</td><td>偶爾</td><td>AES 128／192／256、區塊 128；DES 56 bit；IPSec 在網路層、可建 VPN，和 TLS 獨立；憑證 = CA 對公鑰簽章，防公鑰被換</td><td><a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-ncu-112-hardware-15">例題</a> <a class="q-link" href="#q-ncu-113-hardware-20">例題</a> <a class="q-link" href="#q-os-security-14">例題</a></td></tr>
+                <tr><td>使用者認證</td><td>偶爾</td><td>know／have／are；多因素要不同類；salt 讓同密碼不同 hash、預算表要乘上 salt 的種類數；OTP 每次不同、自帶防 replay</td><td><a class="q-link" href="#q-ccu-113-hardware-1-11">例題</a> <a class="q-link" href="#q-os-security-04">例題</a> <a class="q-link" href="#q-os-security-08">例題</a> <a class="q-link" href="#q-os-security-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> breach of confidentiality 是未經授權修改資料</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> confidentiality 是未經授權<b>讀取</b>；修改是 breach of integrity</span> <a class="q-link" href="#q-ncu-114-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 資料被偷看，完整性也一定被破壞</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 機密性和完整性彼此獨立，偷看不必改到資料</span> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DoS 是中間人攻擊的一種，目的是入侵主機偷資源</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> DoS 讓合法使用者無法使用服務；MITM 是夾在中間偷看或竄改，兩者不同類</span> <a class="q-link" href="#q-ncu-113-hardware-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 字串裡有空白或不可列印字元，就會壞掉 stack</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 會不會溢位只看長度（含 '\0'）有沒有超過 buffer；程式碼在唯讀的 text 段，最不會被影響</span> <a class="q-link" href="#q-nycu-113-hardware-21-22">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 字串剛好 8 個字元，放進 char buf[8] 沒問題</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要 1 byte 放 '\0'，共 9 byte，off-by-one 蓋到 saved fp（或 canary）</span> <a class="q-link" href="#q-os-security-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 canary 就不會發生溢位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> canary 只在 return 前<b>偵測</b>，溢位照樣發生，結果是程式被終止（字串夠長時 return address 其實已經被改了，只是沒機會被用到）</span> <a class="q-link" href="#q-os-security-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把 shellcode 放在 malloc 的 buffer 就能執行</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> heap 是 rw-p，沒有 x 權限（NX），抓指令會觸發例外</span> <a class="q-link" href="#q-nycu-114-hardware-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 開了 NX 就擋得住所有 buffer overflow 攻擊</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> NX 擋不住 return-to-libc 這類跳去執行現成程式碼的攻擊，要再配合 ASLR</span> <a class="q-link" href="#q-os-security-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> worm 和 virus 一樣，要寄生在其他程式上</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> worm 是獨立的程式，用 spawn 機制自己複製、透過網路散播</span> <a class="q-link" href="#q-ncu-114-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> sandbox 就是把程式放到另一台電腦或另一顆 CPU 上跑</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> sandbox 是受控制、權限受限的執行環境，VM 是一種實現；限制在 main() 執行前就要套上</span> <a class="q-link" href="#q-ccu-113-hardware-1-12">例題</a> <a class="q-link" href="#q-ntu-115-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SGX enclave 裡可以跑整個 Linux kernel，而且保證不會當掉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> enclave 只跑 user mode 的程式；TEE 保護機密性與完整性，不保護可用性</span> <a class="q-link" href="#q-ntu-111-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用自己的私鑰加密文件，可以保密</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 任何人都能用你的公鑰解開，沒有保密效果；它提供的是認證（簽章）</span> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a> <a class="q-link" href="#q-os-security-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 MAC 就能防 replay attack</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 重送的 (M, MAC) 本來就是合法的，MAC 照樣通過；要加 nonce、序號或時間戳</span> <a class="q-link" href="#q-ntu-112-hardware-13">例題</a> <a class="q-link" href="#q-os-security-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 數位簽章能防止訊息在收到後被修改</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 簽章只能<b>偵測</b>修改，不能阻止；它提供的是確認寄件人與不可否認</span> <a class="q-link" href="#q-ccu-111-hardware-1-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MAC 和數位簽章都能做到不可否認</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> MAC 的 key 雙方都有，收件人自己也做得出來；只有簽章能向第三者證明</span> <a class="q-link" href="#q-os-security-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> IPSec 是靠 TLS 來提供網路安全</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> IPSec 在網路層用 AH／ESP，和 TLS 互相獨立；IPSec 常用來建 VPN</span> <a class="q-link" href="#q-ncu-113-hardware-20">例題</a> <a class="q-link" href="#q-ncu-112-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 傳輸層加密之後，攻擊者就什麼都看不到了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 內容看不到，但位址、封包大小、時間仍可見，擋不住 traffic analysis</span> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> side-channel attack 利用的是加密演算法數學上的弱點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它利用實作時洩漏的時間、耗電、電磁波、cache 行為</span> <a class="q-link" href="#q-ncu-115-hardware-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> AES 的金鑰長度是 128、256、512 bit</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 128、192、256 bit，區塊固定 128 bit</span> <a class="q-link" href="#q-nsysu-113-software-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> salt 要和密碼一樣保密</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> salt 以明文和 hash 存在一起，作用是讓預先算好的表失效、同密碼不同 hash</span> <a class="q-link" href="#q-os-security-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 密碼加上 PIN 碼就是雙因素認證</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都是 something you know，只算一種因素；「something you see」更不是認證依據</span> <a class="q-link" href="#q-ccu-113-hardware-1-11">例題</a> <a class="q-link" href="#q-os-security-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> logic bomb 一執行就破壞，所以很容易發現</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它平常完全正常，特定條件成立才發作，所以難以事先發現</span> <a class="q-link" href="#q-nsysu-112-software-9">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="security"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=f8d7a286"></script>
+  <script src="../../../assets/js/viz-core.js?v=f8d7a286"></script>
+  <script src="../../../assets/js/viz/operating-systems/security.js?v=f8d7a286"></script>
+</body>
+</html>

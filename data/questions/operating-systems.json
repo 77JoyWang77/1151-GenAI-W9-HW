@@ -8699,7 +8699,8 @@
       "id": "ccu-113-hardware-1-12",
       "topics": [
         "security",
-        "os-structures"
+        "os-structures",
+        "protection"
       ],
       "level": "exam",
       "type": "選擇",
@@ -12187,6 +12188,386 @@
       ],
       "answer": "(B)(D)(E)",
       "explanation": "<p><b>(A) 錯</b>：local replacement 讓 thrashing 的行程不能搶別人的 frame，但它仍不停 page fault，paging device 的佇列變長，其他行程發生 fault 時要排更久，<b>還是會被拖慢</b>。所以 local 只能限制、不能根治。</p><p><b>(B) 對</b>：priority allocation 的一種做法就是讓高優先權行程從低優先權行程那裡拿 frame（是 global replacement 的變形）。</p><p><b>(C) 錯</b>：用 reference bit 加計時器中斷、每頁幾個歷史 bit 就能近似 working set，不需要特殊 MMU。</p><p><b>(D) 對</b>：沒有 frame 可以多給時，PFF 降低 multiprogramming 程度，暫停某個行程。</p><p><b>(E) 對</b>：這是 memory compression 的做法，手機系統特別常用（通常不做 swap）。</p>"
+    },
+    {
+      "id": "os-protection-01",
+      "topics": [
+        "protection"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "question": "關於 protection domain 與 access matrix，下列敘述何者<b>錯誤</b>？",
+      "choices": [
+        "(A) 一個 access right 是一對 &lt;object-name, rights-set&gt;，domain 是一組 access right 的集合",
+        "(B) 兩個不同的 domain 可以共用同一個 access right",
+        "(C) 若 process 與 domain 是 static 的關係，domain 必須包含 process 一生要用到的所有權利，不符合 need-to-know",
+        "(D) access matrix 的一列（row）代表一個物件，一欄（column）代表一個 domain",
+        "(E) 把 domain 也當成矩陣的欄，就能用 switch 權控制 domain 之間的切換"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>(D) 寫反了：<b>列是 domain、欄是物件</b>，access(i, j) 是「在 D<sub>i</sub> 執行時能對 O<sub>j</sub> 做什麼」。所以一欄切出來是物件的 ACL，一列切出來是 domain 的 capability list。</p><ul><li>(A) 正是定義。</li><li>(B) domain 可以重疊，例如兩個 domain 都有 &lt;P, {print}&gt;。</li><li>(C) static 關係下權利不能隨階段改變，只在一開始用到的權利也會一直帶著，違反 need-to-know，除非允許修改 domain 內容。</li><li>(E) 把 D<sub>j</sub> 當成物件，access(i, j) 有 switch 才能從 D<sub>i</sub> 切到 D<sub>j</sub>。</li></ul>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-02",
+      "topics": [
+        "protection"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "question": "（複選）比較存取矩陣的 access list（ACL）與 capability list 兩種實作，下列哪些正確？",
+      "choices": [
+        "(A) ACL 是把存取矩陣依欄切開，每個物件附一串 &lt;domain, rights&gt;",
+        "(B) 要回答「哪些 domain 可以存取檔案 F？」，用 capability list 最方便",
+        "(C) 要撤銷所有 domain 對某個物件的權利，ACL 比 capability list 容易",
+        "(D) capability 必須無法被使用者程式偽造，所以 capability list 由 OS 維護、使用者只能間接引用",
+        "(E) 因為空格都要存，ACL 與 capability list 的總空間都和「domain 數 × 物件數」成正比"
+      ],
+      "answer": "(A)(C)(D)",
+      "explanation": "<ul><li>(A) 對：一欄就是一個物件的 ACL，空格不存。</li><li>(B) 錯：「誰能存取 F」是在問 F 那一欄，ACL 直接就是答案；capability list 要掃過所有 domain 的串列。</li><li>(C) 對：權利集中在物件的 ACL 上，改一串就好；capability 散在各個 domain 手上，要先找到它們。</li><li>(D) 對：持有 capability 就代表有權利，能偽造就沒有保護可言；做法有 tagged architecture 或把 capability 放在只有 OS 能存取的區域。</li><li>(E) 錯：兩種實作都<b>只存非空格</b>，總筆數等於非空格數，這正是它們比直接存二維陣列省空間的原因。</li></ul>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-03",
+      "topics": [
+        "protection"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "question": "填入適當的名詞：<br>(a) 由物件的擁有者自行決定誰可以存取，例如 UNIX 的 chmod：______ access control。<br>(b) 由系統政策決定，連 root 都不能修改或繞過：______ access control。<br>(c) 把 root 的權力拆成許多 privilege，指派給角色，使用者扮演角色才取得權限：______。<br>(d) 程式、使用者只應拿到完成工作所需的最少權限：principle of ______。<br>(e) UNIX 中，執行 setuid 位元為 1 的程式時，被設成檔案擁有者 UID 的是 ______ UID。",
+      "answer": "(a) discretionary（DAC）；(b) mandatory（MAC）；(c) role-based access control（RBAC）；(d) least privilege；(e) effective",
+      "explanation": "<ul><li>(a) <b>DAC</b>：擁有者自主決定，對應存取矩陣的 owner 權。</li><li>(b) <b>MAC</b>：用標籤與系統政策控制，擁有者和 root 都改不了，例如 SELinux。</li><li>(c) <b>RBAC</b>：privilege 是執行某個 system call 或其選項的權利，指派給 role，實現 least privilege。</li><li>(d) <b>least privilege</b>：注意和 need-to-know 的差別，need-to-know 強調「任何時刻只碰目前需要的資源」。</li><li>(e) <b>effective UID</b>：權限檢查用 euid，real UID 仍是真正執行的使用者。</li></ul>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-04",
+      "topics": [
+        "protection"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "question": "系統的存取矩陣如下（* 代表可以複製該權利，copy 採 limited copy：複製過去的權利不帶 *）。<div class=\"table-scroll\"><table><thead><tr><th></th><th>F1</th><th>F2</th><th>F3</th><th>P</th><th>D1</th><th>D2</th><th>D3</th></tr></thead><tbody><tr><td>D1</td><td>owner, read*, write</td><td>read</td><td></td><td></td><td></td><td>switch</td><td></td></tr><tr><td>D2</td><td></td><td>read, write*</td><td>execute</td><td>print</td><td></td><td></td><td>switch, control</td></tr><tr><td>D3</td><td></td><td></td><td>owner, read</td><td>print</td><td></td><td></td><td></td></tr></tbody></table></div>依序執行下列操作，請判斷每個操作成功或失敗，並寫出全部做完後 D2、D3 兩列的內容。<ol><li>D1 把 F1 的 read 複製給 D3</li><li>D3 把 F1 的 read 複製給 D2</li><li>D2 用 control 權拿掉 D3 對 P 的 print</li><li>D3 以 F3 的 owner 身分給 D2 對 F3 的 write</li><li>D2 把 F2 的 write 複製給 D3</li></ol>",
+      "answer": "1 成功、2 失敗、3 成功、4 成功、5 成功；D2：F2 {read, write*}、F3 {write, execute}、P {print}、D3 {switch, control}；D3：F1 {read}、F2 {write}、F3 {owner, read}，P 變成空的",
+      "explanation": "<ol><li><b>成功</b>：access(D1, F1) 有 read*，可以在 F1 這一欄複製；limited copy 讓 D3 得到 read（不帶 *）。</li><li><b>失敗</b>：D3 剛拿到的是 read，不是 read*，只能自己用、不能再傳。這正是 limited copy 要限制的事。</li><li><b>成功</b>：access(D2, D3) 有 control，D2 可以移除 D3 那一列的任何權利，access(D3, P) 變成空的。</li><li><b>成功</b>：D3 是 F3 的 owner，可以在 F3 這一欄任意加權，access(D2, F3) 變成 {write, execute}。</li><li><b>成功</b>：access(D2, F2) 有 write*，D3 得到 write。</li></ol><p>常見錯誤：第 2 步以為「有 read 就能 copy」；第 3 步以為 control 要對 P 有權利才行（control 看的是 access(D2, D3) 那一格，不是 P 那一欄）。以上結果用程式逐步執行驗證過。</p>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-05",
+      "topics": [
+        "protection"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "question": "某系統有 1,000 個 domain、10,000 個物件。平均每個 domain 對 20 個物件有權利（其他格子都是空的）。<br>(a) 若直接把存取矩陣存成二維陣列，每格用 1 byte 的位元遮罩存權利，共需多少空間？<br>(b) 若改用 ACL，每一筆存 domain 編號（2 bytes）與權利（1 byte），所有 ACL 共需多少空間（不計串列指標）？是 (a) 的幾分之一？<br>(c) 平均每個物件的 ACL 有幾筆？平均每個 domain 的 capability list 有幾個 capability？<br>(d) 要撤銷「所有人對物件 F 的權利」，兩種實作各要處理哪些資料？",
+      "answer": "(a) 10<sup>7</sup> bytes ≈ 10 MB；(b) 60,000 bytes，約為 (a) 的 1/167；(c) ACL 平均 2 筆，capability list 平均 20 個；(d) ACL 只要清掉 F 的那一串；capability list 要檢查全部 1,000 個 domain 的串列",
+      "explanation": "<ol><li>(a) 1,000 × 10,000 = 10<sup>7</sup> 格，每格 1 byte，共 10<sup>7</sup> bytes（約 9.5 MiB），其中 99.8% 是空格：非空格只有 1,000 × 20 = 20,000 格，占 20,000 ÷ 10<sup>7</sup> = 0.2%。</li><li>(b) ACL 只存非空格：20,000 筆 × 3 bytes = 60,000 bytes。10<sup>7</sup> ÷ 60,000 ≈ 166.7，只需要約 1/167 的空間。domain 編號 2 bytes 就夠，因為 1,000 &lt; 2<sup>16</sup>。</li><li>(c) 20,000 筆平均分給 10,000 個物件 → 每串 2 筆；分給 1,000 個 domain → 每串 20 個。兩種實作的總筆數相同，只是切法不同。</li><li>(d) ACL：權利集中在 F 上，刪掉 F 的 ACL（平均 2 筆）即可，立即生效。capability list：不知道哪些 domain 持有 F 的 capability，要掃過全部 1,000 串（共 20,000 個 capability），或改用 back-pointer、indirection、key 等方法，這就是 capability 撤銷困難的原因。</li></ol><p>數字已用程式計算驗證。</p>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-06",
+      "topics": [
+        "protection"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "question": "在 UNIX 上，<code>/usr/bin/passwd</code> 的擁有者是 root，權限為 <code>-rwsr-xr-x</code>；<code>/etc/shadow</code> 的擁有者是 root，權限為 <code>-rw-------</code>。使用者 alice（UID 1001）在 shell 中執行 passwd。<br>(a) passwd 執行時，process 的 real UID 與 effective UID 各是多少？<br>(b) 它能不能寫入 /etc/shadow？為什麼？<br>(c) 若 passwd 在改完密碼後呼叫 <code>seteuid(getuid())</code>，之後還能寫 /etc/shadow 嗎？這樣做符合哪一個設計原則？<br>(d) 若把 passwd 的 setuid 位元拿掉（權限變成 <code>-rwxr-xr-x</code>），alice 執行時會發生什麼事？",
+      "answer": "(a) ruid = 1001，euid = 0（root）；(b) 可以，權限檢查用 euid = 0；(c) 不能，euid 降回 1001；符合 least privilege；(d) euid 維持 1001，寫 /etc/shadow 會被拒絕，改密碼失敗",
+      "explanation": "<ul><li>(a) <code>rws</code> 的 s 代表 setuid 位元為 1。exec 這個檔案時，euid 被設成<b>檔案擁有者</b> root 的 UID 0；ruid 仍是啟動者 alice 的 1001，用來記錄是誰在執行（passwd 也靠它知道要改誰的密碼）。</li><li>(b) 權限檢查用 euid。euid = 0 是 root，/etc/shadow 的 owner 欄 rw- 允許寫入（root 本來也不受 DAC 限制）。</li><li>(c) seteuid(getuid()) 把 euid 設回 ruid = 1001，對 /etc/shadow 而言是 others，權限 ---，寫入被拒。用完特權立刻放掉，正是 least privilege：之後程式就算有漏洞被利用，也只能以 alice 的身分作惡。</li><li>(d) 沒有 setuid，euid = ruid = 1001，沒有權限寫 /etc/shadow，改密碼失敗。這說明 setuid 就是 UNIX 的「domain 切換」：它讓 process 暫時使用另一個使用者（domain）的權利。</li></ul>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-07",
+      "topics": [
+        "protection"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "question": "(a) 設計權限撤銷（revocation）機制時要考慮哪四個面向？<br>(b) 為什麼 ACL 的撤銷容易、capability list 的撤銷困難？<br>(c) 說明 capability 的四種撤銷方法：reacquisition、back-pointers、indirection、keys，並指出哪些方法<b>不能</b>做選擇性（selective）撤銷。",
+      "answer": "(a) immediate／delayed、selective／general、partial／total、temporary／permanent；(b) ACL 的權利集中在物件上，capability 散在各 domain；(c) 見詳解，indirection 與只有單一 master key 的 keys 法不能選擇性撤銷（reacquisition 為延遲撤銷）",
+      "explanation": "<p><b>(a)</b> Immediate vs delayed（立即或延遲生效）、Selective vs general（只撤部分使用者或全部）、Partial vs total（撤部分權利或全部權利）、Temporary vs permanent（撤銷後能否再取得）。</p><p><b>(b)</b> ACL 把某個物件的所有權利存在一起，撤銷時到那一串找到對應的 domain 修改即可，四個面向都容易做到。capability 已經發到各 domain 手上，OS 不知道誰持有，要先找出來才能收回。</p><p><b>(c)</b></p><ul><li><b>Reacquisition</b>：定期刪掉所有 capability，process 要用時重新申請，被撤銷者申請不到。撤銷是<b>延遲</b>的。</li><li><b>Back-pointers</b>：物件記住所有指向它的 capability，撤銷時沿指標修改。可以選擇性撤銷，但成本高。</li><li><b>Indirection</b>：capability 指向全域表的一項，表項再指向物件；刪掉表項就讓所有指向它的 capability 失效。<b>不能選擇性</b>：同一項的 capability 一起被撤。</li><li><b>Keys</b>：capability 帶 key，物件有 master key，使用時比對；換掉 master key 就全部失效。只有一把 master key 時<b>不能選擇性</b>；改成物件存一串 key（key list）才能只撤銷某一群。</li></ul>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-08",
+      "topics": [
+        "protection"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "question": "MULTICS 把 protection domain 排成同心環 ring 0～7：若 j &lt; i，則 ring i 的權利是 ring j 的子集。<br>(a) 說明程序要從外層呼叫內層時，系統怎麼控制。<br>(b) 證明：這種環狀結構<b>無法</b>實現 need-to-know。也就是說，存在兩個程序 A、B 與兩個物件 X、Y，「A 只能存取 X、B 只能存取 Y」這個要求無法用任何 ring 的安排達成。<br>(c) 什麼樣的保護模型可以表達 (b) 的要求？",
+      "answer": "(a) 只能透過指定的 gate，由硬體檢查 call bracket 後才切換 ring；(b) 環是全序，A、B 所在的 ring 必有一個在內層，它擁有外層的所有權利；(c) 一般的存取矩陣（或 capability）",
+      "explanation": "<p><b>(a)</b> 往內呼叫等於要求更大的權力，不能任意跳轉：只能呼叫內層 segment 指定的 <b>gate</b>（入口點），硬體檢查呼叫者的 ring 是否在被呼叫者允許的 call bracket 內，合格才切換 current ring；往外呼叫則一定允許，但參數要放在外層看得到的地方。這和 system call 只能從固定入口進入 kernel 是同一個道理。</p><p><b>(b)</b> 設 A 在 ring a、B 在 ring b，用 R(k) 表示 ring k 可存取的物件集合。題目要求 X ∈ R(a)、Y ∉ R(a)，且 Y ∈ R(b)、X ∉ R(b)。環狀結構的性質是 j &lt; i ⇒ R(i) ⊆ R(j)，而任兩個整數 a、b 一定可以比較大小（全序）：</p><ul><li>若 a ≤ b，則 R(b) ⊆ R(a)，所以 Y ∈ R(b) ⊆ R(a)，與 Y ∉ R(a) 矛盾。</li><li>若 b &lt; a，則 R(a) ⊆ R(b)，所以 X ∈ R(a) ⊆ R(b)，與 X ∉ R(b) 矛盾。</li></ul><p>兩種情況都矛盾，所以要求無法達成。關鍵在於「子集關係是全序」：只要兩個程序的需求<b>互不包含</b>，環狀結構就表達不了。</p><p><b>(c)</b> 一般的存取矩陣：A、B 各自是一個 domain，access(A, X) = {…}、access(B, Y) = {…}，其他格子為空，兩列之間沒有任何包含關係的限制。用 capability 或 ACL 實作都可以。</p>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-protection-09",
+      "topics": [
+        "protection"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "question": "（複選）系統的存取矩陣如下（* 代表可以複製，copy 採 limited copy）。每個選項都從這個初始矩陣開始，哪些操作<b>會成功</b>？<div class=\"table-scroll\"><table><thead><tr><th></th><th>F1</th><th>F2</th><th>F3</th><th>P</th><th>D1</th><th>D2</th><th>D3</th></tr></thead><tbody><tr><td>D1</td><td>owner, read*, write</td><td>read</td><td></td><td></td><td></td><td>switch</td><td></td></tr><tr><td>D2</td><td></td><td>read, write*</td><td>execute</td><td>print</td><td></td><td></td><td>switch, control</td></tr><tr><td>D3</td><td></td><td></td><td>owner, read</td><td>print</td><td></td><td></td><td></td></tr></tbody></table></div>",
+      "choices": [
+        "(A) D2 利用對 D3 的 control 權，替 D3 新增對 F1 的 read",
+        "(B) D3 以 F3 的 owner 身分，拿掉 D2 對 F3 的 execute",
+        "(C) 在 D1 執行的 process 直接切換到 D3",
+        "(D) D2 利用對 D3 的 control 權，拿掉 D3 對 F3 的 owner 權",
+        "(E) D2 把 F2 的 write 複製給 D1 之後，D1 再把 F2 的 write 複製給 D3"
+      ],
+      "answer": "(B)(D)",
+      "explanation": "<ul><li>(A) 失敗：control 只能<b>移除</b>另一個 domain 那一列的權利，不能新增；要新增必須是 F1 的 owner 或持有 read*。</li><li>(B) 成功：D3 是 F3 的 owner，可以在 F3 這一欄加減任何權利，D2 失去 execute。</li><li>(C) 失敗：access(D1, D3) 是空的，沒有 switch。雖然 D1 → D2、D2 → D3 都有 switch，可以分兩步到 D3，但 switch 權<b>不會遞移</b>成 D1 直接切到 D3。</li><li>(D) 成功：control 可以移除 D3 那一列的<b>任何</b>權利，包括 owner。</li><li>(E) 第一步成功，但 limited copy 讓 D1 只拿到 write（不帶 *），第二步失敗，所以整個操作不成功。</li></ul><p>每個選項都用程式從初始矩陣執行驗證過。</p>",
+      "source": {
+        "kind": "original"
+      }
+    },
+    {
+      "id": "os-security-01",
+      "topics": [
+        "security"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "攻擊者利用漏洞進入公司的伺服器，趁晚上沒人用時拿它來挖加密貨幣。他沒有讀取、修改或刪除任何檔案，伺服器白天也照常運作。這屬於哪一種安全破壞？",
+      "choices": [
+        "(A) Breach of confidentiality",
+        "(B) Breach of integrity",
+        "(C) Theft of service",
+        "(D) Denial of service"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>判斷的關鍵是攻擊者<b>對資源做了什麼</b>：</p><ul><li>(A) breach of confidentiality 是未經授權<b>讀取</b>資料，他沒讀檔案。</li><li>(B) breach of integrity 是未經授權<b>修改</b>資料，他沒改檔案。</li><li>(C) <b>theft of service</b> 是未經授權<b>使用資源</b>（CPU、電力、頻寬），正是這個情況 → 答案。</li><li>(D) denial of service 是讓合法使用者無法使用；題目說白天照常運作，沒有造成阻斷。</li></ul><p>如果挖礦把 CPU 吃滿、讓正常服務也跑不動，就同時造成 DoS 的效果；分類時看的是攻擊的主要後果。</p>"
+    },
+    {
+      "id": "os-security-02",
+      "topics": [
+        "security"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "寫出下列每種惡意程式的名稱：<br>(1) 一個免費的小遊戲，玩的同時把使用者的文件偷偷上傳到攻擊者的伺服器。<br>(2) 程式設計師在登入程式裡留了一個特殊帳號，輸入它就能跳過密碼檢查。<br>(3) 薪資系統裡的一段程式，在某位工程師的名字從員工名單上消失的那天刪掉整個資料庫。<br>(4) 一個獨立的程式，利用網路服務的漏洞自己連到別台主機，把自己複製過去執行。<br>(5) 藏在 Office 文件的巨集裡，使用者打開文件時就感染其他文件。",
+      "answer": "(1) Trojan horse；(2) Trap door（back door）；(3) Logic bomb；(4) Worm；(5) Virus（macro virus）",
+      "explanation": "<ul><li>(1) <b>Trojan horse（特洛伊木馬）</b>：外表是有用的程式，以執行者的權限偷偷做壞事；偷蒐集資料的這類也叫 spyware。</li><li>(2) <b>Trap door（暗門）</b>：設計者故意留下的祕密入口。</li><li>(3) <b>Logic bomb（邏輯炸彈）</b>：平常不動作，<b>條件成立</b>（這裡是名字消失）才發作。</li><li>(4) <b>Worm（蠕蟲）</b>：獨立程式、自己透過網路散播，不需要宿主也不需要使用者動作。</li><li>(5) <b>Virus（病毒）</b>，更精確是 macro virus：寄生在文件上，要靠使用者打開文件才會執行與散播。</li></ul><p>常見混淆：(4) 和 (5) 的差別在<b>有沒有宿主</b>；(2) 和 (3) 的差別在暗門是「入口」、邏輯炸彈是「條件觸發的破壞」。</p>"
+    },
+    {
+      "id": "os-security-03",
+      "topics": [
+        "security"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Alice 要用 RSA 傳一份機密文件給 Bob，希望<b>只有 Bob 看得懂</b>。她應該用哪一把金鑰加密？",
+      "choices": [
+        "(A) Alice 的公鑰",
+        "(B) Alice 的私鑰",
+        "(C) Bob 的公鑰",
+        "(D) Bob 的私鑰"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>要讓「只有 Bob 解得開」，就要用只有 Bob 能反轉的運算：用 <b>Bob 的公鑰</b>加密，只有 Bob 的私鑰解得開 → (C)。</p><ul><li>(A) Alice 的公鑰加密，只有 Alice 的私鑰能解，Bob 解不開。</li><li>(B) Alice 的私鑰加密，任何人都能用 Alice 的公鑰解開，沒有保密效果；它的作用是證明這是 Alice 做的（簽章）。</li><li>(D) Alice 根本拿不到 Bob 的私鑰；拿得到就代表私鑰外洩了。</li></ul>"
+    },
+    {
+      "id": "os-security-04",
+      "topics": [
+        "security"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一個組合才算是<b>雙因素</b>（two-factor）認證？",
+      "choices": [
+        "(A) 密碼 + 4 位數 PIN",
+        "(B) 密碼 + 安全提示問題的答案",
+        "(C) 提款卡 + PIN",
+        "(D) 指紋 + 人臉辨識"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>多因素認證要結合<b>不同類</b>的依據：something you know、something you have、something you are。</p><ul><li>(A) 密碼和 PIN 都是 know，只有一種因素。</li><li>(B) 密碼和安全問題答案也都是 know。</li><li>(C) 提款卡是 <b>have</b>、PIN 是 <b>know</b>，兩類不同 → 雙因素。</li><li>(D) 指紋和人臉都是 are，仍是一種因素。</li></ul><p>常見錯誤是以為「驗證兩次」就是雙因素；重點是兩種依據要被<b>不同方式</b>偷走，攻擊者才需要同時突破兩道關。</p>"
+    },
+    {
+      "id": "os-security-05",
+      "topics": [
+        "security"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "以 32 位元 little-endian 的系統為例，函式 <code>f(char *str)</code> 裡宣告 <code>char buf[8]</code>，並執行 <code>strcpy(buf, str)</code>。沒有 stack canary。stack frame 從低位址到高位址依序是：buf（8 byte）、saved fp = 0xBFFFF6F8、return address = 0x08048456、參數 str。<br>呼叫 <code>f(\"ABCDEFGHIJKLMN\")</code>（14 個字元）後：<br>(1) strcpy 總共寫了幾個 byte？<br>(2) saved fp 與 return address 變成多少？（'A' = 0x41，之後依序加 1）<br>(3) f return 時會發生什麼事？",
+      "answer": "(1) 15 byte；(2) saved fp = 0x4C4B4A49，return address = 0x08004E4D；(3) 跳到 0x08004E4D，控制流程被改掉（多半 segmentation fault）",
+      "explanation": "<p>(1) 14 個字元再加 <code>'\\0'</code>，共 <b>15 byte</b>，比 buf 多 7 byte。</p><p>(2) 從 buf[0] 往高位址寫：</p><ul><li>offset 0～7：A～H，填滿 buf。</li><li>offset 8～11：I J K L（0x49 0x4A 0x4B 0x4C）蓋掉 saved fp。little-endian 低位址放低位元組，所以讀出來是 <b>0x4C4B4A49</b>。</li><li>offset 12～14：M N '\\0'（0x4D 0x4E 0x00）蓋掉 return address 的低 3 個 byte；最高的 byte 原本是 0x08 沒被動到，所以是 <b>0x08004E4D</b>。</li><li>參數 str 在 offset 16 以上，沒被蓋到。</li></ul><p>(3) return 時 CPU 跳到 0x08004E4D，不是原本的 0x08048456，控制流程被改掉；那裡通常不是合法指令的開頭，程式多半當掉。就算 return address 沒被蓋到，saved fp 被改也會讓呼叫者之後出錯。</p><p>常見錯誤：忘了算 '\\0'，或把 little-endian 的位元組順序讀反（寫成 0x494A4B4C）。答案已用本頁的模擬程式驗算。</p>"
+    },
+    {
+      "id": "os-security-06",
+      "topics": [
+        "security"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "RSA 中取 p = 3、q = 11、e = 7。<br>(1) 求 n、φ(n) 與私鑰 d。<br>(2) 把 M = 4 加密，求 C。<br>(3) 驗證解密能得回 M。",
+      "answer": "(1) n = 33、φ(n) = 20、d = 3；(2) C = 16；(3) 16³ mod 33 = 4",
+      "explanation": "<p>(1) n = 3 × 11 = <b>33</b>，φ(n) = 2 × 10 = <b>20</b>。d 要滿足 7d ≡ 1 (mod 20)：7 × 3 = 21 = 20 + 1，所以 <b>d = 3</b>。</p><p>(2) C = 4<sup>7</sup> mod 33。4<sup>2</sup> = 16，4<sup>4</sup> = 256 mod 33 = 256 − 231 = 25，4<sup>7</sup> = 4<sup>4</sup> · 4<sup>2</sup> · 4 = 25 × 16 × 4 = 1600，1600 mod 33 = 1600 − 1584 = <b>16</b>。</p><p>(3) M = 16<sup>3</sup> mod 33 = 4096 mod 33 = 4096 − 4092 = <b>4</b>，和原文相同。</p><p>公鑰是 (33, 7)，私鑰是 d = 3（加上 n）。常見錯誤：用 n 而不是 φ(n) 求反元素。答案已用程式驗算。</p>"
+    },
+    {
+      "id": "os-security-07",
+      "topics": [
+        "security"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）Alice 傳一則訊息 M 給 Bob。下列哪些方法能讓 Bob 事後<b>向法官證明</b>「這則訊息確實是 Alice 送的，Alice 不能否認」？",
+      "choices": [
+        "(A) 附上 M 的 SHA-256 雜湊值",
+        "(B) 附上用雙方共享 key 算的 HMAC",
+        "(C) 附上 Alice 用自己私鑰對 H(M) 做的 RSA 簽章",
+        "(D) 用雙方共享的 AES key 把 M 加密"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>要「向第三者證明」，代表做得出這個證據的<b>只能有 Alice</b>：</p><ul><li>(A) 錯：SHA-256 任何人都算得出來，連來源都證明不了。</li><li>(B) 錯：HMAC 的 key K 是 Alice 和 Bob 共享的，Bob 自己也做得出同樣的 MAC，法官分不出是誰做的。MAC 能讓 Bob <b>自己</b>相信訊息來自 Alice，但做不到不可否認。</li><li>(C) 對：只有 Alice 有私鑰，簽章只有她做得出來，任何人（包括法官）都能用她的公鑰驗證 → <b>non-repudiation</b>。</li><li>(D) 錯：AES 是對稱加密，key 雙方都有，而且加密提供的是保密，不是來源證明。</li></ul>"
+    },
+    {
+      "id": "os-security-08",
+      "topics": [
+        "security"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "攻擊者偷到某系統的密碼檔，他有一本 10<sup>6</sup> 個常見密碼的字典。系統有 1000 個使用者。<br>(1) 如果密碼檔只存 H(密碼)、沒有 salt，攻擊者要算幾次 hash 才能找出所有用了字典密碼的人？<br>(2) 如果每個使用者都有一個 12 bit 的隨機 salt，存 H(salt + 密碼)，攻擊者想<b>事先</b>做好一張涵蓋所有 salt 的表，要算幾次 hash？<br>(3) 承 (2)，如果不事先做表，只針對這 1000 個人逐一用字典猜，要算幾次？salt 要不要保密？",
+      "answer": "(1) 10⁶ 次；(2) 2¹² × 10⁶ = 4,096,000,000 次；(3) 1000 × 10⁶ = 10⁹ 次；salt 不用保密",
+      "explanation": "<p>(1) 沒有 salt 時，同一個密碼對所有人的 hash 都一樣。把字典每個字算一次 hash（<b>10<sup>6</sup> 次</b>），再拿整個密碼檔去查，所有人一次比對完。兩個 hash 相同也立刻知道兩人密碼相同。</p><p>(2) salt 不同，同一個密碼的 hash 就不同，表要對每一種 salt 各做一份：2<sup>12</sup> = 4096 種，共 4096 × 10<sup>6</sup> = <b>4,096,000,000</b> 次，是沒有 salt 的 4096 倍。</p><p>(3) 每個人的 salt 不同，要各自把整本字典配上他的 salt 算一遍：1000 × 10<sup>6</sup> = <b>10<sup>9</sup></b> 次，是 (1) 的 1000 倍。salt 以明文存在密碼檔裡，<b>不需要保密</b>：它的作用是讓預先計算失效、讓每個帳號都得單獨破解，而不是當作第二個密碼。</p><p>salt 不能讓弱密碼變強，字典裡的密碼最後還是會被猜到，只是代價變大；所以實務上還會用刻意算很慢的雜湊函數。數字已用程式驗算。</p>"
+    },
+    {
+      "id": "os-security-09",
+      "topics": [
+        "security"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）某程式有 stack buffer overflow 漏洞。系統開了 NX，但<b>沒有</b> stack canary，也<b>沒有</b> ASLR（libc 每次都載入在同一個位址）。攻擊者把 return address 改成 libc 裡 <code>system()</code> 的位址，並安排好參數 \"/bin/sh\"（return-to-libc）。下列敘述哪些正確？",
+      "choices": [
+        "(A) 攻擊一定失敗，因為 NX 會禁止 stack 上的資料被當成程式執行",
+        "(B) 攻擊可能成功，因為 system() 位於可執行的 libc 程式碼段，NX 不會阻止",
+        "(C) 如果再開 stack canary，函式 return 前就會發現 canary 被改而終止程式",
+        "(D) 如果再開 ASLR，攻擊者必須先知道或猜中 system() 這次被載入的位址"
+      ],
+      "answer": "(B)(C)(D)",
+      "explanation": "<ul><li>(A) 錯：NX 只禁止「從不可執行的頁抓指令」。<code>system()</code> 在 libc 的程式碼段，本來就是 r-x，CPU 跳過去執行完全合法。</li><li>(B) 對：沒有 ASLR 時 system() 的位址固定，攻擊者事先查好就能用；NX 擋的是 stack 上注入的 shellcode，擋不住重用現成程式碼的攻擊。</li><li>(C) 對：要改到 return address，一定得先蓋過 buffer 和 return address 之間的 canary，return 前檢查就會發現並終止程式（攻擊變成程式當掉，不會被入侵）。</li><li>(D) 對：ASLR 讓 libc 的載入位址每次不同，攻擊者得先洩漏或猜中位址，猜錯程式就當掉。</li></ul><p>三種防禦擋的是攻擊的不同步驟，所以實務上會同時開啟。</p>"
+    },
+    {
+      "id": "os-security-10",
+      "topics": [
+        "security"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "x86-64 Linux 上有一個以 root 身分執行的網路服務，處理請求的函式如下（假設編譯器沒有插入 padding，saved rbp 與 return address 各 8 byte）：<pre class=\"code\">void handle(char *req) {\n    char name[16];\n    strcpy(name, req);\n    ...\n}</pre>(1) 請畫出 handle 的 stack frame（從低位址到高位址），並說明 req 長度至少幾個字元時，return address 就會被改到？要讓 return address 的 8 個 byte 全部變成攻擊者指定的字元，req 要幾個字元？<br>(2) 若編譯時開啟 stack canary（8 byte，位於 name 與 saved rbp 之間），(1) 的兩個答案變成多少？canary 為什麼能偵測到攻擊？<br>(3) 說明 code injection 攻擊的流程；系統若開了 NX，攻擊者可以改用什麼方法？最後再加上 ASLR 有什麼幫助？<br>(4) 從原始碼的角度應該怎麼修？",
+      "answer": "(1) name[16] | saved rbp | return address；24 個字元就會改到、32 個字元可全部控制；(2) 32、40；(3) shellcode＋改 return address；NX 時改用 return-to-libc／ROP；ASLR 讓位址猜不到；(4) 改用有長度限制的函式",
+      "explanation": "<p><b>(1)</b> 低位址 → 高位址：name[0..15]（offset 0～15）、saved rbp（16～23）、return address（24～31）。strcpy 輸入 k 個字元會寫 k + 1 個 byte（offset 0～k，最後一個是 '\\0'）。k = 24 時 '\\0' 落在 offset 24，也就是 return address 的最低位元組，已經改到了（除非它原本剛好是 0x00）。要讓 offset 24～31 八個 byte 全部是攻擊者指定的非零字元，k 至少要 <b>32</b>（第 33 個 byte 的 '\\0' 落在更上面）。</p><p><b>(2)</b> canary 佔 offset 16～23，saved rbp 移到 24～31、return address 移到 32～39：至少 <b>32</b> 個字元會改到 return address，<b>40</b> 個字元可全部控制。因為 strcpy 只能從 name 連續往高位址寫，要碰到 return address 一定會先蓋過 canary；canary 是每次執行隨機產生的值，攻擊者不知道它，函式 return 前比對發現不一樣就終止程式，被改過的 return address 根本不會被使用。</p><p><b>(3)</b> Code injection：req 裡放一段 shellcode（例如開一個 shell），後面接填充字元與一個指向 shellcode 的位址蓋掉 return address；handle return 時跳去執行 shellcode，以 root 權限執行，攻擊者取得 root shell。開了 NX 後 stack 不可執行，攻擊者改用 <b>return-to-libc</b>（或串接現成程式碼片段的 ROP）：把 return address 改成 libc 裡 system() 之類的函式位址，執行的是原本就可執行的程式碼，NX 擋不住。再加上 <b>ASLR</b>，stack 與 libc 的位址每次執行都不同，攻擊者不知道 shellcode 或 system() 在哪，猜錯就當掉。</p><p><b>(4)</b> 改用有長度限制的函式，例如 <code>snprintf(name, sizeof name, \"%s\", req)</code>，或先檢查 <code>strlen(req) &lt; sizeof name</code>；另外依最小權限原則，服務不要用 root 執行，被攻破時損害也比較小。</p><p>位移量已用程式驗算。常見錯誤：忘了 '\\0' 也會寫入，或忘了 canary 讓所有位移都往後推 8 byte。</p>"
+    },
+    {
+      "id": "os-security-11",
+      "topics": [
+        "security"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Alice 的 RSA 金鑰取 p = 61、q = 53、e = 17。<br>(1) 求 n、φ(n) 與私鑰 d。<br>(2) Bob 用 Alice 的公鑰加密 M = 65，求密文 C，並說明 Alice 怎麼解回來。<br>(3) Alice 要對雜湊值 H = 65 簽章，求簽章 S，並寫出 Bob 的驗證算式。<br>(4) 若 Alice 要送一則訊息給 Bob，同時希望「只有 Bob 看得到」和「Bob 能確認是 Alice 送的」，各步驟應該用誰的哪一把金鑰？",
+      "answer": "(1) n = 3233、φ(n) = 3120、d = 2753；(2) C = 2790，Alice 算 2790²⁷⁵³ mod 3233 = 65；(3) S = 588，驗證 588¹⁷ mod 3233 = 65；(4) 先用 Alice 私鑰簽，再用 Bob 公鑰加密；Bob 先用自己私鑰解密，再用 Alice 公鑰驗證",
+      "explanation": "<p><b>(1)</b> n = 61 × 53 = <b>3233</b>，φ(n) = 60 × 52 = <b>3120</b>。用擴展歐幾里得求 17<sup>−1</sup> mod 3120：3120 = 183 × 17 + 9，17 = 1 × 9 + 8，9 = 1 × 8 + 1，回代得 <b>d = 2753</b>（檢查：17 × 2753 = 46801 = 15 × 3120 + 1）。</p><p><b>(2)</b> C = 65<sup>17</sup> mod 3233 = <b>2790</b>。只有 Alice 有 d：2790<sup>2753</sup> mod 3233 = 65。大次方用平方乘法，指數 2753 只需要約 12 次平方和幾次乘法。</p><p><b>(3)</b> S = H<sup>d</sup> mod n = 65<sup>2753</sup> mod 3233 = <b>588</b>。Bob 用 Alice 的公鑰驗證：588<sup>17</sup> mod 3233 = 65，等於他自己對收到的訊息算出的 H，驗證通過。</p><p><b>(4)</b> 寄件：先用 <b>Alice 的私鑰</b>對 H(M) 簽章，再用 <b>Bob 的公鑰</b>把（M、簽章）加密。收件：Bob 用<b>自己的私鑰</b>解密，再用 <b>Alice 的公鑰</b>驗證簽章。常見錯誤是把保密和簽章用的鑰匙對調：用 Alice 私鑰「加密」任何人都能解開，沒有保密效果。</p><p>以上數值都已用程式驗算。數論推導見離散數學的同餘頁。</p>"
+    },
+    {
+      "id": "os-security-12",
+      "topics": [
+        "security"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Alice 透過網路對銀行下指令，每則訊息 M 都附上 MAC = F(K, M)，K 是 Alice 和銀行共享的秘密 key。某天 Alice 送出 M = 「從 Alice 帳戶轉 1000 元給 Carol」，Carol 錄下了這則訊息和它的 MAC。<br>(1) Carol 把它原封不動再送 5 次，銀行會接受嗎？Alice 會多損失多少錢？為什麼 MAC 擋不住？<br>(2) 如果改成用 AES 把 M 加密後再附上 MAC，能解決嗎？<br>(3) 請設計修正方法，並說明為什麼新加入的欄位一定要放進 MAC 的計算範圍。",
+      "answer": "(1) 會接受，多損失 5000 元；重送的 (M, MAC) 本來就合法；(2) 不能；(3) 加序號／nonce／時間戳並一起算進 MAC",
+      "explanation": "<p><b>(1)</b> 銀行會接受：Carol 沒有改任何一個 bit，(M, MAC) 本來就是 Alice 用 K 算出的合法組合，重算 MAC 完全吻合。重送 5 次就多轉 5 × 1000 = <b>5000 元</b>。MAC 只回答「內容有沒有被改、是不是持有 K 的人做的」，不回答「這則訊息是不是<b>新的</b>」，這就是 <b>replay attack</b>。</p><p><b>(2)</b> 不能。加密讓 Carol 看不懂內容，但她不需要看懂：把密文和 MAC 原封不動重送，銀行解密後仍得到同樣的合法指令。加密提供的是 confidentiality，和「是否重複」無關。</p><p><b>(3)</b> 讓每則訊息只能被接受一次，常見三種做法：</p><ul><li><b>序號</b>：Alice 每則訊息帶一個遞增的 seq，送出 (seq, M, F(K, seq ‖ M))；銀行記住最後收到的 seq，比它小或相等就拒絕。</li><li><b>Nonce／challenge-response</b>：銀行每次先給一個沒用過的隨機數 N，Alice 回 F(K, N ‖ M)；舊訊息對應的是舊 N，不會被接受。</li><li><b>時間戳</b>：訊息帶時間 T，超過允許的時間差就拒絕，時間差內的重複再用快取擋掉（需要雙方時鐘大致同步）。</li></ul><p>新欄位一定要包含在 MAC 裡：否則 Carol 可以把舊訊息的 seq 改成一個新值，MAC 仍然吻合（MAC 只涵蓋 M），銀行就會把它當成新訊息接受。把 seq 一起算進 MAC，改 seq 就會讓 MAC 對不上，而 Carol 沒有 K，算不出新的 MAC。</p>"
+    },
+    {
+      "id": "os-security-13",
+      "topics": [
+        "security"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列關於安全的敘述，哪些正確？",
+      "choices": [
+        "(A) salt 必須和密碼一樣保密，一旦被偷走，加 salt 就完全沒有效果",
+        "(B) one-time password 被竊聽之後，攻擊者無法再用它登入",
+        "(C) worm 必須附著在宿主程式上，使用者執行宿主時才會散播",
+        "(D) DDoS 的攻擊流量來自大量被控制的主機，只封鎖單一來源 IP 通常無效",
+        "(E) 比對密碼或 MAC 時不管在哪個位置發現不同都比完全部字元，可以防止 timing side-channel attack"
+      ],
+      "answer": "(B)(D)(E)",
+      "explanation": "<ul><li>(A) 錯：salt 以明文和 hash 一起存，作用是讓同密碼得到不同 hash、讓預先算好的表失效；它本來就不是秘密。</li><li>(B) 對：OTP 每次登入的密碼都不同，錄下來的那一組已經用過，重送也不會被接受。</li><li>(C) 錯：需要宿主的是 virus；worm 是獨立的程式，用 spawn 機制自己複製並透過網路散播。</li><li>(D) 對：DDoS 的流量來自成千上萬台被控制的主機（botnet），封鎖一個來源 IP 只擋掉其中一小部分。</li><li>(E) 對：一般的字串比較在第一個不同的字元就提早結束，攻擊者量回應時間就能一個字一個字猜出正確值（timing side channel）。不管在哪裡不同都比完全部字元，執行時間就不洩漏資訊。</li></ul>"
+    },
+    {
+      "id": "os-security-14",
+      "topics": [
+        "security"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Alice 第一次要和網站 bank.example 建立加密連線，需要先拿到網站的公鑰。<br>(1) 如果網站直接把公鑰傳給 Alice，說明攻擊者 Eve 如何發動 man-in-the-middle 攻擊，讓 Alice 和網站都沒有察覺。<br>(2) 改成網站送出由 CA 簽發的憑證。說明憑證裡有什麼、Alice 要驗證什麼，以及為什麼 Eve 無法偽造。<br>(3) Alice 的 CA 公鑰從哪裡來？如果某個 CA 的私鑰外洩，會造成什麼後果、要怎麼處理？",
+      "answer": "(1) Eve 攔下公鑰換成自己的，兩邊各自和 Eve 建立連線並轉送；(2) 憑證含網站名稱、公鑰、有效期限與 CA 的簽章，Alice 用 CA 公鑰驗證並比對名稱；Eve 沒有 CA 私鑰；(3) 內建在 OS／瀏覽器；外洩後攻擊者可簽發任意網站的假憑證，要撤銷並移除該 CA",
+      "explanation": "<p><b>(1)</b> Eve 攔下網站送給 Alice 的公鑰，換成<b>自己的公鑰</b>交給 Alice。Alice 以為這是網站的，用它加密 session key；Eve 用自己的私鑰解開，再用網站真正的公鑰另外和網站建立一條連線。之後 Alice 的每則訊息 Eve 都先解密（可以偷看、竄改）再轉給網站，回程同理。兩邊都覺得連線正常，這就是對公鑰交換的 MITM。問題的根源是：<b>公鑰本身沒有附上「它屬於誰」的證明</b>。</p><p><b>(2)</b> 憑證內容包含網站名稱（bank.example）、網站的公鑰、有效期限、簽發者，以及 <b>CA 用自己私鑰</b>對以上內容的簽章。Alice 要：用 CA 的公鑰驗證簽章、確認憑證上的名稱就是她要連的網站、確認在有效期限內且沒被撤銷。Eve 把公鑰換掉，簽章就對不上；她也無法對換過的內容做出新的有效簽章，因為她沒有 CA 的私鑰。Eve 拿自己網站的真憑證來冒充也沒用：上面的名稱不是 bank.example。</p><p><b>(3)</b> CA 的公鑰（root certificate）事先內建在作業系統或瀏覽器裡，這是整個信任關係的起點；中繼 CA 由根 CA 簽發，形成憑證鏈。CA 的私鑰一旦外洩，攻擊者就能替<b>任何網站</b>簽出「合法」的假憑證，(1) 的 MITM 又能成功，而且使用者看不出異狀。處理方式：撤銷該 CA 簽發的憑證（CRL／OCSP）、OS 與瀏覽器更新把該 CA 從信任清單移除，網站改向其他 CA 重新申請憑證。</p>"
     }
   ]
 }

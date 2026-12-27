@@ -11,8 +11,8 @@
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 27 個），已完成 29 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 16 個），已完成 17 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 18 個），已完成 20 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 22 個 | Silberschatz《Operating System Concepts》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 21 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 20 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -90,6 +90,7 @@
 | Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
+| Inclusion–Exclusion（排容原理） | n 集合公式與證明、整除計數、映成函數、錯排、有上限整數解、Euler φ；動畫 Venn 圖逐項加減 |
 | Relations and Their Properties（關係與其性質） | 輸入集合大小與序對（或直接點矩陣格子），0-1 矩陣與有向圖同步顯示，逐一檢查自反、反自反、對稱、反對稱、非對稱、遞移並高亮反例；另一模式逐格算 R∘R 的布林乘法判斷 R²⊆R |
 | Equivalence Relations（等價關係與分割） | 三性質、等價類與分割一一對應、Bell 數與 S(n,k)、等價閉包；動畫從關係分出等價類 |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
@@ -169,6 +170,8 @@
 | File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
 | Allocation Methods（檔案配置方法與 inode） | 兩個動畫：輸入 block 大小、指標大小、direct 數與 byte offset，逐步算出落在 inode 的哪一層與各層索引，畫出走過的 index block 並累計磁碟 I/O；在 32 格小磁碟上切換 contiguous／linked／FAT／indexed，看配置結果與讀第 k 塊的順序（含外部碎片示範） |
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
+| Protection and Access Matrix（保護與存取矩陣） | least privilege、domain 與切換、access matrix 的 copy/owner/control、ACL vs capability、撤銷、DAC/MAC/RBAC；動畫在矩陣上下指令 |
+| Security（安全） | 威脅分類、buffer overflow 與 canary/NX/ASLR、病毒與蠕蟲、網路攻擊、加密與數位簽章、CA、認證；動畫模擬 stack 溢位與 RSA |
 
 ## 這個專案的重點：CLAUDE.md
 
