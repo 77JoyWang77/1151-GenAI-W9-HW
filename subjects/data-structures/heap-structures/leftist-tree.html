@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leftist Tree 左傾樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="可合併的優先佇列：s 值、HBLT 與 WBLT、沿右路徑 meld，insert 與 delete-min 都是 O(log n)。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=f0bea84a">
+  <script src="../../../assets/js/theme.js?v=f0bea84a"></script>
+</head>
+<body data-subject="data-structures" data-chapter="heap-structures" data-chno="9" data-topic="data-structures/heap-structures/leftist-tree" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch9 Heap Structures 進階堆積 › Leftist Tree 左傾樹</nav>
+      <div class="topic-head">
+        <h1>Leftist Tree 左傾樹<small>只讓右邊保持很短，兩個優先佇列也能 O(log n) 合併</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Heap Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">meld</span>
+          <span class="chip">HBLT</span>
+          <span class="chip">WBLT</span>
+          <span class="chip">s 值</span>
+          <span class="chip">priority queue</span>
+        </div>
+      </div>
+
+      <section id="why-meld">
+        <h2>為什麼需要 Leftist Tree：可以合併的優先佇列</h2>
+        <div class="panel prose">
+          <p><span class="term">Priority Queue<small>（優先佇列）</small></span>最常用的實作是 <a href="../tree/heap.html">Heap</a>：用陣列存一棵完全二元樹，insert 和 delete-min 都是 <code>O(log n)</code>。但有一個操作它做得很差：把<b>兩個</b>優先佇列合成一個，這個操作叫 <span class="term">meld<small>（合併）</small></span>。</p>
+          <p>兩個 binary heap 是兩個獨立的陣列，沒辦法「接起來」。最好的做法是把兩個陣列串在一起，再<a href="../tree/heap.html#build-heap">由下往上重新建 heap</a>，成本是 <code>O(m + n)</code>；如果改成把小的那堆一個一個 insert 進大的那堆，則是 <code>O(m log(m + n))</code>。當兩堆都有一百萬筆資料，前者要動到兩百萬個元素，而我們希望的是 log₂(2,000,000) ≈ 21 步左右。</p>
+          <p>需要頻繁 meld 的情境很常見：多台機器各自維護工作佇列，其中一台下線時要把它的工作併給別台；排程器把幾個優先權群組合併；某些圖演算法每輪要合併好幾個候選集合。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>實作方式</th><th>insert</th><th>delete-min</th><th>meld</th></tr></thead>
+              <tbody>
+                <tr><td>binary heap（陣列）</td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(m + n)</code>：只能重建</td></tr>
+                <tr><td><b>Leftist Tree</b></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><b><code>O(log n)</code></b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><span class="term">Leftist Tree<small>（左傾樹）</small></span>的想法是：放棄「完全二元樹」這個形狀，改用指標連起來的二元樹，只要求<b>最右邊那條路徑很短</b>。meld 只沿著這條短路徑走，所以很快；insert 和 delete-min 又都可以寫成 meld，三個操作一起變成 <code>O(log n)</code>。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：外部節點、s 值與 leftist 性質</h2>
+        <div class="panel prose">
+          <p>先把二元樹補成 <span class="term">Extended Binary Tree<small>（延伸二元樹）</small></span>：每個原本是 NULL 的子節點位置，都補上一個 <span class="term">External Node<small>（外部節點）</small></span>，原來的節點叫內部節點。n 個內部節點的二元樹一定有 n + 1 個外部節點（n 個節點共有 2n 個子指標，其中 n − 1 個指向別的節點，剩下 n + 1 個是 NULL）。</p>
+          <p>對每個節點 x 定義：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>s(x)</b>（也寫作 shortest(x)）= 從 x 走到<b>最近的外部節點</b>，路徑上經過幾個內部節點（等於走了幾條邊）。外部節點的 s = 0，所以<br>　　s(x) = min( s(左子), s(右子) ) + 1</p></div>
+          <p>葉節點的兩個孩子都是外部節點，s = 1；只有一個孩子的節點，另一邊直接就是外部節點，s 也是 1。s 值<b>不是高度</b>：高度看最遠的葉子，s 看最近的空位。</p>
+          <p>一棵 <span class="term">Height-Biased Leftist Tree<small>（高度偏左樹，HBLT）</small></span>要求每個內部節點 x 都滿足：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>leftist 性質</b>：s(左子) ≥ s(右子)。<br>再加上 <b>min tree</b> 性質（每個節點 ≤ 它的孩子），就是 <b>min leftist tree</b>，根是最小值；改成 ≥ 就是 max leftist tree。</p></div>
+          <p>因為右邊一定是比較短的那邊，公式可以化簡成 <b>s(x) = s(右子) + 1</b>，實作時只要看右子就好。另一個直接推論：只有一個孩子的節點，那個孩子一定在<b>左邊</b>（否則左邊是外部節點，s(左) = 0 &lt; s(右)）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="leftist-tree-s-values"></div>
+            <figcaption><b>圖 1</b>：(a) 每個節點下方是 s 值；5 只有左子 8，右邊是外部節點，所以 s(5) = 1，根的 s(左) = 2 ≥ s(右) = 1，每個節點都合法。(b) 把兩棵子樹左右對調，根的 s(左) = 1 &lt; s(右) = 2，就不是 leftist tree，雖然它仍是 min tree。</figcaption>
+          </figure>
+          <h3>另一種寫法：npl／dist</h3>
+          <p>有些題目用 <span class="term">Null Path Length<small>（空路徑長，npl）</small></span>或 dist(x)：從 x 到「最近一個缺孩子的節點」的邊數。它和 s 只差 1，leftist 條件一模一樣：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>定義</th><th>NULL（外部節點）</th><th>葉節點</th><th>遞迴式</th></tr></thead>
+              <tbody>
+                <tr><td>s(x)、shortest(x)</td><td>0</td><td>1</td><td>s(x) = s(右) + 1</td></tr>
+                <tr><td>npl(x)、dist(x)</td><td>−1</td><td>0</td><td>npl(x) = npl(右) + 1 = s(x) − 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>題目問「最短路徑有幾條<b>邊</b>」或「幾個<b>節點</b>」時，先確認用的是哪一種定義，最常見的錯就是差 1。</p>
+        </div>
+      </section>
+
+      <section id="right-path">
+        <h2>關鍵性質：最右路徑最多 log₂(n + 1) 個節點</h2>
+        <div class="panel prose">
+          <p>從根一直往右走，直到走到外部節點，這條路叫 <span class="term">Rightmost Path<small>（最右路徑）</small></span>。leftist tree 所有操作的效率都靠下面這個性質：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 若 HBLT 有 n 個內部節點，則 (1) 最右路徑上的節點數 = s(root)；(2) n ≥ 2<sup>s(root)</sup> − 1；所以 (3) 最右路徑最多 log₂(n + 1) 個節點。</p></div>
+          <h3>證明</h3>
+          <ol>
+            <li><b>最右路徑長 = s(root)</b>：由 leftist 性質，s(x) = s(右子) + 1。從根往右走一步，s 剛好減 1，走到外部節點（s = 0）時共走了 s(root) 步，經過 s(root) 個內部節點。</li>
+            <li><b>上面 s(root) 層全滿</b>：設 r = s(root)。如果第 1～r 層（根是第 1 層）有某個位置是空的，那裡就是一個外部節點，根走到它只要不到 r 步，和「最近的外部節點要 r 步」矛盾。所以這 r 層都是內部節點，共 1 + 2 + … + 2<sup>r−1</sup> = 2<sup>r</sup> − 1 個，n ≥ 2<sup>r</sup> − 1。</li>
+            <li>移項得 r ≤ log₂(n + 1)。</li>
+          </ol>
+          <p>同樣的論證對任何子樹都成立：以 x 為根、有 w(x) 個節點的子樹，最右路徑最多 log₂(w(x) + 1) 個節點。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="leftist-tree-right-path"></div>
+            <figcaption><b>圖 2</b>：(a) s(root) = 3，最右路徑 2 → 3 → 4（綠色）剛好 3 個節點，上面 3 層（藍色加綠色共 7 個）一定全滿；這棵樹有 10 個節點，3 ≤ log₂11 ≈ 3.46。(b) 只有左孩子的鏈也是合法的 leftist tree：每個節點 s = 1，最右路徑只有 1 個節點，但高度是 n。</figcaption>
+          </figure>
+          <p>要特別記住圖 2(b)：leftist tree <b>只保證右邊短</b>，不保證平衡。樹高、最左路徑、甚至搜尋任意值都可能是 <code>O(n)</code>。考題常把「最右路徑 ≤ log₂(n + 1)」偷換成「高度 ≤ log₂(n + 1)」或「最左路徑 ≤ log₂(n + 1)」，那兩個都是錯的。</p>
+        </div>
+      </section>
+
+      <section id="meld">
+        <h2>meld：沿著右路徑合併，回來時交換左右</h2>
+        <div class="panel prose">
+          <p>meld(a, b) 把兩棵 min leftist tree 合成一棵，用遞迴寫最清楚：</p>
+          <ol>
+            <li>有一棵是空的，直接回傳另一棵。</li>
+            <li>比較兩個根，讓 a 指向<b>根比較小</b>的那棵（必要時交換 a、b）。a 的根就是結果的根，因為它是全部元素裡最小的。</li>
+            <li>a 的<b>左子樹原封不動</b>；把 a 的<b>右子樹</b>和 b 遞迴 meld，結果接回 a 的右邊。</li>
+            <li>遞迴回來後，右子樹可能變長了。如果 s(左) &lt; s(右)，就<b>交換 a 的左右子樹</b>；最後更新 s(a) = s(右) + 1。</li>
+          </ol>
+          <p>為什麼結果仍是 min tree？a 的根比 a 的右子樹、也比 b 的根小，所以比接上來的整棵合併結果都小。為什麼結果仍是 leftist？從最深的呼叫開始，每一層回來時都檢查並修正了自己這個節點，而沒有被走到的節點（左子樹裡的）根本沒有被改動。</p>
+          <h3>例子：meld(A, B)</h3>
+          <p>A 的根 2，左子樹 7（孩子 11、9），右子樹 5（左孩子 8）；B 的根 3，左子樹 6（左孩子 10），右孩子 4。下表的「x 樹」表示以 x 為根的子樹：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>呼叫</th><th>做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>meld(2 樹, 3 樹)</td><td>2 &lt; 3，2 當根，留下左子樹 7 樹，算 meld(5 樹, 3 樹)</td></tr>
+                <tr><td>2</td><td>meld(5 樹, 3 樹)</td><td>3 &lt; 5，交換 a、b；3 當根，留下左子樹 6 樹，算 meld(4, 5 樹)</td></tr>
+                <tr><td>3</td><td>meld(4, 5 樹)</td><td>4 &lt; 5，4 當根（沒有子樹），算 meld(NULL, 5 樹)</td></tr>
+                <tr><td>4</td><td>meld(NULL, 5 樹)</td><td>a 是空的，回傳 5 樹</td></tr>
+                <tr><td>5</td><td>回到 4</td><td>s(左) = 0 &lt; s(右) = 1，<b>交換</b>，5 樹移到 4 的左邊；s(4) = 1</td></tr>
+                <tr><td>6</td><td>回到 3</td><td>s(左 6) = 1 ≥ s(右 4) = 1，不交換；s(3) = 2</td></tr>
+                <tr><td>7</td><td>回到 2</td><td>s(左 7) = 2 ≥ s(右 3) = 2，不交換；s(2) = 3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>整個過程只走了 A 的最右路徑（2、5）和 B 的最右路徑（3、4）共 4 個節點，7 樹、6 樹、8、10、11、9 都沒被碰到。結果有 10 個節點、s(root) = 3，就是圖 2(a) 那棵樹。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="leftist-tree-meld-example"></div>
+            <figcaption><b>圖 3</b>：上排是合併前的 A、B，藍色是兩條最右路徑，meld 只會走到這些節點；下排是 meld(A, B) 的結果。被選中的根依序是 2、3、4，它們串成新的最右路徑；4（橘色）在回溯時交換過左右子樹。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構與 s 值</summary>
+            <div class="code-block">
+              <div class="code-head">Node、sval()、newNode()</div>
+              <pre class="code">typedef struct Node {
+  int key;
+  int s;                                     /* shortest(x)：到最近外部節點的節點數 */
+  struct Node *left, *right;
+} Node;
+
+int sval(Node *t) { return t ? t-&gt;s : 0; }   /* 外部節點（NULL）的 s = 0 */
+
+Node *newNode(int key) {
+  Node *t = malloc(sizeof(Node));
+  if (t == NULL) { printf("Out of memory\n"); exit(1); }
+  t-&gt;key = key;
+  t-&gt;s = 1;                                  /* 兩個子節點都是外部節點 */
+  t-&gt;left = t-&gt;right = NULL;
+  return t;
+}
+
+Node *newNode(int key) {
+  Node *t = malloc(sizeof(Node));
+  if (t == NULL) { printf("Out of memory\n"); exit(1); }
+  t-&gt;key = key;
+  t-&gt;s = 1;                                  /* 兩個子節點都是外部節點 */
+  t-&gt;left = t-&gt;right = NULL;
+  return t;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：meld()（min／max）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="min HBLT"><div class="code-head">meld()：min leftist tree</div><pre class="code">Node *meld(Node *a, Node *b) {
+  if (a == NULL) return b;
+  if (b == NULL) return a;
+  if (b-&gt;key &lt; a-&gt;key) {                     /* 讓 a 是根比較小的那棵 */
+    Node *t = a; a = b; b = t;
+  }
+  a-&gt;right = meld(a-&gt;right, b);              /* 沿右路徑往下合併 */
+  if (sval(a-&gt;left) &lt; sval(a-&gt;right)) {      /* 右邊變長了就左右交換 */
+    Node *t = a-&gt;left; a-&gt;left = a-&gt;right; a-&gt;right = t;
+  }
+  a-&gt;s = sval(a-&gt;right) + 1;                 /* 右子一定是比較短的那邊 */
+  return a;
+}</pre></div>
+              <div class="code-block" data-tab="max HBLT"><div class="code-head">meldMax()：max leftist tree，只有比較方向相反</div><pre class="code">Node *meldMax(Node *a, Node *b) {
+  if (a == NULL) return b;
+  if (b == NULL) return a;
+  if (b-&gt;key &gt; a-&gt;key) {                     /* 讓 a 是根比較大的那棵 */
+    Node *t = a; a = b; b = t;
+  }
+  a-&gt;right = meldMax(a-&gt;right, b);           /* 沿右路徑往下合併 */
+  if (sval(a-&gt;left) &lt; sval(a-&gt;right)) {      /* 右邊變長了就左右交換 */
+    Node *t = a-&gt;left; a-&gt;left = a-&gt;right; a-&gt;right = t;
+  }
+  a-&gt;s = sval(a-&gt;right) + 1;                 /* 右子一定是比較短的那邊 */
+  return a;
+}</pre></div>
+            </div>
+          </details>
+          <p>常見的寫法變化：有些版本先「沿兩棵樹的右路徑由上往下合併成一條」，再「由下往上交換」，兩趟走完，和遞迴版做的事完全相同。注意第 3 步的「右」不能隨便換成「左」：如果拿左子樹去遞迴，就是走在沒有長度保證的那一邊，最差會走 n 步。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>畫面分成三塊：「結果」是已經決定好的部分，虛線的「?」是等遞迴回來要接上的空位；「a」「b」是目前這一層 meld 的兩棵樹。遞迴往下時，被選中的根會一個一個搬到結果裡（青色，s 值暫時寫成「?」）；回溯時再一層一層檢查、交換、更新 s。</p>
+          <p>輸入格式：<b>meld</b> 輸入兩串數字、中間用「|」隔開，每串先各自依序 insert 建成一棵樹；<b>insert</b> 輸入一個數字；<b>依序 insert</b> 輸入一串數字，從空樹開始，每插入一個顯示一次結果。右上的按鈕可以切換 min HBLT、max HBLT、min WBLT（下一節）。</p>
+        </div>
+        <div class="viz" data-viz="leftist-tree"></div>
+      </section>
+
+      <section id="insert-delete">
+        <h2>insert 與 delete-min：都交給 meld</h2>
+        <div class="panel prose">
+          <p>有了 meld，另外兩個操作幾乎不用寫：</p>
+          <ul>
+            <li><b>insert(x)</b>：把 x 做成一棵只有一個節點的樹（s = 1），和原樹 meld。</li>
+            <li><b>delete-min</b>：最小值在根。拿掉根之後，左、右子樹各自仍是 min leftist tree，把它們 meld 起來就是答案。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：insert() 與 deleteMin()</summary>
+            <div class="code-block">
+              <div class="code-head">insert() 與 deleteMin()</div>
+              <pre class="code">void insert(Node **root, int key) {
+  *root = meld(*root, newNode(key));         /* 新節點當成一棵單節點的樹 */
+}
+
+int deleteMin(Node **root) {
+  Node *old = *root;
+  if (old == NULL) { printf("Tree Empty\n"); exit(1); }
+  int key = old-&gt;key;                        /* 最小值一定在根 */
+  *root = meld(old-&gt;left, old-&gt;right);       /* 左右兩棵子樹合併 */
+  free(old);
+  return key;
+}</pre>
+            </div>
+          </details>
+          <h3>例子：依序 insert 5、9、3、7、1、8、6，再 delete-min</h3>
+          <p>下表用「x(左, 右)」表示以 x 為根、左右子樹分別是什麼，「−」是空的。可以在動畫輸入同一串數字按「依序 insert」對照。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>過程</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>insert 5</td><td>空樹，直接當根</td><td>5</td></tr>
+                <tr><td>insert 9</td><td>5 當根，9 接到右邊；s(左) = 0 &lt; s(右) = 1，交換</td><td>5(9, −)</td></tr>
+                <tr><td>insert 3</td><td>3 較小當根，原樹接到 3 的右邊，再交換到左邊</td><td>3(5(9, −), −)</td></tr>
+                <tr><td>insert 7</td><td>3 當根，7 接到右邊；s(左 5) = 1 ≥ 1，不交換</td><td>3(5(9, −), 7)</td></tr>
+                <tr><td>insert 1</td><td>1 當根，原樹接到右邊後交換到左邊</td><td>1(3(…), −)</td></tr>
+                <tr><td>insert 8</td><td>1 當根，8 接到右邊；s(左 3) = 2 ≥ 1，不交換</td><td>1(3(5(9, −), 7), 8)</td></tr>
+                <tr><td>insert 6</td><td>1 當根，算 meld(8, 6)：6 當根、8 接右邊再換到左邊；回到 1 不交換</td><td>1(3(5(9, −), 7), 6(8, −))</td></tr>
+                <tr><td>delete-min</td><td>取出 1，meld(3 樹, 6 樹)：3 當根，算 meld(7, 6 樹) 得 6(8, 7)；回到 3，s(左 5) = 1 &lt; s(右 6) = 2，交換</td><td>3(6(8, 7), 5(9, −))</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可以觀察到一個規律：插入一個比根還小的數時，它變成新根、整棵舊樹先接到右邊再被換到左邊，所以<b>越來越小的插入序列會長成一條往左的鏈</b>（圖 2(b)）；反過來，依序插入 1、2、…、2<sup>k</sup> − 1 會剛好長成一棵滿的二元樹。這兩種極端常被拿來出「高度」「s 值」的題目。</p>
+          <h3>一次建好 n 個元素：O(n)</h3>
+          <p>從空樹逐一 insert 是 <code>O(n log n)</code>。如果一開始就拿到 n 個元素，可以把每個元素做成單節點的樹放進 <a href="../stack-queue/circular-queue.html">Circular Queue</a>，每次從前端取出兩棵 meld、結果放回尾端，直到只剩一棵。大小為 1 的樹合併 n/2 次、大小 2 的合併 n/4 次……，合併大小為 2<sup>i</sup> 的樹每次花 <code>O(i)</code>，總和 Σ (n / 2<sup>i</sup>) · i = <code>O(n)</code>，和 binary heap 由下往上建堆是同樣的道理。</p>
+          <details class="code-fold">
+            <summary>看程式碼：initialize()：用佇列兩兩合併</summary>
+            <div class="code-block">
+              <div class="code-head">initialize()：O(n) 建樹</div>
+              <pre class="code">/* n 個單節點樹放進佇列，每次取出前兩棵 meld 後放回尾端：O(n) */
+Node *initialize(int a[], int n) {
+  if (n == 0) return NULL;
+  Node **q = malloc(sizeof(Node *) * n);
+  if (q == NULL) { printf("Out of memory\n"); exit(1); }
+  for (int i = 0; i &lt; n; i++) q[i] = newNode(a[i]);
+  int head = 0, cnt = n;                     /* 環狀佇列：從 head 開始的 cnt 棵 */
+  while (cnt &gt; 1) {
+    Node *x = q[head], *y = q[(head + 1) % n];
+    head = (head + 2) % n;
+    q[(head + cnt - 2) % n] = meld(x, y);    /* 合併結果放到尾端 */
+    cnt--;
+  }
+  Node *root = q[head];
+  free(q);
+  return root;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>為什麼是 O(log n)</h2>
+        <div class="panel prose">
+          <p>看 meld(a, b) 的每一次遞迴：被選中的根 a 留在原地，往下遞迴的是 <b>a 的右子樹</b>和 b。也就是說，每多一層遞迴，就在 A 或 B 的<b>最右路徑</b>上往下走一步，而另一棵不動。所以遞迴的層數最多是兩條最右路徑的長度和：</p>
+          <pre class="formula">呼叫次數 ≤ s(A) + s(B) ≤ log₂(m + 1) + log₂(n + 1) = O(log(m + n))</pre>
+          <p>每一層的工作（比較根、可能交換、更新 s）都是 <code>O(1)</code>，回溯也只經過同樣這幾層，所以 meld 是 <code>O(log n)</code>。insert 和 delete-min 各做一次 meld，也是 <code>O(log n)</code>；find-min 直接看根，<code>O(1)</code>。</p>
+          <p>以 m = n = 1,000,000 為例：兩條最右路徑各最多 log₂(1,000,001) ≈ 19.9，也就是各 19 個節點，meld 最多遞迴 38 層，而 binary heap 重建要動兩百萬個元素。</p>
+          <h3>是 O(log n)，不是 Θ(log n)</h3>
+          <p>上面的分析是<b>上界</b>。最右路徑也可以很短：圖 2(b) 那種往左的鏈，s(root) = 1，meld 一兩步就結束。所以「meld 兩棵 n 節點的 leftist tree 需要 Θ(log n)」嚴格來說不對，最好情況是 <code>O(1)</code>，最差情況才是 Θ(log n)。考題寫 Θ 時要想想出題者是不是把它當 O 在用。</p>
+          <h3>遞迴深度與空間</h3>
+          <p>遞迴深度同樣只有 <code>O(log n)</code>，不會像在一般二元樹上遞迴那樣，遇到退化的樹就變成 <code>O(n)</code> 的堆疊深度。這也是只走「右邊」的另一個好處：左邊再長都不會被走到。</p>
+        </div>
+      </section>
+
+      <section id="wblt">
+        <h2>Weight-Biased Leftist Tree：用節點數取代 s 值</h2>
+        <div class="panel prose">
+          <p>把「左右比 s 值」改成「左右比節點數」，就是 <span class="term">Weight-Biased Leftist Tree<small>（重量偏左樹，WBLT）</small></span>。定義 w(x) = 以 x 為根的子樹有幾個內部節點（外部節點 w = 0），要求：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>WBLT 性質</b>：每個內部節點 x 都滿足 w(左子) ≥ w(右子)。<br>同時是 max tree 就叫 max WBLT，是 min tree 就叫 min WBLT。</p></div>
+          <h3>最右路徑同樣 ≤ log₂(w(x) + 1)</h3>
+          <p>因為 w(右) ≤ w(左)，而 w(左) + w(右) = w(x) − 1，所以 w(右) ≤ (w(x) − 1) / 2，<b>往右走一步，子樹至少少一半</b>。用歸納法：若 x 的最右路徑有 k 個節點，右子的最右路徑有 k − 1 個，則</p>
+          <pre class="formula">w(x) = w(左) + w(右) + 1 ≥ 2·w(右) + 1 ≥ 2·(2^(k−1) − 1) + 1 = 2^k − 1　⇒　k ≤ log₂(w(x) + 1)</pre>
+          <p>所以 WBLT 的 meld、insert、delete-min 也都是 <code>O(log n)</code>，做法和 HBLT 一樣，只是回溯時改比 w、更新 w(x) = w(左) + w(右) + 1。和 HBLT 一樣，WBLT 也<b>只限制右邊</b>，高度可以是 n（只有左孩子的鏈也滿足 w(左) ≥ w(右) = 0）。</p>
+          <p>WBLT 多一個實用的好處：合併後每個節點的 w 可以在往下走的時候就算出來（等於兩棵子樹大小相加），不必等遞迴回來，所以 meld 可以寫成<b>只由上往下走一趟</b>的迴圈，不需要遞迴堆疊。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="leftist-tree-hblt-vs-wblt"></div>
+            <figcaption><b>圖 4</b>：兩種條件互不包含。(a) 根的左子樹是 3 個節點的滿樹（s = 2），右子樹是 4 個節點的鏈（s = 1）：比 s 合法、比 w 不合法。(b) 左右對調：比 w 合法（4 ≥ 3）、比 s 不合法（1 &lt; 2）。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：meldW()：min WBLT</summary>
+            <div class="code-block">
+              <div class="code-head">WNode、wval()、meldW()</div>
+              <pre class="code">typedef struct WNode {
+  int key;
+  int w;                                     /* w(x)：子樹的內部節點數 */
+  struct WNode *left, *right;
+} WNode;
+
+int wval(WNode *t) { return t ? t-&gt;w : 0; }
+
+WNode *meldW(WNode *a, WNode *b) {
+  if (a == NULL) return b;
+  if (b == NULL) return a;
+  if (b-&gt;key &lt; a-&gt;key) {                     /* 讓 a 是根比較小的那棵 */
+    WNode *t = a; a = b; b = t;
+  }
+  a-&gt;right = meldW(a-&gt;right, b);
+  if (wval(a-&gt;left) &lt; wval(a-&gt;right)) {      /* 右邊比較重就左右交換 */
+    WNode *t = a-&gt;left; a-&gt;left = a-&gt;right; a-&gt;right = t;
+  }
+  a-&gt;w = wval(a-&gt;left) + wval(a-&gt;right) + 1;
+  return a;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和其他 heap 比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>find-min</th><th>insert</th><th>delete-min</th><th>meld</th><th>特色</th></tr></thead>
+              <tbody>
+                <tr><td><a href="../tree/heap.html">binary heap</a></td><td><code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(m + n)</code></td><td>陣列存放、不用指標，常數最小</td></tr>
+                <tr><td><b>leftist tree</b></td><td><code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td>最差情況保證；每個節點多存 s（或 w）</td></tr>
+                <tr><td>skew heap</td><td><code>O(1)</code></td><td>均攤 <code>O(log n)</code></td><td>均攤 <code>O(log n)</code></td><td>均攤 <code>O(log n)</code></td><td>不存 s，回溯時<b>每層都交換</b></td></tr>
+                <tr><td>Binomial Heap 二項式堆積（籌備中）</td><td><code>O(log n)</code></td><td><code>O(log n)</code>，均攤 <code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td>由多棵二項樹組成，像二進位加法</td></tr>
+                <tr><td>Fibonacci heap</td><td><code>O(1)</code></td><td><code>O(1)</code></td><td>均攤 <code>O(log n)</code></td><td><code>O(1)</code></td><td>decrease-key 均攤 <code>O(1)</code>，讓 <a href="../../algorithms/graph-algorithms/dijkstra.html#complexity">Dijkstra</a> 變快</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>怎麼選：只要 insert 和 delete-min，binary heap 最簡單也最快；需要頻繁 meld 又想要<b>每一次</b>都有 <code>O(log n)</code> 保證，用 leftist tree；不在意單次、只看總成本，可以用寫法更短的 <span class="term">Skew Heap<small>（斜堆積）</small></span>或 meld 只要 <code>O(1)</code> 的 <span class="term">Fibonacci Heap<small>（費氏堆積）</small></span>。各種進階 heap 的整理見 Advanced Heaps Overview 進階堆積總覽（籌備中）。</p>
+          <p>還有一點常被拿來出題：leftist tree 只是 min tree（或 max tree），<b>另一端的極值沒有任何保證</b>。在 min leftist tree 找最大值，最大值可能在任何一個沒有孩子的節點上，只能全部看過，<code>O(n)</code>；要同時快速拿到最大與最小，得換成雙端的結構或另外維護一棵 max tree。</p>
+          <h3>如果 meld 不檢查左右會怎樣</h3>
+          <p>把 meld 第 4 步拿掉（不比 s、不交換），程式仍然能合出一棵 heap-ordered 的二元樹，結果一定正確；但每次合併後右路徑可能越接越長。例如依序插入 1、2、3、…、n，每個新數都會接到右路徑最底下，樹變成一條往右的鏈，之後每次 meld 都要 <code>O(n)</code>。leftist 性質和 s 值就是用來防止這件事的。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>HBLT／WBLT 性質判斷</td><td>很常考</td><td>只有<b>最右路徑</b> ≤ log₂(n + 1)；高度、最左路徑都可以是 n，用「只有左孩子的鏈」當反例；注意 O 與 Θ</td><td><a class="q-link" href="#q-ncu-111-software-4">例題</a> <a class="q-link" href="#q-ncu-110-software-3">例題</a> <a class="q-link" href="#q-ds-leftist-tree-02">例題</a></td></tr>
+                <tr><td>s 值、節點數的界</td><td>常考</td><td>s(x) = s(右) + 1；s(root) = r ⇒ 上面 r 層全滿 ⇒ n ≥ 2<sup>r</sup> − 1；先確認 s 還是 npl（差 1）</td><td><a class="q-link" href="#q-ncu-112-software-3">例題</a> <a class="q-link" href="#q-ds-leftist-tree-01">例題</a> <a class="q-link" href="#q-ds-leftist-tree-03">例題</a></td></tr>
+                <tr><td>delete-min 追蹤</td><td>很常考</td><td>拿掉根 → meld(左, 右)；每層「小的當根、右子樹去遞迴」，回溯時由下往上比 s、交換、更新</td><td><a class="q-link" href="#q-ncku-113-software-6">例題</a> <a class="q-link" href="#q-ds-leftist-tree-06">例題</a></td></tr>
+                <tr><td>依序 insert 建樹</td><td>很常考</td><td>每次 insert 都是 meld(原樹, 單節點)；比根小 → 新根、舊樹換到左邊；畫表記錄每一步的樹</td><td><a class="q-link" href="#q-ncku-114-software-5">例題</a> <a class="q-link" href="#q-ds-leftist-tree-05">例題</a></td></tr>
+                <tr><td>meld 兩棵樹</td><td>常考</td><td>只沿兩條最右路徑走：依序把較小的根串成新的右路徑，再由下往上檢查交換</td><td><a class="q-link" href="#q-ds-leftist-tree-04">例題</a></td></tr>
+                <tr><td>meld 程式填空</td><td>常考</td><td>空樹回傳另一棵 → 根小（大）的當根 → 同一邊子樹和另一棵遞迴、接回同一邊 → 比 s 交換</td><td><a class="q-link" href="#q-ntu-113-software-2">例題</a> <a class="q-link" href="#q-ds-leftist-tree-09">例題</a></td></tr>
+                <tr><td>結構選擇與複雜度比較</td><td>偶爾</td><td>要 meld：leftist／binomial／Fibonacci；min 結構找最大是 <code>O(n)</code>；逐一 insert 的高度極端</td><td><a class="q-link" href="#q-ncku-115-software-iii-10">例題</a> <a class="q-link" href="#q-ds-leftist-tree-07">例題</a></td></tr>
+                <tr><td>證明最右路徑的界</td><td>偶爾</td><td>HBLT：上面 s(root) 層全滿；WBLT：往右一步子樹少一半，歸納 w ≥ 2<sup>k</sup> − 1</td><td><a class="q-link" href="#q-ds-leftist-tree-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> leftist tree 的高度是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有最右路徑 ≤ log₂(n + 1)；只有左孩子的鏈也是合法的 leftist tree，高度 n</span> <a class="q-link" href="#q-ncu-111-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> WBLT 比的是節點數，所以它是平衡的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> WBLT 也只限制右邊比左邊輕，高度一樣可以是 n</span> <a class="q-link" href="#q-ncu-110-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 某條路徑有 x 個節點，樹就至少有 2<sup>x</sup> − 1 個節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只對最右（也就是最短）那條成立；最左路徑可以很長、節點卻很少</span> <a class="q-link" href="#q-ncu-112-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> meld 完只要在最上層檢查一次左右</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 遞迴路徑上每個節點回溯時都要比 s，由下往上逐層交換、更新</span> <a class="q-link" href="#q-ncku-113-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有一個孩子的節點，孩子在左在右都可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> leftist tree 中一定在左邊，否則 s(左) = 0 &lt; s(右)</span> <a class="q-link" href="#q-ncku-114-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> s 值就是高度，或 s 和 npl 一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> s 看最近的外部節點；葉節點 s = 1、npl = 0，兩者差 1</span> <a class="q-link" href="#q-ds-leftist-tree-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> meld 兩棵 n 節點的 leftist tree 一定是 Θ(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> O(log n) 是上界；右路徑很短時一兩步就結束</span> <a class="q-link" href="#q-ds-leftist-tree-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> meld 時把哪一邊子樹拿去遞迴都可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要求 heap 順序時兩邊都能合出正確結果，但 leftist tree 必須拿右邊，因為只有右邊有長度保證</span> <a class="q-link" href="#q-ntu-113-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> min leftist tree 也能很快找最大值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最大值可能在任何缺孩子的節點，要 O(n)</span> <a class="q-link" href="#q-ncku-115-software-iii-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="leftist-tree"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz-core.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz/data-structures/leftist-tree.js?v=f0bea84a"></script>
+</body>
+</html>

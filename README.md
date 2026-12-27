@@ -8,11 +8,11 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 27 個），已完成 28 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 27 個），已完成 29 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 16 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 16 個），已完成 17 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 18 個），已完成 19 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 18 個），已完成 20 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 20 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -43,6 +43,7 @@
 | Sorting Summary and Lower Bound（排序總整理與下界） | 兩個動畫：輸入 3～4 個數，畫出 insertion sort 或 merge sort 的完整決策樹並高亮實際路徑，對照樹高與 ⌈log₂ n!⌉；勾選情境（需要穩定、記憶體有限、幾乎排好…），每種排序標出推薦、可用或排除及原因 |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
+| Leftist Tree（左傾樹） | s 值、HBLT/WBLT、右路徑 ≤ log₂(n+1)、meld/insert/delete-min；動畫逐步 meld，可切 min/max/WBLT |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
@@ -93,6 +94,7 @@
 | Equivalence Relations（等價關係與分割） | 三性質、等價類與分割一一對應、Bell 數與 S(n,k)、等價閉包；動畫從關係分出等價類 |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Graph Terminology, Representation and Isomorphism（圖的術語、表示與同構） | 兩個動畫：輸入度數序列，逐步跑 Havel–Hakimi 判斷能否成圖並畫出一個實現；輸入兩張圖，先比對不變量再回溯找頂點對應，同構時把 H 對齊到 G |
+| Connectivity（連通性） | walk/path、連通元件、割點與橋、κ ≤ λ ≤ δ、強弱連通、A^k 數 walk；動畫找割點橋與計算 κ λ δ |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
@@ -129,6 +131,7 @@
 | Amdahl's Law（Amdahl 定律） | 三種模式：輸入 1～4 段「比例:倍數」，長條圖逐步縮短被改良的部分並畫出 speedup–s 曲線與上限 1/(1−f)（多段時說明不能把各自的 speedup 相乘）；平行化輸入 p、n（可加通訊成本）畫 speedup–n 曲線；Gustafson 對照並排兩條曲線 |
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
+| Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
 | IEEE 754 Floating Point（IEEE 754 浮點數） | 兩個動畫：十進位／位元互轉（半／單／雙精度），逐步正規化、加 bias、算 G、R、S 與 round to nearest even，涵蓋 denormal、±0、∞、NaN 與溢位；浮點加法逐步對齊、加減、正規化、捨入並和精確和比較誤差 |
 | Single-Cycle Datapath（單一週期資料路徑） | 選一條 MIPS 指令（add/sub/and/or/slt、lw/sw、beq、j）並輸入暫存器與記憶體值，依 IF→ID→EX→MEM→WB 逐步高亮用到的元件與線、標出各多工器選哪一路與控制訊號（含 X）；可開延遲顯示各元件穩定時間與關鍵路徑，或注入 stuck-at 故障和正常結果比較 |
 | Pipelining（管線化） | 輸入 2～6 行 MIPS 指令，逐個時脈畫管線時序圖，切換有／無 forwarding，算出總週期、stall 數與 CPI |

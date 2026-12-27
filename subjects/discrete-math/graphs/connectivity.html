@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connectivity 連通性 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="walk 與 path、連通元件、割點與橋、κ ≤ λ ≤ δ、強連通與弱連通、用 A^k 數 walk。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=f0bea84a">
+  <script src="../../../assets/js/theme.js?v=f0bea84a"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="graphs" data-chno="7" data-topic="discrete-math/graphs/connectivity" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch7 Graphs 圖論 › Connectivity 連通性</nav>
+      <div class="topic-head">
+        <h1>Connectivity 連通性<small>到得了嗎、拿掉幾個會斷：割點、橋、κ ≤ λ ≤ δ 與 A^k 數 walk</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">cut vertex</span>
+          <span class="chip">bridge</span>
+          <span class="chip">vertex connectivity</span>
+          <span class="chip">strongly connected</span>
+          <span class="chip">A^k</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要談連通性：網路禁得起幾次故障</h2>
+        <div class="panel prose">
+          <p>把城市畫成點、道路畫成邊，第一個問題是「從任何一個城市都開得到任何一個城市嗎？」；第二個問題更實際：「如果某座橋斷了、某個路口封了，還開得到嗎？最少要壞掉幾個地方，交通網才會被切成兩半？」電腦網路、電力網、供應鏈都在問同樣的事。</p>
+          <p>這一頁把這兩個問題寫成精確的數學：</p>
+          <ul>
+            <li><b>連不連通</b>：用 walk、path 定義「到得了」，再得到 <span class="term">Connected Component<small>（連通元件）</small></span>。</li>
+            <li><b>弱點在哪</b>：拿掉一個點就斷開的 cut vertex（割點）、拿掉一條邊就斷開的 bridge（橋）。</li>
+            <li><b>有多耐打</b>：最少拿掉幾個點的 κ(G)、最少拿掉幾條邊的 λ(G)，以及 Whitney 不等式 κ ≤ λ ≤ δ。</li>
+            <li><b>有向圖</b>：強連通與弱連通。</li>
+            <li><b>用矩陣數</b>：相鄰矩陣的次方 A<sup>k</sup> 數長度 k 的 walk，也能拿來判斷連通。</li>
+          </ul>
+          <p>這一頁偏重定義、定理證明與計數。電腦上怎麼有效率地找出來，已經在演算法的頁面講過：連通元件用 <a href="../../data-structures/graph/bfs-dfs.html#components">BFS／DFS 找連通元件</a>，割點與橋用 <a href="../../data-structures/graph/articulation-point.html#rules">DFS 的 low 值判定</a>，有向圖用 <a href="../../algorithms/graph-algorithms/strongly-connected-components.html#kosaraju">Kosaraju 演算法找強連通元件</a>。度數、相鄰矩陣、同構等基本名詞見 <a href="graph-basics.html">Graph Terminology, Representation and Isomorphism 圖的術語、表示與同構</a>。</p>
+        </div>
+      </section>
+
+      <section id="walks-paths">
+        <h2>Walk、Path、Circuit：先把名詞對齊</h2>
+        <div class="panel prose">
+          <p>在圖上沿著邊一步一步走，經過的頂點序列 v<sub>0</sub>, v<sub>1</sub>, …, v<sub>k</sub>（每一對相鄰的 v<sub>i−1</sub>v<sub>i</sub> 都是邊）叫 <span class="term">Walk<small>（走法）</small></span>，<b>長度是邊數 k</b>，不是頂點數。依「能不能重複」再分成幾種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名詞</th><th>邊可以重複？</th><th>頂點可以重複？</th><th>起點 = 終點？</th></tr></thead>
+              <tbody>
+                <tr><td>Walk（走法）</td><td>可以</td><td>可以</td><td>不一定</td></tr>
+                <tr><td><span class="term">Trail<small>（行跡）</small></span></td><td>不行</td><td>可以</td><td>不一定</td></tr>
+                <tr><td><span class="term">Path<small>（路徑）</small></span>（simple path）</td><td>不行</td><td>不行</td><td>否</td></tr>
+                <tr><td><span class="term">Circuit<small>（迴路）</small></span>（closed trail）</td><td>不行</td><td>可以</td><td>是</td></tr>
+                <tr><td><span class="term">Cycle<small>（環）</small></span>（simple circuit）</td><td>不行</td><td>只有起點 = 終點</td><td>是</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 用詞要看題目：有些書把「可以重複的」也叫 path，再用 <b>simple path</b> 表示頂點不重複。看到「長度 6 的 path」出現在 5 個點的圖上，就知道它指的是 walk，因為頂點不重複的 path 最長只有 4 條邊。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-walk-path"></div>
+            <figcaption><b>圖 1</b>：同一個圖上的兩種走法。(a) 四條邊都不同，但 a 經過兩次，是 trail 不是 path；(b) 頂點都不重複，是長度 3 的 path。</figcaption>
+          </figure>
+          <h3>有 walk 就有 path</h3>
+          <p><b>定理</b>：如果 u 到 v（u ≠ v）有一條 walk，就一定有一條 u 到 v 的 path。</p>
+          <p><b>證明</b>：在所有 u 到 v 的 walk 裡取<b>最短</b>的一條 u = v<sub>0</sub>, v<sub>1</sub>, …, v<sub>k</sub> = v。如果有頂點重複，例如 v<sub>i</sub> = v<sub>j</sub>（i &lt; j），把中間繞回來的那一段 v<sub>i+1</sub>, …, v<sub>j</sub> 剪掉，得到 v<sub>0</sub>, …, v<sub>i</sub>, v<sub>j+1</sub>, …, v<sub>k</sub>，仍然是 u 到 v 的 walk，但更短，矛盾。所以最短的 walk 沒有重複頂點，就是 path。∎</p>
+          <p>這個定理讓我們在定義「連通」時用 walk 或 path 都一樣，也直接給出兩個常考的上界：</p>
+          <ul>
+            <li>n 個點的圖，path 最多經過 n 個點，<b>長度最多 n − 1</b>。「連通圖一定有長度 n 的 simple path」是錯的。</li>
+            <li>cycle 最多經過 n 個點，長度最多 n。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="components">
+        <h2>連通與連通元件</h2>
+        <div class="panel prose">
+          <p>無向圖 G 稱為 <span class="term">Connected<small>（連通）</small></span>，如果<b>任兩個相異頂點之間都有 path</b>。只有一個點的圖也算連通。</p>
+          <h3>「到得了」是等價關係</h3>
+          <p>定義 u ~ v ⇔ u 到 v 有 walk（長度 0 也算）。它滿足：</p>
+          <ul>
+            <li><b>自反</b>：長度 0 的 walk 讓 u ~ u。</li>
+            <li><b>對稱</b>：無向邊可以反著走，把 walk 倒過來就是 v 到 u。</li>
+            <li><b>遞移</b>：u 到 v 的 walk 接上 v 到 w 的 walk，就是 u 到 w 的 walk。</li>
+          </ul>
+          <p>所以 ~ 把頂點分成互不相交的等價類（見 <a href="../relations/equivalence-relations.html#classes">等價類</a>），每一類連同它內部的邊就是一個<b>連通元件</b>：G 的<b>最大的</b>連通子圖，再多加任何一個點都不連通。G 連通 ⇔ 只有 1 個元件。</p>
+          <p>考題常從「關係」的角度問同一件事：把關係 R 畫成圖，R 的自反、對稱、遞移閉包就是上面的 ~，所以<b>等價閉包的等價類個數 = 圖的（弱）連通元件個數</b>；圖連通時，遞移閉包讓任兩點都相關，畫出來是完全圖（閉包怎麼算見 Closures and Warshall's Algorithm 閉包與 Warshall 演算法（籌備中））。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-components"></div>
+            <figcaption><b>圖 2</b>：一個 7 點、5 條邊的圖分成 3 個連通元件（同一個元件同一個顏色）；孤立點 g 自己就是一個元件。</figcaption>
+          </figure>
+          <h3>邊數的上下界</h3>
+          <p><b>下界</b>：n 個點、k 個元件的圖至少有 <b>n − k</b> 條邊；特別地，連通圖至少 n − 1 條邊。</p>
+          <p><b>證明</b>：從 n 個孤立點（n 個元件）開始一條一條把邊加回去。每加一條邊，如果兩端在不同元件，就把兩個元件合成一個，元件數減 1；如果兩端已經在同一個元件，元件數不變。所以元件數每次最多減 1，要從 n 降到 k，至少要 n − k 條邊。∎</p>
+          <p>換成度數：連通圖的度數和 = 2e ≥ 2(n − 1)，<b>不是</b> ≥ 2n；樹就剛好等於 2n − 2。</p>
+          <p><b>上界</b>：n 個點、k 個元件的簡單圖最多有 C(n − k + 1, 2) 條邊，做法是 k − 1 個孤立點加上一個 K<sub>n−k+1</sub>。直覺是「邊數和元件大小的平方成正比，把點集中在一個元件最划算」：兩個完全圖元件大小 p ≥ q ≥ 2 時，把小的那邊搬一個點到大的那邊，邊數多 p − q + 1 ≥ 1 條。</p>
+          <pre class="formula">k = 2（不連通）時：e ≤ C(n − 1, 2)
+⇒ 簡單圖只要 e &gt; C(n − 1, 2)，就一定連通
+例：n = 8，C(7, 2) = 21，所以 22 條邊保證連通；21 條還可能是 K₇ 加一個孤立點</pre>
+          <p>另一個保證連通的條件看度數：每個點的度數都 ≥ (n − 1)/2 時，任兩個不相鄰的點度數和 ≥ n − 1，而其他點只有 n − 2 個，由鴿籠原理一定有共同鄰居，所以 G 連通，而且任兩點距離 ≤ 2。</p>
+          <h3>怎麼找出元件</h3>
+          <p>從還沒標記的點出發做一次 DFS（或 BFS），走得到的點都屬於同一個元件；再找下一個沒標記的點，重複到全部標完。開了幾次新起點，就有幾個元件。用相鄰串列是 O(n + e)，細節與走訪順序見 <a href="../../data-structures/graph/bfs-dfs.html#components">BFS 與 DFS 的連通元件應用</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：components()：DFS 標記連通元件</summary>
+            <div class="code-block">
+              <div class="code-head">components()：DFS 標記連通元件</div>
+              <pre class="code">void dfs(int v, int c) {
+  comp[v] = c;
+  for (int u = 0; u &lt; n; u++)
+    if (g[v][u] &amp;&amp; !out[u] &amp;&amp; !comp[u]) dfs(u, c);   /* 有邊、沒被拿掉、還沒走過 */
+}
+
+int components(void) {                         /* 回傳連通元件的個數（不算被拿掉的點） */
+  int count = 0;
+  memset(comp, 0, sizeof comp);
+  for (int v = 0; v &lt; n; v++)
+    if (!out[v] &amp;&amp; !comp[v]) dfs(v, ++count);  /* 新的起點 = 新的元件 */
+  return count;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="counting">
+        <h2>計數：連通圖與恰好 k 個元件的圖</h2>
+        <div class="panel prose">
+          <p>考題會問「n 個<b>標號</b>頂點上有幾個連通的簡單圖」，或「恰好有 2 個元件的有幾個」。工具是同一個：<b>先決定頂點怎麼分塊，再讓每一塊各自連通</b>。</p>
+          <h3>連通圖的個數 c(n)</h3>
+          <p>n 個標號頂點的簡單圖共有 2<sup>C(n,2)</sup> 個。扣掉不連通的：固定頂點 1，依「1 所在的元件有 k 個點」分類，選另外 k − 1 個同伴有 C(n − 1, k − 1) 種、這塊要連通有 c(k) 種、其餘 n − k 個點隨便連有 2<sup>C(n−k,2)</sup> 種：</p>
+          <pre class="formula">c(n) = 2^C(n,2) − Σ_{k=1}^{n−1} C(n−1, k−1) · c(k) · 2^C(n−k, 2)
+
+c(1) = 1，c(2) = 1，c(3) = 8 − (1·1·2 + 2·1·1) = 4
+c(4) = 64 − (1·1·8 + 3·1·2 + 3·4·1) = 38
+c(5) = 1024 − (64 + 32 + 48 + 152) = 728</pre>
+          <p>固定頂點 1 是關鍵：如果改成「隨便挑一個元件」，同一個圖會因為挑到不同元件被數好幾次。這個遞迴的推導也在 <a href="graph-basics.html#counting-graphs">標號圖與非同構圖的計數</a>。</p>
+          <h3>恰好 k 個元件</h3>
+          <p>把 n 拆成 k 塊的大小，每種拆法乘上「選哪些點」和每塊的 c(大小)。<b>大小相同的塊要除掉排列</b>，因為選 {1,2} 當第一塊、{3,4} 當第二塊，和反過來是同一種分法。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>拆法</th><th>計算</th><th>小計</th></tr></thead>
+              <tbody>
+                <tr><td rowspan="2">4，恰 2 個元件</td><td>3 + 1</td><td>C(4, 1) · c(3) · c(1) = 4 · 4 · 1</td><td>16</td></tr>
+                <tr><td>2 + 2</td><td>C(4, 2) / 2 · c(2) · c(2) = 3 · 1 · 1</td><td>3</td></tr>
+                <tr><td rowspan="2">5，恰 2 個元件</td><td>4 + 1</td><td>C(5, 1) · c(4) = 5 · 38</td><td>190</td></tr>
+                <tr><td>3 + 2</td><td>C(5, 2) · c(3) · c(2) = 10 · 4 · 1</td><td>40</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以 4 個點恰 2 個元件有 16 + 3 = 19 個，5 個點有 190 + 40 = 230 個（程式窮舉全部 64、1024 個圖驗證）。題目若加上「沒有孤立點」，每塊至少 2 個點，5 個點就只剩 3 + 2 的 40 個。</p>
+        </div>
+      </section>
+
+      <section id="cut-vertex-bridge">
+        <h2>割點與橋：拿掉一個就斷開</h2>
+        <div class="panel prose">
+          <p>G − v 表示把頂點 v 和它的邊都拿掉，G − e 表示只拿掉邊 e。</p>
+          <ul>
+            <li><span class="term">Cut Vertex<small>（割點）</small></span>（也叫 articulation point）：G − v 的連通元件比 G 多。</li>
+            <li><span class="term">Cut Edge<small>（橋）</small></span>（也叫 bridge）：G − e 的連通元件比 G 多。</li>
+          </ul>
+          <p>拿掉一座橋，元件數<b>剛好</b>多 1（一條邊最多把一塊切成兩塊）；拿掉一個割點，元件數可能多很多，例如星形 K<sub>1,5</sub> 的中心拿掉後剩 5 個孤立點。</p>
+          <h3>橋 ⇔ 不在任何 cycle 上</h3>
+          <p><b>定理</b>：邊 e = {u, v} 是橋 ⇔ e 不在 G 的任何 cycle 上。</p>
+          <ul>
+            <li>(⇐) 若 e 在某個 cycle 上，cycle 的其餘部分就是一條繞過 e 的 u–v path。任何用到 e 的 walk 都可以改走這條路，所以拿掉 e 不會斷開任何東西，e 不是橋。</li>
+            <li>(⇒) 若 e 不是橋，G − e 中 u、v 還在同一個元件，有一條 u–v path P（不用 e）。P 加上 e 就是包含 e 的 cycle。</li>
+          </ul>
+          <p>手算時就照這個定理：<b>先把圖上所有的 cycle（特別是三角形）找出來，不在任何 cycle 上的邊就是橋</b>。割點則看「這個點是不是唯一連接兩塊的地方」。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-cut-example"></div>
+            <figcaption><b>圖 3</b>：中大考古題的圖。b-c-d 是三角形、e-f-g 與 e-g-h 是兩個三角形，只有 {a,b} 和 {c,e} 不在任何 cycle 上，所以是橋；b、c、e 各自是兩塊之間唯一的接點，是割點。</figcaption>
+          </figure>
+          <h3>常用的性質</h3>
+          <ul>
+            <li><b>樹</b>：沒有 cycle，所以每條邊都是橋；度數 ≥ 2 的點都是割點，葉子不是。</li>
+            <li><b>橋的端點</b>：橋 {u, v} 中，若 deg(u) ≥ 2，u 就是割點（拿掉 u 時，橋另一端的 v 那一塊和 u 的其他鄰居分開）。度數 1 的端點（葉子）不是割點，所以「橋的兩端都是割點」是錯的。</li>
+            <li><b>至少兩個非割點</b>：n ≥ 2 的連通圖至少有兩個點<b>不是</b>割點。取 G 的一棵生成樹 T（包含所有頂點的樹，n ≥ 2 時至少有兩片葉子），拿掉 T 的一片葉子 x，T − x 仍然是連通的樹、而且包含 G − x 的所有點，所以 G − x 連通，x 不是割點。</li>
+            <li><b>沒有橋 ≠ 沒有割點</b>：兩個三角形共用一個頂點（蝴蝶結）每條邊都在三角形上、沒有橋，但中間的點是割點。</li>
+          </ul>
+          <p>下面的程式用定義直接判斷：拿掉之後重算元件數。每個點或邊都要一次 DFS，總共 O(n(n + e))；用一次 DFS 加上 low 值可以在 O(n + e) 內同時找出全部割點和橋，判定規則見 <a href="../../data-structures/graph/articulation-point.html#rules">關節點與 bridge 的判定規則</a>，把圖切成沒有割點的區塊見 <a href="../../data-structures/graph/articulation-point.html#bicon">雙連通元件</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：isCutVertex() / isBridge()：拿掉看看</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="isCutVertex">
+                <div class="code-head">isCutVertex()</div>
+                <pre class="code">int isCutVertex(int v) {
+  int before = components();
+  out[v] = 1;
+  int after = components();
+  out[v] = 0;
+  return after &gt; before;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="isBridge">
+                <div class="code-head">isBridge()</div>
+                <pre class="code">int isBridge(int u, int v) {                   /* 假設 u、v 之間有邊 */
+  int before = components();
+  g[u][v]--; g[v][u]--;                        /* 暫時拿掉一條 u–v 邊（重邊只拿一條） */
+  int after = components();
+  g[u][v]++; g[v][u]++;
+  return after &gt; before;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="kappa-lambda">
+        <h2>點連通度 κ 與邊連通度 λ</h2>
+        <div class="panel prose">
+          <p>割點和橋只回答「拿掉 1 個會不會斷」。把問題推廣成「<b>最少</b>要拿掉幾個」，就得到兩個衡量「多耐打」的數字。</p>
+          <h3>定義</h3>
+          <ul>
+            <li><span class="term">Vertex Cut<small>（點割集）</small></span>：頂點集合 S，使 G − S 不連通。<span class="term">Vertex Connectivity<small>（點連通度）</small></span> κ(G) = 最小點割集的大小。</li>
+            <li>完全圖 K<sub>n</sub> 拿掉任何點都還是完全圖，沒有點割集，<b>規定 κ(K<sub>n</sub>) = n − 1</b>（拿到只剩一個點）。不連通的圖 κ = 0。</li>
+            <li>κ(G) ≥ k 稱為 <span class="term">k-connected<small>（k 連通）</small></span>。1-connected 就是連通（n ≥ 2）；2-connected 就是連通、n ≥ 3、而且沒有割點。</li>
+            <li><span class="term">Edge Cut<small>（邊割集）</small></span>：邊集合 F，使 G − F 不連通。<span class="term">Edge Connectivity<small>（邊連通度）</small></span> λ(G) = 最小邊割集的大小。λ ≥ k 稱為 k-edge-connected；λ = 1 ⇔ 連通而且有橋。</li>
+          </ul>
+          <h3>Whitney 不等式：κ ≤ λ ≤ δ</h3>
+          <p>δ(G) 是最小度數。對任何 n ≥ 2 的簡單圖：</p>
+          <pre class="formula">κ(G) ≤ λ(G) ≤ δ(G)</pre>
+          <p><b>λ ≤ δ</b>：取一個度數 δ 的點 v，把它的 δ 條邊全部拿掉，v 就被孤立了。</p>
+          <p><b>κ ≤ λ</b>：設 F 是最小邊割集（|F| = λ），把頂點分成 S 和 V − S，F 正好是兩邊之間的所有邊（拿掉 F 之後兩邊不相連）。</p>
+          <ul>
+            <li>如果 S 的每個點都和 V − S 的每個點相鄰，λ = |S| · |V − S| ≥ n − 1 ≥ κ（a + b = n、a, b ≥ 1 時 ab ≥ n − 1）。</li>
+            <li>否則取不相鄰的 x ∈ S、y ∈ V − S。對 F 的每條邊 {s, t}（s ∈ S、t ∈ V − S）挑一個端點：s ≠ x 就挑 s，s = x 就挑 t（t ≠ y，因為 x、y 不相鄰）。挑出的集合 T 最多 λ 個點，而且不含 x、y。任何 x 到 y 的 path 都得經過 F 的某條邊，第一次跨過去的那條 {s, t} 的端點一定有一個在 T 裡，所以 G − T 中 x 走不到 y，κ ≤ |T| ≤ λ。∎</li>
+          </ul>
+          <p>直覺：每拿掉一條關鍵的邊，最多只要拿掉它的一個端點就有同樣效果；反過來，一個點身上可能同時掛著好幾條關鍵的邊，所以點的數目可以更少。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-whitney"></div>
+            <figcaption><b>圖 4</b>：兩個 K<sub>4</sub> 用 {a,e}、{b,e} 兩條邊接起來。δ = 3、λ = 2（拿掉兩條紅線）、κ = 1（拿掉 e），三個不等號全部是嚴格的。</figcaption>
+          </figure>
+          <h3>手算 κ 與 λ 的步驟</h3>
+          <ol>
+            <li>先算 δ，得到上界 κ ≤ λ ≤ δ。</li>
+            <li>找 λ：找「兩大塊之間只有幾條邊」的瓶頸；如果找到 δ 條就斷開的切法以外沒有更少的，λ = δ。</li>
+            <li>找 κ：先看有沒有割點（κ = 1）；沒有就找兩個點拿掉會斷開的組合（κ = 2），依此類推。要說明「更少拿不斷」。</li>
+          </ol>
+          <p>中大考古題的 7 點圖（動畫的「κ λ 範例」）：δ = 3。左邊 {a, b, g} 和右邊 {c, d, e, f} 之間只有 a–f、g–f、b–c 三條邊，而且沒有更小的邊割集，λ = 3；拿掉 {b, f} 後 {a, g} 和 {c, d, e} 分開，而且沒有割點，κ = 2。結果 2 ≤ 3 ≤ 3。</p>
+          <h3>常見圖的 κ、λ、δ</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖</th><th>κ</th><th>λ</th><th>δ</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>K<sub>n</sub></td><td>n − 1</td><td>n − 1</td><td>n − 1</td><td>κ 依定義；孤立一點要拿 n − 1 條邊</td></tr>
+                <tr><td>C<sub>n</sub>（n ≥ 3）</td><td>2</td><td>2</td><td>2</td><td>沒有割點和橋，拿掉兩個不相鄰的點就斷</td></tr>
+                <tr><td>樹、P<sub>n</sub>（n ≥ 2）</td><td>1</td><td>1</td><td>1</td><td>每條邊都是橋</td></tr>
+                <tr><td>K<sub>m,n</sub>（m ≤ n）</td><td>m</td><td>m</td><td>m</td><td>拿掉小邊的 m 個點只剩孤立點</td></tr>
+                <tr><td>Q<sub>n</sub>（n 維立方體）</td><td>n</td><td>n</td><td>n</td><td>n-regular，達到上界</td></tr>
+                <tr><td>W<sub>n</sub>（輪圖）</td><td>3</td><td>3</td><td>3</td><td>拿掉中心剩 C<sub>n</sub>，還要再拿 2 個</td></tr>
+                <tr><td>Petersen graph</td><td>3</td><td>3</td><td>3</td><td>3-regular</td></tr>
+                <tr><td>蝴蝶結（兩個三角形共用一點）</td><td>1</td><td>2</td><td>2</td><td>共用點是割點，但沒有橋</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>表中 K<sub>5</sub>、C<sub>6</sub>、P<sub>6</sub>、K<sub>2,3</sub>、K<sub>3,4</sub>、Q<sub>3</sub>、W<sub>5</sub>、Petersen、蝴蝶結都用下面的程式暴力算過。另外，κ ≤ δ ≤ 2e/n（最小度數不超過平均度數），所以 k-connected 的 n 點圖至少要 ⌈kn/2⌉ 條邊。</p>
+          <p>程式用最直接的方法：κ 由小到大試所有 C(n, k) 種拿法；λ 枚舉所有把頂點分兩邊的方式，數跨過去的邊。兩者都是指數時間，只適合小圖。實務上用最大流：兩點之間的最小割等於最大流（<a href="../../algorithms/network-flow/maximum-flow.html#min-cut">最大流最小割定理</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：kappa() / lambda()：暴力求 κ、λ、δ</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="kappa">
+                <div class="code-head">tryRemove()、kappa()</div>
+                <pre class="code">int tryRemove(int from, int k) {               /* 從 from 之後再挑 k 個點拿掉，能不能弄斷？ */
+  if (k == 0) return components() &gt; 1;
+  for (int v = from; v &lt; n; v++) {
+    out[v] = 1;
+    int ok = tryRemove(v + 1, k - 1);
+    out[v] = 0;
+    if (ok) return 1;
+  }
+  return 0;
+}
+
+int kappa(void) {
+  for (int k = 0; k &lt; n - 1; k++)              /* 由小到大試：拿掉 k 個點 */
+    if (tryRemove(0, k)) return k;
+  return n - 1;                                /* 完全圖：拿到只剩一點都還連通 */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="lambda">
+                <div class="code-head">lambda()、minDegree()</div>
+                <pre class="code">int lambda(void) {                             /* 枚舉切法 (S, V − S)，數跨過去的邊 */
+  int best = -1;
+  for (int S = 1; S &lt; (1 &lt;&lt; n) - 1; S++) {
+    if (!(S &amp; 1)) continue;                    /* 固定頂點 0 在 S：同一個切法只算一次 */
+    int cross = 0;
+    for (int u = 0; u &lt; n; u++)
+      for (int v = 0; v &lt; n; v++)
+        if ((S &gt;&gt; u &amp; 1) &amp;&amp; !(S &gt;&gt; v &amp; 1)) cross += g[u][v];
+    if (best &lt; 0 || cross &lt; best) best = cross;
+  }
+  return best &lt; 0 ? 0 : best;
+}
+
+int minDegree(void) {                          /* δ(G) */
+  int best = -1;
+  for (int v = 0; v &lt; n; v++) {
+    int d = 0;
+    for (int u = 0; u &lt; n; u++) d += g[v][u];
+    if (best &lt; 0 || d &lt; best) best = d;
+  }
+  return best;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="connectivity-cuts"></div>
+      </section>
+
+      <section id="k-connected">
+        <h2>2-connected、Menger 定理與 Hamilton 迴路</h2>
+        <div class="panel prose">
+          <h3>Menger 定理：拿掉幾個 = 有幾條獨立的路</h3>
+          <p>κ 和 λ 是用「拿掉」定義的，<span class="term">Menger's Theorem<small>（Menger 定理）</small></span>把它們換成「有幾條互不干擾的路」：</p>
+          <ul>
+            <li><b>點版本</b>：G 是 k-connected（n ≥ k + 1）⇔ 任兩點之間有 k 條 <b>internally disjoint</b>（除了兩端之外不共用頂點）的 path。</li>
+            <li><b>邊版本</b>：G 是 k-edge-connected ⇔ 任兩點之間有 k 條<b>不共用邊</b>的 path。</li>
+          </ul>
+          <p>「⇐」的方向很直覺：有 k 條不共用頂點的路，拿掉 k − 1 個點最多破壞 k − 1 條，至少還剩一條。「⇒」比較難，證明和最大流最小割是同一件事，考試通常只考敘述與應用。k = 2 的特例：n ≥ 3 時，<b>G 是 2-connected ⇔ 任兩點都在同一個 cycle 上</b>（兩條 internally disjoint 的路接起來就是 cycle）。</p>
+          <h3>和 Hamilton 迴路的關係</h3>
+          <p><b>有 Hamilton 迴路 ⇒ 沒有割點（2-connected）</b>：拿掉任一點 v，Hamilton 迴路變成一條經過其餘所有點的 path，圖仍然連通。所以「有割點」可以直接判斷「沒有 Hamilton 迴路」。推廣：拿掉 Hamilton 圖的 k 個點，迴路最多斷成 k 段，所以 <b>G − S 的元件數 ≤ |S|</b>，違反就不是 Hamilton 圖。</p>
+          <p>反方向<b>不成立</b>：</p>
+          <ul>
+            <li>K<sub>2,3</sub> 是 2-connected（κ = 2），但它是二分圖、兩邊大小 2 ≠ 3，Hamilton 迴路必須左右交替，不可能存在。拿掉左邊 2 個點剩 3 個孤立點，3 &gt; 2，正好違反上面的條件。</li>
+            <li>C<sub>n</sub> 本身就是 Hamilton 迴路，但 κ = 2，不是 3-connected：Hamilton 只保證 2-connected，不保證更高。</li>
+          </ul>
+          <p>Euler 迴路則不需要 2-connected：蝴蝶結有 Euler 迴路（每點度數偶數），卻有割點。兩種迴路的判斷見 <a href="euler-hamilton.html#hamilton">Hamilton 迴路</a>。</p>
+        </div>
+      </section>
+
+      <section id="directed">
+        <h2>有向圖：強連通與弱連通</h2>
+        <div class="panel prose">
+          <p>有向圖的「到得了」只能順著箭頭走，u 到得了 v 不代表 v 到得了 u，所以連通分成兩種：</p>
+          <ul>
+            <li><span class="term">Strongly Connected<small>（強連通）</small></span>：任兩點 u、v 之間，u 到 v <b>和</b> v 到 u 都有有向 path。</li>
+            <li><span class="term">Weakly Connected<small>（弱連通）</small></span>：把所有邊當成無向邊（underlying undirected graph）之後連通。</li>
+          </ul>
+          <p>強連通 ⇒ 弱連通，反之不成立。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-directed"></div>
+            <figcaption><b>圖 5</b>：(a) 有向迴路 a → b → c → a，任兩點互相到得了，是強連通；(b) 忽略方向後連成一塊，但 c 沒有出邊，從 c 哪裡都去不了（紅），只有弱連通；(c) 忽略方向後仍分成兩塊，連弱連通都不是。</figcaption>
+          </figure>
+          <h3>快速判斷</h3>
+          <ul>
+            <li><b>出度 0 或入度 0</b>：n ≥ 2 時，只要有一個點出度 0（走不出去）或入度 0（沒人走得進來），就一定不是強連通。這是最常用的反例檢查。</li>
+            <li><b>一個點就夠</b>：G 強連通 ⇔ 從某個點 r 走得到所有點，<b>而且</b>所有點都走得到 r（把邊反向後從 r 走得到所有點）。因為任兩點 u、v 都可以 u → r → v。</li>
+            <li><b>經過全部點的封閉 walk</b>：強連通 ⇔ 有一條封閉的有向 walk 經過所有頂點（可以重複）。</li>
+            <li><b>反向不變</b>：把所有邊反向（關係的 R<sup>−1</sup>），u 到得了 v 變成 v 到得了 u，強連通與否、弱連通與否都不會變。</li>
+          </ul>
+          <p>例：中大考古題的有向圖 b→a、a→e、a→d、e→b、e→d、d→b、b→c、d→c。c 的出度是 0，所以<b>不是</b>強連通；忽略方向後五個點連在一起，<b>是</b>弱連通。如果補一條 c→a，從 a 出發走得到全部，反向也走得到全部，就變成強連通（程式驗證）。</p>
+          <p>不是強連通的有向圖，可以用「互相到得了」這個等價關係分成 <span class="term">Strongly Connected Component<small>（強連通元件）</small></span>，定義與性質見 <a href="../../algorithms/graph-algorithms/strongly-connected-components.html#definition">強連通元件的定義</a>，線性時間的 Kosaraju、Tarjan 演算法也在那一頁。</p>
+          <details class="code-fold">
+            <summary>看程式碼：stronglyConnected() / weaklyConnected()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="strongly">
+                <div class="code-head">reach()、stronglyConnected()</div>
+                <pre class="code">void reach(int s, int mode, int seen[N]) {     /* mode 0：順向，1：逆向，2：忽略方向 */
+  seen[s] = 1;
+  for (int u = 0; u &lt; n; u++) {
+    int e = mode == 0 ? g[s][u] : mode == 1 ? g[u][s] : g[s][u] + g[u][s];
+    if (e &amp;&amp; !seen[u]) reach(u, mode, seen);
+  }
+}
+
+int stronglyConnected(void) {                  /* 0 走得到所有點，而且所有點走得到 0 */
+  int fwd[N] = {0}, back[N] = {0};
+  reach(0, 0, fwd);
+  reach(0, 1, back);
+  for (int v = 0; v &lt; n; v++)
+    if (!fwd[v] || !back[v]) return 0;
+  return 1;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="weakly">
+                <div class="code-head">weaklyConnected()</div>
+                <pre class="code">int weaklyConnected(void) {                    /* 把邊當成無向邊之後連通 */
+  int seen[N] = {0};
+  reach(0, 2, seen);
+  for (int v = 0; v &lt; n; v++)
+    if (!seen[v]) return 0;
+  return 1;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="walk-counting">
+        <h2>用 A^k 數 walk，也用來判斷連通</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 設 A 是圖 G 對頂點順序 v<sub>1</sub>, …, v<sub>n</sub> 的相鄰矩陣（有向、無向、重邊、迴圈都可以），則 (A<sup>r</sup>)<sub>ij</sub> = 從 v<sub>i</sub> 到 v<sub>j</sub>、長度 r 的 <b>walk</b> 個數。</p></div>
+          <p>完整證明在 <a href="graph-basics.html#walks">相鄰矩陣的次方</a>。考試要求「用數學歸納法證明」時，答案要寫出這四個要點：</p>
+          <ol>
+            <li><b>Basis（r = 1）</b>：長度 1 的 walk 就是一條 v<sub>i</sub> 到 v<sub>j</sub> 的邊，有 a<sub>ij</sub> 條，就是 A 的 (i, j) 元素。</li>
+            <li><b>歸納假設</b>：A<sup>m</sup> = [b<sub>ij</sub>]，b<sub>ik</sub> = v<sub>i</sub> 到 v<sub>k</sub> 長度 m 的 walk 數。</li>
+            <li><b>依倒數第二個頂點 v<sub>k</sub> 分類</b>：長度 m + 1 的 walk = 長度 m 走到 v<sub>k</sub>（b<sub>ik</sub> 種）再走一條邊到 v<sub>j</sub>（a<sub>kj</sub> 種），乘法原理得 b<sub>ik</sub>a<sub>kj</sub>；不同的 k 互不重疊，加法原理得 Σ<sub>k</sub> b<sub>ik</sub>a<sub>kj</sub>。</li>
+            <li>這正是 A<sup>m</sup> · A = A<sup>m+1</sup> 的 (i, j) 元素，由歸納法對所有 r ≥ 1 成立。重邊反映在 a<sub>kj</sub> &gt; 1，迴圈反映在 a<sub>kk</sub> &gt; 0，論證不變。</li>
+          </ol>
+          <h3>只算一列：新值 = 走得進來的點的舊值相加</h3>
+          <p>如果只問「從 s 出發」，不用算整個 A<sup>k</sup>，只要維護一個向量 w<sub>k</sub>[v] = (A<sup>k</sup>)<sub>sv</sub>：w<sub>0</sub> 只有 s 是 1，之後每一步</p>
+          <pre class="formula">w_k[v] = Σ_u w_(k−1)[u] · a_uv     （所有「能一步走到 v」的 u 的舊值相加）</pre>
+          <p>每步 O(n<sup>2</sup>)，k 步共 O(kn<sup>2</sup>)，比算整個矩陣次方的 O(kn<sup>3</sup>) 少一個 n。下面的動畫就是這樣一步一步推。</p>
+          <h3>完全圖 K<sub>n</sub> 的公式</h3>
+          <p>K<sub>n</sub> 每個點都一樣，只需要兩個數：x<sub>k</sub> = 相異兩點間的 walk 數、y<sub>k</sub> = 回到自己的數目。從 u 出發每步有 n − 1 種走法，共 (n − 1)<sup>k</sup> 條，依終點分類 y<sub>k</sub> + (n − 1)x<sub>k</sub> = (n − 1)<sup>k</sup>；走到 v 的前一步可以在 v 以外任何點，得 x<sub>k</sub> = (n − 1)<sup>k−1</sup> − x<sub>k−1</sub>。解出</p>
+          <pre class="formula">x_k = ((n − 1)^k − (−1)^k) / n          y_k = ((n − 1)^k + (n − 1)(−1)^k) / n
+
+K₅、k = 6：x₆ = (4⁶ − 1)/5 = 4095/5 = 819     y₆ = (4096 + 4)/5 = 820
+檢查：y₆ + 4·x₆ = 820 + 3276 = 4096 = 4⁶</pre>
+          <p>中正考古題問 K<sub>5</sub>「長度 6 的 path」，5 個點不可能有長度 6 的 simple path，所以這裡的 path 指 walk，答案 819（同一點回到自己是 820）。</p>
+          <h3>用 A 判斷連通與距離</h3>
+          <ul>
+            <li>因為 path 長度 ≤ n − 1，<b>G 連通 ⇔ A + A<sup>2</sup> + … + A<sup>n−1</sup> 的每個非對角元素都 &gt; 0</b>。有向圖用同樣的式子判斷強連通。</li>
+            <li>v<sub>i</sub>、v<sub>j</sub> 的距離 = 最小的 k 使 (A<sup>k</sup>)<sub>ij</sub> &gt; 0。</li>
+            <li>只在乎「有沒有」、不在乎「有幾條」時，改用布林運算（0/1 的 OR、AND），就是遞移閉包，實作見 <a href="../../algorithms/graph-algorithms/floyd-warshall.html#closure">Floyd-Warshall 的遞移閉包</a>。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：walksFrom()：A^k 的第 s 列</summary>
+            <div class="code-block">
+              <div class="code-head">walksFrom()：A^k 的第 s 列</div>
+              <pre class="code">void walksFrom(int s, int k, long long cnt[N]) {   /* cnt[v] = (A^k)[s][v] */
+  long long nxt[N];
+  for (int v = 0; v &lt; n; v++) cnt[v] = (v == s);   /* 長度 0：只有站在原地這一種 */
+  for (int step = 1; step &lt;= k; step++) {
+    for (int v = 0; v &lt; n; v++) {
+      nxt[v] = 0;
+      for (int u = 0; u &lt; n; u++)
+        nxt[v] += cnt[u] * g[u][v];            /* 最後一步走 u → v */
+    }
+    memcpy(cnt, nxt, sizeof nxt);
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="walk-count"></div>
+      </section>
+
+      <section id="invariants">
+        <h2>同構與連通性不變量</h2>
+        <div class="panel prose">
+          <p>同構映射 f 把邊對到邊、非邊對到非邊，所以它把 path 對到 path、cycle 對到 cycle，連通性相關的性質全部保持。判斷兩圖<b>不同構</b>時，除了度數序列，還可以比：</p>
+          <ul>
+            <li>連通元件的個數，以及各元件的大小。</li>
+            <li>割點的個數、橋的個數，κ 和 λ。</li>
+            <li>有沒有長度 k 的 cycle 或 path（例如三角形的個數、最長 path 的長度）。</li>
+            <li>度數為 d 的點是不是割點、兩個特定度數的點之間的距離。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="connectivity-invariant"></div>
+            <figcaption><b>圖 6</b>：兩個圖都是 6 個點、7 條邊，度數序列都是 3, 3, 2, 2, 2, 2。(a) 兩個三角形用一座橋 {c,d} 連起來，有割點與橋；(b) 六邊形加一條對角線，沒有割點也沒有橋。橋的個數是不變量，1 ≠ 0，所以不同構。</figcaption>
+          </figure>
+          <p>反過來，連通性的數字全部相同也不代表同構，最後還是要構造出 f 並逐邊檢查，步驟見 <a href="graph-basics.html#isomorphism">圖同構</a>。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與比較：數學定義與演算法</h2>
+        <div class="panel prose">
+          <p>本頁的定義都是「拿掉看看」或「試遍所有子集合」，適合手算小圖、寫證明。實際的圖很大，要用演算法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>定義上怎麼判斷</th><th>有效率的做法</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td>連通元件</td><td>u ~ v 的等價類</td><td><a href="../../data-structures/graph/bfs-dfs.html#components">BFS／DFS</a>，或 <a href="../../data-structures/tree/union-find.html">Union-Find</a></td><td>O(n + e)</td></tr>
+                <tr><td>割點、橋</td><td>逐一拿掉重算元件</td><td><a href="../../data-structures/graph/articulation-point.html#rules">一次 DFS 算 low 值</a></td><td>O(n + e)</td></tr>
+                <tr><td>強連通</td><td>每對點雙向可達</td><td>從一點做正向、反向各一次 DFS；元件用 <a href="../../algorithms/graph-algorithms/strongly-connected-components.html#kosaraju">Kosaraju</a></td><td>O(n + e)</td></tr>
+                <tr><td>κ、λ</td><td>試遍所有點集、邊集</td><td>Menger 定理 + <a href="../../algorithms/network-flow/maximum-flow.html#min-cut">最大流</a></td><td>多項式時間</td></tr>
+                <tr><td>任兩點可達性</td><td>A + A<sup>2</sup> + … + A<sup>n−1</sup></td><td><a href="../../algorithms/graph-algorithms/floyd-warshall.html#closure">遞移閉包</a></td><td>O(n<sup>3</sup>)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>在網路設計裡，λ 是「最多可以同時斷幾條線路還保證全部互通」再加 1，κ 是對「路由器故障」的同一個指標；Whitney 不等式告訴我們，要讓網路耐得住 k 個節點故障（κ ≥ k + 1），每台機器至少要接 k + 1 條線。連通元件也是許多演算法的前處理：例如最小生成樹只在連通圖上存在，不連通時得到的是每個元件各一棵的生成森林（Trees and Spanning Trees 樹與生成樹（籌備中））。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>walk、path 名詞與長度上界</td><td>常考</td><td>先看題目的 path 指哪一種；simple path 長度 ≤ n − 1；最長 path 要實際找</td><td><a class="q-link" href="#q-ncu-112-math-6">例題</a> <a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-dm-connectivity-01">例題</a></td></tr>
+                <tr><td>連通元件、等價閉包、邊數界</td><td>常考</td><td>找出元件；閉包的等價類 = 元件；e ≥ n − k、e ≤ C(n − k + 1, 2)</td><td><a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-ncu-112-math-6">例題</a> <a class="q-link" href="#q-dm-connectivity-02">例題</a></td></tr>
+                <tr><td>保證連通的條件</td><td>偶爾</td><td>e &gt; C(n − 1, 2) 或 δ ≥ (n − 1)/2；e ≥ n − 1 只是必要條件</td><td><a class="q-link" href="#q-ncu-112-math-6">例題</a> <a class="q-link" href="#q-dm-connectivity-08">例題</a> <a class="q-link" href="#q-dm-connectivity-09">例題</a></td></tr>
+                <tr><td>計數：連通圖、恰 k 個元件</td><td>偶爾</td><td>c(n) = 總數 − 不連通（固定頂點 1）；先拆塊大小，再乘 c(大小)，同大小的塊要除</td><td><a class="q-link" href="#q-ncku-115-math-1">例題</a> <a class="q-link" href="#q-dm-connectivity-11">例題</a></td></tr>
+                <tr><td>找割點與橋</td><td>很常考</td><td>先找所有 cycle，不在 cycle 上的邊是橋；割點看是不是兩塊唯一的接點</td><td><a class="q-link" href="#q-ncu-113-math-14">例題</a> <a class="q-link" href="#q-dm-connectivity-03">例題</a> <a class="q-link" href="#q-dm-connectivity-10">例題</a></td></tr>
+                <tr><td>求 κ、λ、δ</td><td>常考</td><td>先算 δ 當上界；找最少的邊瓶頸得 λ；找最少的點割集得 κ，並說明更少斷不開</td><td><a class="q-link" href="#q-ncu-114-math-19">例題</a> <a class="q-link" href="#q-dm-connectivity-05">例題</a> <a class="q-link" href="#q-dm-connectivity-06">例題</a></td></tr>
+                <tr><td>割點、k-connected 與 Hamilton</td><td>常考</td><td>Hamilton ⇒ 2-connected；反例 K<sub>2,3</sub>；C<sub>n</sub> 不是 3-connected</td><td><a class="q-link" href="#q-ncu-115-math-17">例題</a></td></tr>
+                <tr><td>強連通、弱連通</td><td>常考</td><td>找出度 0 或入度 0 的點；忽略方向看弱連通；反向不改變結果</td><td><a class="q-link" href="#q-ncu-110-math-5">例題</a> <a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-dm-connectivity-04">例題</a></td></tr>
+                <tr><td>A<sup>k</sup> 數 walk（計算）</td><td>常考</td><td>只算一列：新值 = 鄰居舊值相加；K<sub>n</sub> 用 x<sub>k</sub> = ((n − 1)<sup>k</sup> − (−1)<sup>k</sup>)/n</td><td><a class="q-link" href="#q-ccu-114-math-8-b">例題</a> <a class="q-link" href="#q-dm-connectivity-07">例題</a> <a class="q-link" href="#q-dm-connectivity-12">例題</a></td></tr>
+                <tr><td>A<sup>k</sup> 數 walk（歸納法證明）</td><td>偶爾</td><td>basis r = 1；依倒數第二個頂點分類；乘法＋加法原理 = 矩陣乘法</td><td><a class="q-link" href="#q-ccu-115-math-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> (A<sup>k</sup>)<sub>ij</sub> 是長度 k 的 simple path 數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 <b>walk</b> 數，可以重複點和邊；K<sub>5</sub> 上「長度 6 的 path」只能是 walk</span> <a class="q-link" href="#q-ccu-114-math-8-b">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 連通圖度數和 ≥ 2n、一定有長度 n 的 path</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 連通只保證 e ≥ n − 1，度數和 ≥ 2n − 2；simple path 最長 n − 1</span> <a class="q-link" href="#q-ncu-112-math-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 n − 1 條邊就連通</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n − 1 只是必要條件；要邊數 &gt; C(n − 1, 2) 才保證連通</span> <a class="q-link" href="#q-dm-connectivity-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三角形上的點或邊也可能是割點、橋</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 在 cycle 上的邊一定不是橋；三角形裡度數 2 的點拿掉不會斷</span> <a class="q-link" href="#q-ncu-113-math-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 橋的兩個端點都是割點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 度數 1 的端點（葉子）不是割點；只有度數 ≥ 2 的端點才是</span> <a class="q-link" href="#q-dm-connectivity-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> κ、λ、δ 一定相等，算出 δ 就是答案</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 κ ≤ λ ≤ δ，可以全部嚴格；要分別找出點割集和邊割集</span> <a class="q-link" href="#q-ncu-114-math-19">例題</a> <a class="q-link" href="#q-dm-connectivity-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有割點就有 Hamilton 迴路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有反方向成立；K<sub>2,3</sub> 沒有割點卻不是 Hamilton 圖</span> <a class="q-link" href="#q-ncu-115-math-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有向圖畫起來連成一塊就是強連通</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那只是弱連通；有出度 0 或入度 0 的點就不是強連通</span> <a class="q-link" href="#q-ncu-110-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把邊全部反向（R<sup>−1</sup>）可能變成強連通</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反向只是把「u 到得了 v」換成「v 到得了 u」，強連通、弱連通都不變</span> <a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-dm-connectivity-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 數恰 2 個元件時 2 + 2 寫成 C(4, 2)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩塊一樣大會數兩次，要除以 2；「無孤立點」時每塊至少 2 點</span> <a class="q-link" href="#q-dm-connectivity-11">例題</a> <a class="q-link" href="#q-ncku-115-math-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 度數序列相同、都連通，就同構</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要比割點、橋、κ 這些連通性不變量，最後構造 f 逐邊檢查</span> <a class="q-link" href="#q-dm-connectivity-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 歸納法證明 A<sup>r</sup> 時只寫「乘一次 A 就多走一步」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要寫出依倒數第二個頂點分類、乘法原理與加法原理，並對到矩陣乘法的式子</span> <a class="q-link" href="#q-ccu-115-math-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="connectivity"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz-core.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz/discrete-math/connectivity.js?v=f0bea84a"></script>
+</body>
+</html>

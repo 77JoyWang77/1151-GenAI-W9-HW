@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two's Complement and Overflow 二補數與溢位 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="三種有號數表示法、符號延伸、carry 與 overflow、ALU 減法與 slt、MIPS add/addu 與飽和運算。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=f0bea84a">
+  <script src="../../../assets/js/theme.js?v=f0bea84a"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="arithmetic" data-chno="3" data-topic="computer-organization/arithmetic/twos-complement-overflow" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch3 Arithmetic for Computers 計算機算術 › Two's Complement and Overflow 二補數與溢位</nav>
+      <div class="topic-head">
+        <h1>Two's Complement and Overflow 二補數與溢位<small>三種有號數表示法、符號延伸、加減法與溢位偵測，ALU 的 slt 與 MIPS 的溢位例外</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Arithmetic for Computers</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">sign extension</span>
+          <span class="chip">overflow</span>
+          <span class="chip">carry vs overflow</span>
+          <span class="chip">slt</span>
+          <span class="chip">saturating</span>
+        </div>
+      </div>
+
+      <section id="why-signed">
+        <h2>為什麼要討論有號數的表示法</h2>
+        <div class="panel prose">
+          <p>n 個位元只有 2<sup>n</sup> 種 pattern。拿來表示 0～2<sup>n</sup> − 1 的非負整數很自然，這叫 <span class="term">Unsigned Integer<small>（無號整數）</small></span>，每一位的權重是 2<sup>i</sup>：4 位元的 1011 = 8 + 2 + 1 = 11。可是程式裡一定會有負數（溫度、位移量、往回跳的分支），問題就變成：<b>要把哪一半的 pattern 拿來當負數、負數長什麼樣子？</b></p>
+          <p>這個選擇直接影響硬體。一個好的表示法要滿足：</p>
+          <ul>
+            <li><b>加減法簡單</b>：最好正負數混在一起加，可以直接用無號數的加法器，不必先比較符號、大小再決定要加還是減。</li>
+            <li><b>0 只有一種寫法</b>：否則判斷「結果是不是 0」（beq 就靠它）要多檢查一種 pattern。</li>
+            <li><b>範圍盡量大、容易判斷正負</b>：看最高位就知道符號。</li>
+          </ul>
+          <p>歷史上出現過三種做法：sign-magnitude、one's complement、two's complement。現在幾乎所有處理器都用 two's complement，因為只有它三點全部做到。這一頁先比較三種表示法，再講二補數的加減法、什麼時候結果會錯（overflow），以及硬體（ALU、MIPS 指令）怎麼處理溢位。</p>
+          <p>C 語言層面的二補數（<code>~x = −x − 1</code>、位元技巧、有號數右移的編譯器行為）在 <a href="../../data-structures/others/c-cpp-programming.html#bitwise">C/C++ 程式設計的位元運算</a>已經講過，這裡偏重硬體觀點，重疊的地方只簡短帶過。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>位元本身沒有正負，<b>同一串位元的值由「怎麼解讀」決定</b>。加法器只看位元；有號、無號是程式（和指令）決定的解讀方式。</p></div>
+        </div>
+      </section>
+
+      <section id="representations">
+        <h2>三種表示法：sign-magnitude、one's complement、two's complement</h2>
+        <div class="panel prose">
+          <h3>Sign-magnitude：最高位是符號</h3>
+          <p><span class="term">Sign-magnitude<small>（符號大小表示法）</small></span>最直覺：最高位 0 是正、1 是負，其餘 n − 1 位放絕對值。8 位元的 +13 = 0000 1101，−13 = 1000 1101。缺點有兩個：</p>
+          <ul>
+            <li><b>兩個 0</b>：0000 0000 是 +0，1000 0000 是 −0。</li>
+            <li><b>加法器要判斷符號</b>：同號才相加，異號要比較大小、大減小、再決定符號，需要額外的比較器和減法器。</li>
+          </ul>
+          <p>範圍是 −(2<sup>n−1</sup> − 1)～2<sup>n−1</sup> − 1，8 位元是 −127～127。IEEE 754 浮點數的 sign 欄位用的就是 sign-magnitude，所以浮點數也有 ±0（見 <a href="ieee-754.html#format">IEEE 754 的三個欄位</a>）。</p>
+          <h3>One's complement：負數是每一位取反</h3>
+          <p><span class="term">One's Complement<small>（一補數）</small></span>把 −x 定義成 x 的每一位取反：−13 = ~0000 1101 = 1111 0010。正負數相加可以用一般的加法器，但最高位送出的進位要<b>加回最低位</b>，叫 <span class="term">End-around Carry<small>（循環進位）</small></span>。例如 4 位元 −3 + 5：1100 + 0101 = 1 0001，把進位 1 加回去得 0010 = 2。它一樣有兩個 0：0000 是 +0、1111 是 −0，範圍也是 −127～127（8 位元）。</p>
+          <h3>Two's complement：最高位的權重是負的</h3>
+          <p><span class="term">Two's Complement<small>（二補數）</small></span>的定義最好用權重來記：<b>最高位的權重是 −2<sup>n−1</sup></b>，其餘和無號數一樣。</p>
+          <pre class="formula">值 = −b(n−1) × 2^(n−1) + b(n−2) × 2^(n−2) + … + b1 × 2 + b0</pre>
+          <p>4 位元的 1011 = −8 + 2 + 1 = −5。等價的說法：最高位是 1 時，值 = 無號值 − 2<sup>n</sup>（11 − 16 = −5）。也就是說，二補數就是把無號數放在模 2<sup>n</sup> 的世界裡，把 2<sup>n−1</sup>～2<sup>n</sup> − 1 這一半重新命名成負數，所以<b>加減法和無號數完全相同</b>，同一個加法器兩種都能用。</p>
+          <p>取負的方法：<b>每一位取反再加 1</b>（−x = ~x + 1）。因為 x + ~x = 11…1 = −1，所以 ~x = −x − 1。手算捷徑：從最右邊數到第一個 1（含）照抄，左邊全部取反。13 = 0000 1101 → −13 = 1111 0011。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="twos-complement-overflow-readings"></div>
+            <figcaption><b>圖 1</b>：4 位元 16 種 pattern 在四種規則下代表的值。正數（最高位 0）四種都一樣；sign-magnitude 和 one's complement 各浪費一個 pattern 在 −0（橘色），two's complement 把它用來表示 −8（紫色）。</figcaption>
+          </figure>
+          <h3>比較與不對稱的範圍</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>表示法</th><th>−x 怎麼得到</th><th>0 的表示</th><th>n 位元範圍</th><th>8 位元範圍</th><th>加法器</th></tr></thead>
+              <tbody>
+                <tr><td>Sign-magnitude</td><td>翻轉最高位</td><td>兩個（+0、−0）</td><td>−(2<sup>n−1</sup> − 1)～2<sup>n−1</sup> − 1</td><td>−127～127</td><td>要比較符號與大小</td></tr>
+                <tr><td>One's complement</td><td>每一位取反</td><td>兩個（00…0、11…1）</td><td>−(2<sup>n−1</sup> − 1)～2<sup>n−1</sup> − 1</td><td>−127～127</td><td>一般加法 + end-around carry</td></tr>
+                <tr><td>Two's complement</td><td>取反再加 1</td><td><b>一個</b></td><td>−2<sup>n−1</sup>～2<sup>n−1</sup> − 1</td><td>−128～127</td><td>和無號數完全相同</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>二補數的範圍<b>不對稱</b>，負數比正數多一個，原因很簡單：2<sup>n</sup> 個 pattern 被最高位平分成兩半，最高位 1 的 2<sup>n−1</sup> 個全是負數；最高位 0 的 2<sup>n−1</sup> 個要分一個給 0，正數只剩 2<sup>n−1</sup> − 1 個。8 位元就是 128 個負數（−128～−1）、1 個 0、127 個正數。</p>
+          <p>多出來的那個 pattern 是 <b>10…0 = −2<sup>n−1</sup></b>（8 位元的 1000 0000 = −128）。它沒有對應的正數：取反得 0111 1111、加 1 又變回 1000 0000，<b>取負之後還是自己</b>。這是二補數取負唯一會溢位的情況（C 的 <code>-INT_MIN</code>、<code>abs(INT_MIN)</code> 都會出問題）。從無號的角度看，它是 128 ≡ −128（mod 256），剛好是有號與無號解讀的分界。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>二補數勝出的理由：<b>只有一個 0、加減法和無號數共用同一個加法器、看最高位就知道正負</b>。代價只有範圍不對稱，−2<sup>n−1</sup> 沒有對應的正數。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：三種表示法的編碼與解碼</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="十進位 → 位元"><div class="code-head">toSignMag()、toOnes()、toTwos()：十進位 → n 位元</div><pre class="code">unsigned toSignMag(int x, int n) {
+  unsigned mag = (unsigned)(x &lt; 0 ? -x : x);           /* 先取絕對值 */
+  return x &lt; 0 ? (1u &lt;&lt; (n - 1)) | mag : mag;          /* 負數：最高位放 1 */
+}
+
+unsigned toOnes(int x, int n) {
+  unsigned mask = (1u &lt;&lt; n) - 1;
+  return x &lt; 0 ? ~(unsigned)(-x) &amp; mask : (unsigned)x; /* 負數：|x| 每一位取反 */
+}
+
+unsigned toTwos(int x, int n) {
+  unsigned mask = (1u &lt;&lt; n) - 1;
+  return x &lt; 0 ? (~(unsigned)(-x) + 1) &amp; mask : (unsigned)x; /* 取反再加 1 */
+}</pre></div>
+              <div class="code-block" data-tab="位元 → 十進位"><div class="code-head">fromSignMag()、fromOnes()、fromTwos()：n 位元 → 十進位</div><pre class="code">int fromSignMag(unsigned u, int n) {
+  int mag = (int)(u &amp; ((1u &lt;&lt; (n - 1)) - 1));          /* 去掉符號位，剩下的是絕對值 */
+  return (u &gt;&gt; (n - 1)) &amp; 1u ? -mag : mag;
+}
+
+int fromOnes(unsigned u, int n) {
+  unsigned mask = (1u &lt;&lt; n) - 1;
+  return (u &gt;&gt; (n - 1)) &amp; 1u ? -(int)(~u &amp; mask) : (int)u; /* 負數：取反得到絕對值 */
+}
+
+int fromTwos(unsigned u, int n) {
+  return (u &gt;&gt; (n - 1)) &amp; 1u ? (int)u - (1 &lt;&lt; n) : (int)u; /* MSB 的權重是 -2^(n-1) */
+}</pre></div>
+              <div class="code-block" data-tab="一補數加法"><div class="code-head">onesAdd()：一補數加法的 end-around carry</div><pre class="code">unsigned onesAdd(unsigned a, unsigned b, int n) {
+  unsigned mask = (1u &lt;&lt; n) - 1;
+  unsigned s = a + b;
+  if (s &gt; mask) s = (s &amp; mask) + 1;                    /* 最高位的進位要加回最低位 */
+  return s &amp; mask;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以輸入十進位，看三種表示法一步一步怎麼得到；也可以輸入 0b 開頭的位元，看同一串位元在四種規則下各是多少。</p>
+        </div>
+        <div class="viz" data-viz="twos-convert"></div>
+      </section>
+
+      <section id="sign-extension">
+        <h2>符號延伸與零延伸</h2>
+        <div class="panel prose">
+          <p>把 n 位元的數放進更寬的 m 位元（例如 16 位元立即值放進 32 位元暫存器、byte 載入暫存器）時，高位要補什麼？</p>
+          <ul>
+            <li><span class="term">Sign Extension<small>（符號延伸）</small></span>：把原本的符號位元<b>複製</b>到所有新的高位。用在<b>有號數</b>，數值不變。</li>
+            <li><span class="term">Zero Extension<small>（零延伸）</small></span>：高位一律補 0。用在<b>無號數</b>，數值不變；但用在有號負數會把它變成很大的正數。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="twos-complement-overflow-extension"></div>
+            <figcaption><b>圖 2</b>：4 位元的 1010 = −6 延伸成 8 位元。符號延伸補 1111，還是 −6；零延伸補 0000，變成 +10，有號數的值被改掉了。</figcaption>
+          </figure>
+          <p>為什麼複製符號位元會讓值不變？只要看「多加一位」：原本最高位 1 的權重是 −2<sup>n−1</sup>；延伸成 n + 1 位後，新的最高位權重 −2<sup>n</sup>、原本那一位變成 +2<sup>n−1</sup>，兩者加起來 −2<sup>n</sup> + 2<sup>n−1</sup> = −2<sup>n−1</sup>，和原來一樣。一次多一位都成立，延伸幾位都可以。最高位是 0 時補 0，顯然不變。</p>
+          <p>所以「n 位元整數轉成 m 位元（n &lt; m）可以用 zero extension」只對無號數成立；題目說的是一般整數（可能是負數）時，要用 sign extension。在 MIPS 裡：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做符號延伸</th><th>做零延伸</th></tr></thead>
+              <tbody>
+                <tr><td><code>lb</code>、<code>lh</code>；<code>addi</code>、<code>addiu</code>、<code>slti</code>、<code>sltiu</code> 的立即值；lw／sw 的位移；beq／bne 的 offset</td><td><code>lbu</code>、<code>lhu</code>；<code>andi</code>、<code>ori</code>、<code>xori</code> 的立即值</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 addiu、sltiu 的 u 不代表零延伸。各指令的立即值格式、lui + ori 組 32 位元常數，見 <a href="../instructions/mips-instruction-formats.html#immediates">MIPS 指令格式的立即值</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：signExtend() 與 zeroExtend()</summary>
+            <div class="code-block">
+              <div class="code-head">signExtend()、zeroExtend()：n 位元延伸成 m 位元</div>
+              <pre class="code">unsigned signExtend(unsigned u, int n, int m) {
+  unsigned sign = (u &gt;&gt; (n - 1)) &amp; 1u;
+  unsigned high = ((1u &lt;&lt; m) - 1) &amp; ~((1u &lt;&lt; n) - 1);  /* 第 n ~ m-1 位 */
+  return sign ? u | high : u;                          /* 把符號位元複製到所有高位 */
+}
+
+unsigned zeroExtend(unsigned u, int n) {
+  return u &amp; ((1u &lt;&lt; n) - 1);                          /* 高位一律補 0 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="add-sub">
+        <h2>二補數的加法與減法</h2>
+        <div class="panel prose">
+          <p>二補數的加法就是<b>無號加法再丟掉第 n 位以上的進位</b>，也就是模 2<sup>n</sup> 的加法。硬體是 n 個 <span class="term">Full Adder<small>（全加器）</small></span>串起來的 <span class="term">Ripple-carry Adder<small>（漣波進位加法器）</small></span>：第 i 位輸入 a<sub>i</sub>、b<sub>i</sub> 與下面送上來的進位 c<sub>i</sub>，輸出</p>
+          <pre class="formula">s(i)   = a(i) ⊕ b(i) ⊕ c(i)
+c(i+1) = a(i)·b(i) + a(i)·c(i) + b(i)·c(i)     （三個輸入至少兩個是 1 就進位）</pre>
+          <p>減法不需要另一套電路：<b>A − B = A + (−B) = A + ~B + 1</b>。B 的每一位先經過反相（XOR 1，或在 ALU 裡用 Binvert mux），「+ 1」則直接讓最低位的進位 c<sub>0</sub> = 1，不用多一次加法。</p>
+          <h3>例子：4 位元 6 + 3 與 3 − 5</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算</th><th>變成</th><th>逐位結果</th><th>4 位元結果</th><th>有號解讀</th></tr></thead>
+              <tbody>
+                <tr><td>−3 + 5</td><td>1101 + 0101</td><td>1 0010（最高位送出 1）</td><td>0010</td><td>2，正確（送出的進位直接丟掉）</td></tr>
+                <tr><td>3 − 5</td><td>0011 + 1010 + 1</td><td>0 1110</td><td>1110</td><td>−2，正確</td></tr>
+                <tr><td>−4 + (−4)</td><td>1100 + 1100</td><td>1 1000</td><td>1000</td><td>−8，正確（剛好是最小值）</td></tr>
+                <tr><td>6 + 3</td><td>0110 + 0011</td><td>0 1001</td><td>1001</td><td><b>−7，錯</b>：9 超出 −8～7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>前三題送出的進位有時是 1、有時是 0，丟掉之後結果都對；第四題沒有送出進位，結果卻錯了。可見<b>「最高位有沒有進位」不是有號數對不對的判斷標準</b>，下一節專門講什麼時候會錯。</p>
+          <p>和一補數比：一補數 −3 + 5 = 1100 + 0101 = 1 0001，送出的進位要加回去變 0010，多了一次加法，最壞情況下進位要繞整圈；二補數直接丟掉即可。這也是二補數勝出的原因之一。</p>
+          <details class="code-fold">
+            <summary>看程式碼：addSub()（漣波加減法）</summary>
+            <div class="code-block">
+              <div class="code-head">addSub()：逐位全加器，減法時 B 反相、CarryIn = 1，同時算出 CarryOut 與 Overflow</div>
+              <pre class="code">typedef struct { unsigned sum, carry, overflow; } AddResult;
+
+AddResult addSub(unsigned a, unsigned b, int sub, int n) {
+  AddResult r = {0, 0, 0};
+  unsigned c = (unsigned)sub;                          /* 減法：CarryIn = 1（+1） */
+  unsigned cinMsb = 0;
+  for (int i = 0; i &lt; n; i++) {
+    unsigned ai = (a &gt;&gt; i) &amp; 1u;
+    unsigned bi = ((b &gt;&gt; i) &amp; 1u) ^ (unsigned)sub;     /* 減法：B 每一位反相 */
+    if (i == n - 1) cinMsb = c;                        /* 記下進入最高位的進位 */
+    unsigned s = ai ^ bi ^ c;                          /* 全加器的和 */
+    c = (ai &amp; bi) | (ai &amp; c) | (bi &amp; c);               /* 全加器的進位 */
+    r.sum |= s &lt;&lt; i;
+  }
+  r.carry = c;                                         /* 最高位送出的 CarryOut */
+  r.overflow = cinMsb ^ c;                             /* 有號溢位：C_in XOR C_out */
+  return r;
+}</pre>
+            </div>
+          </details>
+          <p>漣波加法器的進位要從第 0 位一路傳到第 n − 1 位，32 位元要等 32 級全加器，速度由這條進位鏈決定。加速的做法（先算 generate、propagate，同時算出所有進位）在 Carry-Lookahead Adder 前瞻進位加法器（籌備中）介紹。</p>
+        </div>
+      </section>
+
+      <section id="overflow">
+        <h2>溢位：什麼時候結果是錯的</h2>
+        <div class="panel prose">
+          <p><span class="term">Overflow<small>（溢位）</small></span>指真正的數學結果超出 n 位元能表示的範圍，存下來的 n 位元不是正確答案。同一次加法，有號、無號會不會溢位的條件不同，要分開看。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="twos-complement-overflow-wheel"></div>
+            <figcaption><b>圖 3</b>：4 位元的數字輪，順時針走一格就是加 1。無號數在 1111 → 0000 繞回（橘色），二補數在 0111 → 1000 繞回（紅色）。兩個繞回的位置不同，所以無號溢位和有號溢位是兩件獨立的事。</figcaption>
+          </figure>
+          <h3>有號溢位：同號相加、結果異號</h3>
+          <p>二補數加法溢位的條件可以用符號直接判斷：</p>
+          <ul>
+            <li><b>兩個正數相加得到負數</b>，或<b>兩個負數相加得到正數</b>（包括 0），就是溢位。</li>
+            <li><b>一正一負相加永遠不會溢位</b>：結果介於兩數之間，|和| 不會超過較大的那個絕對值，一定在範圍內。</li>
+            <li>減法 A − B = A + (−B)：<b>A、B 異號</b>時才可能溢位（正 − 負、負 − 正），判斷方式是差的符號和 A 不同。A、B 同號相減永遠不會溢位。</li>
+          </ul>
+          <h3>硬體的判斷：最高位的進位進出 XOR</h3>
+          <p>硬體不必真的去比較三個符號位，只要看最高位：</p>
+          <pre class="formula">Overflow = c(n−1) ⊕ c(n)     （進入最高位的進位 XOR 最高位送出的進位）</pre>
+          <p>理由：兩個正數（最高位都是 0）相加時 c<sub>n</sub> 一定是 0，結果變負 ⇔ 低位有進位衝進最高位（c<sub>n−1</sub> = 1）；兩個負數（最高位都是 1）相加時 c<sub>n</sub> 一定是 1，結果變正 ⇔ 低位沒有進位上來（c<sub>n−1</sub> = 0）；一正一負時最高位是 1 + 0 + c<sub>n−1</sub>，c<sub>n</sub> 必定等於 c<sub>n−1</sub>。三種情況合起來就是「進、出不同才溢位」。這個 XOR 只放在 MSB 的 1-bit ALU 裡（下一節的圖 4）。</p>
+          <h3>無號溢位：看 CarryOut</h3>
+          <p>無號數的判斷更直接：</p>
+          <ul>
+            <li>加法：<b>CarryOut = 1</b> 代表和 ≥ 2<sup>n</sup>，溢位。</li>
+            <li>減法（A + ~B + 1）：<b>CarryOut = 0</b> 代表借位（A &lt; B），無號結果錯；CarryOut = 1 反而是正常。方向和加法相反，很容易搞錯。</li>
+          </ul>
+          <h3>Carry 和 Overflow 是兩個獨立的訊號</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>4 位元運算</th><th>結果</th><th>C</th><th>V</th><th>無號：對嗎</th><th>有號：對嗎</th></tr></thead>
+              <tbody>
+                <tr><td>0101 + 1101</td><td>0010</td><td>1</td><td>0</td><td>5 + 13 = 18，<b>錯</b></td><td>5 + (−3) = 2，對</td></tr>
+                <tr><td>0111 + 0001</td><td>1000</td><td>0</td><td>1</td><td>7 + 1 = 8，對</td><td>7 + 1 = −8，<b>錯</b></td></tr>
+                <tr><td>1000 + 1111</td><td>0111</td><td>1</td><td>1</td><td>8 + 15 = 7，<b>錯</b></td><td>−8 + (−1) = 7，<b>錯</b></td></tr>
+                <tr><td>0011 + 0010</td><td>0101</td><td>0</td><td>0</td><td>對</td><td>對</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>四種組合都會出現。用程式窮舉 4 位元全部 256 組 (A, B)：有 120 組 CarryOut = 1、64 組有號溢位，同時發生的只有 36 組。所以「有進位就是溢位」或「沒進位就沒問題」都是錯的，要先問：<b>這兩個數是當有號還是無號？</b></p>
+          <p>乘法也會溢位：n 位元 × n 位元的乘積最多要 2n 位，只保留低 n 位時，有號乘法要檢查高 n 位是否全部等於低 n 位的符號位（MIPS 的 mult 把 64 位元乘積放在 Hi、Lo，軟體自己檢查）。乘法器本身見 Multiplication and Division Hardware 乘法與除法硬體（籌備中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：32 位元溢位偵測（軟體版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="有號加法"><div class="code-head">addOverflowSigned()：同號相加、結果異號</div><pre class="code">int addOverflowSigned(int32_t a, int32_t b) {
+  uint32_t ua = (uint32_t)a, ub = (uint32_t)b, s = ua + ub; /* 用無號加，不會有未定義行為 */
+  return (int)((~(ua ^ ub) &amp; (ua ^ s)) &gt;&gt; 31);              /* a、b 同號，且和的符號不同 */
+}</pre></div>
+              <div class="code-block" data-tab="有號減法"><div class="code-head">subOverflowSigned()：異號相減、差和 a 異號</div><pre class="code">int subOverflowSigned(int32_t a, int32_t b) {
+  uint32_t ua = (uint32_t)a, ub = (uint32_t)b, d = ua - ub;
+  return (int)(((ua ^ ub) &amp; (ua ^ d)) &gt;&gt; 31);               /* a、b 異號，且差和 a 的符號不同 */
+}</pre></div>
+              <div class="code-block" data-tab="無號加法"><div class="code-head">addCarryUnsigned()：繞回就比原本小</div><pre class="code">int addCarryUnsigned(uint32_t a, uint32_t b) {
+  return a + b &lt; a;                                         /* 繞回來就會比 a 小：CarryOut = 1 */
+}</pre></div>
+            </div>
+          </details>
+          <p>C 的有號整數溢位是未定義行為，所以上面的程式先轉成 unsigned 再加（unsigned 規定繞回），再檢查符號位。動畫可以輸入任意兩個數，逐位看進位怎麼傳，最後分別判斷 CarryOut 和 Overflow。</p>
+        </div>
+        <div class="viz" data-viz="twos-add"></div>
+      </section>
+
+      <section id="alu">
+        <h2>ALU 怎麼做減法、slt 與溢位偵測</h2>
+        <div class="panel prose">
+          <p>MIPS 的 32 位元 ALU 由 32 個 1-bit ALU 串成，每一個 1-bit ALU 長這樣：</p>
+          <ul>
+            <li>a 經過 <b>Ainvert</b> mux 選 a 或 ā，b 經過 <b>Binvert</b> mux 選 b 或 b̄。</li>
+            <li>三個運算單元：AND、OR、全加器（輸入 CarryIn，輸出 CarryOut 給下一級）。</li>
+            <li>結果 mux 由 2 位元 <b>Operation</b> 選：0 = AND、1 = OR、2 = 加法器的和、3 = <b>Less</b> 輸入。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="twos-complement-overflow-alu"></div>
+            <figcaption><b>圖 4</b>：32 位元漣波 ALU。Binvert 同時接到 ALU0 的 CarryIn（減法的 +1）；ALU31 是特別版，多了 Overflow 偵測，並把加法器的和拉出來當 Set，接回 ALU0 的 Less；ALU1～ALU31 的 Less 都接 0。</figcaption>
+          </figure>
+          <h3>控制訊號：同一個 ALU 做出所有運算</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算</th><th>Ainvert</th><th>Binvert（= CarryIn）</th><th>Operation</th><th>為什麼</th></tr></thead>
+              <tbody>
+                <tr><td>AND</td><td>0</td><td>0</td><td>00</td><td>a · b</td></tr>
+                <tr><td>OR</td><td>0</td><td>0</td><td>01</td><td>a + b</td></tr>
+                <tr><td>add</td><td>0</td><td>0</td><td>10</td><td>a + b + 0</td></tr>
+                <tr><td>sub</td><td>0</td><td>1</td><td>10</td><td>a + b̄ + 1 = a − b</td></tr>
+                <tr><td>slt</td><td>0</td><td>1</td><td>11</td><td>先算 a − b，再選 Less（ALU0 拿到 Set）</td></tr>
+                <tr><td>NOR</td><td>1</td><td>1</td><td>00</td><td>ā · b̄ = ¬(a + b)</td></tr>
+                <tr><td>NAND</td><td>1</td><td>1</td><td>01</td><td>ā + b̄ = ¬(a · b)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>NOR、NAND 是 De Morgan 定律的應用；做邏輯運算時 CarryIn 跟著 Binvert 變成 1 也沒關係，因為結果 mux 沒有選加法器。這些組合合起來就是 ALU control 送出的 4 位元控制碼（Ainvert、Bnegate、Operation），對照表見 <a href="../processor/single-cycle-datapath.html#alu-control">單一週期資料路徑的 ALU control</a>。</p>
+          <p>如果 CarryIn 可以和 Binvert 分開設定，還能做出更多運算，關鍵恆等式是 <b>~X = −X − 1</b>：</p>
+          <ul>
+            <li>(Ainvert, Binvert, CarryIn) = (0, 1, 0)：a + b̄ = <b>a − b − 1</b>。</li>
+            <li>(1, 0, 1)：ā + b + 1 = <b>b − a</b>；(1, 0, 0)：ā + b = <b>b − a − 1</b>。</li>
+          </ul>
+          <h3>slt：Set 來自 MSB 加法器的「和」</h3>
+          <p>slt（set on less than）要在 a &lt; b 時輸出 0…01，否則 0…00。做法：先算 a − b，<b>差是負的 ⇔ a &lt; b</b>，而差的正負就是 ALU31 加法器的<b>和</b>（符號位）。把這一位拉出來叫 <b>Set</b>，接回 ALU0 的 Less；其他位的 Less 接 0；Operation 選 3（Less），結果就是 0…0Set。</p>
+          <ul>
+            <li>Set 是 MSB 的<b>和</b>，不是 CarryOut。減法的 CarryOut 表示的是無號比較（CarryOut = 1 ⇔ 無號 a ≥ b），那是 sltu 的概念，而且方向相反。</li>
+            <li>所以 MSB 的 1-bit ALU 和其他 31 個不同：多了 Set 輸出和 Overflow 偵測；其他位的 CarryOut 傳給下一級，MSB 的 CarryOut 不必往外接（無號比較另外處理）。</li>
+            <li>要判斷 <b>a &gt; b</b>：改算 b − a（Ainvert = 1、CarryIn = 1）再取 Set。用 ¬Set 得到的是 a ≥ b，a = b 時也會是 1。</li>
+            <li>要判斷 <b>a == b</b>：算 a − b，看結果是否全 0。所有 Result 接到一個 NOR gate 得到 <b>Zero</b>，beq／bne 就靠它。</li>
+          </ul>
+          <p><b>溢位時 Set 會錯</b>：4 位元比較 7 與 −8，7 − (−8) = 15 溢位，4 位元只留下 1111，符號位 1，slt 竟然回報 7 &lt; −8。溢位時符號剛好相反，所以正確的 Set = <b>sum<sub>MSB</sub> ⊕ Overflow</b>。考題的圖多半只畫基本版（Set = sum<sub>MSB</sub>），題目問「嚴格正確」時要記得這個修正。</p>
+          <p>最後，ALU 是一位一位串起來的，所以「用 8 個 4-bit ALU 把進位串起來組成 32-bit ALU」完全可行，只是最高的那一塊要負責 Set 與 Overflow。</p>
+          <details class="code-fold">
+            <summary>看程式碼：alu()（1-bit ALU 串成 n-bit）</summary>
+            <div class="code-block">
+              <div class="code-head">alu()：Ainvert、Binvert、CarryIn、Operation 控制；MSB 產生 Set 與 Overflow</div>
+              <pre class="code">typedef struct { unsigned ainvert, binvert, carryIn; int op; } Ctrl; /* op：0 AND、1 OR、2 加法、3 Less */
+
+unsigned alu(unsigned a, unsigned b, Ctrl k, int n, int *zero, int *ovf) {
+  unsigned res = 0, c = k.carryIn, set = 0;            /* 標準接法：CarryIn 和 Binvert 接在一起 */
+  for (int i = 0; i &lt; n; i++) {
+    unsigned ai = ((a &gt;&gt; i) &amp; 1u) ^ k.ainvert;
+    unsigned bi = ((b &gt;&gt; i) &amp; 1u) ^ k.binvert;
+    unsigned sum = ai ^ bi ^ c;
+    unsigned cout = (ai &amp; bi) | (ai &amp; c) | (bi &amp; c);
+    unsigned out = k.op == 0 ? (ai &amp; bi) : k.op == 1 ? (ai | bi) : k.op == 2 ? sum : 0;
+    if (i == n - 1) { set = sum; *ovf = (int)(c ^ cout); }  /* MSB：Set 取加法器的和，不是 CarryOut */
+    c = cout;
+    res |= out &lt;&lt; i;
+  }
+  if (k.op == 3) res = set;                            /* Less0 = Set，其他位的 Less 接 0 */
+  *zero = (res == 0);                                  /* 所有 Result 經 NOR 得到 Zero */
+  return res;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="mips-overflow">
+        <h2>MIPS 的 add、addu 與溢位例外</h2>
+        <div class="panel prose">
+          <p>硬體偵測到溢位之後要做什麼？不同的語言需求不同：Ada、Fortran 希望溢位時通知程式；C 不要求偵測（unsigned 規定繞回，signed 溢位是未定義行為）。MIPS 因此把加減法做成兩組：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>溢位時</th><th>立即值</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td><code>add</code>、<code>addi</code>、<code>sub</code></td><td>有號溢位 → <b>產生例外</b>，目的暫存器不寫入</td><td>addi 符號延伸</td><td>需要偵測溢位的語言</td></tr>
+                <tr><td><code>addu</code>、<code>addiu</code>、<code>subu</code></td><td>不檢查，結果繞回</td><td>addiu <b>也是符號延伸</b></td><td>C 編譯器、位址計算</td></tr>
+                <tr><td><code>slt</code>、<code>slti</code></td><td>不會例外</td><td>slti 符號延伸</td><td>有號比較</td></tr>
+                <tr><td><code>sltu</code>、<code>sltiu</code></td><td>不會例外</td><td>sltiu 符號延伸後當無號比較</td><td>無號比較、無號溢位檢查</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>u 在 addu 裡的意思是「不檢查溢位」，不是「把運算元當無號數」（加法對有號、無號本來就是同一個運算）；在 sltu 裡才真的是「無號比較」。</p>
+          <h3>溢位例外的流程</h3>
+          <p>add 發生溢位時，硬體把出錯指令的位址存進 <b>EPC</b>（exception program counter）、把原因記在 Cause 暫存器，然後跳到作業系統的例外處理程式；處理完可以用 EPC 回到原程式，或結束程式。完整的例外硬體（EPC、Cause、datapath 怎麼改）在 Exceptions 例外處理（籌備中）介紹。</p>
+          <h3>不用例外，自己檢查溢位</h3>
+          <p>用 addu 加完後，可以用幾條指令自己判斷：</p>
+          <pre class="formula">無號加法（$t1 + $t2）溢位檢查：
+      addu  $t0, $t1, $t2
+      nor   $t3, $t1, $zero      # $t3 = ~$t1 = 2^32 − 1 − $t1
+      sltu  $t3, $t3, $t2        # 2^32 − 1 − $t1 &lt; $t2 ⇔ $t1 + $t2 &gt; 2^32 − 1
+      bne   $t3, $zero, Overflow # 結果為 1 才是溢位，所以用 bne
+
+另一種寫法：和繞回就會比運算元小
+      addu  $t0, $t1, $t2
+      sltu  $t3, $t0, $t1
+      bne   $t3, $zero, Overflow</pre>
+          <p>第一種寫法常被改成 <code>beq $t3, $zero, Overflow</code> 來考：beq 是在 sltu 結果為 0（<b>沒有</b>溢位）時跳過去，條件剛好相反。有號加法的檢查則照「同號相加、結果異號」：先 xor 兩個運算元看符號是否相同，異號就一定沒溢位；同號再 xor 和與運算元，看符號有沒有變。</p>
+          <details class="code-fold">
+            <summary>看程式碼：nor + sltu 的 C 版本</summary>
+            <div class="code-block">
+              <div class="code-head">addCarryUnsignedNor()：b &gt; 2^32 − 1 − a 就溢位</div>
+              <pre class="code">int addCarryUnsignedNor(uint32_t a, uint32_t b) {
+  uint32_t notA = ~a;                                       /* nor $t3, $t1, $zero：2^32 - 1 - a */
+  return notA &lt; b;                                          /* sltu：b &gt; 2^32 - 1 - a 就溢位 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="saturating">
+        <h2>Saturating Arithmetic 飽和運算</h2>
+        <div class="panel prose">
+          <p>溢位的處理除了「繞回」（模 2<sup>n</sup>）和「例外」，還有第三種：<span class="term">Saturating Arithmetic<small>（飽和運算）</small></span>，溢位時結果停在能表示的最大值或最小值。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>8 位元運算</th><th>真正的和</th><th>繞回（一般加法）</th><th>飽和</th></tr></thead>
+              <tbody>
+                <tr><td>有號 100 + 50</td><td>150</td><td>−106（兩個正數加出負數）</td><td>127</td></tr>
+                <tr><td>有號 −100 + (−50)</td><td>−150</td><td>106</td><td>−128</td></tr>
+                <tr><td>無號 200 + 100</td><td>300</td><td>44</td><td>255</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>飽和的好處是結果「最接近正確答案」。影像的像素亮度 200 + 100 若繞回成 44，亮的地方會突然變暗；飽和成 255 只是「最亮」，看起來合理。音訊、訊號處理同理，所以 DSP 和多媒體 SIMD 指令（例如 x86 的 paddusb）常提供飽和版本。代價是要多比較電路，而且飽和運算沒有結合律：(100 + 50) − 50 = 77，100 + (50 − 50) = 100。</p>
+          <details class="code-fold">
+            <summary>看程式碼：satAdd8()、satAddU8()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="有號"><div class="code-head">satAdd8()：8 位元有號飽和加法</div><pre class="code">int8_t satAdd8(int8_t a, int8_t b) {
+  int s = a + b;                                       /* 先用 int 算，不會溢位 */
+  if (s &gt; INT8_MAX) return INT8_MAX;                   /* 正溢位：停在 127 */
+  if (s &lt; INT8_MIN) return INT8_MIN;                   /* 負溢位：停在 -128 */
+  return (int8_t)s;
+}</pre></div>
+              <div class="code-block" data-tab="無號"><div class="code-head">satAddU8()：8 位元無號飽和加法</div><pre class="code">uint8_t satAddU8(uint8_t a, uint8_t b) {
+  unsigned s = (unsigned)a + b;
+  return s &gt; UINT8_MAX ? UINT8_MAX : (uint8_t)s;       /* 超過 255 就停在 255 */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="shifts">
+        <h2>位移與乘除 2 的次方</h2>
+        <div class="panel prose">
+          <p>左移 k 位等於乘以 2<sup>k</sup>，右移 k 位接近除以 2<sup>k</sup>，編譯器常用它取代乘除法。但二補數下有幾個細節：</p>
+          <h3>左移：一樣可能溢位</h3>
+          <p><code>sll</code> 右邊補 0，對有號、無號都等於乘 2<sup>k</sup>，<b>前提是沒有溢位</b>。有號數左移 k 位不溢位的條件是：被移出去的 k 位和新的符號位<b>全部相同</b>（全 0 或全 1）。例如 8 位元 0100 0000（64）左移 1 位變 1000 0000（−128），符號變了，溢位；1110 0000（−32）左移 2 位變 1000 0000（−128），移出的 11 和新的符號位 1 一致，正確。</p>
+          <h3>右移：算術與邏輯</h3>
+          <ul>
+            <li><code>srl</code>（logical）左邊補 0：無號數除以 2<sup>k</sup>（無條件捨去）。</li>
+            <li><code>sra</code>（arithmetic）左邊補符號位：有號數的 ⌊x / 2<sup>k</sup>⌋，<b>往負無限大取整</b>。</li>
+          </ul>
+          <p>C 的整數除法卻是<b>往 0 取整</b>，所以負數不一致：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>x</th><th>x &gt;&gt; 2（sra）</th><th>x / 4（C）</th><th>(x + 3) &gt;&gt; 2</th></tr></thead>
+              <tbody>
+                <tr><td>−5</td><td>−2（⌊−1.25⌋）</td><td>−1</td><td>−1</td></tr>
+                <tr><td>−8</td><td>−2</td><td>−2</td><td>−2（整除時加了也不變）</td></tr>
+                <tr><td>5</td><td>1</td><td>1</td><td>（正數不用加）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>修正法：負數先加 2<sup>k</sup> − 1 再右移，結果就會往 0 取整，編譯器把 <code>x / 4</code> 最佳化成位移時就是這樣做的。所以「右移等於除以 2 的次方」只對非負數成立；負數用 srl 更糟，會變成很大的正數。有號數右移在 C 是 implementation-defined，詳見 <a href="../../data-structures/others/c-cpp-programming.html#bitwise">C/C++ 的二補數與有號數右移</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：sllOverflow()、divPow2()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="左移溢位"><div class="code-head">sllOverflow()：n 位元有號數左移 k 位會不會溢位</div><pre class="code">int sllOverflow(unsigned u, int k, int n) {
+  unsigned top = (u &gt;&gt; (n - 1 - k)) &amp; ((1u &lt;&lt; (k + 1)) - 1);  /* 被移出的 k 位加上新的符號位 */
+  return !(top == 0 || top == (1u &lt;&lt; (k + 1)) - 1);           /* 不是全 0 或全 1 就溢位 */
+}</pre></div>
+              <div class="code-block" data-tab="除以 2^k"><div class="code-head">divPow2()：用位移算出和 x / 2^k 相同的結果</div><pre class="code">int divPow2(int x, int k) {
+  int bias = x &lt; 0 ? (1 &lt;&lt; k) - 1 : 0;                 /* 負數先加 2^k - 1 */
+  return (x + bias) &gt;&gt; k;                              /* 算術右移，結果往 0 取整，和 x / 2^k 相同 */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>三種表示法的比較、0 的個數</td><td>常考</td><td>SM、1's 都有 ±0，只有 2's 一個 0；2's 加減法共用無號加法器，1's 要 end-around carry</td><td><a class="q-link" href="#q-ccu-114-hardware-ii-2">例題</a> <a class="q-link" href="#q-nycu-114-hardware-16">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-01">例題</a></td></tr>
+                <tr><td>轉換與範圍、不對稱</td><td>很常考</td><td>2's：取反加 1、MSB 權重 −2<sup>n−1</sup>；範圍 −2<sup>n−1</sup>～2<sup>n−1</sup> − 1；10…0 取負是自己</td><td><a class="q-link" href="#q-nsysu-115-hardware-4-1">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-02">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-03">例題</a></td></tr>
+                <tr><td>符號延伸與零延伸</td><td>常考</td><td>有號：複製符號位；無號：補 0；lb／lbu、addi／andi 的差別</td><td><a class="q-link" href="#q-ccu-114-hardware-ii-2">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-04">例題</a></td></tr>
+                <tr><td>判斷有號溢位</td><td>很常考</td><td>同號相加結果異號；異號相加不會溢位；硬體 V = c<sub>n−1</sub> ⊕ c<sub>n</sub></td><td><a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a> <a class="q-link" href="#q-nycu-114-hardware-16">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-05">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-07">例題</a></td></tr>
+                <tr><td>Carry 與 Overflow、無號溢位</td><td>常考</td><td>無號看 CarryOut（減法 0 = 借位）；有號看 V；兩者獨立，分開判斷</td><td><a class="q-link" href="#q-nycu-115-hardware-13">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-06">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-12">例題</a></td></tr>
+                <tr><td>ALU 控制訊號：sub、slt、NAND、A − B − 1</td><td>很常考</td><td>sub = (0, 1, CarryIn 1, 加法)；slt 同上但選 Less；~X = −X − 1；De Morgan 做 NAND／NOR</td><td><a class="q-link" href="#q-nycu-110-hardware-28">例題</a> <a class="q-link" href="#q-nycu-115-hardware-13">例題</a> <a class="q-link" href="#q-nycu-111-hardware-12">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-10">例題</a></td></tr>
+                <tr><td>slt 的 Set 從哪裡來、溢位修正</td><td>常考</td><td>Set = MSB 加法器的和，接回 Less<sub>0</sub>；A &gt; B 算 B − A；A == B 用 NOR；嚴格版 Set ⊕ V</td><td><a class="q-link" href="#q-nycu-110-hardware-27">例題</a> <a class="q-link" href="#q-nycu-111-hardware-12">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-11">例題</a></td></tr>
+                <tr><td>MIPS 溢位處理：add／addu、軟體檢查、飽和</td><td>常考</td><td>add 例外、addu 不檢查；無號檢查 nor + sltu + bne；飽和停在最大／最小值</td><td><a class="q-link" href="#q-nycu-115-hardware-13">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-13">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-08">例題</a></td></tr>
+                <tr><td>位移與乘除 2 的次方</td><td>偶爾</td><td>左移溢位看移出位；sra 往負無限大取整，C 除法往 0；負數先加 2<sup>k</sup> − 1</td><td><a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一補數只有一個 0，表示負數比二補數好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一補數有 00…0、11…1 兩個 0，加法還要 end-around carry；二補數只有一個 0</span> <a class="q-link" href="#q-ccu-114-hardware-ii-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 8 位元二補數範圍是 −127～127 或 −127～128</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> −128～127，負數多一個，因為 0 佔掉非負那一半的一個位置</span> <a class="q-link" href="#q-nsysu-115-hardware-4-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個二補數取負都能得到對應的正數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 10…0（−2<sup>n−1</sup>）取反加 1 還是自己，取負會溢位</span> <a class="q-link" href="#q-nsysu-115-hardware-4-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 整數變寬時高位補 0 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有號數要符號延伸，補 0 會把負數變成正數；零延伸只適用無號數</span> <a class="q-link" href="#q-co-twos-complement-overflow-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最高位有進位就是溢位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> CarryOut 是無號溢位；有號溢位看 c<sub>n−1</sub> ⊕ c<sub>n</sub>，−1 + 1 有進位但沒溢位</span> <a class="q-link" href="#q-co-twos-complement-overflow-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一正一負相加也可能溢位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 異號相加結果在兩數之間，永遠不會溢位；只有正 + 正得負、負 + 負得正才是</span> <a class="q-link" href="#q-nycu-114-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 減法的 CarryOut = 1 代表借位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> A + ~B + 1 的 CarryOut = 1 是沒借位（無號 A ≥ B），0 才是借位</span> <a class="q-link" href="#q-co-twos-complement-overflow-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 減法只要把 B 反相（Binvert = 1）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要 CarryIn = 1；CarryIn = 0 得到的是 A − B − 1</span> <a class="q-link" href="#q-nycu-110-hardware-28">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> slt 的 Set 取自 MSB 的 CarryOut</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Set 是 MSB 加法器的和（差的符號位）；CarryOut 是無號比較的概念</span> <a class="q-link" href="#q-nycu-110-hardware-27">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A &gt; B 用 slt 的 ¬Set 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ¬Set 是 A ≥ B；A &gt; B 要算 B − A 再取 Set</span> <a class="q-link" href="#q-nycu-111-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Ainvert = Binvert = 1、選 AND 得到 NAND</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ā · b̄ 是 NOR；NAND 要選 OR：ā + b̄</span> <a class="q-link" href="#q-nycu-115-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> slt 只看差的符號位一定正確</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 溢位時符號位相反，嚴格的 Set = sum<sub>MSB</sub> ⊕ Overflow</span> <a class="q-link" href="#q-co-twos-complement-overflow-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> addiu 的 u 代表立即值零延伸、C 的 int 加法用 add</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> addiu 仍符號延伸，只是不檢查溢位；C 編譯器用 addu</span> <a class="q-link" href="#q-co-twos-complement-overflow-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> nor + sltu 檢查無號溢位後用 beq 跳到 Overflow</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> sltu 結果為 1 才是溢位，要用 bne</span> <a class="q-link" href="#q-nycu-115-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 右移 k 位就是除以 2<sup>k</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 負數不成立：−5 &gt;&gt; 2 = −2，但 −5 / 4 = −1</span> <a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 飽和運算溢位時結果繞回</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 停在最大或最小值：8 位元有號 100 + 50 = 127</span> <a class="q-link" href="#q-co-twos-complement-overflow-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="twos-complement-overflow"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz-core.js?v=f0bea84a"></script>
+  <script src="../../../assets/js/viz/computer-organization/twos-complement-overflow.js?v=f0bea84a"></script>
+</body>
+</html>
