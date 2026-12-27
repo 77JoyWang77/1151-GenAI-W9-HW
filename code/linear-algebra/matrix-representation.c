@@ -71,6 +71,17 @@ int coordinates(int n, Frac C[][MAXN], Frac w[], Frac c[]) {
   return 1;
 }
 
+/* 轉移矩陣 P_{B<-B'}：第 j 行 = [b'_j]_B，等於把 [B | B'] 化成 [I | P_{B<-B'}]，也就是 B⁻¹B' */
+int transitionMatrix(int n, Frac B[][MAXN], Frac Bp[][MAXN], Frac P[][MAXN]) {
+  for (int j = 0; j < n; j++) {
+    Frac w[MAXN], c[MAXN];
+    for (int i = 0; i < n; i++) w[i] = Bp[i][j];   /* 新基底的第 j 個向量（標準座標） */
+    if (!coordinates(n, B, w, c)) return 0;    /* 寫成舊基底 B 的座標 */
+    for (int i = 0; i < n; i++) P[i][j] = c[i];
+  }
+  return 1;
+}
+
 /* T(x) = Ax（A 是 m×n），B 是 R^n 的基底、C 是 R^m 的基底：[T]_{C<-B} 的第 j 行 = [T(b_j)]_C */
 int matrixRep(int m, int n, Frac A[][MAXN], Frac B[][MAXN], Frac C[][MAXN], Frac M[][MAXN]) {
   for (int j = 0; j < n; j++) {
@@ -240,7 +251,16 @@ int main(void) {
   gA[0][0] = F(1); gA[0][1] = F(1); gA[1][0] = F(0); gA[1][1] = F(1);
   if (operatorMatrix(4, commutator, I, M)) printMat("[AX - XA], A = [1 1; 0 1]", 4, 4, M);
 
-  /* 8. 基底相依時應回報失敗 */
+  /* 8. 轉移矩陣：B = {(1,1),(1,2)}、B' = {(2,1),(1,0)} → P_{B<-B'} = [3 2; -1 -1] */
+  int tb[] = { 1, 1, 1, 2 }, tbp[] = { 2, 1, 1, 0 };
+  load(2, 2, tb, B); load(2, 2, tbp, C);
+  if (transitionMatrix(2, B, C, M)) printMat("P_{B<-B'}", 2, 2, M);
+  /* 多項式：B = {(t-1)², t-1, 1} 的係數當行，求 P_{B<-E}（E = {1, t, t²}） */
+  int pb[] = { 1, -1, 1, -2, 1, 0, 1, 0, 0 };
+  load(3, 3, pb, B); identity(3, I);
+  if (transitionMatrix(3, B, I, M)) printMat("P_{B<-E}", 3, 3, M);
+
+  /* 9. 基底相依時應回報失敗 */
   int bd[] = { 1, 2, 2, 4 };
   load(2, 2, bd, B);
   Frac w[2] = { F(1), F(0) }, c[2];
