@@ -12,7 +12,7 @@
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 15 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、30 個主題（高頻 17 個），已完成 15 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 15 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 16 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
