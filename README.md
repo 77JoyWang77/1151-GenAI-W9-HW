@@ -12,8 +12,8 @@
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 16 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 17 個 | Leon《Linear Algebra with Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 18 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、27 個主題（高頻 18 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -74,6 +74,8 @@
 | Predicates and Quantifiers（述詞與量詞） | 兩個動畫：在 1～6 個整數的論域上，從選單挑量詞式（∀、∃、∃!、四種巢狀與換序）與述詞，逐一代值（巢狀時畫成 n×n 表格），找到反例或見證就停；輸入量詞式，逐步把 ¬ 推進量詞與連接詞內並標出每一步用的規則 |
 | Rules of Inference and Proof Methods（推論規則與證明方法） | 輸入前提與結論（p q r s 的命題式），三種模式：真值表逐列檢查（前提全真的列標出，判斷有效或找出反例列）、內建例題的推論鏈（每步標規則與引用行號）、自動化成 CNF 做 resolution 推出空子句 |
 | Functions（函數：一對一、映成） | 兩個動畫：兩排點輸入對應，逐關檢查是否為函數、一對一、映成並標出違反的點；三排點逐步算出 g∘f，比較 f、g、g∘f 的一對一／映成並標出反例 |
+| Cardinality of Sets（集合的基數與可數性） | 兩個動畫：在 ℕ×ℕ 上逐格標出 Cantor 配對 π(m,n) 的編號（可查詢與反查），或切到 ℚ⁺ 跳過非最簡分數；輸入 2～8 列小數，逐列改掉第 i 位組出新數，說明它和每一列都不同所以不在列表中 |
+| Mathematical and Structural Induction（數學歸納法與結構歸納法） | 兩個動畫：挑一個命題（求和、不等式、整除、郵票）並選起點，先檢查基底再逐行推導 P(k)⇒P(k+1)（標出用到歸納假設的那一行），骨牌依序倒下，起點選錯時標出斷在哪；輸入郵票面額 a、b 與目標 n，用強歸納表格找出連續 a 個可湊出的基底並算出 Frobenius 數 |
 | Basic Counting Principles（計數基本原理） | 輸入字元集、長度、開頭／結尾／至少一個等限制，逐步用加法、減法、乘法原理拆解並相乘，小規模時畫出樹狀圖，最後用暴力列舉驗算 |
 | Pigeonhole Principle（鴿籠原理） | 兩個動畫：輸入籠子數 k 與目標 r，對手平均分配放到每籠 r−1 個，再被迫湊滿一籠，得出 k(r−1)+1；輸入數列，逐一標上（最長遞增, 最長遞減）標籤，說明標籤兩兩不同所以必有單調子序列並高亮 |
 | Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
@@ -99,6 +101,7 @@
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
 | Linear Transformations（線性變換） | 兩個動畫：輸入 2×2 矩陣或指令（旋轉、鏡射、投影、剪切、伸縮與合成），單位方格、e₁、e₂ 與小旗子逐步變換，看 T(eⱼ) 就是第 j 行、面積倍率 |det|，不可逆時畫出 range 與 ker；輸入 T 在非標準基底上的像，逐步解出標準矩陣並驗算 |
+| Matrix Representations（線性變換的矩陣表示） | 兩個動畫：輸入標準矩陣 A 與新基底，逐步算 P、P⁻¹、[T]_B＝P⁻¹AP（分數精確），同時畫標準格線與 B 格線對照同一個向量的兩組座標並驗算 trace、det 不變；選多項式或矩陣空間上的變換（微分、x·p′、p(x+1)、轉置、AX−XA…），逐個算 T(b_j) 並填入矩陣，最後讀出 rank 與 ker |
 | Inner Products and Projections（內積與投影） | 兩個動畫：輸入向量（可用分數），逐步算投影係數、投影與誤差並驗證垂直，可切換投影到平面（不正交時先示範錯誤做法再解 Gram 方程組）；輸入 2×2 矩陣 M 檢查 uᵀMv 是否為內積並給反例，畫出 ⟨u,u⟩=1 的形狀 |
 | Orthogonal Subspaces（正交子空間與四大子空間） | 輸入矩陣（可用分數，精確計算），由 RREF 求出 C(Aᵀ)、N(A)、C(A)、N(Aᵀ) 的基底，用內積表驗證兩兩正交並核對維度；輸入 x 時解出 x = x_r + x_n 並驗證最小範數，3 維時畫出平面、法線與分解 |
 | Least Squares Problems（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
