@@ -9780,6 +9780,232 @@
       ],
       "answer": "(a)(c)(d)",
       "explanation": "<ul><li><b>(a) 對</b>：add、addi、sub 在有號溢位時產生例外，目的暫存器不寫入，硬體把出錯指令的位址存進 EPC，跳到作業系統的例外處理程式。</li><li><b>(b) 錯</b>：addiu 的 u 只代表「不檢查溢位」，立即值<b>仍然做符號延伸</b>，所以 addiu $t0, $t0, -1 可以做減 1。</li><li><b>(c) 對</b>：C 語言不要求偵測整數溢位（unsigned 規定繞回，signed 溢位是未定義行為），編譯器一律用 addu／addiu／subu，避免產生例外。</li><li><b>(d) 對</b>：無號加法溢位 ⇔ 和繞回、比原本的運算元小，sltu 檢查 $t0 &lt; $t1 就是 CarryOut。</li><li><b>(e) 錯</b>：MSB 的 CarryOut 是<b>無號</b>溢位；有號溢位要看 c<sub>n−1</sub> ⊕ c<sub>n</sub>，或「同號相加、結果異號」。例如 −1 + 1 有 CarryOut 但沒有有號溢位。</li></ul>"
+    },
+    {
+      "id": "co-booth-multiplication-01",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "32 位元的改良版乘法器（multiplier 放進 Product 暫存器），下列敘述何者正確？",
+      "choices": [
+        "(A) Multiplicand 暫存器 64 位元，每輪左移",
+        "(B) ALU 64 位元",
+        "(C) Product 暫存器 64 位元，開始時右半放 multiplier、左半為 0",
+        "(D) Product 暫存器每輪左移 1 位"
+      ],
+      "answer": "(C)",
+      "explanation": "<ul><li>(A) 錯：改良版的 Multiplicand 不移動，只要 32 位元；64 位元是第一版的設計（被乘數每輪左移，需要 64 位元的空間）。</li><li>(B) 錯：每輪只把被乘數加到 Product 的左半，ALU 只要 32 位元。</li><li><b>(C) 對</b>：Product 64 位元，左半一開始清 0、右半放 multiplier；每輪看最右邊一位，用掉的乘數位元從右邊移出，部分積從左邊長進來。</li><li>(D) 錯：Product 每輪<b>右移</b>，左移是除法時 Remainder 暫存器的方向。</li></ul>"
+    },
+    {
+      "id": "co-booth-multiplication-02",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "Booth 演算法的某一輪，(Q<sub>0</sub>, Q<sub>−1</sub>) = (1, 0)。這一輪要做什麼？",
+      "choices": [
+        "(A) A = A + M，再算術右移",
+        "(B) A = A − M，再算術右移",
+        "(C) 不加不減，只算術右移",
+        "(D) A = A − M，再邏輯右移"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>(Q<sub>0</sub>, Q<sub>−1</sub>) = (1, 0) 表示從右往左看，乘數從 0 變成 1，是一串 1 的<b>開頭</b>。一串 1 的值是「結尾的下一位權重 − 開頭的權重」，所以開頭要<b>減 M</b>，然後 A、Q、Q<sub>−1</sub> 一起<b>算術右移</b>。</p><ul><li>(A) 是 (0, 1)（一串 1 的結尾）的動作。</li><li>(C) 是 (0, 0)、(1, 1) 的動作。</li><li>(D) 錯在邏輯右移：減完之後 A 可能是負的，右移要保留符號位，否則負的部分積會變成很大的正數。</li></ul>"
+    },
+    {
+      "id": "co-booth-multiplication-03",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "MIPS 執行 <code>div $s0, $s1</code>（$s0 = 23、$s1 = 5）之後，要把商放進 $t0、餘數放進 $t1，應該怎麼寫？",
+      "choices": [
+        "(A) mflo $t0；mfhi $t1",
+        "(B) mfhi $t0；mflo $t1",
+        "(C) 商和餘數都在 Lo，用 srl 分開",
+        "(D) div 直接把商寫進 rd 欄位指定的暫存器"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>div 把<b>商放在 Lo、餘數放在 Hi</b>：23 ÷ 5 = 4 餘 3，所以 Lo = 4、Hi = 3。mflo 取 Lo、mfhi 取 Hi，(A) 正確。</p><p>這和乘除法共用的 64 位元暫存器一致：除法做完時左半（Hi）是餘數、右半（Lo）是商。div 是 R-type 但沒有 rd 欄位，結果一定先進 Hi、Lo，所以 (D) 不存在這種寫法；另外 MIPS 的 div 不會因為除以 0 產生例外，要軟體先檢查。</p>"
+    },
+    {
+      "id": "co-booth-multiplication-04",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "依照「餘數和被除數同號」的規則（MIPS div、C99 的 / 和 % 都是這樣），寫出下列有號除法的商與餘數：(1) −7 ÷ 2　(2) 7 ÷ (−2)　(3) −7 ÷ (−2)",
+      "answer": "(1) 商 −3、餘數 −1　(2) 商 −3、餘數 1　(3) 商 3、餘數 −1",
+      "explanation": "<p>先做絕對值的除法：7 ÷ 2 = 3 餘 1。再補符號：<b>商</b>在兩數異號時為負；<b>餘數</b>和被除數同號。</p><ul><li>(1) 異號 → 商 −3；被除數負 → 餘數 −1。驗算 −3 × 2 + (−1) = −7。</li><li>(2) 異號 → 商 −3；被除數正 → 餘數 1。驗算 −3 × (−2) + 1 = 7。</li><li>(3) 同號 → 商 3；被除數負 → 餘數 −1。驗算 3 × (−2) + (−1) = −7。</li></ul><p>常見錯誤是讓餘數永遠為正（−7 ÷ 2 = −4 餘 1）：等式也成立，但這樣 −(7 ÷ 2) ≠ (−7) ÷ 2，商會隨被除數的正負改變絕對值。（已用程式以 C99 的 / 與 % 驗算。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-05",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "basic",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "n 位元的改良版乘法器把 multiplier 放在 2n 位元 Product 暫存器的右半。(1) 為什麼乘數和部分積共用一個暫存器不會互相蓋掉？(2) 為什麼 Product 實際上要多 1 個位元？",
+      "answer": "(1) 每輪用掉乘數最右邊一位、部分積從左邊多長一位，兩者合起來永遠是 2n 位；(2) 左半 + Multiplicand 會產生進位，要在右移時補進最左邊。",
+      "explanation": "<p>(1) 第 i 輪結束時，乘數已經用掉 i 位（從右邊移出去），還剩 n − i 位在最右邊；部分積是 n + i 位（前 i 輪的部分積最多 n + i 位），佔據左邊。(n − i) + (n + i) = 2n，剛好填滿，所以每輪右移時，部分積「長出」的一位正好落在乘數「空出」的位置。</p><p>(2) 左半加上被乘數是 n 位元加法，結果可能需要 n + 1 位。例如 4 位元 1111 × 1111 的第一輪：0000 + 1111 = 1111 沒進位；第二輪右移後左半 0111 + 1111 = <b>1</b> 0110 就有進位。這個進位不能丟，要在接下來的右移補到最左邊，所以 Product 要 2n + 1 位（或把 ALU 的 CarryOut 接到右移的輸入）。</p>"
+    },
+    {
+      "id": "co-booth-multiplication-06",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 4 位元的改良版乘法器計算 0111 × 0110（Multiplicand = 0111、multiplier = 0110）。一輪 = 「看最低位、必要時把 Multiplicand 加到左半」再「整個右移 1 位」。寫出每一輪結束後 8 位元 Product 暫存器的值。",
+      "answer": "第 1 輪 0000 0011、第 2 輪 0011 1001、第 3 輪 0101 0100、第 4 輪 0010 1010（= 42）",
+      "explanation": "<p>初始 Product = 0000 0110（左半 0，右半放 multiplier）。</p><ul><li>第 1 輪：最低位 0 → 不加；右移 → <b>0000 0011</b>。</li><li>第 2 輪：最低位 1 → 左半 0000 + 0111 = 0111 → 0111 0011；右移 → <b>0011 1001</b>。</li><li>第 3 輪：最低位 1 → 左半 0011 + 0111 = 1010 → 1010 1001；右移 → <b>0101 0100</b>。</li><li>第 4 輪：最低位 0 → 不加；右移 → <b>0010 1010</b> = 42 = 7 × 6。</li></ul><p>這 4 輪都沒有進位。常見錯誤：第 3 輪把 1010 當成有號數、右移時補 1（變成 1101 0100）；無號乘法器是<b>邏輯右移</b>，補的是 ALU 的進位（這裡是 0）。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-07",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 4 位元 Booth 演算法計算 M × Q，M = 0011（3）、Q = 1011（−5）。列出每一輪的 (Q<sub>0</sub>, Q<sub>−1</sub>)、動作與做完後的 A、Q、Q<sub>−1</sub>，並寫出最後的乘積與加減法次數。",
+      "answer": "A:Q = 1111 0001 = −15；1 次加法、2 次減法",
+      "explanation": "<p>M = 0011、−M = 1101。初始 A = 0000、Q = 1011、Q<sub>−1</sub> = 0。</p><div class=\"table-scroll\"><table><thead><tr><th>輪</th><th>Q<sub>0</sub> Q<sub>−1</sub></th><th>動作</th><th>A</th><th>Q</th><th>Q<sub>−1</sub></th></tr></thead><tbody><tr><td>1</td><td>1 0</td><td>A = A − M = 1101，算術右移</td><td>1110</td><td>1101</td><td>1</td></tr><tr><td>2</td><td>1 1</td><td>只算術右移</td><td>1111</td><td>0110</td><td>1</td></tr><tr><td>3</td><td>0 1</td><td>A = A + M = 0010，算術右移</td><td>0001</td><td>0011</td><td>0</td></tr><tr><td>4</td><td>1 0</td><td>A = A − M = 1110，算術右移</td><td>1111</td><td>0001</td><td>1</td></tr></tbody></table></div><p>A:Q = 1111 0001，8 位元二補數 = −15 = 3 × (−5)。共 <b>1 次加法、2 次減法</b>。</p><p>如果第 1 輪用邏輯右移，A 會從 1101 變成 0110，負的部分積變成正的，最後結果就錯了，所以一定是算術右移。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-08",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 位元乘數 Q = 0110 1110（110）用 radix-4（modified）Booth 重新編碼。從最低位開始，每組 (Q<sub>i+1</sub>, Q<sub>i</sub>, Q<sub>i−1</sub>) 對應的倍數各是多少？共要幾次加減？和 radix-2 Booth、一般移位相加比較。",
+      "answer": "由低到高：−2M、0、−M、+2M；3 次加減（radix-2 Booth 4 次、移位相加 5 次）",
+      "explanation": "<p>最右邊補 Q<sub>−1</sub> = 0，倍數 = −2Q<sub>i+1</sub> + Q<sub>i</sub> + Q<sub>i−1</sub>：</p><ul><li>位元 1、0：(Q<sub>1</sub>, Q<sub>0</sub>, Q<sub>−1</sub>) = (1, 0, 0) → <b>−2M</b>，權重 1。</li><li>位元 3、2：(1, 1, 1) → <b>0</b>，權重 4。</li><li>位元 5、4：(1, 0, 1) → <b>−M</b>，權重 16。</li><li>位元 7、6：(0, 1, 1) → <b>+2M</b>，權重 64。</li></ul><p>檢查：−2 + 0 − 16 + 128 = 110。非 0 的組有 3 組，所以 <b>3 次加減</b>（±2M 只是 M 左移一位，不另外算乘法）。</p><p>Radix-2 Booth：補 0 後相鄰兩位不同的地方有 4 處（位元 1 開頭、位元 4 結尾、位元 5 開頭、位元 7 結尾），要 4 次；移位相加看 1 的個數 = 5 次。（已用程式驗算 25 × 110 = 2750，三種做法結果一致。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-09",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 restoring division（A 為 5 位元、Q 為 4 位元，每輪先把 A:Q 左移再試減）計算 1101 ÷ 0100（13 ÷ 4）。寫出每一輪結束後的 A、Q，並比較 restoring 與 non-restoring 各做了幾次加法、幾次減法。",
+      "answer": "A:Q 依序為 00001 1010、00011 0100、00010 1001、00001 0011；商 3、餘數 1。Restoring：4 減 2 加；non-restoring：2 減 2 加",
+      "explanation": "<p>M = 4。每輪：左移 → A − M → 負的就加回並商 0，否則商 1。</p><ul><li>第 1 輪：左移得 A = 1，1 − 4 = −3 &lt; 0 → 還原，Q<sub>0</sub> = 0 → A:Q = <b>00001 1010</b>。</li><li>第 2 輪：左移得 A = 3，3 − 4 = −1 &lt; 0 → 還原 → <b>00011 0100</b>。</li><li>第 3 輪：左移得 A = 6，6 − 4 = 2 ≥ 0 → Q<sub>0</sub> = 1 → <b>00010 1001</b>。</li><li>第 4 輪：左移得 A = 5，5 − 4 = 1 ≥ 0 → Q<sub>0</sub> = 1 → <b>00001 0011</b>。</li></ul><p>商 0011 = 3、餘數 1，3 × 4 + 1 = 13。Restoring 每輪減一次（4 次），不夠減的 2 輪再加回（2 次）。</p><p>Non-restoring（每輪左移時 Q 的最高位也會移進 A）：第 1 輪 A = 1，減 → −3；第 2 輪 A = 2 × (−3) + 1 = −5，上輪為負改加 → −1；第 3 輪 A = −2，加 → 2 ≥ 0，商 1；第 4 輪 A = 2 × 2 + 1 = 5，減 → 1 ≥ 0，商 1。動作依序是減、加、加、減，最後 A = 1 ≥ 0 不用修正，共 <b>2 次減法、2 次加法</b>，商位元和 restoring 完全相同。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-10",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）一個 32 位元的 ALU、一個 32 位元暫存器和一個可左右移的 64 位元暫存器組成乘除法共用的硬體。下列哪些正確？",
+      "choices": [
+        "(A) 乘法時 64 位元暫存器每輪右移，除法時每輪左移",
+        "(B) 除法結束時，64 位元暫存器的右半是餘數",
+        "(C) MIPS 的 Hi:Lo 對應這個 64 位元暫存器，div 之後 Hi 是餘數",
+        "(D) 乘法時控制單元依 ALU 結果的符號決定下一步"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<ul><li><b>(A) 對</b>：乘法每輪把 Product 右移（用掉乘數一位）；除法每輪把 Remainder 左移（帶出一個商位元）。</li><li>(B) 錯：除法結束時<b>左半是餘數、右半是商</b>；右半一開始放的是被除數，商位元從右邊一位一位擠進來。</li><li><b>(C) 對</b>：MIPS 的 Hi、Lo 就是這個 64 位元暫存器的兩半，div 後 Hi = 餘數、Lo = 商。</li><li>(D) 錯：乘法每輪測的是 Product 右半的<b>最低位</b>（乘數目前這一位）；看 ALU 結果的符號是除法用來決定夠不夠減的。</li></ul>"
+    },
+    {
+      "id": "co-booth-multiplication-11",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "考慮 8 位元二補數乘數 Q（256 種）用 radix-2 Booth 演算法（最右邊補 Q<sub>−1</sub> = 0）。(1) 一個乘數需要的加減法次數怎麼從位元直接看出來？(2) 有幾個乘數需要 8 次加減？幾個需要 0 次？(3) 256 個乘數平均要幾次？(4) 改用 radix-4 Booth，平均與最多各幾次？",
+      "answer": "(1) 相鄰兩位（含 Q−1）不同的次數；(2) 8 次只有 01010101 一個，0 次只有 00000000 一個；(3) 平均 4 次；(4) radix-4 平均 3 次、最多 4 次",
+      "explanation": "<p>(1) 第 i 輪要加減 ⇔ (Q<sub>i</sub>, Q<sub>i−1</sub>) 是 10 或 01 ⇔ Q<sub>i</sub> ≠ Q<sub>i−1</sub>。所以次數 = 序列 Q<sub>7</sub>…Q<sub>0</sub>Q<sub>−1</sub>（Q<sub>−1</sub> = 0）中相鄰位元不同的次數。</p><p>(2) 定義 d<sub>i</sub> = Q<sub>i</sub> ⊕ Q<sub>i−1</sub>（i = 0…7）。因為 Q<sub>−1</sub> = 0 固定，Q 和 (d<sub>7</sub>…d<sub>0</sub>) 是一對一的（Q<sub>i</sub> = d<sub>0</sub> ⊕ … ⊕ d<sub>i</sub>），所以剛好 k 次加減的乘數有 C(8, k) 個。8 次：只有 d 全是 1，也就是 Q = <b>0101 0101</b>（從 Q<sub>0</sub> = 1 開始交錯）；注意 1010 1010 的最低兩位 (0, 0) 不用動，只要 7 次。0 次：d 全是 0，只有 <b>0000 0000</b>（1111 1111 在第 0 位就是 (1, 0)，要 1 次）。</p><p>(3) 每個 d<sub>i</sub> 在 256 個乘數中一半是 1，平均 8 × 1/2 = <b>4 次</b>（= ΣkC(8, k) / 256 = 1024 / 256）。和移位相加的平均（平均 4 個 1）相同，所以 Booth 的價值不在平均次數，而在處理二補數和長串 0／1。</p><p>(4) Radix-4 分 4 組，每組 (Q<sub>i+1</sub>, Q<sub>i</sub>, Q<sub>i−1</sub>) 的 8 種組合中只有 000、111 是 0，所以每組有 6/8 的機率要加減，平均 4 × 3/4 = <b>3 次</b>，最多 <b>4 次</b>（n / 2）。（以上都用程式把 256 個乘數全部跑過驗算：radix-2 的次數分布為 1、8、28、56、70、56、28、8、1。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-12",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）MIPS 執行 <code>mult $t0, $t1</code> 或 <code>multu $t0, $t1</code> 後，程式只想用 32 位元的結果。下列關於溢位判斷的敘述哪些正確？",
+      "choices": [
+        "(A) mult 後 Hi = 0x00000000、Lo = 0x80000000：32 位元有號結果溢位",
+        "(B) mult 後 Hi = 0xFFFFFFFF、Lo = 0x80000000：32 位元有號結果溢位",
+        "(C) multu 後 Hi ≠ 0 就代表 32 位元無號結果溢位",
+        "(D) mult 發生 32 位元溢位時，硬體會產生例外"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<ul><li><b>(A) 對</b>：Hi = 0、Lo = 0x80000000 代表 64 位元乘積 = +2<sup>31</sup>（例如 65536 × 32768），超過 32 位元有號數的最大值 2<sup>31</sup> − 1，溢位。</li><li>(B) 錯：Hi = 0xFFFFFFFF、Lo = 0x80000000 是 −2<sup>31</sup>（例如 −65536 × 32768），剛好是 32 位元有號數的最小值，沒有溢位。判斷規則是 <b>Hi 每一位都等於 Lo 的最高位</b>。</li><li><b>(C) 對</b>：無號乘積要放進 32 位元，高 32 位必須是 0。</li><li>(D) 錯：mult、multu 都不會產生溢位例外，64 位元的乘積一定放得下 Hi:Lo；要不要把它當 32 位元用由軟體決定、軟體檢查。</li></ul><p>（已用程式以 64 位元整數驗算 (A)(B) 的例子。）</p>"
+    },
+    {
+      "id": "co-booth-multiplication-13",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "32 位元 × 32 位元的乘法。假設一次 32 位元加法（含移位）需要時間 t，AND 閘產生部分積的時間忽略。(1) 改良版循序乘法器要多久？(2) 用加法器樹把 32 個部分積加起來，需要幾個加法器、幾層、多久？乘積有幾位？(3) 把加法器樹每一層之間放管線暫存器，連續做 1000 個乘法大約要多久？",
+      "answer": "(1) 32t；(2) 31 個加法器、5 層、5t，乘積 64 位；(3) 約 (5 + 999)t ≈ 1004t",
+      "explanation": "<p>(1) 循序乘法器一輪一次加法，32 輪 = <b>32t</b>。</p><p>(2) 兩兩相加：16 + 8 + 4 + 2 + 1 = <b>31 個加法器</b>（n 個數加成 1 個，每個加法器讓數量少 1，所以一定是 n − 1 個，和串接一樣），層數 log<sub>2</sub> 32 = <b>5 層</b>，延遲 <b>5t</b>，比循序快 32 / 5 = 6.4 倍，代價是 31 倍的加法器。乘積仍然是 <b>64 位</b>：每個加法器分出的低位直接成為乘積的低位，最後一層輸出高位。</p><p>(3) 管線化之後第一個乘積要 5t，之後每個 t 出一個：5t + 999t = <b>1004t</b>，平均每個乘法約 t；不管線化要 5000t，循序乘法器要 32000t。</p>"
+    },
+    {
+      "id": "co-booth-multiplication-14",
+      "topics": [
+        "booth-multiplication"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 non-restoring division 計算 5 位元的 10011 ÷ 00100（19 ÷ 4），A 為 6 位元，每輪先把 A:Q 左移。寫出每一輪的動作、結束時的 A 與 Q，最後是否需要修正？並比較 restoring 的加減次數。",
+      "answer": "動作依序：減、加、加、減、加，最後 A = −1 要修正加 4；商 00100 = 4、餘數 3。Non-restoring 2 減 4 加（含修正）；restoring 5 減 4 加",
+      "explanation": "<p>M = 4。初始 A = 0、Q = 10011。</p><div class=\"table-scroll\"><table><thead><tr><th>輪</th><th>動作</th><th>A</th><th>Q</th></tr></thead><tbody><tr><td>1</td><td>左移（A = 1）；上輪 ≥ 0 → 減：1 − 4 = −3 &lt; 0，Q<sub>0</sub> = 0</td><td>111101</td><td>00110</td></tr><tr><td>2</td><td>左移（A = −6）；上輪 &lt; 0 → 加：−2 &lt; 0，Q<sub>0</sub> = 0</td><td>111110</td><td>01100</td></tr><tr><td>3</td><td>左移（A = −4）；加：0 ≥ 0，Q<sub>0</sub> = 1</td><td>000000</td><td>11001</td></tr><tr><td>4</td><td>左移（A = 1）；上輪 ≥ 0 → 減：−3 &lt; 0，Q<sub>0</sub> = 0</td><td>111101</td><td>10010</td></tr><tr><td>5</td><td>左移（A = −5）；加：−1 &lt; 0，Q<sub>0</sub> = 0</td><td>111111</td><td>00100</td></tr><tr><td>修正</td><td>A &lt; 0 → A + M = 3</td><td>000011</td><td>00100</td></tr></tbody></table></div><p>商 00100 = 4、餘數 3，4 × 4 + 3 = 19。Non-restoring：5 輪各一次加減（2 減、3 加）＋最後修正 1 次加法 = <b>2 次減法、4 次加法</b>。Restoring：每輪試減 5 次，不夠減的 4 輪（第 1、2、4、5 輪）各還原一次，共 <b>5 次減法、4 次加法</b>。常見錯誤是忘了最後的修正，把 −1 當成餘數。（已用程式模擬驗算。）</p>"
     }
   ]
 }

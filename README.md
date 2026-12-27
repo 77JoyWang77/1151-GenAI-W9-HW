@@ -8,10 +8,10 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 27 個），已完成 29 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 30 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 16 個），已完成 17 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 22 個 | Silberschatz《Operating System Concepts》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 18 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 23 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 21 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 20 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
 
@@ -47,6 +47,7 @@
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
+| B+ Tree（B+ 樹） | 資料只在葉子、葉子串鏈、copy up vs push up、借與合併、fan-out 與 I/O 計算；動畫 insert/delete/range query |
 | C Programming for Data Structures（C 語言與資料結構程式基礎） | 兩個動畫：從 6 段內建 C 程式（指標走訪陣列、swap 傳值與傳址、malloc 建串列後正確 free 或只 free 頭造成 leak、字串反轉、const 指標）逐行執行，畫出 stack frame 的變數格、陣列、指標箭頭與 heap 區塊（free 後變灰、dangling 標紅）；位元運算小工具逐位顯示 8／16 位元的 & | ^ ~ << >> 與 x&-x、x&(x−1)，附 %d／%o／%X |
 
 ### 演算法已完成的主題
@@ -133,6 +134,7 @@
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
 | Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
+| Multiplication and Division Hardware（乘法與除法硬體） | 改良版乘法器、Booth 與 radix-4、Wallace tree、restoring/non-restoring 除法、MIPS Hi/Lo；動畫逐步追蹤暫存器 |
 | IEEE 754 Floating Point（IEEE 754 浮點數） | 兩個動畫：十進位／位元互轉（半／單／雙精度），逐步正規化、加 bias、算 G、R、S 與 round to nearest even，涵蓋 denormal、±0、∞、NaN 與溢位；浮點加法逐步對齊、加減、正規化、捨入並和精確和比較誤差 |
 | Single-Cycle Datapath（單一週期資料路徑） | 選一條 MIPS 指令（add/sub/and/or/slt、lw/sw、beq、j）並輸入暫存器與記憶體值，依 IF→ID→EX→MEM→WB 逐步高亮用到的元件與線、標出各多工器選哪一路與控制訊號（含 X）；可開延遲顯示各元件穩定時間與關鍵路徑，或注入 stuck-at 故障和正常結果比較 |
 | Pipelining（管線化） | 輸入 2～6 行 MIPS 指令，逐個時脈畫管線時序圖，切換有／無 forwarding，算出總週期、stall 數與 CPI |
@@ -159,6 +161,7 @@
 | Multiprocessor and Real-Time Scheduling（多處理器與即時排程） | 輸入 2～4 個週期任務（t p），切換 RM／EDF，畫出每個任務的時間軸與 CPU 甘特圖，標出釋放、搶占、完成與 deadline miss，並計算使用率 U、RM 上限，判斷可排程性 |
 | The Critical-Section Problem（臨界區問題） | 選 6 種同步寫法（只用 turn、flag 先看再設／先設再看、Peterson、test_and_set 等），輸入 P0／P1 的執行順序逐步看各自位置、共享變數與誰在臨界區；「自動找反例」以狀態空間搜尋播放違反互斥、progress 或 bounded waiting 的最短反例 |
 | Mutex Locks and Semaphores（互斥鎖與號誌） | 2～3 個 process 搭配號誌值與 waiting queue，輸入執行順序或逐步走，看 block／wakeup（可切換 block 版與 busy waiting 版）；「找死結」窮舉交錯播放最短卡死順序並區分死結與永久阻塞，「所有可能輸出」列出全部結果 |
+| Classic Synchronization Problems（經典同步問題） | 生產者消費者、讀者寫者兩類、哲學家用餐三種解法、sleeping barber、barrier；動畫可排程並窮舉找死結 |
 | Deadlock Characterization and Prevention（死結的條件與預防） | 兩個動畫：輸入資源（含 instance 數）與請求／配置邊，畫出資源配置圖，DFS 找環後用圖歸約判斷是否真的死結（有環不一定死結）；輸入各行程取得資源的順序，逐個檢查是否遵守 resource ordering 並畫出資源等待方向找環 |
 | Deadlock Avoidance and Banker's Algorithm（死結避免與銀行家演算法） | 編輯 Available／Max／Allocation，逐步跑安全演算法找安全序列；輸入請求先檢查再試算安全性 |
 | Contiguous Allocation, Fragmentation and Segmentation（連續配置、碎片與分段） | 兩個動畫：輸入空洞與一串配置／釋放請求，切換 first／best／worst／next fit，逐步標出夠大的洞、選中的洞與原因並切割或合併，失敗時區分外部碎片與記憶體不足，最後對照四種策略；輸入 segment table 與邏輯位址 <s,d>，逐步檢查邊界並算出實體位址或 trap |

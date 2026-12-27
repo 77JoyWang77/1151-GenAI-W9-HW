@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B+ Tree B+ 樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="B+ 樹的定義與 order、和 B 樹的差異、複製與移上去的分裂、借與合併、fan-out 與 I/O 計算，附逐步動畫。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ed759297">
+  <script src="../../../assets/js/theme.js?v=ed759297"></script>
+</head>
+<body data-subject="data-structures" data-chapter="search-structures" data-chno="10" data-topic="data-structures/search-structures/b-plus-tree" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch10 Search Structures 搜尋結構 › B+ Tree B+ 樹</nav>
+      <div class="topic-head">
+        <h1>B+ Tree B+ 樹<small>內部節點只放路標、資料全在葉子、葉子串成鏈結串列，資料庫索引的標準結構</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch10 Search Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">leaf link</span>
+          <span class="chip">copy up</span>
+          <span class="chip">range query</span>
+          <span class="chip">fan-out</span>
+          <span class="chip">disk I/O</span>
+        </div>
+      </div>
+
+      <section id="why-b-plus-tree">
+        <h2>為什麼資料庫和檔案系統用 B+ 樹</h2>
+        <div class="panel prose">
+          <p>上一個主題的 <a href="b-tree.html">m-way Search Trees and B-Trees m 路搜尋樹與 B 樹</a>解決了「資料在磁碟上，樹要很矮」的問題：一個節點塞滿一個 block，放很多 key 和很多子指標，搜尋要讀幾個 block 就看樹有幾層（細節見 B 樹頁的<a href="b-tree.html#why-b-tree">「為什麼需要 B 樹」</a>）。不過真的拿 B 樹來做資料庫索引，會遇到兩個不方便的地方：</p>
+          <ol>
+            <li><b>範圍查詢很麻煩</b>。資料庫最常見的查詢之一是「成績在 60 到 80 之間的學生」「訂單日期在這個月的所有訂單」。B 樹的 key 散在每一層，要依序拿出一段範圍的資料，只能做中序走訪：從葉子爬回父節點、再下到下一個子樹，在各層之間上上下下，每一次換層都可能是一次磁碟讀取。</li>
+            <li><b>內部節點放了資料，分支變少</b>。B 樹每個 key 都帶著它的資料（整筆記錄，或指向記錄的指標），內部節點也一樣。一個 block 的空間是固定的，每個 key 多帶一份資料，能放的 key 和子指標就變少，fan-out 變小、樹就變高。</li>
+          </ol>
+          <p><span class="term">B+ Tree<small>（B+ 樹）</small></span>是 B 樹的變形，用三個改變一次解決這兩個問題：</p>
+          <ul>
+            <li><b>資料都放在葉子</b>：每一筆資料（key 和它的記錄或記錄指標）都在最下面一層。上面的內部節點只放 key 和子指標，這些 key 只是告訴你「往哪一邊走」的<b>路標</b>，所以同一個值可能同時出現在內部節點和葉子。</li>
+            <li><b>內部節點只放 key，fan-out 更大</b>：省下放資料的空間，一個 block 可以放更多分支，樹比 B 樹更矮。</li>
+            <li><b>葉子串成鏈結串列</b>：每個葉子有一個 next 指標指向右邊的葉子（有些實作是雙向，也有 prev）。所有資料由小到大排在葉子層，範圍查詢只要找到起點，再沿著鏈結往右讀就好，不必回到上層。</li>
+          </ul>
+          <p>內部節點的集合常叫做 <span class="term">Index Set<small>（索引集合）</small></span>，葉子層叫做 <span class="term">Sequence Set<small>（循序集合）</small></span>：上半部負責「快速找到一筆」，下半部負責「依序讀很多筆」。關聯式資料庫的索引、多數檔案系統的目錄與區塊索引，用的都是 B+ 樹或它的變形。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <b>一句話</b>：B+ 樹 = 內部節點只放路標、資料全在葉子、葉子串成鏈結串列的 B 樹。單筆查詢一定走到葉子（成本固定），範圍查詢找到起點後沿著葉子往右掃。</p></div>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義與 order：先固定一種說法</h2>
+        <div class="panel prose">
+          <p>本頁和多數台灣考題一樣，用「<b>order m = 內部節點最多的子節點數</b>」，並讓葉子最多也放 m − 1 個 key。一棵 order m 的 B+ 樹滿足：</p>
+          <ol>
+            <li><b>內部節點</b>：最多 m 個子、m − 1 個 key；根以外至少 <b>⌈m/2⌉ 個子</b>（⌈m/2⌉ − 1 個 key）。這和 B 樹完全一樣。</li>
+            <li><b>根</b>：如果根是內部節點，至少 2 個子（1 個 key）；如果整棵樹只有一個節點，根就是葉子，可以只有 1 個 key。</li>
+            <li><b>葉子</b>：最多 m − 1 個 key，根以外至少 <b>⌈(m − 1)/2⌉ 個 key</b>（等於 ⌊m/2⌋，也就是至少半滿）。每個 key 帶著資料。</li>
+            <li><b>所有葉子在同一層</b>，由左到右用 next 指標串起來，key 由小到大。</li>
+            <li><b>搜尋順序</b>：內部節點 key<sub>i</sub> 的左子樹全部 <b>&lt; key<sub>i</sub></b>，右子樹全部 <b>≥ key<sub>i</sub></b>。因為路標 key<sub>i</sub> 本身就是右子樹的某一筆資料（通常是右子樹最小的那一筆），相等時要往右走。</li>
+          </ol>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>order m</th><th>內部節點（非根）</th><th>葉子（非根）</th><th>備註</th></tr></thead>
+            <tbody>
+              <tr><td>3</td><td>2～3 個子（1～2 個 key）</td><td>1～2 個 key</td><td>和 order d = 1 相同</td></tr>
+              <tr><td>4</td><td>2～4 個子（1～3 個 key）</td><td>2～3 個 key</td><td>索引部分就是 2-3-4 樹</td></tr>
+              <tr><td>5</td><td>3～5 個子（2～4 個 key）</td><td>2～4 個 key</td><td>和 order d = 2 相同</td></tr>
+              <tr><td>6</td><td>3～6 個子（2～5 個 key）</td><td>3～5 個 key</td><td></td></tr>
+            </tbody>
+          </table>
+          </div>
+          <h3>考題常見的另外兩種說法</h3>
+          <ul>
+            <li><b>order d = 每個節點最少的 key 數</b>：每個非根節點放 d～2d 個 key（d + 1～2d + 1 個子）。這就是本頁的 m = 2d + 1：order d = 2 等於 m = 5。看到「each node has between d and 2d keys」就是這一種。</li>
+            <li><b>索引節點和資料節點分開給容量</b>：例如「index node 是 order 4、data node 最多 3 筆、至少 2 筆」。規則完全一樣，只是葉子的上下限換成題目給的數字。這種說法在實際系統很自然：葉子放的是 key 加資料，大小和內部節點的「key 加子指標」不同，一個 block 能放的筆數本來就不一樣。</li>
+          </ul>
+          <p>題目只寫「最多 4 個 key」而沒說下限時，通常要當成上限 4 個 key、下限半滿（2 個 key，相當於 m = 5）來檢查；作答時把自己採用的定義寫出來最保險。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="b-plus-tree-vs-b-tree"></div>
+            <figcaption><b>圖 1</b>：同樣存 10、20、30、40、50。(a) B 樹的每個 key 只出現一次，30 在根並帶著資料（綠色）；(b) B+ 樹的資料（綠色）全部在葉子，根的 30 只是路標，葉子裡還有一份 30，葉子之間用箭頭（next 指標）串起來。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構與上下限</summary>
+            <div class="code-block">
+              <div class="code-head">BPNode、MAXKEY、MIN_LEAF、MIN_INNER</div>
+              <pre class="code">typedef struct BPNode {
+    int n;                        /* 目前的 key 數 */
+    int leaf;                     /* 1 = 葉節點（資料都在這一層） */
+    int key[MAXM];                /* 多留一格，暫放溢位的第 M 個 key */
+    struct BPNode *child[MAXM + 1];   /* 內部節點的子指標 */
+    struct BPNode *next;          /* 葉節點：指向右邊的葉子 */
+} BPNode;
+
+int M = 4;                        /* order：內部節點最多 M 個子 */
+int leafLeftMore = 1;             /* 葉子分裂：1 = 左半留 ⌈M/2⌉ 個，0 = 左半留 ⌊M/2⌋ 個 */
+int upRight = 0;                  /* 內部節點分裂（偶數 M）：0 = 上推左中位，1 = 右中位 */
+int updateIndex = 0;              /* 刪除後：0 = 內部的路標保留，1 = 換成後繼 */
+int leftFirst = 1;                /* 借或合併時先看左兄弟 */
+
+#define MAXKEY (M - 1)            /* 內部節點與葉子最多 M − 1 個 key */
+#define MIN_LEAF (M / 2)          /* 葉子至少 ⌈(M − 1)/2⌉ 個 key */
+#define MIN_INNER ((M + 1) / 2 - 1)   /* 內部節點至少 ⌈M/2⌉ − 1 個 key（⌈M/2⌉ 個子） */</pre>
+            </div>
+          </details>
+          <p>程式用同一種結構表示內部節點和葉子：內部節點用 child[]，葉子用 next；key 陣列多留一格，插入時先放進去（暫時有 m 個 key），再檢查要不要分裂。四個開關對應考題常見的不同規則，動畫裡都有按鈕可以切換。</p>
+        </div>
+      </section>
+
+      <section id="vs-b-tree">
+        <h2>B+ 樹和 B 樹的差異對照</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>比較項目</th><th>B 樹</th><th>B+ 樹</th></tr></thead>
+            <tbody>
+              <tr><td>資料放在哪裡</td><td>每個 key 都帶資料，內部節點也有</td><td>只有葉子帶資料；內部節點只放路標</td></tr>
+              <tr><td>同一個 key 出現幾次</td><td>剛好一次</td><td>葉子一次，另外可能在某個內部節點當路標</td></tr>
+              <tr><td>單筆搜尋在哪裡結束</td><td>可能在內部節點就找到、提早結束</td><td><b>一定走到葉子</b>，每次讀的節點數都等於樹高</td></tr>
+              <tr><td>內部節點的 fan-out</td><td>較小（每個 key 要帶資料）</td><td>較大，樹更矮</td></tr>
+              <tr><td>範圍查詢、依序掃描</td><td>中序走訪，各層之間上上下下</td><td>找到起點後沿葉子鏈結往右掃</td></tr>
+              <tr><td>插入分裂</td><td>中間的 key 上推（移上去）</td><td>葉子：右半第一個 key <b>複製</b>上去；內部節點：中間的 key <b>移</b>上去</td></tr>
+              <tr><td>刪除</td><td>key 在內部節點時要先找前驅或後繼替代</td><td>資料只在葉子，直接從葉子刪；路標可以保留</td></tr>
+              <tr><td>空間</td><td>每個 key 存一次</td><td>路標重複存一次，多用一點空間（內部節點很少，影響不大）</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>「B 樹可能提早結束，所以單筆搜尋比 B+ 樹快」這種說法要小心。B 樹提早結束的機會其實很小：order m 的樹絕大多數 key 都在葉子層（葉子層的 key 數大約是上面所有層加起來的 m − 1 倍），隨機找一個 key 幾乎都要走到底。反過來，B+ 樹內部節點不放資料、fan-out 較大，常常比同樣資料量的 B 樹少一層。所以兩者的單筆搜尋都是 <code>O(log n)</code>，實務上 B+ 樹通常不會比較慢，而且成本固定、好預測；範圍查詢則是 B+ 樹明顯勝出。</p>
+          <p>和二元平衡樹比較的理由與 B 樹相同：紅黑樹、AVL 樹 fan-out 只有 2，樹高約 log<sub>2</sub> n，放在磁碟上每走一層就讀一次 block，比 fan-out 幾百的 B 樹、B+ 樹多讀好幾倍（數字比較見 B 樹頁的<a href="b-tree.html#disk">「磁碟與資料庫」</a>）。資料在記憶體時用紅黑樹、AVL 樹；資料在磁碟、又常做範圍查詢時，用 B+ 樹。</p>
+        </div>
+      </section>
+
+      <section id="search">
+        <h2>搜尋與範圍查詢：一定走到葉子</h2>
+        <div class="panel prose">
+          <h3>單筆搜尋</h3>
+          <p>從根開始，在每個內部節點找出「最後一個 ≤ k 的 key」：k ≥ key<sub>i</sub> 就往右，找到第一個 key<sub>i</sub> &gt; k 就走它左邊的子指標。一路走到葉子，再在葉子裡找 k。和 B 樹最大的差別是：<b>在內部節點看到 k 也不能停</b>。那個 k 只是路標，不代表資料還在（刪除後路標可能保留，見刪除一節）；資料只看葉子。所以 B+ 樹每次搜尋讀的節點數固定等於樹高 h。</p>
+          <details class="code-fold">
+            <summary>看程式碼：findLeaf() 與 search()</summary>
+            <div class="code-block">
+              <div class="code-head">findLeaf()、search()：一路走到葉子</div>
+              <pre class="code">/* 從根走到 k 應該在的葉子：k ≥ key[i] 就往右（右子樹放 ≥ key 的值） */
+BPNode *findLeaf(BPNode *x, int k) {
+    while (!x-&gt;leaf) {
+        int i = 0;
+        while (i &lt; x-&gt;n &amp;&amp; k &gt;= x-&gt;key[i]) i++;
+        x = x-&gt;child[i];
+    }
+    return x;
+}
+
+int search(BPNode *root, int k) {
+    if (root == NULL) return 0;
+    BPNode *leaf = findLeaf(root, k);        /* 內部節點看到 k 也不停，一定走到葉子 */
+    for (int i = 0; i &lt; leaf-&gt;n; i++)
+        if (leaf-&gt;key[i] == k) return 1;
+    return 0;
+}</pre>
+            </div>
+          </details>
+          <h3>範圍查詢 [a, b]</h3>
+          <ol>
+            <li>用 findLeaf() 找到 a 該在的葉子（讀 h 個節點）。</li>
+            <li>在這個葉子裡跳過 &lt; a 的 key，收下 a～b 的 key。</li>
+            <li>葉子掃完還沒超過 b，就沿著 next 走到右邊的葉子繼續掃；看到第一個 &gt; b 的 key 就停（後面只會更大）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="b-plus-tree-range"></div>
+            <figcaption><b>圖 2</b>：order 4 的 B+ 樹做 range [22, 58]。青色是往下找起點經過的節點與邊，藍色箭頭是沿著 next 往右走的路；綠色是收下的 6 筆資料，灰色的 5、15、20 小於 22 被跳過，藍色的 65 大於 58，看到它就停。</figcaption>
+          </figure>
+          <p>範圍查詢的磁碟讀取次數是：</p>
+          <pre class="formula">讀取次數 = h（往下找到第一個葉子） + （往右多讀的葉子數）
+結果有 r 筆、每個葉子 L 筆時，往右多讀的葉子大約 ⌈r / L⌉ 個</pre>
+          <p>圖 2 的樹高 3，往右又讀了 4 個葉子，共 7 次。重點是後半段的成本只和<b>結果有幾筆</b>成正比，和整棵樹多大無關；B 樹做同樣的事要中序走訪，每換一個子樹就要再上下讀好幾個節點。如果葉子放的是「記錄指標」而不是記錄本身，每筆結果還要再讀一次資料 block，這部分另外算。</p>
+          <p>同樣的道理，<b>找前驅、後繼</b>也是 <code>O(log n)</code>：先花 h 次讀取找到 x 所在的葉子，之後下一筆就在同一個葉子或 next 指向的葉子，只要 <code>O(1)</code>。不能說 B+ 樹找任意 key 的前驅是 O(1)，那是「已經站在葉子上」之後的成本。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rangeQuery()</summary>
+            <div class="code-block">
+              <div class="code-head">rangeQuery()：找到起點後沿著 next 往右掃</div>
+              <pre class="code">/* 範圍查詢 [a, b]：先找到 a 所在的葉子，再沿著 next 往右掃 */
+int rangeQuery(BPNode *root, int a, int b, int out[]) {
+    int cnt = 0;
+    if (root == NULL) return 0;
+    BPNode *leaf = findLeaf(root, a);
+    while (leaf != NULL) {
+        for (int i = 0; i &lt; leaf-&gt;n; i++) {
+            if (leaf-&gt;key[i] &gt; b) return cnt;    /* 超過 b，後面都更大 */
+            if (leaf-&gt;key[i] &gt;= a) out[cnt++] = leaf-&gt;key[i];
+        }
+        leaf = leaf-&gt;next;                       /* 走到右邊的葉子 */
+    }
+    return cnt;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="insert">
+        <h2>插入：葉子「複製」上去，內部節點「移」上去</h2>
+        <div class="panel prose">
+          <p>插入的骨架和 B 樹一樣：找到葉子、放進去、溢位就分裂、一路往上檢查，根分裂時樹長高一層（B 樹的分裂流程見<a href="b-tree.html#insert">「插入：溢位就分裂」</a>）。差別只在<b>分裂時上去的那個 key 下面要不要留一份</b>：</p>
+          <ol>
+            <li><b>找葉子</b>：用 findLeaf() 走到 k 該在的葉子（已經有 k 就不插入）。</li>
+            <li><b>放進去</b>：k 按大小插進葉子；葉子的 key 數 ≤ m − 1 就結束。</li>
+            <li><b>葉子溢位 → 分裂並「複製」上去</b>：葉子有 m 個 key，左邊留 ⌈m/2⌉ 個，右邊 ⌊m/2⌋ 個搬到新葉子，新葉子接進鏈結串列（新葉子的 next = 舊葉子原本的 next，舊葉子的 next = 新葉子）。然後把<b>新葉子的第一個 key 複製</b>一份插進父節點當路標，<b>葉子裡的這個 key 要留著</b>，因為資料只能在葉子。</li>
+            <li><b>內部節點溢位 → 分裂並「移」上去</b>：父節點多了一個 key 可能也溢位（m 個 key）。這時和 B 樹一樣，第 ⌈m/2⌉ 個 key 移到上一層，左邊 ⌈m/2⌉ − 1 個、右邊 m − ⌈m/2⌉ 個；<b>移上去的 key 不留在下面</b>，因為內部節點的 key 只是路標，上一層已經有它，下面再留一份會讓 key 數比子指標數多 1，結構對不上。</li>
+            <li><b>根分裂</b>：上去的 key 自己組成新的根，樹長高一層。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="b-plus-tree-copy-vs-move"></div>
+            <figcaption><b>圖 3</b>：order 4（每個節點最多 3 個 key）。(a)(b) 葉子 [10 20 30 40] 溢位，分成 [10 20]、[30 40]，30 複製上去（紫色）：父節點和右葉都有 30。(c)(d) 內部節點 [10 20 30 40] 溢位，第 2 個 key 20 移上去（青色），下一層只剩 [10] 和 [30 40]。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>記憶法</b>：葉子是「資料」，搬走就不見了，所以只能<b>複製</b>一份路標上去；內部節點的 key 本來就只是路標，所以直接<b>移</b>上去。</p></div>
+          <h3>例子：order 4 從空樹插入 5, 15, 25, 35, 45, 55, 65, 75, 85, 20, 30, 40</h3>
+          <p>order 4：每個節點最多 3 個 key，葉子分裂成 2 + 2，內部節點溢位時移上第 2 個 key（「/」分隔各層）：</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>插入</th><th>發生什麼事</th><th>插入後的樹</th></tr></thead>
+            <tbody>
+              <tr><td>5, 15, 25</td><td>只有一個葉子（也是根）</td><td>[5 15 25]</td></tr>
+              <tr><td>35</td><td>[5 15 25 35] 溢位 → [5 15]、[25 35]，<b>25 複製</b>成新根</td><td>[25] / [5 15] [25 35]</td></tr>
+              <tr><td>45, 55</td><td>45 進右葉；55 讓 [25 35 45 55] 溢位 → <b>45 複製</b>上去</td><td>[25 45] / [5 15] [25 35] [45 55]</td></tr>
+              <tr><td>65, 75</td><td>75 讓 [45 55 65 75] 溢位 → <b>65 複製</b>上去</td><td>[25 45 65] / [5 15] [25 35] [45 55] [65 75]</td></tr>
+              <tr><td>85, 20, 30</td><td>各自放進葉子，沒有溢位</td><td>[25 45 65] / [5 15 20] [25 30 35] [45 55] [65 75 85]</td></tr>
+              <tr><td>40</td><td>[25 30 35 40] 溢位 → [25 30]、[35 40]，<b>35 複製</b>上去；父節點 [25 35 45 65] 也溢位 → 第 2 個 key <b>35 移</b>上去成為新根</td><td>[35] / [25] [45 65] / [5 15 20] [25 30] [35 40] [45 55] [65 75 85]</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>最後一步同時出現兩種分裂：35 先從葉子<b>複製</b>到父節點，父節點溢位後又被<b>移</b>到根。結果 35 出現在根和葉子 [35 40]，但第二層的 [25]、[45 65] 都沒有它。動畫的初始示範就是最後三次插入。</p>
+          <h3>奇數 m 的葉子、偶數 m 的內部節點</h3>
+          <p>m 是奇數時，溢位的葉子有 m 個 key，分不平均：本頁預設左半多一個（左 ⌈m/2⌉、右 ⌊m/2⌋），有些題目讓右半多一個，兩種都合法，複製上去的永遠是<b>右半的第一個 key</b>。m 是偶數時，溢位的內部節點中間有兩個 key，本頁和 B 樹頁一樣預設移上左中位（第 ⌈m/2⌉ 個）。題目沒說時寫出自己的規則；動畫可以切換這兩種規則比較結果。</p>
+          <details class="code-fold">
+            <summary>看程式碼：splitLeaf() 與 splitInner()</summary>
+            <div class="code-block">
+              <div class="code-head">splitLeaf()、splitInner()：複製上去 vs 移上去</div>
+              <pre class="code">/* 把 k 放進 x 的第 i 格，r 是 k 右邊的子節點 */
+void insertAt(BPNode *x, int i, int k, BPNode *r) {
+    for (int j = x-&gt;n; j &gt; i; j--) {
+        x-&gt;key[j] = x-&gt;key[j - 1];
+        x-&gt;child[j + 1] = x-&gt;child[j];
+    }
+    x-&gt;key[i] = k;
+    x-&gt;child[i + 1] = r;
+    x-&gt;n++;
+}
+
+/* 葉子有 M 個 key（溢位）：右半搬到新葉子，右半的第一個 key「複製」上去 */
+void splitLeaf(BPNode *x, int *up, BPNode **right) {
+    int keep = leafLeftMore ? (M + 1) / 2 : M / 2;   /* 左半留幾個 */
+    BPNode *r = newNode(1);
+    r-&gt;n = x-&gt;n - keep;
+    for (int j = 0; j &lt; r-&gt;n; j++) r-&gt;key[j] = x-&gt;key[keep + j];
+    x-&gt;n = keep;
+    r-&gt;next = x-&gt;next;                  /* 新葉子接進鏈結串列 */
+    x-&gt;next = r;
+    *up = r-&gt;key[0];                    /* 複製：右葉仍保留這個 key */
+    *right = r;
+}
+
+/* 內部節點有 M 個 key（溢位）：中間的 key「移」上去，下面不再保留 */
+void splitInner(BPNode *x, int *up, BPNode **right) {
+    int mid = upRight ? M / 2 : (M - 1) / 2;    /* 預設上推第 ⌈M/2⌉ 個 key */
+    BPNode *r = newNode(0);
+    r-&gt;n = x-&gt;n - mid - 1;
+    for (int j = 0; j &lt; r-&gt;n; j++) r-&gt;key[j] = x-&gt;key[mid + 1 + j];
+    for (int j = 0; j &lt;= r-&gt;n; j++) r-&gt;child[j] = x-&gt;child[mid + 1 + j];
+    *up = x-&gt;key[mid];
+    x-&gt;n = mid;                         /* key[mid] 不在左半，也不在右半 */
+    *right = r;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：insertRec() 與 insert()</summary>
+            <div class="code-block">
+              <div class="code-head">insertRec()、insert()：由下往上插入</div>
+              <pre class="code">/* 在 x 的子樹插入 k；x 分裂時回傳 1，並傳回上推的 key 與新的右節點 */
+int insertRec(BPNode *x, int k, int *up, BPNode **right) {
+    int i = 0;
+    if (x-&gt;leaf) {
+        while (i &lt; x-&gt;n &amp;&amp; k &gt; x-&gt;key[i]) i++;
+        insertAt(x, i, k, NULL);                /* 新 key 一定放在葉子 */
+        if (x-&gt;n &lt;= MAXKEY) return 0;
+        splitLeaf(x, up, right);
+        return 1;
+    }
+    while (i &lt; x-&gt;n &amp;&amp; k &gt;= x-&gt;key[i]) i++;
+    int upKey;
+    BPNode *r;
+    if (!insertRec(x-&gt;child[i], k, &amp;upKey, &amp;r)) return 0;
+    insertAt(x, i, upKey, r);                   /* 子節點分裂：接住上來的 key */
+    if (x-&gt;n &lt;= MAXKEY) return 0;
+    splitInner(x, up, right);
+    return 1;
+}
+
+BPNode *insert(BPNode *root, int k) {
+    int up;
+    BPNode *r;
+    if (root == NULL) {
+        root = newNode(1);
+        root-&gt;key[0] = k;
+        root-&gt;n = 1;
+        return root;
+    }
+    if (search(root, k)) return root;                  /* 已存在 */
+    if (insertRec(root, k, &amp;up, &amp;r)) {                 /* 根分裂：樹長高一層 */
+        BPNode *s = newNode(0);
+        s-&gt;key[0] = up;
+        s-&gt;n = 1;
+        s-&gt;child[0] = root;
+        s-&gt;child[1] = r;
+        root = s;
+    }
+    return root;
+}</pre>
+            </div>
+          </details>
+          <p>兩個分裂函式只差兩行：splitLeaf() 讓 <code>*up = r-&gt;key[0]</code>，右葉還保留這個 key，並且接好 next；splitInner() 讓 <code>*up = x-&gt;key[mid]</code>，key[mid] 不放進左右任何一半。插入的磁碟讀寫次數是 <code>O(h)</code>：往下讀 h 個節點，往上每層最多分裂一次。</p>
+        </div>
+      </section>
+
+      <section id="delete">
+        <h2>刪除：借（重新分配）與合併</h2>
+        <div class="panel prose">
+          <p>因為資料只在葉子，B+ 樹的刪除<b>一定從葉子開始</b>，不需要像 B 樹那樣先找前驅或後繼替代內部節點的 key。步驟：</p>
+          <ol>
+            <li><b>找到葉子並拿掉 k</b>。葉子還有 ≥ ⌊m/2⌋ 個 key：結束。</li>
+            <li><b>葉子 underflow，兄弟有多的 → 借</b>（<span class="term">Redistribution<small>（重新分配）</small></span>）：從同一個父節點底下的相鄰兄弟搬一個 key 過來（左兄弟給最大的、右兄弟給最小的）。兩個葉子的分界變了，父節點的分隔 key 要<b>改成右邊那個葉子的新最小值</b>。</li>
+            <li><b>兄弟也只有下限 → 合併</b>：兩個葉子合成一個（(⌊m/2⌋ − 1) + ⌊m/2⌋ ≤ m − 1，一定放得下），next 指標跳過被釋放的葉子。父節點的分隔 key <b>直接刪掉，不拉下來</b>：葉子層只放資料，路標不需要留在葉子。</li>
+            <li><b>內部節點 underflow</b>：合併讓父節點少一個 key，父節點可能也不足。內部節點的借與合併<b>和 B 樹完全一樣</b>：借的時候分隔 key 下來、兄弟的 key 上去（rotation，連同一棵子樹）；合併的時候分隔 key <b>拉下來</b>夾在兩半中間，因為內部節點的 key 數必須比子指標少 1（B 樹的做法見<a href="b-tree.html#delete">「刪除：不夠就先借」</a>）。</li>
+            <li><b>根變空</b>：唯一的子節點成為新根，樹變矮一層。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="b-plus-tree-borrow-merge"></div>
+            <figcaption><b>圖 4</b>：order 4（葉子至少 2 個 key），中間的葉子刪到只剩 [30]（橘色）。(a) 左兄弟 [10 20 25] 有 3 個，借最大的 25，分隔 key 從 30 改成 25；(b) 左兄弟 [10 20] 只有 2 個借不出來，合併成 [10 20 30]，父節點的分隔 key 30（紅色）直接刪掉。</figcaption>
+          </figure>
+          <h3>內部節點的 key 要不要跟著更新</h3>
+          <p>刪掉的 k 如果剛好也是某個內部節點的路標（它是某個葉子的第一個 key 時就會這樣），有兩種做法：</p>
+          <ul>
+            <li><b>保留不改</b>（本頁預設）：路標 k 還是能正確分路，左子樹都 &lt; k、右子樹都 ≥ k（現在其實都 &gt; k）。不改就省下一次寫回磁碟，大多數實作與考題詳解都這樣做。代價是樹裡會留著已經不存在的值，所以<b>「在內部節點看到 k」不代表 k 還在</b>。</li>
+            <li><b>換成後繼</b>：把路標 k 換成它右子樹的最小 key。樹裡不會留下已刪除的值，但多一次寫入。</li>
+          </ul>
+          <p>借的時候分隔 key 一定要改（分界真的移動了），合併的時候分隔 key 一定會被刪掉；只有「刪掉的值剛好是更上層的路標、而那一層沒有被借或合併碰到」時，才有保留或更新的選擇。題目沒說時，用保留並註明。</p>
+          <h3>例子：order 4 依序刪除 35, 30, 15</h3>
+          <p>從上一節插入完的樹 [35] / [25] [45 65] / [5 15 20] [25 30] [35 40] [45 55] [65 75 85] 開始（葉子至少 2 個 key、內部節點至少 1 個 key）：</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>刪除</th><th>發生什麼事</th><th>刪除後的樹</th></tr></thead>
+            <tbody>
+              <tr><td>35</td><td>[35 40] → [40] 不足；它是 [45 65] 的第一個子，沒有左兄弟；右兄弟 [45 55] 只有 2 個 → 合併成 [40 45 55]，分隔 key 45 刪掉。根的路標 35 <b>保留</b></td><td>[35] / [25] [65] / [5 15 20] [25 30] [40 45 55] [65 75 85]</td></tr>
+              <tr><td>30</td><td>[25 30] → [25] 不足；左兄弟 [5 15 20] 有 3 個 → 借 20，分隔 key 從 25 改成 20</td><td>[35] / [20] [65] / [5 15] [20 25] [40 45 55] [65 75 85]</td></tr>
+              <tr><td>15</td><td>[5 15] → [5] 不足；右兄弟 [20 25] 只有 2 個 → 合併成 [5 20 25]，分隔 key 20 刪掉；父節點變空，它的兄弟 [65] 只有 1 個 key → 內部節點合併：[ ] + 35（拉下來）+ [65] = [35 65]，根變空，樹變矮</td><td>[35 65] / [5 20 25] [40 45 55] [65 75 85]</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>注意最後的樹根是 [35 65]：35 早就被刪了，但它一直當路標留著，還被合併拉到新的根，樹仍然合法。如果採用「換成後繼」，刪 35 時根的 35 會改成 40，最後是 [40 65] / [5 20 25] [40 45 55] [65 75 85]。</p>
+          <details class="code-fold">
+            <summary>看程式碼：葉子的借與合併</summary>
+            <div class="code-block">
+              <div class="code-head">leafBorrowLeft()、leafBorrowRight()、leafMerge()</div>
+              <pre class="code">/* 葉子向左兄弟借：左兄弟最大的 key 搬過來，分隔 key 改成自己的新最小值 */
+void leafBorrowLeft(BPNode *p, int i) {
+    BPNode *c = p-&gt;child[i], *L = p-&gt;child[i - 1];
+    for (int j = c-&gt;n; j &gt; 0; j--) c-&gt;key[j] = c-&gt;key[j - 1];
+    c-&gt;key[0] = L-&gt;key[L-&gt;n - 1];
+    c-&gt;n++;
+    L-&gt;n--;
+    p-&gt;key[i - 1] = c-&gt;key[0];
+}
+
+/* 葉子向右兄弟借：右兄弟最小的 key 搬過來，分隔 key 改成右兄弟的新最小值 */
+void leafBorrowRight(BPNode *p, int i) {
+    BPNode *c = p-&gt;child[i], *R = p-&gt;child[i + 1];
+    c-&gt;key[c-&gt;n] = R-&gt;key[0];
+    c-&gt;n++;
+    for (int j = 0; j &lt; R-&gt;n - 1; j++) R-&gt;key[j] = R-&gt;key[j + 1];
+    R-&gt;n--;
+    p-&gt;key[i] = R-&gt;key[0];
+}
+
+/* 合併相鄰葉子 child[i]、child[i + 1]：分隔 key 直接刪掉，不拉下來 */
+void leafMerge(BPNode *p, int i) {
+    BPNode *A = p-&gt;child[i], *B = p-&gt;child[i + 1];
+    for (int j = 0; j &lt; B-&gt;n; j++) A-&gt;key[A-&gt;n + j] = B-&gt;key[j];
+    A-&gt;n += B-&gt;n;
+    A-&gt;next = B-&gt;next;                          /* 鏈結串列跳過 B */
+    free(B);
+    removeAt(p, i);                             /* 父節點少一個 key */
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：內部節點的借與合併（和 B 樹相同）</summary>
+            <div class="code-block">
+              <div class="code-head">innerBorrowLeft()、innerBorrowRight()、innerMerge()</div>
+              <pre class="code">/* 內部節點向左兄弟借（rotation）：分隔 key 下來，左兄弟最大的 key 上去 */
+void innerBorrowLeft(BPNode *p, int i) {
+    BPNode *c = p-&gt;child[i], *L = p-&gt;child[i - 1];
+    for (int j = c-&gt;n; j &gt; 0; j--) c-&gt;key[j] = c-&gt;key[j - 1];
+    for (int j = c-&gt;n + 1; j &gt; 0; j--) c-&gt;child[j] = c-&gt;child[j - 1];
+    c-&gt;key[0] = p-&gt;key[i - 1];
+    c-&gt;child[0] = L-&gt;child[L-&gt;n];
+    c-&gt;n++;
+    p-&gt;key[i - 1] = L-&gt;key[L-&gt;n - 1];
+    L-&gt;n--;
+}
+
+/* 內部節點向右兄弟借（rotation）：分隔 key 下來，右兄弟最小的 key 上去 */
+void innerBorrowRight(BPNode *p, int i) {
+    BPNode *c = p-&gt;child[i], *R = p-&gt;child[i + 1];
+    c-&gt;key[c-&gt;n] = p-&gt;key[i];
+    c-&gt;child[c-&gt;n + 1] = R-&gt;child[0];
+    c-&gt;n++;
+    p-&gt;key[i] = R-&gt;key[0];
+    for (int j = 0; j &lt; R-&gt;n - 1; j++) R-&gt;key[j] = R-&gt;key[j + 1];
+    for (int j = 0; j &lt; R-&gt;n; j++) R-&gt;child[j] = R-&gt;child[j + 1];
+    R-&gt;n--;
+}
+
+/* 合併內部節點 child[i]、分隔 key[i]、child[i + 1]：分隔 key 拉下來 */
+void innerMerge(BPNode *p, int i) {
+    BPNode *A = p-&gt;child[i], *B = p-&gt;child[i + 1];
+    A-&gt;key[A-&gt;n] = p-&gt;key[i];
+    for (int j = 0; j &lt; B-&gt;n; j++) A-&gt;key[A-&gt;n + 1 + j] = B-&gt;key[j];
+    for (int j = 0; j &lt;= B-&gt;n; j++) A-&gt;child[A-&gt;n + 1 + j] = B-&gt;child[j];
+    A-&gt;n += B-&gt;n + 1;
+    free(B);
+    removeAt(p, i);
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：fixChild()、deleteRec()、replaceIndex()、delete()</summary>
+            <div class="code-block">
+              <div class="code-head">由下往上刪除：先借、借不到才合併</div>
+              <pre class="code">/* p 的第 i 個子節點 key 不足：先借，借不到才合併 */
+void fixChild(BPNode *p, int i) {
+    BPNode *c = p-&gt;child[i];
+    int min = c-&gt;leaf ? MIN_LEAF : MIN_INNER;
+    BPNode *L = i &gt; 0 ? p-&gt;child[i - 1] : NULL;
+    BPNode *R = i &lt; p-&gt;n ? p-&gt;child[i + 1] : NULL;
+    int canL = L &amp;&amp; L-&gt;n &gt; min, canR = R &amp;&amp; R-&gt;n &gt; min;
+    if (canL &amp;&amp; (leftFirst || !canR)) {
+        if (c-&gt;leaf) leafBorrowLeft(p, i); else innerBorrowLeft(p, i);
+    } else if (canR) {
+        if (c-&gt;leaf) leafBorrowRight(p, i); else innerBorrowRight(p, i);
+    } else {
+        int j = (L &amp;&amp; (leftFirst || !R)) ? i - 1 : i;    /* 和左或右兄弟合併 */
+        if (c-&gt;leaf) leafMerge(p, j); else innerMerge(p, j);
+    }
+}
+
+/* 從 x 的子樹刪除 k；回傳 x 是否 key 不足（underflow） */
+int deleteRec(BPNode *x, int k) {
+    int i = 0;
+    if (x-&gt;leaf) {
+        while (x-&gt;key[i] != k) i++;
+        removeAt(x, i);                         /* 資料只在葉子：直接拿掉 */
+        return x-&gt;n &lt; MIN_LEAF;
+    }
+    while (i &lt; x-&gt;n &amp;&amp; k &gt;= x-&gt;key[i]) i++;
+    if (deleteRec(x-&gt;child[i], k)) fixChild(x, i);
+    return x-&gt;n &lt; MIN_INNER;
+}
+
+/* 把等於 k 的路標換成它右子樹的最小 key（updateIndex = 1 時才做） */
+void replaceIndex(BPNode *x, int k) {
+    while (x != NULL &amp;&amp; !x-&gt;leaf) {
+        int i = 0;
+        while (i &lt; x-&gt;n &amp;&amp; k &gt;= x-&gt;key[i]) i++;
+        if (i &gt; 0 &amp;&amp; x-&gt;key[i - 1] == k) {
+            BPNode *q = x-&gt;child[i];
+            while (!q-&gt;leaf) q = q-&gt;child[0];
+            x-&gt;key[i - 1] = q-&gt;key[0];          /* 右子樹最小 = k 的後繼 */
+        }
+        x = x-&gt;child[i];
+    }
+}
+
+BPNode *delete(BPNode *root, int k) {
+    if (!search(root, k)) return root;          /* 找不到 */
+    deleteRec(root, k);
+    if (root-&gt;n == 0) {                         /* 根被合併光 */
+        BPNode *old = root;
+        root = root-&gt;leaf ? NULL : root-&gt;child[0];   /* 樹變矮一層 */
+        free(old);
+    }
+    if (updateIndex) replaceIndex(root, k);
+    return root;
+}</pre>
+            </div>
+          </details>
+          <p>fixChild() 依子節點是葉子還是內部節點，呼叫不同的借與合併；deleteRec() 回傳「這個節點有沒有不足」，由父節點修。刪除的磁碟讀寫次數也是 <code>O(h)</code>。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>左上角選 order m（3～6），輸入一個 key 或用逗號隔開的一串 key，按 insert、delete 或 search；輸入兩個數 a,b 再按 range [a,b] 做範圍查詢。每個方格是一個 key，連在一起的方格是同一個節點；最下面一層是葉子，葉子之間的箭頭是 next 指標。葉子分裂時，複製上去的 key 先出現在新葉子的正上方（紫色），再滑進父節點；內部節點分裂時，移上去的 key（青色）會離開原本的節點。</p>
+          <p>四個切換按鈕對應考題常見的不同規則：奇數 m 葉子分裂時哪一半多一個、偶數 m 內部節點分裂移上左中位或右中位、刪除後路標保留或換成後繼、underflow 時先看左兄弟或右兄弟。換 order 時會用新的 order 從空樹重做之前的操作。</p>
+        </div>
+        <div class="viz" data-viz="b-plus-tree-ops"></div>
+      </section>
+
+      <section id="height-io">
+        <h2>高度與 I/O 次數計算</h2>
+        <div class="panel prose">
+          <p>考題常給 block 大小、key 和指標的大小，要你算出一個節點放得下多少分支、整棵樹放得下多少筆資料、搜尋要讀幾次磁碟。分兩種節點算：</p>
+          <pre class="formula">內部節點：m 個子指標 + (m − 1) 個 key ≤ block
+          m = ⌊(block + key) / (key + 指標)⌋
+葉子    ：L 筆（key + 記錄指標）+ 1 個 next 指標 ≤ block
+          L = ⌊(block − 指標) / (key + 記錄指標)⌋</pre>
+          <p><b>例</b>：block 4096 bytes，key 8 bytes，子指標和記錄指標都是 8 bytes。內部節點 m = ⌊4104 / 16⌋ = <b>256</b> 個分支；葉子 L = ⌊4088 / 16⌋ = <b>255</b> 筆。（記錄指標和子指標一樣大時，L 剛好等於 m − 1，就是本頁「葉子最多 m − 1 個 key」的設定。）</p>
+          <h3>高度 h 最多、最少存幾筆</h3>
+          <p>樹高 h 以層數計，葉子在第 h 層。放滿時每個內部節點 m 個子，第 h 層有 m<sup>h−1</sup> 個葉子；放最少時根 2 個子、其他內部節點 ⌈m/2⌉ 個子、葉子 ⌈L/2⌉ 筆：</p>
+          <pre class="formula">最多筆數 = m^(h−1) × L
+最少筆數 = 2 × ⌈m/2⌉^(h−2) × ⌈L/2⌉        （h ≥ 2）</pre>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>樹高 h</th><th>最多筆數（全滿）</th><th>最少筆數（半滿）</th><th>同樣 block 的 B 樹最多 key 數</th></tr></thead>
+            <tbody>
+              <tr><td>2</td><td>65,280</td><td>256</td><td>29,240</td></tr>
+              <tr><td>3</td><td>16,711,680</td><td>32,768</td><td>5,000,210</td></tr>
+              <tr><td>4</td><td>4,278,190,080</td><td>4,194,304</td><td>855,036,080</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>存 <b>1000 萬筆</b>時：h = 3 最多 1671 萬筆，放得下，所以最矮 3 層（全滿時有 39,216 個葉子、154 個中間節點、1 個根）；h = 4 最少只要 419 萬筆、h = 5 最少要 5.4 億筆，所以最高 4 層。搜尋一筆最多讀 4 個節點，葉子存記錄指標時再加 1 次讀資料。根和第二層只有一百多個 block，通常常駐記憶體，實際只要 1～2 次磁碟讀取。</p>
+          <p>同樣的 block 給 B 樹用：每個 key 要帶 8 bytes 的記錄指標，8m + 16(m − 1) ≤ 4096，m 只有 171，3 層最多 500 萬個 key，1000 萬筆至少要 4 層。這就是「B+ 樹內部節點只放 key，fan-out 更大、樹更矮」的具體意思。</p>
+          <h3>範圍查詢的成本</h3>
+          <p>延續上例，查一段連續的 10,000 筆：往下 3 次讀取找到起點，之後每個葉子 255 筆，10,000 筆最多跨 ⌈10000 / 255⌉ + 1 = 41 個葉子（起點不在葉子開頭時會多跨一個），總共約 2 + 41 = 43 次讀取（根和中間節點各 1 次，加上 41 個葉子）。同樣的查詢若對每一筆各做一次單筆搜尋，要 10,000 × 3 = 30,000 次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：innerFanout() 與 leafCapacity()</summary>
+            <div class="code-block">
+              <div class="code-head">一個 block 放得下的分支數與筆數</div>
+              <pre class="code">/* 一個 block 的內部節點：m 個指標 + (m − 1) 個 key ≤ block */
+int innerFanout(int block, int keySize, int ptrSize) {
+    return (block + keySize) / (keySize + ptrSize);
+}
+
+/* 一個 block 的葉子：L 筆（key + 記錄指標）+ 1 個 next 指標 ≤ block */
+int leafCapacity(int block, int keySize, int recPtrSize, int ptrSize) {
+    return (block - ptrSize) / (keySize + recPtrSize);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="bulk-loading">
+        <h2>Bulk Loading：一次建好整棵樹</h2>
+        <div class="panel prose">
+          <p>要替一個已經有幾百萬筆資料的表建索引時，一筆一筆 insert 很浪費：每筆都要從根走到葉子，資料順序亂的時候每次碰到的葉子都不同，幾乎每筆都是隨機的磁碟讀寫，而且分裂後的葉子只有半滿。<span class="term">Bulk Loading<small>（大量載入）</small></span>改成由下往上一次建好：</p>
+          <ol>
+            <li><b>先排序</b>：把所有資料依 key 排序（資料放不進記憶體時用外部排序，External Sorting 外部排序（籌備中））。</li>
+            <li><b>填葉子</b>：由左到右把排好的資料依序填進葉子，每個葉子填到指定的比例（例如 70%～100%，留一點空間給之後的插入），順便把 next 接好。</li>
+            <li><b>往上建索引</b>：每個葉子（第 2 個起）的第一個 key 就是上一層的路標；上一層也依序填滿，再往上建，直到只剩一個根。</li>
+          </ol>
+          <p>例如 order 4、葉子填滿 3 筆，排序好的 1～12 會得到葉子 [1 2 3] [4 5 6] [7 8 9] [10 11 12]，上一層的路標是 4、7、10，一個根 [4 7 10] 就夠了。整個過程只要循序讀寫，總成本是排序加上「每個 block 寫一次」，比 n 次隨機插入的 <code>O(n log<sub>m</sub> n)</code> 次讀寫少很多，葉子也排得很緊密。最右邊的節點可能不滿，要特別處理（例如和左邊的兄弟平均分配），讓它也達到下限。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>性質與違規判斷（key 範圍、上下限、葉子同層、order 換算）</td><td>很常考</td><td>先寫出採用的 order 定義與上下限；逐一檢查每個節點：左子樹 &lt; key ≤ 右子樹、非根節點不少於下限、葉子同一層</td><td><a class="q-link" href="#q-ntu-112-software-2">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-02">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-08">例題</a></td></tr>
+              <tr><td>B 樹與 B+ 樹比較、為什麼資料庫用 B+ 樹</td><td>很常考</td><td>資料只在葉子、內部只放路標 → fan-out 大、樹矮；葉子串鏈 → 範圍查詢快；單筆搜尋一定走到葉子</td><td><a class="q-link" href="#q-nycu-114-software-13">例題</a> <a class="q-link" href="#q-ncku-115-software-iii-11">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-01">例題</a></td></tr>
+              <tr><td>插入追蹤</td><td>常考</td><td>找葉子 → 放進去 → 葉子溢位：左 ⌈m/2⌉、右 ⌊m/2⌋，右半第一個 key 複製上去 → 內部溢位：中間 key 移上去 → 檢查到根</td><td><a class="q-link" href="#q-ncku-113-software-9">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-04">例題</a></td></tr>
+              <tr><td>刪除追蹤</td><td>常考</td><td>從葉子刪 → 不足先向兄弟借並改分隔 key → 借不到就合併、分隔 key 刪掉 → 內部節點不足照 B 樹借或合併；路標預設保留</td><td><a class="q-link" href="#q-ncku-113-software-9">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-05">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-10">例題</a></td></tr>
+              <tr><td>fan-out、樹高、磁碟 I/O 計算</td><td>常考</td><td>m = ⌊(block + key)/(key + 指標)⌋、L = ⌊(block − 指標)/(key + 記錄指標)⌋；最多 m<sup>h−1</sup>L 筆、最少 2⌈m/2⌉<sup>h−2</sup>⌈L/2⌉ 筆；搜尋讀 h 次</td><td><a class="q-link" href="#q-ncku-115-software-iii-11">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-07">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-09">例題</a></td></tr>
+              <tr><td>搜尋、範圍查詢、前驅後繼的成本</td><td>常考</td><td>單筆 = h 次；範圍 = h + 往右多讀的葉子數；前驅後繼先 O(log n) 找到葉子，下一筆才 O(1)</td><td><a class="q-link" href="#q-ncku-115-software-iii-9">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-03">例題</a> <a class="q-link" href="#q-ds-b-plus-tree-06">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 在內部節點找到 k 就可以停</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 內部節點的 key 只是路標，資料只看葉子，一定走到葉子才算找到</span> <a class="q-link" href="#q-ds-b-plus-tree-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 路標和 k 相等時往左走</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 左子樹 &lt; key、右子樹 ≥ key，相等要往右；放錯邊就是違規</span> <a class="q-link" href="#q-ntu-112-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 葉子分裂和 B 樹一樣，中間的 key 移上去</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 葉子分裂是把右半第一個 key 複製上去，葉子裡還保留它</span> <a class="q-link" href="#q-ds-b-plus-tree-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 內部節點分裂也要在下面留一份</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 內部節點分裂時中間的 key 移上去，下面不留；留了會讓 key 比子指標多</span> <a class="q-link" href="#q-ncku-113-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪掉的 key 如果也在內部節點，一定要跟著改</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 路標保留仍能正確分路，常見做法是不改；所以內部節點有 k 不代表 k 還在</span> <a class="q-link" href="#q-ds-b-plus-tree-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 葉子合併時把分隔 key 拉下來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 葉子合併時分隔 key 直接刪掉；只有內部節點合併才拉下來</span> <a class="q-link" href="#q-ds-b-plus-tree-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> B+ 樹找前驅、後繼是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先要 O(log n) 走到葉子；只有已經在葉子上時，下一筆才是 O(1)</span> <a class="q-link" href="#q-ncku-115-software-iii-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> B 樹可能提早結束，所以單筆搜尋一定比 B+ 樹快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 大部分 key 在葉子層，提早結束的機會很小；B+ 樹 fan-out 大、常常更矮，兩者都是 O(log n)</span> <a class="q-link" href="#q-nycu-114-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> B+ 樹只適合範圍查詢</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 和 B 樹一樣 fan-out 大、樹矮，單筆查詢的磁碟讀取也很少；範圍查詢是額外的優勢</span> <a class="q-link" href="#q-ncku-115-software-iii-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fan-out = block / (key + 指標)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> m 個指標配 m − 1 個 key：m = ⌊(block + key)/(key + 指標)⌋；葉子要扣掉 next 指標</span> <a class="q-link" href="#q-ds-b-plus-tree-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 算最少筆數時根也要 ⌈m/2⌉ 個子</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根只要 2 個子；最少筆數 = 2⌈m/2⌉<sup>h−2</sup> × 葉子下限</span> <a class="q-link" href="#q-ds-b-plus-tree-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="b-plus-tree"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz-core.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz/data-structures/b-plus-tree.js?v=ed759297"></script>
+</body>
+</html>

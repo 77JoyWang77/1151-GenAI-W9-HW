@@ -12568,6 +12568,220 @@
       "question": "Alice 第一次要和網站 bank.example 建立加密連線，需要先拿到網站的公鑰。<br>(1) 如果網站直接把公鑰傳給 Alice，說明攻擊者 Eve 如何發動 man-in-the-middle 攻擊，讓 Alice 和網站都沒有察覺。<br>(2) 改成網站送出由 CA 簽發的憑證。說明憑證裡有什麼、Alice 要驗證什麼，以及為什麼 Eve 無法偽造。<br>(3) Alice 的 CA 公鑰從哪裡來？如果某個 CA 的私鑰外洩，會造成什麼後果、要怎麼處理？",
       "answer": "(1) Eve 攔下公鑰換成自己的，兩邊各自和 Eve 建立連線並轉送；(2) 憑證含網站名稱、公鑰、有效期限與 CA 的簽章，Alice 用 CA 公鑰驗證並比對名稱；Eve 沒有 CA 私鑰；(3) 內建在 OS／瀏覽器；外洩後攻擊者可簽發任意網站的假憑證，要撤銷並移除該 CA",
       "explanation": "<p><b>(1)</b> Eve 攔下網站送給 Alice 的公鑰，換成<b>自己的公鑰</b>交給 Alice。Alice 以為這是網站的，用它加密 session key；Eve 用自己的私鑰解開，再用網站真正的公鑰另外和網站建立一條連線。之後 Alice 的每則訊息 Eve 都先解密（可以偷看、竄改）再轉給網站，回程同理。兩邊都覺得連線正常，這就是對公鑰交換的 MITM。問題的根源是：<b>公鑰本身沒有附上「它屬於誰」的證明</b>。</p><p><b>(2)</b> 憑證內容包含網站名稱（bank.example）、網站的公鑰、有效期限、簽發者，以及 <b>CA 用自己私鑰</b>對以上內容的簽章。Alice 要：用 CA 的公鑰驗證簽章、確認憑證上的名稱就是她要連的網站、確認在有效期限內且沒被撤銷。Eve 把公鑰換掉，簽章就對不上；她也無法對換過的內容做出新的有效簽章，因為她沒有 CA 的私鑰。Eve 拿自己網站的真憑證來冒充也沒用：上面的名稱不是 bank.example。</p><p><b>(3)</b> CA 的公鑰（root certificate）事先內建在作業系統或瀏覽器裡，這是整個信任關係的起點；中繼 CA 由根 CA 簽發，形成憑證鏈。CA 的私鑰一旦外洩，攻擊者就能替<b>任何網站</b>簽出「合法」的假憑證，(1) 的 MITM 又能成功，而且使用者看不出異狀。處理方式：撤銷該 CA 簽發的憑證（CRL／OCSP）、OS 與瀏覽器更新把該 CA 從信任清單移除，網站改向其他 CA 重新申請憑證。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-01",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用三個號誌 mutex、empty、full 解 N 格 bounded buffer 的生產者消費者問題，三者的初值應該是？",
+      "choices": [
+        "(A) mutex = 1、empty = 0、full = N",
+        "(B) mutex = 1、empty = N、full = 0",
+        "(C) mutex = 0、empty = N、full = 0",
+        "(D) mutex = N、empty = N、full = 0"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>empty 是「空格數」，一開始 buffer 全空，所以是 N；full 是「有東西的格數」，一開始是 0；mutex 當互斥鎖用，初值 1（第一個人才進得去）→ (B)。</p><p>(A) 把 empty、full 對調：consumer 一開始就以為有 N 格資料可拿。(C) mutex = 0 時第一個 producer 就會睡在 mutex 上，而且沒有人會 signal 它，全部永久阻塞。(D) mutex = N 會讓 N 個人同時改 buffer，失去互斥。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-02",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "第一類 readers–writers 的 reader 程式如下，rw_mutex、mutex 初值都是 1：<pre>wait(__(1)__);\nread_count++;\nif (read_count == __(2)__) wait(rw_mutex);\nsignal(mutex);\n/* 讀資料 */\nwait(mutex);\nread_count--;\nif (read_count == __(3)__) signal(__(4)__);\nsignal(mutex);</pre>填入 (1)～(4)，並說明 writer 的程式。",
+      "answer": "(1) mutex；(2) 1；(3) 0；(4) rw_mutex。writer：wait(rw_mutex); 寫資料; signal(rw_mutex);",
+      "explanation": "<p>(1) 改 read_count 前要拿保護它的 <b>mutex</b>。(2) read_count 剛變成 <b>1</b> 表示自己是第一個 reader，要代表所有 reader 去拿 rw_mutex，把 writer 擋在外面；之後的 reader 看到 2、3……就直接進去讀。(3)(4) read_count 減成 <b>0</b> 表示自己是最後一個離開的 reader，要 signal(<b>rw_mutex</b>) 放 writer 進來。</p><p>writer 不需要計數，每次寫都要獨佔：wait(rw_mutex)、寫、signal(rw_mutex)。常見錯誤：(2) 填 0（那是還沒加之前的值）、(4) 填 mutex（mutex 只保護 read_count，放它不會讓 writer 進來）。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-03",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "5 位哲學家、5 支筷子。下列哪一種做法<b>不能</b>保證不會死結？",
+      "choices": [
+        "(A) 用初值 4 的號誌限制最多 4 人同時上桌",
+        "(B) 奇數號先拿左邊、偶數號先拿右邊",
+        "(C) 每個人都先拿右邊、再拿左邊",
+        "(D) 在 monitor 裡檢查左右鄰居都沒在吃，才一次拿起兩支"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>(C) 只是把方向從「先左後右」換成「先右後左」，每個人仍然做同樣的事：5 人同時拿起右邊的筷子，每個人都在等左邊那支，照樣繞成一個環（circular wait），會死結。</p><p>(A) 最多 4 人上桌，5 支筷子分給 4 人，一定有人拿到兩支（破壞 circular wait）。(B) 奇偶方向不同，相鄰的一對奇數號與偶數號有一支共用的筷子是兩人的「第二支」，沒有人先拿它，環合不起來。(D) 一次拿兩支，拿不到就一支都不拿，破壞 hold and wait。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-04",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 readers–writers 問題的兩種經典解法，下列何者正確？",
+      "choices": [
+        "(A) 第一類解法可能死結，第二類不會",
+        "(B) 第一類可能讓 writer 飢餓，第二類可能讓 reader 飢餓",
+        "(C) 第二類一次只允許一個 reader 讀",
+        "(D) 第一類允許兩個 writer 同時寫"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>第一類（讀者優先）：只要還有 reader 在讀，新來的 reader 就能直接進去，即使 writer 已經在等；reader 接力不斷時 read_count 不會回到 0，<b>writer 可能飢餓</b>。第二類（寫者優先）：writer 在等時用 read_try 把新 reader 擋在門外，writer 接力不斷時 <b>reader 可能飢餓</b> → (B)。</p><p>(A) 兩類都不會死結，問題是飢餓。(C) 兩類都允許多個 reader 同時讀，第二類只是不讓新 reader 插隊。(D) writer 之間一定互斥，兩類都靠 rw_mutex 保證。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-05",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "bounded buffer N = 2，只有一個 producer P 和一個 consumer C，號誌用 block 版（FIFO queue），初值 empty = 2、full = 0、mutex = 1。依序發生：<br>① C 執行 wait(full)<br>② P 完整放入一個 item（wait(empty)、wait(mutex)、放入、signal(mutex)、signal(full)）<br>③ P 再完整放入一個 item<br>④ P 執行 wait(empty)<br>⑤ C 繼續執行：wait(mutex)、取出、signal(mutex)、signal(empty)<br>(1) ① 之後 full 的值與 C 的狀態？<br>(2) ④ 之後誰被 block？<br>(3) ⑤ 之後 empty、full、mutex 的值，以及誰被叫醒？",
+      "answer": "(1) full = −1，C 被 block 在 full 的 queue；(2) P 被 block 在 empty 上（empty = −1）；(3) empty = 0、full = 1、mutex = 1，C 的 signal(empty) 叫醒 P",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>事件</th><th>empty</th><th>full</th><th>mutex</th><th>說明</th></tr></thead><tbody><tr><td>初始</td><td>2</td><td>0</td><td>1</td><td></td></tr><tr><td>① C wait(full)</td><td>2</td><td>−1</td><td>1</td><td>沒東西，C block</td></tr><tr><td>② P 放入第 1 個</td><td>1</td><td>0</td><td>1</td><td>signal(full) 加完 0 ≤ 0，叫醒 C（C 的 wait 完成，但還沒拿東西）</td></tr><tr><td>③ P 放入第 2 個</td><td>0</td><td>1</td><td>1</td><td>buffer 滿了；full = 1 是因為 C 那一份已經「算走」了</td></tr><tr><td>④ P wait(empty)</td><td>−1</td><td>1</td><td>1</td><td>沒空格，P block</td></tr><tr><td>⑤ C 取出並 signal(empty)</td><td>0</td><td>1</td><td>1</td><td>加完 0 ≤ 0，叫醒 P</td></tr></tbody></table></div><p>容易錯的是 ③ 之後的 full：buffer 裡有 2 個 item，full 卻是 1。因為 C 在 ① 已經用 wait 把一份「預約」走了（① 減成 −1，② 被叫醒時那一份就屬於 C），之後的 wait(full) 只能拿剩下的 1 份。最後 empty + full = 1 ≠ N，是因為 P 被叫醒後手上已經預約了一個空格、還沒放進去。</p><p>（用程式模擬同樣的操作序列驗算。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-06",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "生產者消費者問題中，consumer 被寫成先 wait(mutex) 再 wait(full)，producer 是正確的（先 wait(empty) 再 wait(mutex)）。N = 2，一個 producer P、一個 consumer C，初值 empty = 2、full = 0、mutex = 1。<br>(1) 給出一個會死結的執行順序，並寫出死結時三個號誌的值。<br>(2) 如果 C 開始之前 P 已經完整放入一個 item，C 這一輪會不會死結？說明這個 bug 什麼時候才會發生。",
+      "answer": "(1) C：wait(mutex)、wait(full)；P：wait(empty)、wait(mutex)。死結時 mutex = −1、full = −1、empty = 1；(2) 不會，C 的 wait(full) 直接通過；只有在 C 拿到 mutex 時 buffer 剛好是空的才會死結",
+      "explanation": "<p>(1) C 先 wait(mutex)：1 → 0，拿到鎖；接著 wait(full)：0 → −1，buffer 空，C <b>拿著 mutex</b> 睡在 full 上。P 生產後 wait(empty)：2 → 1 通過；wait(mutex)：0 → −1，睡在 mutex 上。能叫醒 C 的只有 P 的 signal(full)，P 卻在等 C 放 mutex，兩人互等：mutex = −1（P 在等）、full = −1（C 在等）、empty = 1（P 已經預約一格）。</p><p>(2) 先放入一個 item 後 full = 1。C 的 wait(mutex) 通過、wait(full)：1 → 0 也通過，取出、放鎖，這一輪完全正常。所以錯誤版本<b>只有在 C 拿到鎖的那一刻 buffer 是空的</b>才會死結；buffer 常常有東西時，測試很可能抓不到這個 bug。</p><p>（用程式模擬兩種順序驗算。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-07",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "第一類 readers–writers 解法（rw_mutex、mutex 初值 1，read_count 初值 0，號誌 FIFO），依序發生：<br>① R1 進入開始讀<br>② W1 執行 wait(rw_mutex)<br>③ R2 進入<br>④ R1 讀完離開<br>⑤ R2 讀完離開<br>(1) ③ 之後 R2 能不能讀？此時 read_count、rw_mutex 的值？<br>(2) W1 在哪一步之後才能開始寫？是誰叫醒它的？<br>(3) 這個例子說明了第一類解法的什麼性質？",
+      "answer": "(1) 能，R2 和 R1 一起讀；read_count = 2、rw_mutex = −1；(2) ⑤ 之後，被 R2（最後一個離開的 reader）的 signal(rw_mutex) 叫醒；(3) reader 可以插隊在等待中的 writer 前面，reader 接力不斷時 writer 會飢餓",
+      "explanation": "<div class=\"table-scroll\"><table><thead><tr><th>事件</th><th>read_count</th><th>rw_mutex</th><th>在讀／寫</th></tr></thead><tbody><tr><td>① R1 進入</td><td>1</td><td>0</td><td>R1</td></tr><tr><td>② W1 wait(rw_mutex)</td><td>1</td><td>−1（W1 在 queue）</td><td>R1</td></tr><tr><td>③ R2 進入</td><td>2</td><td>−1</td><td>R1、R2</td></tr><tr><td>④ R1 離開</td><td>1</td><td>−1</td><td>R2</td></tr><tr><td>⑤ R2 離開</td><td>0</td><td>0（叫醒 W1）</td><td>W1</td></tr></tbody></table></div><p>③：R2 把 read_count 加成 2，不是第一個 reader，不用 wait(rw_mutex)，直接進去讀，即使 W1 比它先到。④：read_count 變 1，不是最後一個，不放 rw_mutex。⑤：read_count 變 0，R2 signal(rw_mutex)：−1 加成 0 ≤ 0，叫醒 W1。</p><p>(3) 這就是「讀者優先」：只要還有 reader 在讀，新 reader 就能插隊。若在 ⑤ 之前又有 R3 進來，W1 還要繼續等；reader 一直接力，W1 就飢餓了。（用程式模擬驗算號誌值。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-08",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "N 位哲學家圍著圓桌，N 支筷子，每人吃飯要拿左右兩支，每人都先拿左邊再拿右邊，另外用一個計數號誌 room 限制同時上桌的人數。<br>(1) room 的初值最大可以設多少，仍然保證不會死結？<br>(2) N = 7 時，同一時間最多幾位哲學家能在吃飯？<br>(3) N = 7、room 設成 (1) 的值時，最多會有幾支筷子同時被拿在手上而仍沒有人在吃？",
+      "answer": "(1) N − 1；(2) 3 位；(3) 不可能發生：6 人上桌時一定有人能拿到兩支開始吃；6 人各拿 1 支（共 6 支）時第 7 支一定空著、有人拿得到",
+      "explanation": "<p>(1) room = N − 1：最多 N − 1 人在桌上，卻有 N 支筷子，依鴿籠原理至少有一個人能拿到兩支，吃完放下，其他人接著吃，不會全體卡死。room = N 等於沒限制，N 人同時拿起左邊就死結。</p><p>(2) 相鄰兩人共用一支筷子，不能同時吃，所以在吃的人兩兩不相鄰；7 人的圓桌上最多挑出 ⌊7/2⌋ = 3 個互不相鄰的人。</p><p>(3) 這一小題是陷阱：6 人上桌、每人拿著左邊一支時，6 支筷子被拿走，還剩 1 支。這支筷子是某位上桌者的右邊筷子（它的左邊鄰居沒上桌），那位上桌者拿得到，可以開始吃。所以不會出現「所有上桌的人都拿著一支、卻沒人能吃」的狀態，正是 (1) 的證明。</p><p>（用程式窮舉 N = 3～7 的所有交錯驗證：room = N − 1 時都不會死結，room = N 時會；並窮舉最多同時吃的人數。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-09",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "thread A 執行 a1、a2，thread B 執行 b1、b2，要求 a2 在 b1 之後、b2 在 a1 之後。號誌 x、y 初值都是 0，有三種寫法：<br>甲：A：a1; signal(x); wait(y); a2　B：b1; signal(y); wait(x); b2<br>乙：A：a1; wait(y); signal(x); a2　B：b1; signal(y); wait(x); b2<br>丙：A：a1; wait(y); signal(x); a2　B：b1; wait(x); signal(y); b2<br>哪些正確？哪些會死結？",
+      "answer": "甲、乙正確，丙會死結；甲的並行度最好",
+      "explanation": "<p>x 表示「A 做完 a1」、y 表示「B 做完 b1」。</p><ul><li><b>甲</b>：兩邊都先通知自己到了，再等對方，任何順序都不會卡住，而且誰先到都不用等對方先 signal。正確。</li><li><b>乙</b>：A 先等 y 再 signal(x)，B 先 signal(y) 再等 x。B 的 signal(y) 一定會發生，A 就能往下並 signal(x)，B 再往下。正確，但 A 一定要等 B 到了才能通知，B 可能多等一下。</li><li><b>丙</b>：兩邊都先 wait：A 等 y、B 等 x，而 y、x 都要對方 wait 完才會 signal，兩人一開始就互等，<b>一定死結</b>。</li></ul><p>原則和生產者消費者一樣：先做不會讓人等的事（signal），再做可能等的事（wait）。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-10",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "N 位哲學家（N ≥ 2）、N 支筷子，每人先拿左邊再拿右邊，另有初值 N − 1 的號誌 room，上桌前 wait(room)、吃完放下兩支筷子後 signal(room)。<br>(1) 證明這個解法不會死結。<br>(2) 說明為什麼 room 初值改成 N 就可能死結。",
+      "answer": "(1) 反證：死結時每個卡住的 Pi 都拿著左邊等右邊，而右邊在 P(i+1) 手上、P(i+1) 也卡住，推一圈需要 N 人都在桌上，與最多 N − 1 人矛盾；(2) N 人可以同時拿起左邊，形成 circular wait",
+      "explanation": "<p><b>(1)</b> 反證。假設發生死結，看所有卡住的人：</p><ol><li>如果有人卡在 wait(room)，表示桌上已經坐滿 N − 1 人；只要桌上有人吃完就會 signal(room) 叫醒它，所以死結時<b>桌上的人也全都卡住</b>，而且都卡在筷子上。</li><li>桌上卡住的人手上最多 1 支筷子（拿到 2 支就去吃，吃完會放下）。卡住的 Pi 不可能在等左邊 c[i]：c[i] 被拿走時持有者是 P(i−1)，而 P(i−1) 只有在已經拿著自己左邊時才會拿右邊 c[i]，那它就有兩支在吃，不算卡住，吃完會放下 c[i]。</li><li>所以每個卡住的 Pi 都是<b>拿著左邊 c[i]、在等右邊 c[i+1]</b>，而 c[i+1] 被拿著，持有者只能是把它當左邊拿的 P(i+1)，P(i+1) 也在桌上、也卡住。</li><li>從任何一位卡住的人往右推，P(i+1)、P(i+2)……都在桌上，繞一圈得到 N 個人都在桌上，和「最多 N − 1 人上桌」矛盾。</li></ol><p>也就是說，等待環必須經過圓桌上的所有 N 個人，room 只放 N − 1 人進來，環就合不起來（破壞 circular wait）。</p><p><b>(2)</b> room = N 時 N 人都能上桌，同時拿起左邊後每人都等右邊，環上 N 人齊全，四個死結條件都成立。（用程式窮舉 N = 3～7 的所有交錯驗證兩種情況。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-11",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "5 位哲學家 P0～P4，Pi 的左邊筷子是 c[i]、右邊是 c[(i+1) % 5]。規則改成：奇數號先拿左邊再拿右邊，偶數號先拿右邊再拿左邊。<br>(1) 寫出每位哲學家第一支、第二支筷子各是哪一支。<br>(2) 證明不會死結。<br>(3) 5 人同時餓了，各自先拿第一支筷子，結果 P0 搶到 c1、P2 搶到 c3、P4 拿到 c0；接著每人再試第二支。哪些人被 block？哪些人能吃？",
+      "answer": "(1) P0：c1、c0；P1：c1、c2；P2：c3、c2；P3：c3、c4；P4：c0、c4；(2) c2 和 c4 只會被當成第二支拿，沒有人會先拿它們；卡死需要每人都拿著第一支等第二支，但 c2 此時一定空著，P1 或 P2 拿得到，矛盾；(3) P1（等 c1）、P3（等 c3）、P0（拿著 c1 等 c0）被 block；P2（c3、c2）與 P4（c0、c4）能吃",
+      "explanation": "<p>(1) 偶數號 P0、P2、P4 先右後左，奇數號 P1、P3 先左後右：P0：c1 → c0；P1：c1 → c2；P2：c3 → c2；P3：c3 → c4；P4：c0 → c4。</p><p>(2) 看誰把哪支筷子當「第一支」：c1（P0、P1）、c3（P2、P3）、c0（P4）。c2 和 c4 <b>沒有人會先拿</b>。死結時每個卡住的人都拿著第一支在等第二支（或連第一支都在等）。若所有人都卡住，c2 沒人拿著（沒人會在拿第二支之前先拿它），而 P1、P2 的第二支就是 c2，它們一旦拿到第一支就能拿到 c2 去吃，矛盾。這就是 resource ordering 的想法：等待方向不一致，環接不起來。</p><p>(3) 同時拿第一支：P0 與 P1 搶 c1，P2 與 P3 搶 c3，P4 拿 c0。P0、P2 搶到，所以 P1 等 c1、P3 等 c3 被 block；P0 的第二支 c0 在 P4 手上，也 block；P2 拿第二支 c2（空著）可以吃；P4 拿第二支 c4（空著）可以吃。所以這種搶法下 P2、P4 先吃，P2 吃完放下 c3、c2 後 P3 拿到 c3 再等 c4……系統持續前進。（可以在本頁動畫的「奇偶不同順序」情境驗證，也用程式窮舉所有交錯確認不會死結。）</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-12",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "original"
+      },
+      "question": "修改第一類 readers–writers 解法，加上「同時最多 k 個 reader 在讀」的限制（writer 的規則不變）。寫出 reader 的程式，說明新增號誌的初值，並說明 wait 的位置為什麼要這樣放。",
+      "answer": "新增計數號誌 slots = k。reader：wait(slots); wait(mutex); read_count++; if (read_count == 1) wait(rw_mutex); signal(mutex); 讀; wait(mutex); read_count--; if (read_count == 0) signal(rw_mutex); signal(mutex); signal(slots);",
+      "explanation": "<pre>semaphore slots = k;   /* 還剩幾個讀的名額 */\n\nreader:\n  wait(slots);           /* 先拿名額，拿不到就睡 */\n  wait(mutex);\n  read_count++;\n  if (read_count == 1) wait(rw_mutex);\n  signal(mutex);\n  /* 讀資料 */\n  wait(mutex);\n  read_count--;\n  if (read_count == 0) signal(rw_mutex);\n  signal(mutex);\n  signal(slots);         /* 還名額 */</pre><p>slots 是計數用法，初值 = 允許同時通過的人數 k。wait(slots) 要放在 <b>wait(mutex) 之前</b>：如果先拿 mutex 再等 slots，名額用完時這個 reader 會拿著 mutex 睡覺，正在讀的 reader 讀完要改 read_count 時拿不到 mutex，無法離開、也就無法 signal(slots)，死結。這和生產者消費者「先等資源再拿鎖」是同一個原則。</p><p>signal(slots) 放在最後或讀完之後都可以，因為 signal 不會讓人等。writer 不受 slots 影響，仍然只用 rw_mutex；第一類 writer 可能飢餓的性質也沒有改變。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-13",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "5 位哲學家的 monitor 解法：每人有 state（THINKING、HUNGRY、EATING）與 condition self[i]。pickup(i) 設 HUNGRY 後呼叫 test(i)，若沒變成 EATING 就 self[i].wait()；putdown(i) 設 THINKING 後呼叫 test((i+4)%5) 與 test((i+1)%5)；test(i) 在 i 是 HUNGRY 且左右鄰居都不是 EATING 時，把 i 設成 EATING 並 self[i].signal()。<br>(1) 為什麼 putdown 要幫左右鄰居 test？<br>(2) 證明相鄰兩人不會同時在吃。<br>(3) 這個解法會不會死結？會不會飢餓？舉例說明。",
+      "answer": "(1) 自己放下後鄰居可能可以吃了，而鄰居正睡在 self 上，要有人幫它檢查並叫醒；(2) 只有 test 會設 EATING，設之前檢查左右都不是 EATING，且 monitor 一次只有一人在執行；(3) 不會死結，但可能飢餓：P1、P3 交替吃時 P2 永遠吃不到",
+      "explanation": "<p>(1) 餓了卻吃不到的人睡在自己的 self[i] 上，它沒辦法自己醒來重新檢查。能讓它可以吃的事件只有「鄰居放下筷子」，所以由放下的人在 putdown 裡幫左鄰、右鄰各 test 一次；鄰居若是 HUNGRY 且它的另一邊也沒在吃，就被設成 EATING 並叫醒。</p><p>(2) state 變成 EATING 只發生在 test 裡，而設定前剛檢查過左右鄰居都不是 EATING。monitor 保證同時只有一個人在執行 monitor 內的程式，檢查和設定之間不會有別人插進來改 state，所以不會出現相鄰兩人都是 EATING。</p><p>(3) <b>不會死結</b>：沒有人會「拿著一支筷子等另一支」，要嘛兩支一起拿，要嘛一支都不拿（破壞 hold and wait）；而且只要有人在吃，它吃完一定會 putdown 並幫鄰居 test。<b>可能飢餓</b>：P2 的鄰居是 P1、P3。P1 在吃時 P3 也開始吃；P1 吃完放下、test(P2) 時 P3 還在吃，P2 不能吃；接著 P1 又餓了、又能吃（它的鄰居 P0、P2 都沒在吃）；P3 吃完時 P1 又在吃……P1、P3 交替接力，P2 每次被檢查時總有一個鄰居是 EATING，永遠吃不到。</p>"
+    },
+    {
+      "id": "os-classic-sync-problems-14",
+      "topics": [
+        "classic-sync-problems"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "bounded buffer 問題中，若系統<b>只有一個 producer 和一個 consumer</b>，有人主張可以把 mutex 拿掉，只留 empty（初值 N）與 full（初值 0）。<br>(1) 這個主張對嗎？證明你的答案。<br>(2) 如果有兩個 producer，拿掉 mutex 會發生什麼事？舉一個具體的交錯。",
+      "answer": "(1) 對：in 只被 producer 修改、out 只被 consumer 修改，兩人同時存取同一格只可能在 buffer 全空或全滿時，而此時 full = 0 或 empty = 0 會讓其中一人等待；(2) 兩個 producer 都通過 wait(empty)，讀到同一個 in，寫進同一格，一個 item 被蓋掉、另一格沒有資料",
+      "explanation": "<p><b>(1)</b> 正確。共享的東西只有 buffer 的格子、in、out。</p><ul><li>in 只有 producer 讀寫，out 只有 consumer 讀寫，各自只有一個人用，不需要保護。</li><li>producer 寫 buffer[in]、consumer 讀 buffer[out]，兩人碰到<b>同一格</b>只有 in == out 的時候，而 in == out 只發生在 buffer 全空或全滿。全空時已經放好的資料數為 0，full = 0，consumer 會被 wait(full) 擋住；全滿時 empty = 0，producer 會被 wait(empty) 擋住。所以兩人不會同時存取同一格。</li><li>producer 要先寫好 buffer[in]，才 signal(full)；consumer 要 wait(full) 通過才讀，所以 consumer 讀到的一定是寫好的資料。</li></ul><p><b>(2)</b> 兩個 producer P1、P2 時，in 變成兩人共用：buffer 有空格（empty ≥ 2），P1、P2 都通過 wait(empty)，P1 讀到 in = 0、P2 也讀到 in = 0（P1 還沒做 in = in + 1），兩人都寫 buffer[0]，後寫的蓋掉先寫的；接著 in 可能被加兩次變成 2，buffer[1] 沒有資料卻被 full 算成一格，consumer 會讀到垃圾。這就是 race condition，所以多個 producer（或多個 consumer）時一定要 mutex。</p>"
     }
   ]
 }

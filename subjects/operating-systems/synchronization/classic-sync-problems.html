@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classic Synchronization Problems 經典同步問題 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="bounded buffer、讀者寫者兩類、哲學家用餐的號誌解法，錯誤版本的死結與飢餓分析。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ed759297">
+  <script src="../../../assets/js/theme.js?v=ed759297"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="synchronization" data-chno="4" data-topic="operating-systems/synchronization/classic-sync-problems" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch4 Process Synchronization 行程同步 › Classic Synchronization Problems 經典同步問題</nav>
+      <div class="topic-head">
+        <h1>Classic Synchronization Problems 經典同步問題<small>生產者消費者、讀者寫者、哲學家用餐：用號誌組出完整解法，並看出錯誤版本哪裡會死結或飢餓</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Process Synchronization</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">bounded buffer</span>
+          <span class="chip">readers-writers</span>
+          <span class="chip">dining philosophers</span>
+          <span class="chip">semaphore</span>
+          <span class="chip">starvation</span>
+        </div>
+      </div>
+
+      <section id="why-classic">
+        <h2>為什麼要學經典問題</h2>
+        <div class="panel prose">
+          <p>前兩個主題已經有了工具：<a href="critical-section.html">The Critical-Section Problem 臨界區問題</a> 講了同步要滿足的三個條件和硬體指令，<a href="semaphores.html">Mutex Locks and Semaphores 互斥鎖與號誌</a> 講了號誌的定義、wait／signal 的實作，以及互斥、排序、計數三種用法（<a href="semaphores.html#usage">三種用法</a>）。這一頁不重講工具，而是看工具<b>組合起來</b>怎麼解真正的問題。</p>
+          <p>作業系統的教材和考題反覆出現三個 <span class="term">Classic Synchronization Problem<small>（經典同步問題）</small></span>，它們各自代表一種現實裡很常見的同步模式。新設計的同步方法，通常也拿這三題來測試：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>代表的模式</th><th>真實例子</th><th>主要難點</th></tr></thead>
+              <tbody>
+                <tr><td>Bounded Buffer 有限緩衝區</td><td>一邊生產、一邊消費，中間有容量上限</td><td>pipe、印表機佇列、網路封包緩衝</td><td>同時要「計數」又要「互斥」，wait 的順序錯了會死結</td></tr>
+                <tr><td>Readers–Writers 讀者寫者</td><td>同一份資料，讀可以一起、寫要獨佔</td><td>資料庫、檔案的 shared／exclusive lock、設定檔快取</td><td>讓讀者並行，又不能讓某一方永遠等不到（starvation）</td></tr>
+                <tr><td>Dining Philosophers 哲學家用餐</td><td>每個人要同時拿到好幾份資源</td><td>一筆交易要鎖兩個帳戶、一個工作要兩台裝置</td><td>大家各拿一份互等，形成 circular wait 死結</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>判斷一個解法對不對：要檢查的三件事</h3>
+          <p>每看到一個解法，都用同一張清單檢查（和臨界區問題的三個條件一樣，只是換成問題本身的語言）：</p>
+          <ol>
+            <li><b>安全性（mutual exclusion）</b>：不該同時發生的事不會同時發生。例如兩個 producer 不會寫進同一格、writer 寫的時候沒有 reader、相鄰兩位哲學家不會同時吃。</li>
+            <li><b>不會卡死（progress，沒有 deadlock）</b>：只要有人想做事、而且條件允許，就一定有人能往前走；不會出現所有人都在等彼此的情況。</li>
+            <li><b>不會有人永遠輪不到（bounded waiting，沒有 starvation）</b>：每個想做事的人，等待的次數都有上限。系統整體還在動、卻有某個人一直被插隊，就是 <span class="term">Starvation<small>（飢餓）</small></span>。</li>
+          </ol>
+          <p>第 2 點和第 3 點最容易混淆：死結是<b>所有相關的人一起停住</b>；飢餓是<b>別人都在動，只有某個人一直等</b>。沒有飢餓（每個人都會等到）一定沒有死結，反過來不成立：本頁的第一類讀者寫者解法、monitor 版哲學家解法都不會死結，卻都可能讓某人飢餓。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 本頁的程式碼用 POSIX 的 <code>sem_wait</code>、<code>sem_post</code>，就是 wait（P）和 signal（V）；考題通常寫 wait／signal，意思完全一樣。號誌的值、queue 怎麼變化，請對照 <a href="semaphores.html#implementation">block 版的實作</a>。</div>
+        </div>
+      </section>
+
+      <section id="bounded-buffer">
+        <h2>Bounded Buffer：生產者消費者</h2>
+        <div class="panel prose">
+          <p><span class="term">Producer–Consumer Problem<small>（生產者消費者問題）</small></span>：producer 不斷產生資料放進 buffer，consumer 不斷從 buffer 拿出來用。buffer 只有 N 格，所以叫 <span class="term">Bounded Buffer<small>（有限緩衝區）</small></span>。用共享記憶體實作 buffer、用 count 計數會出現 race condition 的過程，在 <a href="../processes/ipc.html#producer-consumer">IPC 的生產者消費者</a> 和 <a href="../processes/ipc.html#count-race">用 count 放滿 N 格與 Race Condition</a> 已經看過；這裡用號誌把它寫對。</p>
+          <h3>要解決的三件事</h3>
+          <ul>
+            <li>buffer <b>滿了</b>，producer 要等（不能覆蓋還沒被拿走的資料）。</li>
+            <li>buffer <b>空了</b>，consumer 要等（沒有東西可拿）。</li>
+            <li>改 buffer、in、out 的時候，<b>一次只能一個人</b>（兩個 producer 同時寫 buffer[in]，會寫到同一格、一筆資料就不見了）。</li>
+          </ul>
+          <p>前兩件是「計數」：剩幾個空格、有幾格放了東西；第三件是「互斥」。所以用三個號誌：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>號誌</th><th>初值</th><th>值的意思</th><th>誰 wait</th><th>誰 signal</th></tr></thead>
+              <tbody>
+                <tr><td><code>empty</code></td><td>N</td><td>空格數</td><td>producer（要一個空格）</td><td>consumer（拿走後多一個空格）</td></tr>
+                <tr><td><code>full</code></td><td>0</td><td>有東西的格數</td><td>consumer（要一格資料）</td><td>producer（放好後多一格資料）</td></tr>
+                <tr><td><code>mutex</code></td><td>1</td><td>1 = 沒有人在改 buffer</td><td>兩邊都要</td><td>兩邊都要</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>empty 和 full 是一對「鏡像」：producer 用掉一個 empty、生出一個 full，consumer 剛好相反。沒有人在操作的時候，<b>empty + full = N</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="csp-bb-buffer"></div>
+            <figcaption><b>圖 1</b>：N = 4 的環狀 buffer，[1]、[2] 有資料（綠）。out 指向下一個要拿的格子、in 指向下一個要放的格子；empty = 2、full = 2，加起來剛好是 4。</figcaption>
+          </figure>
+          <p>程式的骨架很對稱：<b>先等資源（empty 或 full），再拿鎖（mutex）</b>；放完、拿完先放鎖，再通知對方。</p>
+          <details class="code-fold">
+            <summary>看程式碼：producer() / consumer()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="producer"><div class="code-head">共享變數與 producer()</div><pre class="code">#define N 4                      /* buffer 有 N 格 */
+#define ITEMS 1000               /* 每個 producer 生產的數量 */
+
+int buffer[N];
+int in = 0, out = 0;             /* 下一個放入／取出的位置 */
+sem_t empty;                     /* 空格數，初值 N */
+sem_t full;                      /* 有東西的格數，初值 0 */
+sem_t mutex;                     /* 保護 buffer、in、out，初值 1 */
+
+void *producer(void *arg) {
+  int id = *(int *)arg;
+  for (int k = 0; k &lt; ITEMS; k++) {
+    int item = produce_item(id, k);  /* 生產 item */
+    sem_wait(&amp;empty);                /* 等空格：沒有空格就睡 */
+    sem_wait(&amp;mutex);                /* 拿鎖 */
+    buffer[in] = item;               /* 放進 buffer */
+    in = (in + 1) % N;
+    sem_post(&amp;mutex);                /* 放鎖 */
+    sem_post(&amp;full);                 /* 多一格有東西 */
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="consumer"><div class="code-head">consumer()：先等 full，再拿 mutex</div><pre class="code">void *consumer(void *arg) {
+  int count = *(int *)arg;
+  for (int k = 0; k &lt; count; k++) {
+    sem_wait(&amp;full);                 /* 等有東西：buffer 空就睡 */
+    sem_wait(&amp;mutex);                /* 拿鎖 */
+    int item = buffer[out];          /* 從 buffer 取出 */
+    out = (out + 1) % N;
+    sem_post(&amp;mutex);                /* 放鎖 */
+    sem_post(&amp;empty);                /* 多一個空格 */
+    pthread_mutex_lock(&amp;sum_lock);
+    consume_item(item);              /* 消費 item */
+    pthread_mutex_unlock(&amp;sum_lock);
+  }
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <p>consumer 消費 item 時已經放開 mutex：消費和 buffer 無關，拿著鎖做只會讓別人白等（這裡的 sum_lock 只是測試程式用來累加總和的鎖）。完整程式用 2 個 producer、2 個 consumer、N = 4 各跑 1000 筆，消費到的總和和生產的一致，結束時 empty = 4、full = 0。</p>
+          <h3>例子：N = 2，consumer 先到</h3>
+          <p>一開始 empty = 2、full = 0、mutex = 1。下表是一種交錯，可以在下方動畫的「consumer 先來」情境逐步看到：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>事件</th><th>empty</th><th>full</th><th>mutex</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>初始</td><td>2</td><td>0</td><td>1</td><td>buffer 空的</td></tr>
+                <tr><td>C1 wait(full)</td><td>2</td><td>−1</td><td>1</td><td>沒東西，C1 排進 full 的 queue 睡覺</td></tr>
+                <tr><td>P1 wait(empty)</td><td>1</td><td>−1</td><td>1</td><td>還有空格</td></tr>
+                <tr><td>P1 wait(mutex)、放入、signal(mutex)</td><td>1</td><td>−1</td><td>1</td><td>mutex 0 → 1，中間沒人搶</td></tr>
+                <tr><td>P1 signal(full)</td><td>1</td><td>0</td><td>1</td><td>加完 ≤ 0，叫醒 C1；C1 的 wait(full) 完成</td></tr>
+                <tr><td>C1 wait(mutex)、取出、signal(mutex)</td><td>1</td><td>0</td><td>1</td><td>拿走唯一的 item</td></tr>
+                <tr><td>C1 signal(empty)</td><td>2</td><td>0</td><td>1</td><td>又回到 2 個空格</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 full 曾經是 −1：block 版號誌的負值表示「有 1 個 consumer 在等」，不是錯誤。</p>
+          <h3>只有一個 producer、一個 consumer 時</h3>
+          <p>如果確定只有一個 producer 和一個 consumer，<b>mutex 其實可以拿掉</b>：in 只有 producer 會動、out 只有 consumer 會動；兩人要碰同一格，只會發生在 buffer 全空（此時 full = 0，consumer 在等）或全滿（empty = 0，producer 在等）的時候，所以兩人不會同時存取同一格。有兩個以上的 producer 時就不行了：兩個 producer 都通過 wait(empty) 後，會同時讀到同一個 in、寫進同一格。</p>
+        </div>
+      </section>
+
+      <section id="bb-mistakes">
+        <h2>錯誤版本：wait 的順序顛倒</h2>
+        <div class="panel prose">
+          <p>考題最愛把生產者消費者的程式挖空，或是把兩行 wait 對調，問「會發生什麼事」。關鍵只有一句：<b>不要拿著鎖去睡覺</b>。</p>
+          <h3>consumer 先 wait(mutex) 再 wait(full)</h3>
+          <p>buffer 空的時候，consumer 拿到 mutex（1 → 0），接著 wait(full)：full 從 0 減成 −1，consumer 睡著了，<b>手上還拿著 mutex</b>。之後 producer 生產好一個 item，wait(empty) 通過、wait(mutex) 卻拿不到（0 → −1），也睡著了。能叫醒 consumer 的只有 producer 的 signal(full)，但 producer 永遠拿不到 mutex，走不到那一行：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="csp-bb-deadlock"></div>
+            <figcaption><b>圖 2</b>：consumer 先拿鎖的死結。C1 拿著 mutex 睡在 full 上；P1 睡在 mutex 上。能 signal(full) 的人在等 C1 放鎖，C1 在等 P1 放資料，形成循環等待。</figcaption>
+          </figure>
+          <p>對稱地，producer 先 wait(mutex) 再 wait(empty)，會在 <b>buffer 滿</b> 的時候死結：producer 拿著 mutex 睡在 empty 上，consumer 拿不到 mutex，取不出東西來空出格子。</p>
+          <details class="code-fold">
+            <summary>看程式碼：兩種錯誤版本（不要用）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="consumer 先拿鎖"><div class="code-head">consumer_wrong()：buffer 空時死結</div><pre class="code">void *consumer_wrong(void *arg) {
+  int count = *(int *)arg;
+  for (int k = 0; k &lt; count; k++) {
+    sem_wait(&amp;mutex);                /* 錯：先拿鎖 */
+    sem_wait(&amp;full);                 /* 拿著鎖去睡 */
+    int item = buffer[out];          /* 從 buffer 取出 */
+    out = (out + 1) % N;
+    sem_post(&amp;mutex);                /* 放鎖 */
+    sem_post(&amp;empty);                /* 多一個空格 */
+    consume_item(item);              /* 消費 item */
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="producer 先拿鎖"><div class="code-head">producer_wrong()：buffer 滿時死結</div><pre class="code">void *producer_wrong(void *arg) {
+  int id = *(int *)arg;
+  for (int k = 0; k &lt; ITEMS; k++) {
+    int item = produce_item(id, k);  /* 生產 item */
+    sem_wait(&amp;mutex);                /* 錯：先拿鎖 */
+    sem_wait(&amp;empty);                /* 拿著鎖去睡 */
+    buffer[in] = item;               /* 放進 buffer */
+    in = (in + 1) % N;
+    sem_post(&amp;mutex);                /* 放鎖 */
+    sem_post(&amp;full);                 /* 多一格有東西 */
+  }
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <h3>不是每次都會出事</h3>
+          <p>錯誤版本不是一跑就卡住。consumer 先拿鎖時，如果 buffer 裡剛好有東西，wait(full) 直接通過，這一輪完全正常；只有「consumer 拿到鎖的那一刻 buffer 是空的」才會死結。所以這種 bug 測試時常常抓不到，上線後偶爾卡死，考題也會考「哪種情況下才會發生」。</p>
+          <h3>其他常見的改法</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>改法</th><th>結果</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>wait(empty)、wait(mutex) 對調</td><td>buffer 滿時死結</td><td>拿著 mutex 睡在 empty 上</td></tr>
+                <tr><td>wait(full)、wait(mutex) 對調</td><td>buffer 空時死結</td><td>拿著 mutex 睡在 full 上</td></tr>
+                <tr><td>signal(mutex)、signal(full) 對調</td><td>仍然正確</td><td>signal 不會讓人等，只是讓被叫醒的 consumer 多等一下鎖</td></tr>
+                <tr><td>拿掉 mutex（多個 producer）</td><td>資料遺失</td><td>兩個 producer 寫進同一格，in 只前進一次或兩次但內容被蓋掉</td></tr>
+                <tr><td>empty 初值寫成 0</td><td>producer 一開始就睡，consumer 也在等 full</td><td>沒有任何人能先 signal，全部永久阻塞</td></tr>
+                <tr><td>empty、full 初值對調（empty = 0、full = N）</td><td>consumer 會去拿「不存在」的資料</td><td>full 說有 N 格資料，其實 buffer 是空的</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：三個問題的號誌模擬</h2>
+        <div class="panel prose">
+          <p>下方動畫可以選三個問題的不同版本，自己決定排程：排程欄寫一串 process 名稱（例如 <code>C1 P1 P1</code>，最多 40 步），每個名稱代表「讓它執行一條敘述」；也可以按「P1 走一步」這類按鈕一步一步加。每個 process 都是 do … while (TRUE) 的迴圈，做完最後一行會回到開頭。</p>
+          <ul>
+            <li>每個 process 一欄：藍框是下一條要執行的敘述，紫色是剛執行的，綠色表示正在臨界區裡（讀、寫、吃）；block 在 wait 上的那一行變成橘色，死結時變紅。欄位上方寫出它目前的狀態與已經等了幾步。</li>
+            <li>下方是號誌的值和 waiting queue；生產者消費者畫出 buffer 和 in、out，讀者寫者畫出 read_count 和「誰在用共享資料」，哲學家畫出餐桌：實線箭頭是誰拿著哪支筷子，虛線是誰在等哪支。</li>
+            <li>敘述框裡的 <code>rc==1?wait(rw_mutex)</code> 是「if (read_count == 1) wait(rw_mutex)」的縮寫，rc、wc 分別代表 read_count、write_count；條件不成立時這一步什麼都不做。</li>
+            <li><b>版本</b>：同一個排程可以換版本重播，比較正確版和錯誤版差在哪一步。</li>
+            <li><b>找死結</b>：窮舉所有可能的交錯，找出最短的死結排程；正確版會告訴你窮舉了幾個狀態都不會死結。</li>
+            <li>情境裡有兩個「飢餓」的例子：不會死結，但某個 writer 或 reader 等了很多步還輪不到。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="sync-sim"></div>
+      </section>
+
+      <section id="readers-writers">
+        <h2>Readers–Writers 第一類：讀者優先</h2>
+        <div class="panel prose">
+          <p><span class="term">Readers–Writers Problem<small>（讀者寫者問題）</small></span>：一份共享資料，有些 process 只讀（reader）、有些會改（writer）。兩個 reader 同時讀不會出事，所以不需要像 mutex 那樣一次只放一人；但 writer 寫的時候必須<b>獨佔</b>：不能有其他 writer，也不能有 reader（會讀到改到一半的資料）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>已經在裡面的</th><th>新來 reader</th><th>新來 writer</th></tr></thead>
+              <tbody>
+                <tr><td>沒有人</td><td>可以進</td><td>可以進</td></tr>
+                <tr><td>一個或多個 reader</td><td>可以進</td><td>要等</td></tr>
+                <tr><td>一個 writer</td><td>要等</td><td>要等</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>直接給整份資料一個 mutex 也是對的，只是 reader 之間也被迫排隊，浪費了「讀可以並行」的好處。問題的變化在於<b>有人在等的時候誰優先</b>：</p>
+          <ul>
+            <li><b>第一類（first readers–writers，讀者優先）</b>：除非 writer 已經拿到權限，否則 reader 不用等。只要還有 reader 在讀，新來的 reader 可以直接進去，即使已經有 writer 在等。</li>
+            <li><b>第二類（second readers–writers，寫者優先）</b>：writer 一旦在等，新來的 reader 就不能再插隊，要等 writer 先寫完。</li>
+          </ul>
+          <h3>第一類的解法：read_count 與兩個號誌</h3>
+          <ul>
+            <li><code>rw_mutex</code>（初值 1）：writer 和「reader 群」共用的鎖。writer 每次寫都要拿；reader 不是每個人都拿，而是<b>第一個進來的 reader 代表大家拿，最後一個離開的 reader 代表大家放</b>。</li>
+            <li><code>read_count</code>（整數，初值 0）：目前正在讀的 reader 數，用來判斷自己是不是第一個或最後一個。</li>
+            <li><code>mutex</code>（初值 1）：保護 read_count 的更新。只在改 read_count 那幾行拿著，讀資料時已經放開。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：reader() / writer()（第一類）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="reader"><div class="code-head">共享變數與 reader()</div><pre class="code">sem_t rw_mutex;                  /* reader 群和 writer 共用，初值 1 */
+int read_count = 0;              /* 正在讀的 reader 數 */
+
+void *reader(void *arg) {
+  (void)arg;
+  for (int k = 0; k &lt; ROUNDS; k++) {
+    sem_wait(&amp;mutex);                /* 保護 read_count */
+    read_count++;
+    if (read_count == 1)             /* 第一個 reader */
+      sem_wait(&amp;rw_mutex);           /* 代表所有 reader 把 writer 擋在外面 */
+    sem_post(&amp;mutex);
+    read_data();                     /* 讀資料：可以好幾個 reader 一起讀 */
+    sem_wait(&amp;mutex);
+    read_count--;
+    if (read_count == 0)             /* 最後一個離開的 reader */
+      sem_post(&amp;rw_mutex);           /* 放 writer 進來 */
+    sem_post(&amp;mutex);
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="writer"><div class="code-head">writer()</div><pre class="code">void *writer(void *arg) {
+  (void)arg;
+  for (int k = 0; k &lt; ROUNDS; k++) {
+    sem_wait(&amp;rw_mutex);             /* 一次只能一個 writer，而且不能有 reader */
+    write_data();                    /* 寫資料 */
+    sem_post(&amp;rw_mutex);
+  }
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <p>（mutex 和生產者消費者共用同一個號誌變數，測試時會重新初始化成 1；read_data、write_data 是測試用的函式，會檢查讀寫時有沒有違反互斥。）</p>
+          <h3>為什麼這樣是對的</h3>
+          <ul>
+            <li><b>writer 和 reader 互斥</b>：reader 群在讀時，rw_mutex 被第一個 reader 拿著，writer 的 wait(rw_mutex) 會睡；writer 在寫時，第一個來的 reader 會睡在 rw_mutex 上，而它還拿著 mutex，<b>後面來的 reader 都睡在 mutex 上</b>。所以 writer 寫的時候，rw_mutex 的 queue 裡最多 1 個 reader，其他 reader 都在 mutex 的 queue。</li>
+            <li><b>多個 reader 可以一起讀</b>：第二個 reader 看到 read_count 變成 2，不等 rw_mutex 就進去了。</li>
+            <li><b>read_count 不會算錯</b>：它的每次更新都在 mutex 裡，加減不會被插隊；「判斷是不是第一個」也在同一段 mutex 裡，不會有兩個 reader 都以為自己是第一個。</li>
+          </ul>
+          <h3>例子：reader 讀到一半，writer 來了</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>事件</th><th>read_count</th><th>rw_mutex</th><th>在讀／寫的人</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>R1 進來</td><td>1</td><td>0</td><td>R1</td><td>第一個 reader，代表大家拿 rw_mutex</td></tr>
+                <tr><td>W1 wait(rw_mutex)</td><td>1</td><td>−1</td><td>R1</td><td>W1 睡在 rw_mutex 的 queue</td></tr>
+                <tr><td>R2 進來</td><td>2</td><td>−1</td><td>R1、R2</td><td>不是第一個，不用等，<b>插隊在 W1 前面</b></td></tr>
+                <tr><td>R1 離開</td><td>1</td><td>−1</td><td>R2</td><td>還有人在讀，不放 rw_mutex</td></tr>
+                <tr><td>R2 離開</td><td>0</td><td>0</td><td>W1</td><td>最後一個 reader 放 rw_mutex，叫醒 W1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>代價：writer 可能飢餓</h3>
+          <p>上面的 R2 能插隊，是第一類的設計目標，也是它的缺點：如果 reader 一個接一個來，讀的時間互相重疊，read_count 永遠不會回到 0，rw_mutex 一直在 reader 群手上，writer 就永遠等不到。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="csp-rw-starve"></div>
+            <figcaption><b>圖 3</b>：第一類讀者寫者的 writer starvation。R1、R2 輪流接力讀（綠），任何時刻都至少有一個 reader 在讀，read_count 沒有回到 0；W1（橘）一直睡在 rw_mutex 上，系統沒有死結，但 W1 輪不到。</figcaption>
+          </figure>
+          <p>這也是很多考題說「第一類 readers–writers 可能讓 writer starvation」的原因；動畫的「第一類：writer 飢餓」情境可以看到 W1 等了 30 幾步。同樣的結構也出現在用原子指令做的讀寫 spinlock：沒有 writer 時 reader 一直能成功，reader 不斷進來時 writer 就一直失敗，證明方法見 <a href="critical-section.html#proofs">用不變式證明同步程式</a>。</p>
+        </div>
+      </section>
+
+      <section id="readers-writers-2">
+        <h2>第二類：寫者優先與公平版本</h2>
+        <div class="panel prose">
+          <p>第二類要求「writer 在等時，新來的 reader 不能插隊」。做法是在 reader 的入口多一道門 <code>read_try</code>：每個 reader 進來前都要經過這道門；<b>第一個想寫的 writer 把門關上</b>（wait(read_try)），最後一個 writer 寫完才打開。門關著的時候新 reader 只能在門外等，已經在讀的 reader 讀完離開後，read_count 會降到 0，writer 就拿到 rw_mutex。</p>
+          <ul>
+            <li><code>read_try</code>（初值 1）：reader 的入口；writer 群在等或在寫時被關上。reader 只在入口短暫拿一下，拿到馬上放，讓下一個 reader 也能過。</li>
+            <li><code>write_count</code>（初值 0）與 <code>w_mutex</code>（初值 1）：和 read_count、mutex 同樣的手法，算出「第一個／最後一個 writer」。</li>
+            <li><code>rw_mutex</code>：和第一類一樣，writer 之間互斥、writer 和 reader 群互斥。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：reader2() / writer2()（第二類）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="writer2"><div class="code-head">多出來的共享變數與 writer2()</div><pre class="code">sem_t w_mutex;                   /* 第二類：保護 write_count，初值 1 */
+sem_t read_try;                  /* 第二類：有 writer 在等就擋住新 reader，初值 1 */
+int write_count = 0;             /* 第二類：在等或在寫的 writer 數 */
+
+void *writer2(void *arg) {
+  (void)arg;
+  for (int k = 0; k &lt; ROUNDS; k++) {
+    sem_wait(&amp;w_mutex);
+    write_count++;
+    if (write_count == 1)            /* 第一個來的 writer */
+      sem_wait(&amp;read_try);           /* 關門：新 reader 進不來 */
+    sem_post(&amp;w_mutex);
+    sem_wait(&amp;rw_mutex);             /* 等已經在讀的 reader 讀完 */
+    write_data();                    /* 寫資料 */
+    sem_post(&amp;rw_mutex);
+    sem_wait(&amp;w_mutex);
+    write_count--;
+    if (write_count == 0)            /* 最後一個 writer */
+      sem_post(&amp;read_try);           /* 開門 */
+    sem_post(&amp;w_mutex);
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="reader2"><div class="code-head">reader2()：入口多一道 read_try</div><pre class="code">void *reader2(void *arg) {
+  (void)arg;
+  for (int k = 0; k &lt; ROUNDS; k++) {
+    sem_wait(&amp;read_try);             /* writer 在等時這裡會被擋住 */
+    sem_wait(&amp;mutex);
+    read_count++;
+    if (read_count == 1)
+      sem_wait(&amp;rw_mutex);
+    sem_post(&amp;mutex);
+    sem_post(&amp;read_try);
+    read_data();                     /* 讀資料 */
+    sem_wait(&amp;mutex);
+    read_count--;
+    if (read_count == 0)
+      sem_post(&amp;rw_mutex);
+    sem_post(&amp;mutex);
+  }
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <h3>例子：R1 在讀，W1 來了，接著 R2 來</h3>
+          <ol>
+            <li>R1 經過 read_try、拿到 rw_mutex，正在讀。</li>
+            <li>W1 是第一個 writer，wait(read_try) 把門關上（1 → 0），接著 wait(rw_mutex)：R1 還在讀，睡著。</li>
+            <li>R2 來了，wait(read_try)：0 → −1，<b>被擋在門外</b>。和第一類不同，R2 不能插隊。</li>
+            <li>R1 讀完，read_count 變 0，signal(rw_mutex) 叫醒 W1；W1 寫完後 write_count 變 0，signal(read_try) 開門叫醒 R2。</li>
+          </ol>
+          <p>代價對調了：writer 一個接一個來時，write_count 一直不為 0、門一直關著，<b>reader 可能飢餓</b>（動畫的「第二類：reader 飢餓」情境）。</p>
+          <h3>兩邊都不餓：公平版</h3>
+          <p>第一類餓 writer、第二類餓 reader，原因都是「某一類人可以插隊」。公平的做法是讓<b>所有人先排同一條隊</b>：多一個初值 1 的號誌 <code>queue</code>（FIFO），reader 和 writer 進來的第一件事都是 wait(queue)，拿到 rw_mutex 或完成 read_count 的登記之後就 signal(queue)。到達順序就是服務順序，reader 不能越過在等的 writer，writer 也不能越過先來的 reader；連續的 reader 仍然可以一起讀。這個版本依賴號誌的 queue 是 FIFO（<a href="semaphores.html#implementation">queue 的順序</a>）。</p>
+          <h3>三種版本比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>版本</th><th>writer 在等時新 reader</th><th>可能飢餓的人</th><th>號誌</th></tr></thead>
+              <tbody>
+                <tr><td>第一類（讀者優先）</td><td>可以插隊</td><td>writer</td><td>rw_mutex、mutex</td></tr>
+                <tr><td>第二類（寫者優先）</td><td>被 read_try 擋住</td><td>reader</td><td>再加 read_try、w_mutex</td></tr>
+                <tr><td>公平版</td><td>照到達順序排隊</td><td>沒有（FIFO 號誌）</td><td>再加一個共用的 queue</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>實際系統：reader-writer lock</h3>
+          <p>OS 和函式庫直接提供 <span class="term">Reader–Writer Lock<small>（讀寫鎖）</small></span>，例如 <code>pthread_rwlock_rdlock</code>、<code>pthread_rwlock_wrlock</code>，Linux kernel 也有 rwlock 與 RCU。它適合<b>讀遠多於寫</b>的資料：讀的並行度提高，換來比 mutex 更多的管理成本；讀寫各半時不一定比較快。檔案的 shared lock（多個 reader）和 exclusive lock（一個 writer）就是同樣的觀念，見 <a href="../file-systems/file-system-interface.html#file-locking">檔案鎖定</a>。</p>
+        </div>
+      </section>
+
+      <section id="dining-philosophers">
+        <h2>Dining Philosophers：為什麼會死結</h2>
+        <div class="panel prose">
+          <p><span class="term">Dining Philosophers Problem<small>（哲學家用餐問題）</small></span>：5 位哲學家圍著圓桌，每兩人之間放 1 支筷子，共 5 支。哲學家輪流思考和吃飯，吃飯時要<b>同時拿到左右兩支</b>筷子，吃完放下繼續思考。它代表「一個人要同時佔用好幾份資源」的情況。</p>
+          <p>本頁的編號：哲學家 Pi 的左邊是 c[i]、右邊是 c[(i + 1) % 5]，所以 P0 用 c0、c1，P4 用 c4、c0。每支筷子是一個初值 1 的號誌（當 mutex 用）。</p>
+          <h3>最直接的寫法：先拿左邊再拿右邊</h3>
+          <details class="code-fold">
+            <summary>看程式碼：philosopher_naive()（會死結，不要用）</summary>
+            <div class="code-block"><div class="code-head">philosopher_naive()：每個人都先拿左邊</div><pre class="code">sem_t chop[PHIL];                /* 每支筷子一個號誌，初值 1 */
+
+void *philosopher_naive(void *arg) {
+  int i = *(int *)arg;
+  int left = i, right = (i + 1) % PHIL;
+  for (int k = 0; k &lt; MEALS; k++) {
+    /* 思考 */
+    sem_wait(&amp;chop[left]);           /* 拿左邊 */
+    sem_wait(&amp;chop[right]);          /* 拿右邊 */
+    eat(i);                          /* 吃飯 */
+    sem_post(&amp;chop[left]);
+    sem_post(&amp;chop[right]);
+  }
+  return NULL;
+}</pre></div>
+          </details>
+          <p>它保證了安全性：一支筷子同時只在一個人手上，相鄰兩人不會同時吃。問題在於：如果 5 個人<b>同時</b>拿起左邊的筷子，5 支筷子都被拿走了，每個人都在等右邊那支，而右邊那支在右邊鄰居手上，鄰居也在等，永遠等不到：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="csp-dp-cycle"></div>
+            <figcaption><b>圖 4</b>：都先拿左邊的死結。每位哲學家拿著 c[i]（實線）、等 c[i+1]（虛線），P0 → c1 → P1 → c2 → … → P4 → c0 → P0 形成一個環，5 個號誌的值都是 −1。</figcaption>
+          </figure>
+          <p>用死結的四個必要條件來看（<a href="../deadlocks/deadlock-characterization.html#four-conditions">四個必要條件</a>）：筷子一次只能一人用（mutual exclusion）、拿著左邊等右邊（hold and wait）、不能搶別人手上的筷子（no preemption）、5 個人等待關係繞成一圈（circular wait）。四個條件同時成立，所以會死結；每一種解法都是在破壞其中一個條件。動畫的「都先拿左邊」情境用 15 步重現這個死結，按「找死結」也會找到同樣長度的排程：每人思考、拿左邊各 2 步共 10 步，再各試一次拿右邊共 5 步。</p>
+          <p>只是「把順序改成都先拿右邊」沒有用：還是每個人做同樣的事，同時拿起右邊一樣繞成一圈。</p>
+        </div>
+      </section>
+
+      <section id="dp-solutions">
+        <h2>哲學家問題的三種解法</h2>
+        <div class="panel prose">
+          <h3>解法一：最多 4 人同時上桌</h3>
+          <p>多一個初值 4 的計數號誌 <code>room</code>，上桌前 wait(room)、離桌後 signal(room)。5 支筷子分給最多 4 個人，依 <span class="term">Pigeonhole Principle<small>（鴿籠原理）</small></span>，至少有一個人能拿到兩支、吃完放下，所以不會所有人一起卡住。它破壞的是 circular wait：環要 5 個人才繞得起來。推廣到 N 位哲學家：room 的初值最多 N − 1；設成 N 就等於沒限制。</p>
+          <h3>解法二：奇數號、偶數號順序不同</h3>
+          <p>奇數號先拿左邊、偶數號先拿右邊。為什麼這樣就不會繞成一圈？看 P1（奇數）和 P2（偶數）：P1 先拿 c1、P2 先拿 c3，兩人的<b>第二支</b>都是 c2，沒有人會先拿 c2。卡死需要「每個人都拿著第一支、等第二支」，可是 c2 這時一定空著，P1 或 P2 一定拿得到。這和 <a href="../deadlocks/deadlock-characterization.html#resource-ordering">Resource Ordering</a> 是同一個想法：只要不是每個人都用同一個方向拿，環就合不起來。</p>
+          <h3>解法三：兩支一起拿（monitor）</h3>
+          <p>只有在左右兩支<b>都</b>拿得到時才一次拿起，拿不到就一支都不拿，破壞的是 hold and wait。要做到「檢查兩支都空著再拿」不被插隊，最自然的工具是 Monitors 監視器（籌備中）：一個 monitor 一次只讓一個人在裡面執行，搭配 condition variable 讓人等待。每位哲學家有一個狀態 THINKING、HUNGRY、EATING，和一個 condition <code>self[i]</code>：</p>
+          <ul>
+            <li><code>pickup(i)</code>：把自己設成 HUNGRY，呼叫 <code>test(i)</code>；如果沒有因此變成 EATING，就在 self[i] 上 wait。</li>
+            <li><code>test(i)</code>：如果 i 是 HUNGRY，而且左右鄰居<b>都不是 EATING</b>，就把 i 設成 EATING 並 signal(self[i])（它若在等就叫醒它）。</li>
+            <li><code>putdown(i)</code>：把自己設成 THINKING，然後幫左鄰 <code>test((i + 4) % 5)</code>、右鄰 <code>test((i + 1) % 5)</code> 檢查：自己放下筷子後，鄰居可能可以吃了。</li>
+          </ul>
+          <p>monitor 版的條件看的是「鄰居是不是 EATING」，不是筷子；pickup 裡等待的條件是 <b>state[i] != EATING</b>（還沒輪到就睡），寫成 != HUNGRY 就剛好相反：能吃的人去睡、不能吃的人直接吃。下面是用 pthread 的 mutex 加 condition variable 實作的版本，mutex 扮演 monitor 的「一次一人」，while 迴圈重新檢查條件是 pthread condition variable 的標準寫法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：三種解法（最多 4 人／奇偶不同／monitor）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="最多 4 人"><div class="code-head">philosopher_room()：room 初值 4</div><pre class="code">sem_t room;                      /* 最多 PHIL-1 人上桌，初值 4 */
+
+void *philosopher_room(void *arg) {
+  int i = *(int *)arg;
+  int left = i, right = (i + 1) % PHIL;
+  for (int k = 0; k &lt; MEALS; k++) {
+    /* 思考 */
+    sem_wait(&amp;room);                 /* 上桌：已經 4 人就等 */
+    sem_wait(&amp;chop[left]);           /* 拿左邊 */
+    sem_wait(&amp;chop[right]);          /* 拿右邊 */
+    eat(i);                          /* 吃飯 */
+    sem_post(&amp;chop[left]);
+    sem_post(&amp;chop[right]);
+    sem_post(&amp;room);                 /* 離桌 */
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="奇偶不同"><div class="code-head">philosopher_asym()：奇數先左、偶數先右</div><pre class="code">void *philosopher_asym(void *arg) {
+  int i = *(int *)arg;
+  int left = i, right = (i + 1) % PHIL;
+  int first = (i % 2 == 1) ? left : right;
+  int second = (i % 2 == 1) ? right : left;
+  for (int k = 0; k &lt; MEALS; k++) {
+    /* 思考 */
+    sem_wait(&amp;chop[first]);          /* 奇數號先拿左、偶數號先拿右 */
+    sem_wait(&amp;chop[second]);
+    eat(i);                          /* 吃飯 */
+    sem_post(&amp;chop[first]);
+    sem_post(&amp;chop[second]);
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="monitor"><div class="code-head">test() / pickup() / putdown()：兩支一起拿</div><pre class="code">enum { THINKING, HUNGRY, EATING } state[PHIL];
+pthread_mutex_t mon = PTHREAD_MUTEX_INITIALIZER;  /* monitor 的鎖：一次只有一人在 monitor 裡 */
+pthread_cond_t self[PHIL];                        /* 每位哲學家一個 condition */
+
+void test(int i) {
+  if (state[(i + PHIL - 1) % PHIL] != EATING &amp;&amp;   /* 左鄰沒在吃 */
+      state[i] == HUNGRY &amp;&amp;                       /* 自己餓了 */
+      state[(i + 1) % PHIL] != EATING) {          /* 右鄰沒在吃 */
+    state[i] = EATING;
+    pthread_cond_signal(&amp;self[i]);                /* 若 i 在等，叫醒它 */
+  }
+}
+
+void pickup(int i) {
+  pthread_mutex_lock(&amp;mon);
+  state[i] = HUNGRY;
+  test(i);                                        /* 自己試試看 */
+  while (state[i] != EATING)                      /* 還沒輪到就睡 */
+    pthread_cond_wait(&amp;self[i], &amp;mon);
+  pthread_mutex_unlock(&amp;mon);
+}
+
+void putdown(int i) {
+  pthread_mutex_lock(&amp;mon);
+  state[i] = THINKING;
+  test((i + PHIL - 1) % PHIL);                    /* 幫左鄰檢查 */
+  test((i + 1) % PHIL);                           /* 幫右鄰檢查 */
+  pthread_mutex_unlock(&amp;mon);
+}</pre></div>
+            </div>
+          </details>
+          <p>三種解法用 5 個 thread 各吃 200 輪實際跑過，每人都吃到了、沒有卡住；monitor 版同時在吃的人數從來沒有超過 2（5 人圓桌上最多 2 人不相鄰，⌊5/2⌋ = 2）。</p>
+          <h3>不會死結 ≠ 不會飢餓</h3>
+          <p>monitor 解法不會死結，卻可能讓某人餓死：P2 的鄰居是 P1、P3。如果 P1 和 P3 交替吃（P1 吃完時 P3 剛好在吃，P3 吃完時 P1 又開始吃），P2 每次被 test 時總有一個鄰居是 EATING，永遠吃不到。要避免得加上公平性（例如記錄等待時間，餓太久的人優先）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>解法</th><th>破壞的死結條件</th><th>會不會飢餓</th><th>代價</th></tr></thead>
+              <tbody>
+                <tr><td>最多 N − 1 人上桌</td><td>circular wait</td><td>號誌 FIFO 時不會</td><td>多一個號誌，偶爾有人明明拿得到筷子卻要等位子</td></tr>
+                <tr><td>奇偶不同順序</td><td>circular wait</td><td>號誌 FIFO 時不會</td><td>程式不對稱，要記得編號規則</td></tr>
+                <tr><td>兩支一起拿（monitor）</td><td>hold and wait</td><td>可能（鄰居交替吃）</td><td>要 monitor 或額外的鎖保護 state</td></tr>
+                <tr><td>都先拿左邊（錯誤）</td><td>沒有破壞</td><td>—</td><td>會死結</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="sleeping-barber">
+        <h2>Sleeping Barber：理髮師問題</h2>
+        <div class="panel prose">
+          <p><span class="term">Sleeping Barber Problem<small>（理髮師問題）</small></span>：理髮店有 1 位理髮師、1 張理髮椅和 n 張等候椅。沒有客人時理髮師睡覺；客人來了，如果理髮師在睡就叫醒他，在忙就坐等候椅；等候椅坐滿了，客人直接離開。它是生產者消費者的變形：客人是「生產者」，等候椅是有限緩衝區，但<b>滿了不等、直接放棄</b>。</p>
+          <ul>
+            <li><code>customers</code>（初值 0）：在等的客人數，理髮師睡在這裡（沒客人就 block）。</li>
+            <li><code>barber</code>（初值 0）：理髮師準備好了，客人睡在這裡等被叫到。</li>
+            <li><code>seats</code>（初值 1）＋整數 <code>waiting</code>：保護「現在有幾個人坐等候椅」。客人要先看還有沒有空椅子再決定坐或走，「看」和「坐下」必須在同一段互斥裡，否則兩個客人可能同時搶到最後一張椅子。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：barber_thread() / customer_thread()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="理髮師"><div class="code-head">共享變數與 barber_thread()</div><pre class="code">sem_t customers;                 /* 在等的客人數，初值 0：理髮師睡在這裡 */
+sem_t barber;                    /* 理髮師叫下一位，初值 0：客人睡在這裡 */
+sem_t seats;                     /* 保護 waiting，初值 1 */
+int waiting = 0;                 /* 坐在等候椅上的客人數 */
+
+void *barber_thread(void *arg) {
+  (void)arg;
+  while (1) {
+    sem_wait(&amp;customers);            /* 沒客人就睡覺 */
+    sem_wait(&amp;seats);
+    if (closing &amp;&amp; waiting == 0) { sem_post(&amp;seats); break; }
+    waiting--;                       /* 叫一位客人離開等候椅 */
+    sem_post(&amp;barber);               /* 理髮師準備好了 */
+    sem_post(&amp;seats);
+    served++;                        /* 剪頭髮 */
+  }
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="客人"><div class="code-head">customer_thread()：滿了就離開</div><pre class="code">void *customer_thread(void *arg) {
+  (void)arg;
+  sem_wait(&amp;seats);
+  if (waiting &lt; CHAIRS) {            /* 還有空椅子 */
+    waiting++;
+    sem_post(&amp;customers);            /* 叫醒（或通知）理髮師 */
+    sem_post(&amp;seats);
+    sem_wait(&amp;barber);               /* 等理髮師叫到自己 */
+  } else {
+    turned_away++;                   /* 椅子滿了，直接離開 */
+    sem_post(&amp;seats);
+  }
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <p>這裡用的就是號誌的計數用法（customers 數有幾個人在等）加上排序用法（barber 讓客人等到被叫）。和生產者消費者相同的原則仍然成立：客人坐下前先拿 seats、改完 waiting 立刻放，<b>不會拿著 seats 去 wait(barber)</b>，否則理髮師想改 waiting 時拿不到鎖，又是死結。程式中的 closing 只是測試結束時讓理髮師下班用的。實際跑 40 位客人、3 張等候椅，剪了幾位、走了幾位會隨排程變化，但兩者加起來永遠是 40。</p>
+          <p>還有一題 Cigarette Smokers（吸菸者問題）偶爾出現在習題裡，考古題很少見，觀念同樣是「依條件決定叫醒誰」，這裡不展開。</p>
+        </div>
+      </section>
+
+      <section id="ordering-barrier">
+        <h2>用號誌控制執行順序：Rendezvous 與 Barrier</h2>
+        <div class="panel prose">
+          <p>「S1 一定在 S2 之前」用一個初值 0 的號誌，S1 後面 signal、S2 前面 wait；precedence graph 每條跨 process 的邊配一個號誌。這些在 <a href="semaphores.html#usage">三種用法：互斥、排序、計數</a> 已經講過，這裡看兩個常見的延伸。</p>
+          <h3>Rendezvous：兩個 thread 互相等</h3>
+          <p>thread A 有 a1、a2，thread B 有 b1、b2，要求 a2 在 b1 之後、b2 在 a1 之後（兩人在中間「會合」）。用兩個初值 0 的號誌 a_arrived、b_arrived：<b>先通知自己到了，再等對方</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：thread_a() / thread_b()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="thread A"><div class="code-head">thread_a()：先 signal 再 wait</div><pre class="code">sem_t a_arrived, b_arrived;      /* 初值都是 0 */
+
+void *thread_a(void *arg) {
+  (void)arg;
+  a1_done = 1;                       /* a1 */
+  sem_post(&amp;a_arrived);              /* 先通知「我到了」 */
+  sem_wait(&amp;b_arrived);              /* 再等對方 */
+  if (!b1_done) order_ok = 0;        /* a2：此時 b1 一定做完了 */
+  return NULL;
+}</pre></div>
+              <div class="code-block" data-tab="thread B"><div class="code-head">thread_b()：對稱的寫法</div><pre class="code">void *thread_b(void *arg) {
+  (void)arg;
+  b1_done = 1;                       /* b1 */
+  sem_post(&amp;b_arrived);
+  sem_wait(&amp;a_arrived);
+  if (!a1_done) order_ok = 0;        /* b2 */
+  return NULL;
+}</pre></div>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>A 的寫法</th><th>B 的寫法</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>signal 再 wait</td><td>signal 再 wait</td><td>正確，兩邊都不用多等</td></tr>
+                <tr><td>wait 再 signal</td><td>signal 再 wait</td><td>正確，但 A 一定比較晚才通知，並行度較差</td></tr>
+                <tr><td>wait 再 signal</td><td>wait 再 signal</td><td><b>死結</b>：兩人都在等對方先 signal</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Barrier：n 個 thread 全部到齊才一起往下</h3>
+          <p>平行計算常把工作分成好幾個階段，第二階段要用到所有人第一階段的結果，所以要等<b>所有人</b>都做完第一階段。這個集合點叫 <span class="term">Barrier<small>（屏障）</small></span>。做法：用 count 記到了幾個人（mutex 保護），最後一個到的人一次 signal n 次閘門 turnstile，放所有人過去。</p>
+          <details class="code-fold">
+            <summary>看程式碼：barrier_wait()</summary>
+            <div class="code-block"><div class="code-head">barrier_wait()：一次性的 barrier</div><pre class="code">#define NT 5
+int count = 0;                   /* 已經到達 barrier 的 thread 數 */
+sem_t bmutex;                    /* 保護 count，初值 1 */
+sem_t turnstile;                 /* 閘門，初值 0 */
+
+void barrier_wait(void) {
+  sem_wait(&amp;bmutex);
+  count++;
+  if (count == NT)                   /* 最後一個到的 */
+    for (int k = 0; k &lt; NT; k++)
+      sem_post(&amp;turnstile);          /* 一次放 NT 個人過去 */
+  sem_post(&amp;bmutex);
+  sem_wait(&amp;turnstile);              /* 還沒到齊就在這裡等 */
+}</pre></div>
+          </details>
+          <p>常見錯誤：只有最後一個人 signal 一次 turnstile，那只有一個人能通過，其他 n − 1 人永遠卡住。這個版本只能用一次（count 不會歸零）；要重複使用時得多一道閘門，實務上直接用 <code>pthread_barrier_wait</code>。注意 barrier 和 memory barrier 是兩回事：後者只保證記憶體存取順序，不會讓 thread 等待彼此。</p>
+        </div>
+      </section>
+
+      <section id="correctness">
+        <h2>整理：怎麼檢查一個同步解法</h2>
+        <div class="panel prose">
+          <p>考題常給一段同步程式（可能是正確版、錯誤版或自創的新解法），問會不會出事。照順序問自己這幾個問題：</p>
+          <ol>
+            <li><b>每個號誌是互斥、計數還是排序用的？</b>看初值和 wait／signal 是不是在同一個 process 成對出現（<a href="semaphores.html#usage">初值的意思</a>）。</li>
+            <li><b>安全性</b>：找出「不能同時發生」的兩件事，看它們之間是不是被同一個鎖隔開。例如兩個 producer 寫 buffer 都在 mutex 裡；writer 寫時 rw_mutex 在它手上。</li>
+            <li><b>有沒有拿著鎖去睡</b>：每一個可能 block 的 wait 前面，手上拿著哪些鎖？拿著的鎖如果正是叫醒自己的人需要的，就會死結。生產者消費者的 wait 順序、理髮師的 seats 都是這一條。</li>
+            <li><b>有沒有循環等待</b>：一個人需要好幾份資源時（哲學家），畫出「拿著 → 在等」的關係，看能不能繞成一圈；能的話要用固定順序、限制人數或一次全拿來破壞它。</li>
+            <li><b>有沒有人能一直插隊</b>：某一類人可以不排隊直接進去嗎（第一類的 reader、第二類的 writer、monitor 版裡交替吃的鄰居）？可以的話，另一類人可能飢餓。號誌的 queue 不是 FIFO 時也可能飢餓。</li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>解法</th><th>安全性</th><th>不會死結</th><th>不會飢餓</th></tr></thead>
+              <tbody>
+                <tr><td>生產者消費者（先等資源再拿鎖）</td><td>成立</td><td>成立</td><td>成立（FIFO 號誌）</td></tr>
+                <tr><td>生產者消費者（先拿鎖）</td><td>成立</td><td>不成立</td><td>—</td></tr>
+                <tr><td>第一類讀者寫者</td><td>成立</td><td>成立</td><td>writer 可能飢餓</td></tr>
+                <tr><td>第二類讀者寫者</td><td>成立</td><td>成立</td><td>reader 可能飢餓</td></tr>
+                <tr><td>哲學家：都先拿左邊</td><td>成立</td><td>不成立</td><td>—</td></tr>
+                <tr><td>哲學家：最多 4 人／奇偶不同</td><td>成立</td><td>成立</td><td>成立（FIFO 號誌）</td></tr>
+                <tr><td>哲學家：monitor 兩支一起拿</td><td>成立</td><td>成立</td><td>可能飢餓</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 三件事的關係：安全性壞了是資料錯；死結是大家一起停；飢餓是別人在動、某人一直等。不會飢餓 ⟹ 不會死結，反過來不成立。</div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>bounded buffer 填號誌、初值</td><td>很常考</td><td>empty = N、full = 0、mutex = 1；producer 等 empty、consumer 等 full；先等資源再拿鎖，放鎖後 signal 對方</td><td><a class="q-link" href="#q-ncu-111-hardware-8">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-01">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-05">例題</a></td></tr>
+                <tr><td>wait 順序顛倒、少一個號誌</td><td>常考</td><td>找出「拿著 mutex 去睡」的那一行，說明 buffer 空（consumer）或滿（producer）時誰等誰；多個 producer 才需要 mutex</td><td><a class="q-link" href="#q-ncu-111-hardware-8">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-06">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-14">例題</a></td></tr>
+                <tr><td>第一類讀者寫者填空、追蹤</td><td>很常考</td><td>mutex 保護 read_count、初值 1；read_count == 1 才 wait(rw_mutex)、== 0 才 signal；逐步記 read_count 與 rw_mutex 的 queue</td><td><a class="q-link" href="#q-nycu-111-hardware-21-24">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-02">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-07">例題</a></td></tr>
+                <tr><td>讀者寫者的 starvation 與變形</td><td>常考</td><td>第一類餓 writer、第二類餓 reader；加限制（最多 k 個 reader）時先等計數號誌再拿鎖</td><td><a class="q-link" href="#q-ccu-115-hardware-7">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-04">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-12">例題</a></td></tr>
+                <tr><td>讀寫鎖的正確性證明</td><td>偶爾</td><td>寫出鎖值的不變式，分「writer 先到」「reader 先到」兩種情況證互斥，再證沒有 writer 時 reader 都能進</td><td><a class="q-link" href="#q-ccu-115-hardware-7">例題</a></td></tr>
+                <tr><td>哲學家 monitor 解法</td><td>常考</td><td>test(i)：自己 HUNGRY 且左右都不是 EATING 才吃；pickup 在 != EATING 時 wait；putdown 幫左右鄰居 test；(i + 4) % 5 是左鄰</td><td><a class="q-link" href="#q-nycu-110-hardware-24-26">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-13">例題</a></td></tr>
+                <tr><td>哲學家死結與解法比較</td><td>常考</td><td>寫出四個條件怎麼成立；最多 N − 1 人破壞 circular wait、奇偶順序破壞 circular wait、一次拿兩支破壞 hold and wait；最多 ⌊N/2⌋ 人同時吃</td><td><a class="q-link" href="#q-nycu-110-hardware-24-26">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-03">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-08">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-10">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-11">例題</a></td></tr>
+                <tr><td>用號誌設計新問題（順序、會合、barrier、理髮師）</td><td>偶爾</td><td>先分類：計數的用初值 n、事件的用初值 0、共享變數的用 mutex；先 signal 再 wait 避免互等；最後檢查有沒有拿著鎖去睡</td><td><a class="q-link" href="#q-ncu-111-hardware-8">例題</a> <a class="q-link" href="#q-os-classic-sync-problems-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> consumer 先 wait(mutex) 再 wait(full) 也可以，反正都要拿到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> buffer 空時拿著 mutex 睡在 full 上，producer 拿不到鎖放東西，死結；先等資源再拿鎖</span> <a class="q-link" href="#q-ncu-111-hardware-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> wait 順序寫錯的程式一跑就會卡住</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有在拿到鎖的那一刻資源剛好沒有（buffer 空或滿）才會死結，其他時候看起來都正常</span> <a class="q-link" href="#q-os-classic-sync-problems-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 生產者消費者一定要 mutex，少了就會出錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有一個 producer、一個 consumer 時，empty／full 已經保證兩人不碰同一格；多個 producer 或 consumer 才需要 mutex</span> <a class="q-link" href="#q-os-classic-sync-problems-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個 reader 都要 wait(rw_mutex)，保護 read_count 的 mutex 初值設 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有第一個 reader（read_count == 1）wait、最後一個（== 0）signal；mutex 當互斥鎖用，初值 1</span> <a class="q-link" href="#q-nycu-111-hardware-21-24">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 第一類讀者寫者「讀者優先」，所以不會有人飢餓</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> reader 可以插隊在等待的 writer 前面，reader 接力不斷時 writer 會飢餓；第二類則是 reader 可能飢餓</span> <a class="q-link" href="#q-os-classic-sync-problems-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 讀寫鎖只要證明 writer 和 reader 互斥就夠了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要證多個 reader 能同時進去（否則就退化成 mutex），並說明 writer 可能 starvation</span> <a class="q-link" href="#q-ccu-115-hardware-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 哲學家都改成先拿右邊再拿左邊，就不會死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 大家方向仍然一樣，同時拿起右邊照樣繞成一圈；要讓方向不一致（奇偶不同）或限制人數</span> <a class="q-link" href="#q-os-classic-sync-problems-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 限制最多 N 人上桌也能防止死結</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> N 人全上桌等於沒限制；最多 N − 1 人，N 支筷子才保證有人拿到兩支</span> <a class="q-link" href="#q-os-classic-sync-problems-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> monitor 的 pickup 寫 if (state[i] != HUNGRY) self[i].wait()</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> test(i) 成功時 state 變成 EATING；要等的是還沒變成 EATING 的人，條件是 != EATING</span> <a class="q-link" href="#q-nycu-110-hardware-24-26">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> monitor 版哲學家解法不會死結，所以每個人都吃得到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不會死結不代表不會飢餓：左右鄰居交替吃時，中間的人永遠吃不到</span> <a class="q-link" href="#q-os-classic-sync-problems-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩個 thread 會合時，都先 wait 對方再 signal 比較保險</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩邊都先 wait 會互等死結；至少一邊、最好兩邊都先 signal 再 wait</span> <a class="q-link" href="#q-os-classic-sync-problems-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="classic-sync-problems"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz-core.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz/operating-systems/classic-sync-problems.js?v=ed759297"></script>
+</body>
+</html>

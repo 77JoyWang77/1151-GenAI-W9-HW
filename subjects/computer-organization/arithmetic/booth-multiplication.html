@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiplication and Division Hardware 乘法與除法硬體 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="乘法器的演進、Booth 與 radix-4、快速乘法、restoring 與 non-restoring 除法、MIPS 的 Hi/Lo。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=ed759297">
+  <script src="../../../assets/js/theme.js?v=ed759297"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="arithmetic" data-chno="3" data-topic="computer-organization/arithmetic/booth-multiplication" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch3 Arithmetic for Computers 計算機算術 › Multiplication and Division Hardware 乘法與除法硬體</nav>
+      <div class="topic-head">
+        <h1>Multiplication and Division Hardware 乘法與除法硬體<small>移位相加的乘法器、Booth 與 radix-4 編碼、restoring 與 non-restoring 除法，以及 MIPS 的 Hi／Lo</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Arithmetic for Computers</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">shift-and-add</span>
+          <span class="chip">Booth</span>
+          <span class="chip">radix-4</span>
+          <span class="chip">restoring division</span>
+          <span class="chip">Hi/Lo</span>
+        </div>
+      </div>
+
+      <section id="why-hardware">
+        <h2>為什麼要專門討論乘法與除法硬體</h2>
+        <div class="panel prose">
+          <p>加減法一個 ALU、一個時脈就做完了（見 <a href="twos-complement-overflow.html#add-sub">二補數的加法與減法</a>）。乘法和除法沒有這麼便宜：最直接的做法是把小學的直式乘法、長除法照搬到二進位，<b>一位一位做，每一位要一次加法或減法</b>，32 位元就要 32 輪。這一頁要回答的就是：硬體怎麼一位一位做、暫存器要幾個位元、怎麼省硬體、怎麼少做幾次加減，以及 MIPS 怎麼把結果交給程式。</p>
+          <h3>二進位的直式乘法：移位相加</h3>
+          <p>十進位的直式乘法要背九九乘法表，二進位簡單很多：乘數的每一位不是 0 就是 1，所以每一列的<b>部分積</b>不是 0，就是被乘數本身（左移到對應的位置）。例如 1000 × 1001（8 × 9）：</p>
+          <pre class="formula">        1000     ← multiplicand（被乘數）
+      × 1001     ← multiplier（乘數）
+      ------
+        1000     ← 乘數第 0 位是 1：抄被乘數
+       0000      ← 第 1 位是 0：全 0
+      0000       ← 第 2 位是 0
+     1000        ← 第 3 位是 1：被乘數左移 3 位
+     -------
+     1001000     = 72</pre>
+          <p>這就是 <span class="term">Shift-and-Add Multiplication<small>（移位相加乘法）</small></span>：看乘數的一位 → 是 1 就加上被乘數 → 被乘數往左挪一位，重複 n 次。兩個名詞先固定：<span class="term">Multiplicand<small>（被乘數）</small></span>是被加來加去的那個數，<span class="term">Multiplier<small>（乘數）</small></span>是被一位一位檢查的那個數。</p>
+          <h3>乘積要 2n 位</h3>
+          <p>n 位元 × n 位元的無號乘積最大是 (2<sup>n</sup> − 1)<sup>2</sup> &lt; 2<sup>2n</sup>，所以<b>乘積需要 2n 位</b>，放進 n 位元的暫存器就可能溢位。4 位元的 15 × 15 = 225 = 1110 0001，要 8 位才放得下。這也是為什麼 MIPS 的乘法指令把結果放在兩個 32 位元暫存器 Hi、Lo（後面會講）。</p>
+          <p>除法是乘法的反過來：長除法每一步「試減」，夠減就商 1、不夠減就商 0。乘法和除法都是「n 輪、每輪一次加減加一次移位」，所以兩者可以共用同一套硬體，這一頁最後會把兩者放在一起比較。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>乘法 = n 輪「看乘數一位 → 加或不加 → 移位」；除法 = n 輪「移位 → 試減 → 決定商位元」。所有的硬體版本都是在這個骨架上省暫存器、省加法次數。</p></div>
+        </div>
+      </section>
+
+      <section id="multiply-v1">
+        <h2>第一版乘法器：照直式乘法做</h2>
+        <div class="panel prose">
+          <p>把直式乘法直接變成硬體，需要三個暫存器和一個加法器（n = 32 時）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元件</th><th>位元數</th><th>每一輪做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>Multiplicand 暫存器</td><td>2n（64）</td><td>被乘數放在右半，左半補 0；每輪<b>左移</b> 1 位，對應下一列部分積的位置</td></tr>
+                <tr><td>Multiplier 暫存器</td><td>n（32）</td><td>每輪<b>右移</b> 1 位，控制單元只看最低位 Multiplier<sub>0</sub></td></tr>
+                <tr><td>Product 暫存器</td><td>2n（64）</td><td>一開始清 0，累加部分積</td></tr>
+                <tr><td>ALU</td><td>2n（64）</td><td>Product + Multiplicand</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每一輪三個步驟，重複 n 次：</p>
+          <ol>
+            <li>看 Multiplier<sub>0</sub>：是 1 就 Product = Product + Multiplicand；是 0 就不加。</li>
+            <li>Multiplicand 左移 1 位。</li>
+            <li>Multiplier 右移 1 位，下一輪看到的就是原本的下一位。</li>
+          </ol>
+          <p>4 位元 0010 × 0011（2 × 3）的追蹤，Multiplicand 和 Product 都是 8 位元：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>步驟</th><th>Multiplier</th><th>Multiplicand</th><th>Product</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>初始</td><td>0011</td><td>0000 0010</td><td>0000 0000</td></tr>
+                <tr><td>1</td><td>Multiplier<sub>0</sub> = 1，Product += Mcand；Mcand 左移；Multiplier 右移</td><td>0001</td><td>0000 0100</td><td>0000 0010</td></tr>
+                <tr><td>2</td><td>Multiplier<sub>0</sub> = 1，Product += Mcand；兩個都移位</td><td>0000</td><td>0000 1000</td><td>0000 0110</td></tr>
+                <tr><td>3</td><td>Multiplier<sub>0</sub> = 0，不加；兩個都移位</td><td>0000</td><td>0001 0000</td><td>0000 0110</td></tr>
+                <tr><td>4</td><td>Multiplier<sub>0</sub> = 0，不加；兩個都移位</td><td>0000</td><td>0010 0000</td><td><b>0000 0110</b> = 6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每一輪有一次 2n 位元加法和兩次移位。如果每一步都要一個時脈，32 位元的乘法要將近 100 個時脈；硬體可以讓加法和移位在同一個時脈裡平行做，一輪一個時脈，也還是要 32 個時脈。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mulV1()（第一版乘法器）</summary>
+            <div class="code-block">
+              <div class="code-head">mulV1()：2n 位元的 Multiplicand 和 Product</div>
+              <pre class="code">uint32_t mulV1(uint32_t mcand, uint32_t mplier, int n, int *adds) {
+  uint32_t mask2 = (1u &lt;&lt; (2 * n)) - 1;
+  uint32_t product = 0;                       /* 2n 位元，一開始是 0 */
+  *adds = 0;
+  for (int i = 0; i &lt; n; i++) {               /* 重複 n 次 */
+    if (mplier &amp; 1u) {                        /* 1. 檢查 Multiplier 最低位 */
+      product = (product + mcand) &amp; mask2;    /* 1a. Product += Multiplicand（2n 位元加法） */
+      (*adds)++;
+    }
+    mcand = (mcand &lt;&lt; 1) &amp; mask2;             /* 2. Multiplicand 左移 1 位 */
+    mplier &gt;&gt;= 1;                             /* 3. Multiplier 右移 1 位 */
+  }
+  return product;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="multiply-improved">
+        <h2>改良版乘法器：multiplier 放進 Product 右半</h2>
+        <div class="panel prose">
+          <p>第一版有兩個浪費，改良版就是針對這兩點：</p>
+          <ul>
+            <li><b>ALU 一半在做白工</b>：Multiplicand 暫存器 64 位元裡永遠只有 32 位是被乘數，其餘是 0。與其讓被乘數往左移，不如讓 <b>Product 往右移</b>、被乘數不動，每一輪只把被乘數加到 Product 的<b>左半</b>。這樣 Multiplicand 暫存器和 ALU 都只要 n 位元。</li>
+            <li><b>Product 右半一開始是空的</b>：Product 每輪右移，最左邊多長出一位部分積；Multiplier 每輪右移，最右邊用掉一位。一個從左邊長、一個從右邊消，加起來永遠是 2n 位，所以<b>把 multiplier 直接放在 Product 的右半</b>，Multiplier 暫存器就省掉了。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="booth-multiplication-hardware"></div>
+            <figcaption><b>圖 1</b>：(a) 第一版：Multiplicand、ALU、Product 都是 2n 位元，另外有一個 Multiplier 暫存器；(b) 改良版：Multiplicand 和 ALU 只要 n 位元，multiplier 放在 Product 的右半，控制單元看 Product 的最低位（藍線）。黑點是接線的分支點。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n = 32</th><th>Multiplicand</th><th>Multiplier</th><th>ALU</th><th>Product</th><th>移位</th></tr></thead>
+              <tbody>
+                <tr><td>第一版</td><td>64 位元</td><td>32 位元</td><td>64 位元</td><td>64 位元</td><td>Multiplicand 左移、Multiplier 右移</td></tr>
+                <tr><td>改良版</td><td>32 位元</td><td>不需要（放在 Product 右半）</td><td>32 位元</td><td>64 位元（＋1 位進位）</td><td>只有 Product 右移</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>改良版每一輪：看 Product 最右邊那一位 → 是 1 就「Product 左半 = 左半 + Multiplicand」→ Product 整個右移 1 位。注意 n 位元加法可能產生進位，這個進位在右移時要補進最左邊，所以實際上 Product 要 <b>2n + 1 位</b>（或讓 ALU 的 CarryOut 直接接到右移的輸入）。</p>
+          <p>4 位元 0110 × 0101（6 × 5）的追蹤，Product 寫成「進位｜左半｜右半」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>步驟</th><th>Multiplicand</th><th>Product</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>初始：左半清 0，右半放 multiplier</td><td>0110</td><td>0 0000 0101</td></tr>
+                <tr><td rowspan="2">1</td><td>最右位 1 → 左半 + Mcand</td><td>0110</td><td>0 0110 0101</td></tr>
+                <tr><td>右移</td><td>0110</td><td>0 0011 0010</td></tr>
+                <tr><td rowspan="2">2</td><td>最右位 0 → 不加</td><td>0110</td><td>0 0011 0010</td></tr>
+                <tr><td>右移</td><td>0110</td><td>0 0001 1001</td></tr>
+                <tr><td rowspan="2">3</td><td>最右位 1 → 左半 + Mcand</td><td>0110</td><td>0 0111 1001</td></tr>
+                <tr><td>右移</td><td>0110</td><td>0 0011 1100</td></tr>
+                <tr><td rowspan="2">4</td><td>最右位 0 → 不加</td><td>0110</td><td>0 0011 1100</td></tr>
+                <tr><td>右移</td><td>0110</td><td><b>0 0001 1110</b> = 30</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>看右半：0101 → 0010 → 1001 → 1100 → 1110，multiplier 的位元一位一位從右邊被擠掉，空出來的位置被部分積的低位補上。做完時 multiplier 剛好全部用完，Product 就是 2n 位元的乘積。</p>
+          <p>考題常問「第幾輪之後 Product 是多少」，一定要先確認題目的一輪是「加完再右移」還是只算到加完；也要確認 Product 是幾位元（例如 5 位元乘法器的 Product 是 10 位元）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mulImproved()（改良版乘法器）</summary>
+            <div class="code-block">
+              <div class="code-head">mulImproved()：n 位元 ALU，multiplier 放 Product 右半</div>
+              <pre class="code">uint32_t mulImproved(uint32_t mcand, uint32_t mplier, int n) {
+  uint32_t maskN = (1u &lt;&lt; n) - 1;
+  uint32_t hi = 0, lo = mplier &amp; maskN;       /* Product：左半清 0，右半放 Multiplier */
+  for (int i = 0; i &lt; n; i++) {
+    uint32_t carry = 0;
+    if (lo &amp; 1u) {                            /* 看 Product 最右邊那一位 */
+      hi += mcand;                            /* 左半 + Multiplicand（n 位元 ALU） */
+      carry = hi &gt;&gt; n;                        /* ALU 的進位，右移時補進最左邊 */
+      hi &amp;= maskN;
+    }
+    lo = (lo &gt;&gt; 1) | ((hi &amp; 1u) &lt;&lt; (n - 1));  /* Product 整個右移 1 位 */
+    hi = (hi &gt;&gt; 1) | (carry &lt;&lt; (n - 1));
+  }
+  return (hi &lt;&lt; n) | lo;                      /* 2n 位元乘積 */
+}</pre>
+            </div>
+          </details>
+          <p>下方的動畫切到「改良版乘法器」就能自己輸入兩個無號數，逐輪看 Product 的變化。</p>
+        </div>
+      </section>
+
+      <section id="signed-multiply">
+        <h2>有號乘法：三種做法</h2>
+        <div class="panel prose">
+          <p>上面的乘法器把兩個數當成無號數。4 位元的 1101 當無號是 13、當二補數是 −3，直接拿去乘會得到 13 × 被乘數，不是 −3 × 被乘數。有號乘法有三種常見做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>怎麼做</th><th>代價</th></tr></thead>
+              <tbody>
+                <tr><td>先取絕對值</td><td>兩個數都轉成正數、用無號乘法器做 n − 1 位的乘法，最後乘積的符號 = 兩個符號位 XOR，負的再取二補數</td><td>前後各要一次取負</td></tr>
+                <tr><td>符號延伸到 2n 位</td><td>兩個數都符號延伸到 2n 位元（見 <a href="twos-complement-overflow.html#sign-extension">符號延伸與零延伸</a>），做 2n 位元的無號乘法，只取低 2n 位</td><td>輪數和寬度都變兩倍</td></tr>
+                <tr><td>Booth 演算法</td><td>直接處理二補數，乘數最高位的權重 −2<sup>n−1</sup> 自動算對</td><td>要能做加法和減法，部分積要<b>算術右移</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第二種做法為什麼對？二補數在模 2<sup>2n</sup> 的世界裡和無號數的加法、乘法完全一樣，只要結果的位數夠（2n 位），低 2n 位就是正確的有號乘積。實際硬體幾乎都用第三種：Booth 演算法，下一節細講。</p>
+        </div>
+      </section>
+
+      <section id="booth">
+        <h2>Booth's Algorithm 演算法</h2>
+        <div class="panel prose">
+          <h3>想法：一串 1 用一次減、一次加取代</h3>
+          <p>乘數裡如果有一串連續的 1，例如 0011 1100，移位相加要做 4 次加法。但這串 1 的值 = 2<sup>6</sup> − 2<sup>2</sup>（60 = 64 − 4），所以 M × 0011 1100 = M × 2<sup>6</sup> − M × 2<sup>2</sup>：只要在這串 1 的<b>開頭</b>（最右邊那個 1）減一次 M、在<b>結尾</b>的下一位加一次 M。這就是 <span class="term">Booth's Algorithm<small>（Booth 演算法）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="booth-multiplication-recoding"></div>
+            <figcaption><b>圖 2</b>：Booth 的重新編碼。從右往左看每一對 (Q<sub>i</sub>, Q<sub>i−1</sub>)，最右邊補一個 Q<sub>−1</sub> = 0：10 是一串 1 的開頭（−1，紅），01 是結尾（+1，綠），00、11 在一串 0 或 1 的中間（0）。四個 1 只剩兩次加減。</figcaption>
+          </figure>
+          <h3>規則</h3>
+          <p>每一輪只看乘數最低兩位 (Q<sub>0</sub>, Q<sub>−1</sub>)，Q<sub>−1</sub> 是上一輪從 Q 移出來的位元，一開始是 0：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>(Q<sub>0</sub>, Q<sub>−1</sub>)</th><th>意義</th><th>動作</th></tr></thead>
+              <tbody>
+                <tr><td>0 0</td><td>一串 0 的中間</td><td>只移位</td></tr>
+                <tr><td>1 0</td><td>一串 1 的開頭</td><td>A = A − M，再移位</td></tr>
+                <tr><td>1 1</td><td>一串 1 的中間</td><td>只移位</td></tr>
+                <tr><td>0 1</td><td>一串 1 的結尾</td><td>A = A + M，再移位</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>「10 減、01 加」：記成「(現在, 上一位) 從 0 變 1 是進入一串 1，先減」。順序寫反（10 加、01 減）結果剛好差一個負號。</p></div>
+          <h3>暫存器與移位</h3>
+          <p>硬體和改良版乘法器幾乎一樣：A（n 位元，部分積，一開始 0）、Q（n 位元，放乘數）、Q<sub>−1</sub>（1 位元）、M（被乘數）。每一輪：看 (Q<sub>0</sub>, Q<sub>−1</sub>) → 加 M、減 M 或不動 → A、Q、Q<sub>−1</sub> 三個串在一起<b>算術右移</b> 1 位。</p>
+          <p>為什麼是<span class="term">Arithmetic Shift Right<small>（算術右移）</small></span>？因為做過減法之後 A 可能是負的，右移相當於除以 2，負數除以 2 要保持負號，所以最左邊補的是原本的符號位，不是 0（和 sra 一樣，見 <a href="twos-complement-overflow.html#shifts">位移與乘除 2 的次方</a>）。</p>
+          <h3>例子：4 位元 2 × (−3)</h3>
+          <p>M = 0010（2），−M = 1110，Q = 1101（−3）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>Q<sub>0</sub> Q<sub>−1</sub></th><th>動作</th><th>A</th><th>Q</th><th>Q<sub>−1</sub></th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td></td><td>初始</td><td>0000</td><td>1101</td><td>0</td></tr>
+                <tr><td rowspan="2">1</td><td rowspan="2">1 0</td><td>A = A − M</td><td>1110</td><td>1101</td><td>0</td></tr>
+                <tr><td>算術右移</td><td>1111</td><td>0110</td><td>1</td></tr>
+                <tr><td rowspan="2">2</td><td rowspan="2">0 1</td><td>A = A + M</td><td>0001</td><td>0110</td><td>1</td></tr>
+                <tr><td>算術右移</td><td>0000</td><td>1011</td><td>0</td></tr>
+                <tr><td rowspan="2">3</td><td rowspan="2">1 0</td><td>A = A − M</td><td>1110</td><td>1011</td><td>0</td></tr>
+                <tr><td>算術右移</td><td>1111</td><td>0101</td><td>1</td></tr>
+                <tr><td>4</td><td>1 1</td><td>只算術右移</td><td>1111</td><td>1010</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A:Q = 1111 1010，當 8 位元二補數讀是 −6 = 2 × (−3)。共 1 次加法、2 次減法。驗證一下重新編碼：1101 補上 Q<sub>−1</sub> = 0 後，各位的 Booth 位數從高到低是 0、−1、+1、−1，代表 −4 + 2 − 1 = −3，對。</p>
+          <h3>加減法要做幾次</h3>
+          <p>加減法的次數 = 乘數（補上 Q<sub>−1</sub> = 0 後）相鄰兩位<b>不同</b>的次數：</p>
+          <ul>
+            <li><b>最好</b>：一長串 0 或一長串 1，例如 0000 1111 只要 2 次（減一次、加一次），而移位相加要 4 次。</li>
+            <li><b>最差</b>：0101 0101 這種 0、1 交錯，每一輪都要加或減，共 n 次，比移位相加（4 次）還多。</li>
+            <li><b>平均</b>：用程式把 8 位元的 256 個乘數全部跑過，次數 k 的個數剛好是 C(8, k)，平均 4 次 = n / 2，和移位相加的平均（n / 2 個 1）一樣。</li>
+          </ul>
+          <p>所以 Booth 的好處<b>不是一定比較快</b>，而是 (1) 直接處理二補數，不用先取絕對值；(2) 乘數裡有長串 0 或 1 時加減次數少，如果硬體在「只移位」的輪可以一次跳過好幾位，速度就快。</p>
+          <h3>邊界：被乘數是 −2<sup>n−1</sup></h3>
+          <p>n 位元的 A 有一個例外：被乘數 M = −2<sup>n−1</sup>（4 位元的 −8）時，−M = +8 超出 4 位元範圍，A − M 會溢位、符號位錯掉，算術右移就跟著錯。用程式窮舉 4～8 位元，n 位元 A 的 Booth 只有這個被乘數會錯（每個 n 都是 2<sup>n</sup> − 1 組錯）。真正的硬體把 A 和 M 多加 1 位就沒問題；考題通常不會出這個值，下面的動畫也先擋掉。</p>
+          <details class="code-fold">
+            <summary>看程式碼：booth()（Booth 演算法）</summary>
+            <div class="code-block">
+              <div class="code-head">booth()：A、Q、Q-1 一起算術右移</div>
+              <pre class="code">int32_t booth(int32_t m, int32_t q, int n, int *adds, int *subs) {
+  uint32_t mask = (1u &lt;&lt; n) - 1, sign = 1u &lt;&lt; (n - 1);
+  uint32_t M = (uint32_t)m &amp; mask;
+  uint32_t A = 0, Q = (uint32_t)q &amp; mask, Q_1 = 0;  /* A 清 0，Q 放乘數，Q-1 補 0 */
+  *adds = *subs = 0;
+  for (int i = 0; i &lt; n; i++) {
+    uint32_t pair = ((Q &amp; 1u) &lt;&lt; 1) | Q_1;          /* 看 (Q0, Q-1) */
+    if (pair == 2u) {                               /* 10：一串 1 的開頭 */
+      A = (A - M) &amp; mask; (*subs)++;                /*     A = A - M */
+    } else if (pair == 1u) {                        /* 01：一串 1 的結尾 */
+      A = (A + M) &amp; mask; (*adds)++;                /*     A = A + M */
+    }                                               /* 00、11：不加不減 */
+    Q_1 = Q &amp; 1u;                                   /* A、Q、Q-1 一起算術右移 1 位 */
+    Q = (Q &gt;&gt; 1) | ((A &amp; 1u) &lt;&lt; (n - 1));
+    A = (A &gt;&gt; 1) | (A &amp; sign);                      /* A 的符號位複製一份 */
+  }
+  return toSigned((A &lt;&lt; n) | Q, 2 * n);             /* 2n 位元乘積 = A:Q */
+}</pre>
+            </div>
+          </details>
+          <p>動畫預設 Booth，可以自己輸入位元數（4～8）和兩個有號整數，每一步都會在下方的表格多一列，和考題的追蹤表一樣。也可以切換成改良版乘法器或兩種除法。</p>
+        </div>
+        <div class="viz" data-viz="booth-trace"></div>
+      </section>
+
+      <section id="radix-4-booth">
+        <h2>Radix-4 Booth：一次處理兩位</h2>
+        <div class="panel prose">
+          <p>Radix-2 Booth 每輪處理 1 位、要 n 輪。<span class="term">Radix-4 Booth<small>（modified Booth，修正型 Booth）</small></span>每輪看<b>三位</b> (Q<sub>i+1</sub>, Q<sub>i</sub>, Q<sub>i−1</sub>)、處理兩位，只要 n / 2 輪，每輪最多一次加減。三位一組、相鄰兩組重疊一位，最右邊一樣補 Q<sub>−1</sub> = 0：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Q<sub>i+1</sub> Q<sub>i</sub> Q<sub>i−1</sub></th><th>倍數</th><th>理由（兩個 radix-2 位數合起來）</th></tr></thead>
+              <tbody>
+                <tr><td>000</td><td>0</td><td>0 × 2 + 0</td></tr>
+                <tr><td>001</td><td>+M</td><td>0 × 2 + 1（一串 1 的結尾）</td></tr>
+                <tr><td>010</td><td>+M</td><td>+1 × 2 − 1 = +1</td></tr>
+                <tr><td>011</td><td>+2M</td><td>+1 × 2 + 0</td></tr>
+                <tr><td>100</td><td>−2M</td><td>−1 × 2 + 0</td></tr>
+                <tr><td>101</td><td>−M</td><td>−1 × 2 + 1 = −1</td></tr>
+                <tr><td>110</td><td>−M</td><td>0 × 2 − 1</td></tr>
+                <tr><td>111</td><td>0</td><td>一串 1 的中間</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>公式記法：倍數 = −2Q<sub>i+1</sub> + Q<sub>i</sub> + Q<sub>i−1</sub>。±2M 只是 M 左移一位，不用乘法器，所以每一組的部分積都只從 {0, ±M, ±2M} 裡選。</p>
+          <p>例：8 位元乘數 0110 1110（110）。補 Q<sub>−1</sub> = 0 後從右邊每兩位一組：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>組（位元）</th><th>Q<sub>i+1</sub> Q<sub>i</sub> Q<sub>i−1</sub></th><th>倍數</th><th>權重</th></tr></thead>
+              <tbody>
+                <tr><td>位元 1、0</td><td>1 0 0</td><td>−2M</td><td>4<sup>0</sup> = 1</td></tr>
+                <tr><td>位元 3、2</td><td>1 1 1</td><td>0</td><td>4<sup>1</sup> = 4</td></tr>
+                <tr><td>位元 5、4</td><td>1 0 1</td><td>−M</td><td>4<sup>2</sup> = 16</td></tr>
+                <tr><td>位元 7、6</td><td>0 1 1</td><td>+2M</td><td>4<sup>3</sup> = 64</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>−2 + 0 × 4 − 16 + 2 × 64 = 110，對。只有 3 組不是 0，所以 3 次加減；radix-2 Booth 要 4 次、移位相加要 5 次（110 有 5 個 1）。用程式跑過 8 位元全部 256 個乘數，radix-4 平均 3 次（4 組 × 每組 6/8 的機率非 0），而且最多 4 次 = n / 2，最差情況也砍半。</p>
+          <details class="code-fold">
+            <summary>看程式碼：booth4()（radix-4 Booth）</summary>
+            <div class="code-block">
+              <div class="code-head">booth4()：三位一組查表</div>
+              <pre class="code">int32_t booth4(int32_t m, int32_t q, int n, int *ops) {
+  static const int digit[8] = {0, 1, 1, 2, -2, -1, -1, 0};  /* (Q[i+1], Q[i], Q[i-1]) → 倍數 */
+  uint32_t Q = ((uint32_t)q &amp; ((1u &lt;&lt; n) - 1)) &lt;&lt; 1;        /* 最右邊補 Q-1 = 0；n 為偶數 */
+  int64_t product = 0;
+  *ops = 0;
+  for (int i = 0; i &lt; n; i += 2) {
+    int d = digit[(Q &gt;&gt; i) &amp; 7u];                           /* 三位一組查表：0、±M、±2M */
+    if (d != 0) (*ops)++;
+    product += (int64_t)d * m * ((int64_t)1 &lt;&lt; i);          /* 加上 d × M × 4^(i/2) */
+  }
+  return (int32_t)product;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="fast-multiplication">
+        <h2>快速乘法：加法器樹與 Wallace Tree</h2>
+        <div class="panel prose">
+          <p>前面的乘法器都是<b>一輪一次加法</b>，32 位元要 32 輪。快一點的做法是把 32 輪「攤開」成硬體：每一輪的部分積 PP<sub>i</sub> = Multiplier<sub>i</sub> AND Multiplicand（再左移 i 位），用 AND 閘一次就全部產生，剩下的問題是怎麼把 n 個部分積加起來。</p>
+          <ul>
+            <li><b>串接</b>：n − 1 個加法器一個接一個，第一個加 PP<sub>0</sub> + PP<sub>1</sub>，結果再加 PP<sub>2</sub>…。每個加法器輸出的最低位直接就是一個乘積位元，其餘往下一級送。延遲是 n − 1 個加法器。</li>
+            <li><b>加法器樹</b>：兩兩相加，像淘汰賽：32 個部分積第一層 16 個加法器、第二層 8 個…，一共 16 + 8 + 4 + 2 + 1 = <b>31 個加法器</b>（n − 1 個，和串接一樣多），但只有 log<sub>2</sub> 32 = <b>5 層</b>，延遲從 31 個加法器縮成 5 個。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="booth-multiplication-tree"></div>
+            <figcaption><b>圖 3</b>：8 個部分積用加法器樹相加：7 個加法器、3 層。加法器的數目和串接一樣是 n − 1，延遲從 n − 1 層變成 log<sub>2</sub> n 層。</figcaption>
+          </figure>
+          <p>不管是串接還是樹，乘積都要 2n 位元：n 位元 × n 位元的乘積放不進 n 位元，畫圖時每個加法器分出的最低位和最後一層的輸出加起來要剛好 2n 位，少一條就是錯的圖。</p>
+          <p><span class="term">Wallace Tree<small>（華萊士樹）</small></span>再進一步：用 <span class="term">Carry-Save Adder<small>（進位保留加法器，CSA）</small></span>每次把三個數變成兩個數（一個和、一個進位，<b>進位不往旁邊傳</b>，只有一個全加器的延遲），一層一層把 n 個部分積壓到剩兩個，最後才用一個快速加法器（例如前瞻進位加法器，見 Carry-Lookahead Adder 前瞻進位加法器（籌備中））做一次真正的加法。每個 CSA 讓運算元少一個，所以 n 個部分積要 n − 2 個 CSA；層數大約 log<sub>1.5</sub> n（32 個部分積是 8 層），而且每層只有一個全加器的延遲，比每層都是完整加法器的樹快很多。</p>
+          <p>這些快速乘法器也很容易<b>管線化</b>：在樹的每一層之間放暫存器，每個時脈可以開始一個新的乘法，throughput 是每個時脈一個乘積。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n = 32</th><th>加法器個數</th><th>延遲（加法器數）</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>改良版循序乘法器</td><td>1</td><td>32 輪</td><td>硬體最少，最慢</td></tr>
+                <tr><td>串接（array）</td><td>31</td><td>31</td><td>沒有時脈迴圈，但延遲長</td></tr>
+                <tr><td>加法器樹</td><td>31</td><td>5</td><td>log<sub>2</sub> 32 層</td></tr>
+                <tr><td>Wallace tree</td><td>30 個 CSA（每個是一排全加器）+ 1 個快速加法器</td><td>8 層全加器 + 1 次加法</td><td>CSA 不傳進位，每層只有一個全加器的延遲</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="mips-multiply">
+        <h2>MIPS 的 mult、multu 與溢位</h2>
+        <div class="panel prose">
+          <p>MIPS 有一組專門的 64 位元暫存器放乘除的結果，分成兩半：<span class="term">Hi<small>（高 32 位）</small></span>和 <span class="term">Lo<small>（低 32 位）</small></span>，它就是改良版乘法器裡那個 64 位元的 Product 暫存器。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>做什麼</th><th>Hi</th><th>Lo</th></tr></thead>
+              <tbody>
+                <tr><td><code>mult rs, rt</code></td><td>有號乘法</td><td>乘積的高 32 位</td><td>乘積的低 32 位</td></tr>
+                <tr><td><code>multu rs, rt</code></td><td>無號乘法</td><td>乘積的高 32 位</td><td>乘積的低 32 位</td></tr>
+                <tr><td><code>div rs, rt</code></td><td>有號除法 rs ÷ rt</td><td>餘數</td><td>商</td></tr>
+                <tr><td><code>divu rs, rt</code></td><td>無號除法</td><td>餘數</td><td>商</td></tr>
+                <tr><td><code>mfhi rd</code>／<code>mflo rd</code></td><td>把 Hi／Lo 搬到一般暫存器</td><td colspan="2">（move from Hi / Lo）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>mult、div 都是 R-type，沒有 rd 欄位，結果一律寫進 Hi、Lo，要用 mfhi、mflo 取出。組譯器另外提供 <code>mul rd, rs, rt</code>（MIPS32 有對應的真指令），只保留低 32 位到 rd。</p>
+          <h3>MIPS 的乘法不會產生溢位例外</h3>
+          <p>mult 和 multu <b>都不檢查溢位</b>，64 位元的完整乘積一定放得下；要不要把結果當 32 位元用、會不會溢位，由軟體檢查：</p>
+          <ul>
+            <li><b>multu</b>：乘積要放進 32 位元，Hi 必須全是 0。</li>
+            <li><b>mult</b>：乘積要放進 32 位元二補數，Hi 必須<b>全部等於 Lo 的符號位</b>（Lo 最高位是 0 時 Hi = 0x00000000，是 1 時 Hi = 0xFFFFFFFF）。只看 Hi 是不是 0 是錯的：Hi = 0、Lo = 0x80000000 代表 +2<sup>31</sup>，放不進 32 位元有號數；Hi = 0xFFFFFFFF、Lo = 0x80000000 是 −2<sup>31</sup>，反而沒有溢位。</li>
+          </ul>
+          <p>這和加法的溢位判斷（同號相加、結果異號，見 <a href="twos-complement-overflow.html#overflow">溢位：什麼時候結果是錯的</a>）是同一個想法：真正的結果需要的位數超過能存的位數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mult／multu 之後的溢位檢查</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="mult（有號）"><div class="code-head">multOverflow()：Hi 必須全是 Lo 的符號位</div><pre class="code">int multOverflow(int32_t a, int32_t b) {
+  uint64_t p = (uint64_t)((int64_t)a * b);           /* mult：64 位元乘積放進 Hi:Lo */
+  uint32_t hi = (uint32_t)(p &gt;&gt; 32), lo = (uint32_t)p;
+  return hi != ((lo &gt;&gt; 31) ? 0xFFFFFFFFu : 0u);      /* Hi 必須全是 Lo 的符號位 */
+}</pre></div>
+              <div class="code-block" data-tab="multu（無號）"><div class="code-head">multuOverflow()：Hi 必須是 0</div><pre class="code">int multuOverflow(uint32_t a, uint32_t b) {
+  uint64_t p = (uint64_t)a * b;                      /* multu：無號乘積 */
+  return (uint32_t)(p &gt;&gt; 32) != 0u;                  /* Hi 不是 0 就放不進 32 位元 */
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="divide-v1">
+        <h2>第一版除法器：照長除法做</h2>
+        <div class="panel prose">
+          <p>二進位長除法：除數和被除數的最高位對齊，<b>試減</b>，夠減商 1、不夠減商 0，除數往右挪一位再試。名詞：<span class="term">Dividend<small>（被除數）</small></span> = <span class="term">Quotient<small>（商）</small></span> × <span class="term">Divisor<small>（除數）</small></span> + <span class="term">Remainder<small>（餘數）</small></span>，且 0 ≤ 餘數 &lt; 除數（無號）。</p>
+          <p>第一版除法器和第一版乘法器對稱（n = 32）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元件</th><th>位元數</th><th>每一輪做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>Divisor 暫存器</td><td>2n（64）</td><td>除數一開始放在<b>左半</b>；每輪<b>右移</b> 1 位</td></tr>
+                <tr><td>Remainder 暫存器</td><td>2n（64）</td><td>一開始放被除數（右半）；每輪減掉 Divisor</td></tr>
+                <tr><td>Quotient 暫存器</td><td>n（32）</td><td>每輪<b>左移</b> 1 位，最右邊補新的商位元</td></tr>
+                <tr><td>ALU</td><td>2n（64）</td><td>Remainder − Divisor（或還原時 + Divisor）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每一輪：(1) Remainder = Remainder − Divisor；(2) 結果 ≥ 0：Quotient 左移並補 1；結果 &lt; 0：加回 Divisor 還原，Quotient 左移並補 0；(3) Divisor 右移 1 位。要做 <b>n + 1 輪</b>：因為除數一開始放在左半，第一輪是拿「除數 × 2<sup>n</sup>」去減，被除數只有 n 位，這一輪一定不夠減、商位元一定是 0，等於白做一輪，接下來的 n 輪才產生 n 個有用的商位元。</p>
+          <p>用程式模擬 4 位元的 7 ÷ 2（5 輪）：restoring 前 3 輪不夠減、後 2 輪夠減，共 5 次減法、3 次還原的加法；改成下面要講的 non-restoring，是 2 次減法、3 次加法。考題問加減次數時，一定要看清楚是哪一版、做幾輪。</p>
+        </div>
+      </section>
+
+      <section id="restoring-division">
+        <h2>改良版除法器與 Restoring Division</h2>
+        <div class="panel prose">
+          <p>和乘法一樣的兩個改良：Divisor 不動、改讓 Remainder <b>往左移</b>，Divisor 和 ALU 都只要 n 位元；Remainder 左移時右邊空出來的位置正好放商位元，Quotient 暫存器也省掉了。所以改良版只有一個 n 位元的 Divisor、一個 n 位元 ALU、一個 2n 位元的 Remainder 暫存器：一開始右半放被除數，做完時<b>左半是餘數、右半是商</b>。</p>
+          <p>常見的寫法把 Remainder 的左半叫 A、右半叫 Q、除數叫 M（A 多 1 位當符號，用來判斷夠不夠減）。<span class="term">Restoring Division<small>（恢復式除法）</small></span>每一輪：</p>
+          <ol>
+            <li>A:Q 一起左移 1 位（Q 的最高位移進 A）。</li>
+            <li>試減：A = A − M。</li>
+            <li>A &lt; 0：不夠減，商位元 Q<sub>0</sub> = 0，<b>加回 M 還原</b>；A ≥ 0：夠減，Q<sub>0</sub> = 1。</li>
+          </ol>
+          <p>做 n 輪，Q 就是商、A 就是餘數。4 位元 1011 ÷ 0011（11 ÷ 3），A 是 5 位元：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>動作</th><th>A</th><th>Q</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>初始</td><td>00000</td><td>1011</td></tr>
+                <tr><td rowspan="3">1</td><td>A:Q 左移</td><td>00001</td><td>0110</td></tr>
+                <tr><td>A = A − M</td><td>11110（−2）</td><td>0110</td></tr>
+                <tr><td>A &lt; 0：還原，Q<sub>0</sub> = 0</td><td>00001</td><td>0110</td></tr>
+                <tr><td rowspan="3">2</td><td>A:Q 左移</td><td>00010</td><td>1100</td></tr>
+                <tr><td>A = A − M</td><td>11111（−1）</td><td>1100</td></tr>
+                <tr><td>A &lt; 0：還原，Q<sub>0</sub> = 0</td><td>00010</td><td>1100</td></tr>
+                <tr><td rowspan="3">3</td><td>A:Q 左移</td><td>00101</td><td>1000</td></tr>
+                <tr><td>A = A − M</td><td>00010</td><td>1000</td></tr>
+                <tr><td>A ≥ 0：Q<sub>0</sub> = 1</td><td>00010</td><td>1001</td></tr>
+                <tr><td rowspan="3">4</td><td>A:Q 左移</td><td>00101</td><td>0010</td></tr>
+                <tr><td>A = A − M</td><td>00010</td><td>0010</td></tr>
+                <tr><td>A ≥ 0：Q<sub>0</sub> = 1</td><td>00010</td><td><b>0011</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>商 0011 = 3、餘數 00010 = 2，3 × 3 + 2 = 11。減法每輪一次共 4 次，還原的加法 2 次（不夠減的輪數）。</p>
+          <h3>「先移位」與「最後才移位」</h3>
+          <p>上面的寫法是<b>每輪一開始先左移</b>。有些硬體圖（或考題）把左移放在每輪的<b>最後</b>：先減、決定商位元、再左移把商位元帶進去。這時第一輪拿來減的是還沒移位的左半（一定是 0），白做一輪，所以要 <b>n + 1 輪</b>；而且最後一次左移把餘數也多推了一位，餘數要再右移 1 位修正。題目只要說明了 shift 的時機，就照題目的順序追蹤，不要套背好的表格。</p>
+        </div>
+      </section>
+
+      <section id="non-restoring-division">
+        <h2>Non-restoring Division 不還原除法</h2>
+        <div class="panel prose">
+          <p>Restoring 每次不夠減都要多一次加法還原。<span class="term">Non-restoring Division<small>（不恢復式除法）</small></span>的觀察是：還原之後下一輪會先左移再減，也就是</p>
+          <pre class="formula">還原再做下一輪：2 × (A + M) − M = 2A + M
+不還原，直接下一輪：      2 × A + M</pre>
+          <p>兩者相同，所以 A &lt; 0 時<b>不必還原</b>，下一輪改成「左移後加 M」就好。每一輪只做一次加或減：</p>
+          <ol>
+            <li>記下 A 目前的正負，A:Q 一起左移 1 位。</li>
+            <li>上一輪結束時 A ≥ 0：A = A − M；A &lt; 0：A = A + M。</li>
+            <li>A ≥ 0：Q<sub>0</sub> = 1，否則 Q<sub>0</sub> = 0。</li>
+          </ol>
+          <p>n 輪做完，如果 A 是負的，餘數不能是負的，<b>最後再加一次 M</b> 修正（商不用改）。同樣是 11 ÷ 3：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>動作</th><th>A</th><th>Q</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>初始</td><td>00000</td><td>1011</td></tr>
+                <tr><td rowspan="2">1</td><td>左移；上輪 ≥ 0，A = A − M</td><td>11110（−2）</td><td>0110</td></tr>
+                <tr><td>A &lt; 0：Q<sub>0</sub> = 0，不還原</td><td>11110</td><td>0110</td></tr>
+                <tr><td rowspan="2">2</td><td>左移（A = −4）；上輪 &lt; 0，A = A + M</td><td>11111（−1）</td><td>1100</td></tr>
+                <tr><td>A &lt; 0：Q<sub>0</sub> = 0</td><td>11111</td><td>1100</td></tr>
+                <tr><td rowspan="2">3</td><td>左移（A = −1）；上輪 &lt; 0，A = A + M</td><td>00010</td><td>1000</td></tr>
+                <tr><td>A ≥ 0：Q<sub>0</sub> = 1</td><td>00010</td><td>1001</td></tr>
+                <tr><td rowspan="2">4</td><td>左移（A = 5）；上輪 ≥ 0，A = A − M</td><td>00010</td><td>0010</td></tr>
+                <tr><td>A ≥ 0：Q<sub>0</sub> = 1</td><td>00010</td><td><b>0011</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果一樣是商 3、餘數 2，但只做了 2 次減法、2 次加法（restoring 是 4 次減法、2 次加法）。Restoring 每輪 1 次減法、外加「不夠減的輪數」次加法；non-restoring 每輪剛好 1 次加或減，最多再加 1 次修正。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Restoring</th><th>Non-restoring</th></tr></thead>
+              <tbody>
+                <tr><td>A &lt; 0 時</td><td>立刻加回 M</td><td>不還原，下一輪改做加法</td></tr>
+                <tr><td>每輪加減次數</td><td>1 或 2</td><td>剛好 1</td></tr>
+                <tr><td>最後修正</td><td>不需要</td><td>A &lt; 0 要再加一次 M</td></tr>
+                <tr><td>商位元</td><td colspan="2">都是 A ≥ 0 → 1、A &lt; 0 → 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：restoring／non-restoring division</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Restoring"><div class="code-head">restoringDiv()：不夠減就加回去</div><pre class="code">void restoringDiv(uint32_t dividend, uint32_t divisor, int n,
+                  uint32_t *quo, uint32_t *rem, int *adds, int *subs) {
+  uint32_t maskN = (1u &lt;&lt; n) - 1;
+  int32_t A = 0, M = (int32_t)divisor;          /* A 多 1 位當符號，判斷夠不夠減 */
+  uint32_t Q = dividend &amp; maskN;                /* Q 一開始放被除數 */
+  *adds = *subs = 0;
+  for (int i = 0; i &lt; n; i++) {
+    A = A * 2 + (int32_t)((Q &gt;&gt; (n - 1)) &amp; 1u); /* 1. A:Q 一起左移 1 位 */
+    Q = (Q &lt;&lt; 1) &amp; maskN;
+    A -= M; (*subs)++;                          /* 2. 試減：A = A - M */
+    if (A &lt; 0) {                                /* 3a. 不夠減：商 0 */
+      A += M; (*adds)++;                        /*     加回去還原 */
+    } else {
+      Q |= 1u;                                  /* 3b. 夠減：商 1 */
+    }
+  }
+  *quo = Q; *rem = (uint32_t)A;                 /* Q 是商，A 是餘數 */
+}</pre></div>
+              <div class="code-block" data-tab="Non-restoring"><div class="code-head">nonRestoringDiv()：下一輪改用加法</div><pre class="code">void nonRestoringDiv(uint32_t dividend, uint32_t divisor, int n,
+                     uint32_t *quo, uint32_t *rem, int *adds, int *subs) {
+  uint32_t maskN = (1u &lt;&lt; n) - 1;
+  int32_t A = 0, M = (int32_t)divisor;
+  uint32_t Q = dividend &amp; maskN;
+  *adds = *subs = 0;
+  for (int i = 0; i &lt; n; i++) {
+    int wasNeg = A &lt; 0;                         /* 記下上一輪結束時 A 的正負 */
+    A = A * 2 + (int32_t)((Q &gt;&gt; (n - 1)) &amp; 1u); /* 1. A:Q 一起左移 1 位 */
+    Q = (Q &lt;&lt; 1) &amp; maskN;
+    if (wasNeg) {
+      A += M; (*adds)++;                        /* 2a. 上一輪是負的：A = A + M */
+    } else {
+      A -= M; (*subs)++;                        /* 2b. 上一輪 ≥ 0：A = A - M */
+    }
+    if (A &gt;= 0) Q |= 1u;                        /* 3. A ≥ 0 商 1，否則商 0 */
+  }
+  if (A &lt; 0) {                                  /* 4. 最後 A 是負的：加回一次 */
+    A += M; (*adds)++;
+  }
+  *quo = Q; *rem = (uint32_t)A;
+}</pre></div>
+            </div>
+          </details>
+          <p>動畫預設 restoring 除法，可以切換成 non-restoring 比較加減次數；除數輸入 0 會看到除以 0 的說明。</p>
+        </div>
+        <div class="viz" data-viz="booth-divide"></div>
+      </section>
+
+      <section id="shared-hardware">
+        <h2>乘法與除法共用一套硬體</h2>
+        <div class="panel prose">
+          <p>把改良版乘法器和改良版除法器放在一起看，幾乎一模一樣：一個 n 位元暫存器（乘法放被乘數、除法放除數）、一個 n 位元 ALU、一個可以<b>左右移</b>的 2n 位元暫存器，加上控制單元。所以實際的硬體只做一套，乘法時叫 Product、除法時叫 Remainder。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="booth-multiplication-shared-register"></div>
+            <figcaption><b>圖 4</b>：同一個 2n 位元暫存器在乘法與除法的開始與結束：乘法右半一開始放 multiplier（藍），做完是 2n 位元乘積；除法右半一開始放 dividend，做完左半是餘數、右半是商。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>乘法</th><th>除法</th></tr></thead>
+              <tbody>
+                <tr><td>n 位元暫存器</td><td>Multiplicand</td><td>Divisor</td></tr>
+                <tr><td>2n 位元暫存器開始時</td><td>左半 0、右半 multiplier</td><td>左半 0、右半 dividend</td></tr>
+                <tr><td>每輪移位方向</td><td><b>右移</b></td><td><b>左移</b></td></tr>
+                <tr><td>控制單元看哪一位</td><td>右半的最低位（乘數目前這一位）</td><td>左半減完的<b>符號位</b>（夠不夠減）</td></tr>
+                <tr><td>結束時</td><td>Hi:Lo = 乘積</td><td>左半（Hi）= 餘數、右半（Lo）= 商</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考題常把角色對調來考：例如說「multiplier 放在高半部」、「乘法左移、除法右移」、「乘法看 ALU 結果的符號」，都是錯的。記住乘法「從右邊吃掉乘數」、除法「從右邊吐出商」，方向就不會弄反。</p>
+        </div>
+      </section>
+
+      <section id="signed-division">
+        <h2>有號除法、除以 0 與 MIPS div</h2>
+        <div class="panel prose">
+          <p>有號除法通常先把兩個數取絕對值、做無號除法，再依規則補上符號：</p>
+          <ul>
+            <li><b>商</b>：兩數異號就是負的。</li>
+            <li><b>餘數</b>：和<b>被除數同號</b>（和除數無關）。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>被除數 ÷ 除數</th><th>商</th><th>餘數</th><th>驗算：商 × 除數 + 餘數</th></tr></thead>
+              <tbody>
+                <tr><td>7 ÷ 2</td><td>3</td><td>1</td><td>6 + 1 = 7</td></tr>
+                <tr><td>−7 ÷ 2</td><td>−3</td><td>−1</td><td>−6 − 1 = −7</td></tr>
+                <tr><td>7 ÷ −2</td><td>−3</td><td>1</td><td>6 + 1 = 7</td></tr>
+                <tr><td>−7 ÷ −2</td><td>3</td><td>−1</td><td>6 − 1 = −7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>為什麼不讓餘數永遠是正的？−7 ÷ 2 也可以寫成商 −4、餘數 +1（−8 + 1 = −7），等式一樣成立。但這樣 −(x ÷ y) 和 (−x) ÷ y 的商就不相等（7 ÷ 2 = 3，−7 ÷ 2 卻是 −4），規則「餘數和被除數同號」保證<b>商只和絕對值有關、符號另外算</b>，硬體也最簡單（先做無號除法再補符號）。C99 的 / 和 % 也是同一套規則（商往 0 取整）。</p>
+          <h3>兩個特殊情況</h3>
+          <ul>
+            <li><b>除以 0</b>：每一輪 A − 0 都 ≥ 0，商會變成全 1，餘數是被除數，結果沒有意義。MIPS 的 div／divu <b>不會產生例外</b>，要由軟體在除法之前檢查除數（組譯器的三運算元 div 虛擬指令會自動插入檢查）。</li>
+            <li><b>−2<sup>31</sup> ÷ −1</b>：商是 +2<sup>31</sup>，32 位元有號數放不下，這是有號除法唯一會溢位的情況，MIPS 一樣不偵測。</li>
+          </ul>
+          <p>MIPS：<code>div $s0, $s1</code> 之後 <code>mflo</code> 拿商、<code>mfhi</code> 拿餘數（和共用硬體的左半是餘數、右半是商一致）；divu 是無號版本。</p>
+          <details class="code-fold">
+            <summary>看程式碼：signedDiv()（有號除法的符號規則）</summary>
+            <div class="code-block">
+              <div class="code-head">signedDiv()：先做無號除法，再補符號</div>
+              <pre class="code">void signedDiv(int32_t a, int32_t b, int n, int32_t *q, int32_t *r) {
+  uint32_t ua = a &lt; 0 ? (uint32_t)-a : (uint32_t)a;  /* 先取絕對值 */
+  uint32_t ub = b &lt; 0 ? (uint32_t)-b : (uint32_t)b;
+  uint32_t uq, ur;
+  int adds, subs;
+  restoringDiv(ua, ub, n, &amp;uq, &amp;ur, &amp;adds, &amp;subs);   /* 無號除法 */
+  *q = (a &lt; 0) != (b &lt; 0) ? -(int32_t)uq : (int32_t)uq; /* 商：兩數異號就是負的 */
+  *r = a &lt; 0 ? -(int32_t)ur : (int32_t)ur;           /* 餘數：和被除數同號 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>改良版乘法器追蹤：第 k 輪後 Product 的值</td><td>很常考</td><td>Product 左半 0、右半放 multiplier；每輪看最低位 → 1 就左半 + Mcand → 整個右移；先確認一輪包不包含右移、Product 幾位元</td><td><a class="q-link" href="#q-nycu-115-hardware-14">例題</a> <a class="q-link" href="#q-co-booth-multiplication-06">例題</a> <a class="q-link" href="#q-co-booth-multiplication-01">例題</a></td></tr>
+                <tr><td>乘除共用硬體：暫存器角色、移位方向、測試位元</td><td>常考</td><td>乘法右移、看右半最低位；除法左移、看左半符號；multiplier／dividend 都放右半；Hi:Lo 就是這個 2n 位元暫存器</td><td><a class="q-link" href="#q-nycu-113-hardware-19">例題</a> <a class="q-link" href="#q-nycu-110-hardware-15">例題</a> <a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a> <a class="q-link" href="#q-co-booth-multiplication-10">例題</a></td></tr>
+                <tr><td>Booth（含 radix-4）：追蹤表、加減次數、效能來源</td><td>很常考</td><td>補 Q<sub>−1</sub> = 0；10 減、01 加、00／11 只移；算術右移；次數 = 相鄰位元不同的次數；radix-4 三位一組查 0、±M、±2M</td><td><a class="q-link" href="#q-nycu-115-hardware-14">例題</a> <a class="q-link" href="#q-nycu-110-hardware-15">例題</a> <a class="q-link" href="#q-co-booth-multiplication-07">例題</a> <a class="q-link" href="#q-co-booth-multiplication-08">例題</a> <a class="q-link" href="#q-co-booth-multiplication-11">例題</a></td></tr>
+                <tr><td>Restoring／non-restoring 除法：追蹤、輪數、加減次數</td><td>很常考</td><td>先確認版本（n 輪先移位、或 n + 1 輪）；restoring 每輪減一次、不夠減再加一次；non-restoring 每輪一次加或減，最後 A &lt; 0 再加一次</td><td><a class="q-link" href="#q-nycu-110-hardware-15">例題</a> <a class="q-link" href="#q-nycu-115-hardware-14">例題</a> <a class="q-link" href="#q-co-booth-multiplication-09">例題</a> <a class="q-link" href="#q-co-booth-multiplication-14">例題</a></td></tr>
+                <tr><td>快速乘法器：加法器個數、層數、乘積位元</td><td>偶爾</td><td>n 個部分積：n − 1 個加法器、樹狀 log<sub>2</sub> n 層；乘積 2n 位，最低位直接輸出</td><td><a class="q-link" href="#q-nycu-113-hardware-18">例題</a> <a class="q-link" href="#q-co-booth-multiplication-13">例題</a></td></tr>
+                <tr><td>MIPS mult／div、Hi／Lo、溢位與有號除法</td><td>常考</td><td>div 後 Lo 商、Hi 餘數；mult 溢位看 Hi 是否全等於 Lo 的符號位；餘數和被除數同號；除以 0 不產生例外</td><td><a class="q-link" href="#q-nycu-113-hardware-19">例題</a> <a class="q-link" href="#q-co-booth-multiplication-03">例題</a> <a class="q-link" href="#q-co-booth-multiplication-04">例題</a> <a class="q-link" href="#q-co-booth-multiplication-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 改良版乘法器把 multiplier 放在 Product 的高半部</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> multiplier 放在右半（低半部），每輪從最右邊被用掉；高半部一開始是 0，用來累加部分積</span> <a class="q-link" href="#q-nycu-110-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 共用硬體做乘法時左移、做除法時右移</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 乘法 Product 右移、除法 Remainder 左移；乘法看右半最低位，除法看左半減完的符號</span> <a class="q-link" href="#q-nycu-113-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 乘法和除法要兩套不同的硬體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一個 n 位元暫存器、n 位元 ALU、可左右移的 2n 位元暫存器就能兩用，MIPS 的 Hi、Lo 就是這個暫存器</span> <a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> n 位元改良版乘法器的 Product 剛好 2n 位就夠</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 左半加 Multiplicand 可能進位，進位要在右移時補進最左邊，所以要多 1 位（或接 CarryOut）</span> <a class="q-link" href="#q-co-booth-multiplication-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Booth：10 加 M、01 減 M</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 10 是一串 1 的開頭，減 M；01 是結尾，加 M；寫反會差一個負號</span> <a class="q-link" href="#q-co-booth-multiplication-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Booth 每輪用邏輯右移</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要算術右移，A 最左邊補原本的符號位，否則負的部分積會變正</span> <a class="q-link" href="#q-co-booth-multiplication-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Booth 一定比移位相加少做加法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0、1 交錯時每輪都要加減（n 次），平均是 n / 2，和移位相加一樣；好處來自連續的 0 或 1，以及直接處理二補數</span> <a class="q-link" href="#q-co-booth-multiplication-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Booth's algorithm 是一種加法演算法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是二補數的有號乘法，把乘數重新編碼成 0、±1 來減少加減次數</span> <a class="q-link" href="#q-ccu-112-hardware-i-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Radix-4 Booth 的 100 是 −M</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 倍數 = −2Q<sub>i+1</sub> + Q<sub>i</sub> + Q<sub>i−1</sub>：100 是 −2M、011 是 +2M，101、110 才是 −M</span> <a class="q-link" href="#q-co-booth-multiplication-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 加法器樹比串接少用加法器</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一樣是 n − 1 個（32 位元 31 個），省的是延遲：log<sub>2</sub> n 層</span> <a class="q-link" href="#q-nycu-113-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 除法的加減次數有固定答案，背起來就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 和版本有關：第一版（或 shift 放最後）要 n + 1 輪，改良版先移位只要 n 輪，次數不同；照題目說的順序模擬</span> <a class="q-link" href="#q-nycu-115-hardware-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Non-restoring 做完 n 輪餘數就對了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最後 A &lt; 0 要再加一次 M 修正餘數（商不用改）</span> <a class="q-link" href="#q-co-booth-multiplication-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有號除法的餘數和除數同號，或永遠是正的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 餘數和被除數同號：−7 ÷ 2 = −3 餘 −1</span> <a class="q-link" href="#q-co-booth-multiplication-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> mult 之後 Hi = 0 就代表沒有溢位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Hi 要全部等於 Lo 的符號位；Hi = 0、Lo = 0x80000000 是 +2<sup>31</sup>，已經溢位</span> <a class="q-link" href="#q-co-booth-multiplication-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> div 之後 Hi 是商、Lo 是餘數；除以 0 硬體會產生例外</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Lo 是商、Hi 是餘數；MIPS 的 div 不偵測除以 0，要軟體檢查</span> <a class="q-link" href="#q-co-booth-multiplication-03">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="booth-multiplication"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz-core.js?v=ed759297"></script>
+  <script src="../../../assets/js/viz/computer-organization/booth-multiplication.js?v=ed759297"></script>
+</body>
+</html>
