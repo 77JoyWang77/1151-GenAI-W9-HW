@@ -9,7 +9,7 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 27 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 14 個 | Cormen 等《Introduction to Algorithms》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 17 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 14 個），已完成 16 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 12 個），已完成 20 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 18 個 | Rosen《Discrete Mathematics and Its Applications》 |
@@ -54,11 +54,14 @@
 | Asymptotic Notation（漸近符號） | 兩個動畫：從 28 個內建函數挑 f、g，在對數座標畫出兩條曲線與比值，逐步找出 c、n₀ 並判斷 O／Ω／Θ／o／ω（含不可比較的例子）；把一組函數用插入排序依成長速度排好，每次比較都列出 lg 式子的主項 |
 | Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
 | Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
+| Probabilistic Analysis and Randomized Algorithms（機率分析與隨機化演算法） | 兩種模式：輸入陣列與亂數種子，逐步隨機選 pivot、partition、遞迴並統計比較次數，「跑 200 次」畫出比較次數直方圖並對照期望值 2(n+1)H(n)−4n；hiring problem 逐一面試標出雇用者，「重複 1000 次」畫出雇用次數分布並對照 H(n) |
 | Rod Cutting（切鋼條問題） | 輸入價格表（最多 10 段），由下而上逐格填 r[j]，列出所有候選 p[i]+r[j−i] 並標出最大值與 s[j]，最後依 s[] 畫出切好的鋼條；可切換 top-down memo，畫出遞迴呼叫樹並和純遞迴的 2^n 次呼叫對照 |
+| Matrix-Chain Multiplication（矩陣鏈乘法） | 輸入維度序列 p₀…pₙ，依對角線逐格填 m 表與 s 表，每格列出所有 k 的候選成本並標出最小者，最後依 s 表印出最佳括號、畫出括號樹，並和由左到右依序相乘的成本對照；可切到 top-down memo 顯示呼叫堆疊與命中快取 |
 | Longest Common Subsequence（最長共同子序列） | 自己輸入兩個字串，一格一格填 LCS 長度表，再從右下角照箭頭回溯找出 LCS；可切換平手往上／往左，比較不同的 LCS |
 | 0/1 Knapsack（0/1 背包問題） | 輸入物品的重量、價值與容量 W，逐格填 DP 表並標出依賴的「不拿／拿」兩格，最後回溯找出選了哪些物品；可切換一維陣列（w 由大到小，以及由小到大為什麼會錯）與分數背包貪婪作對照 |
 | Activity Selection（活動選擇問題） | 輸入活動的開始、結束時間，畫在時間軸上，依選定的貪婪準則（預設最早結束）逐步挑選並排除衝突，最後和暴力最佳解比較、標出錯誤準則的反例；可切換帶權版，逐格填 p(j) 與 DP 表 |
 | Huffman Coding（霍夫曼編碼） | 輸入字元與頻率（或一段字串自動統計），逐步從 min-heap 取出兩個最小頻率合併，看樹長出來；完成後列出碼字、總位元數與固定長度的比較，也可輸入 0/1 串沿樹解碼 |
+| Amortized Analysis（攤銷分析） | 三種模式：binary counter 逐次 increment（可含 decrement），每個 1 上放一枚硬幣並列出 cᵢ、Φ、ĉᵢ 與累計成本；dynamic table 逐次 insert／delete（擴張倍率與收縮規則可切換），畫出搬家過程與抖動；multipop stack 逐步顯示實際成本與 credit |
 | Bellman-Ford Algorithm（Bellman-Ford 演算法） | 輸入有向加權邊（可含負邊），照輸入的邊順序逐輪 relax，表格列出每輪的 d／π；第 V 輪檢查負環並把整個負環標紅；可切換逐邊／逐輪，比較好、壞邊順序的收斂輪數 |
 | Dijkstra's Algorithm（Dijkstra 演算法） | 輸入加權邊（有向／無向），逐步取出 d 最小的頂點並 relax 出邊，表格列出每一步的 d／π 與 priority queue，最後畫出最短路徑樹；輸入負邊時說明為什麼不適用，也可照跑並和正確答案比較 |
 | Floyd-Warshall Algorithm（Floyd-Warshall 演算法） | 輸入有向加權邊（可含負邊），逐個中繼點 k 逐格檢查 d[i][k]+d[k][j]，標出第 k 列與第 k 行、更新的格子，每輪顯示 D⁽ᵏ⁾；可切換顯示 Π、查路徑、遞移閉包（布林版），負環時在對角線標紅 |

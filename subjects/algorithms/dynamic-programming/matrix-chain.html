@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matrix-Chain Multiplication 矩陣鏈乘法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="矩陣鏈乘法：成本 p·q·r、Catalan 數、區間 DP 遞迴式、依鏈長填表、s 表印括號、memo 與貪婪反例。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=74385696">
+  <script src="../../../assets/js/theme.js?v=74385696"></script>
+</head>
+<body data-subject="algorithms" data-chapter="dynamic-programming" data-chno="5" data-topic="algorithms/dynamic-programming/matrix-chain" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch5 Dynamic Programming 動態規劃 › Matrix-Chain Multiplication 矩陣鏈乘法</nav>
+      <div class="topic-head">
+        <h1>Matrix-Chain Multiplication 矩陣鏈乘法<small>枚舉最後一次乘法的切點 k：m[i][j] = min(m[i][k] + m[k+1][j] + p(i−1)p(k)p(j))，依鏈長填表 Θ(n³)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Dynamic Programming</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">dynamic programming</span>
+          <span class="chip">interval DP</span>
+          <span class="chip">matrix chain</span>
+          <span class="chip">parenthesization</span>
+          <span class="chip">memoization</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>問題：一串矩陣要怎麼加括號</h2>
+        <div class="panel prose">
+          <p>一個 p × q 矩陣乘上一個 q × r 矩陣，結果是 p × r，每一格要做 q 次乘法，所以總共要 <b>p·q·r 次純量乘法</b>（scalar multiplication）。兩個矩陣能相乘的條件是左邊的行數等於右邊的列數，這個共同的 q 在乘完之後就「消失」了。</p>
+          <p>要算一串矩陣 A<sub>1</sub>A<sub>2</sub>⋯A<sub>n</sub> 時，矩陣乘法有<b>結合律</b>：不管括號怎麼加，結果都一樣（但不能交換順序）。可是不同的括號方式，要做的乘法次數可能差非常多。看 3 個矩陣的例子：A<sub>1</sub> 是 4 × 40、A<sub>2</sub> 是 40 × 5、A<sub>3</sub> 是 5 × 50。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="matrix-chain-two-ways"></div>
+            <figcaption><b>圖 1</b>：同樣是算 A<sub>1</sub>A<sub>2</sub>A<sub>3</sub>，(a) 先乘 A<sub>1</sub>A<sub>2</sub> 得到很小的 4 × 5，只要 1800 次；(b) 先乘 A<sub>2</sub>A<sub>3</sub> 會做出 40 × 50 的大矩陣，要 18000 次，是 (a) 的 10 倍。</figcaption>
+          </figure>
+          <p>只是加括號的位置不同，運算量就差了 10 倍；矩陣更多、維度更懸殊時，差距會更大。這就是 <span class="term">Matrix-Chain Multiplication Problem<small>（矩陣鏈乘法問題）</small></span>：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 給定 n 個矩陣，A<sub>i</sub> 的大小是 p<sub>i−1</sub> × p<sub>i</sub>（i = 1, …, n），輸入就是 <span class="term">Dimension Sequence<small>（維度序列）</small></span> p = ⟨p<sub>0</sub>, p<sub>1</sub>, …, p<sub>n</sub>⟩，共 n + 1 個數。要找一種 <span class="term">Parenthesization<small>（加括號方式）</small></span>，讓算出 A<sub>1</sub>⋯A<sub>n</sub> 的純量乘法次數最少。</p></div>
+          <p>要注意兩件事：</p>
+          <ul>
+            <li>我們<b>不是真的去乘矩陣</b>，只是決定順序。算出最佳順序只需要維度，和矩陣裡的數值無關。</li>
+            <li>索引要小心：A<sub>i</sub> 的列數是 <b>p<sub>i−1</sub></b>、行數是 p<sub>i</sub>。A<sub>1</sub> 是 p<sub>0</sub> × p<sub>1</sub>，所以 n 個矩陣有 n + 1 個維度。考題常把維度寫成表格（A<sub>1</sub> 30 × 35、A<sub>2</sub> 35 × 15…），第一步就是改寫成 p = ⟨30, 35, 15, …⟩。</li>
+          </ul>
+          <p>這一頁的主例子是 4 個矩陣：A<sub>1</sub> 10 × 15、A<sub>2</sub> 15 × 12、A<sub>3</sub> 12 × 3、A<sub>4</sub> 3 × 6，也就是 p = ⟨10, 15, 12, 3, 6⟩。</p>
+        </div>
+      </section>
+
+      <section id="counting">
+        <h2>括號方式有幾種：Catalan 數</h2>
+        <div class="panel prose">
+          <p>最直覺的方法是把每一種括號方式都試一遍。先數有幾種：令 P(n) 是 n 個矩陣的括號方式個數。任何一種括號方式，<b>最外層</b>一定是「某個前綴 × 某個後綴」，也就是在 A<sub>k</sub> 和 A<sub>k+1</sub> 之間切開（k = 1, …, n − 1），左右兩邊再各自加括號：</p>
+          <pre class="formula">P(1) = 1
+P(n) = Σ_{k=1}^{n−1} P(k) · P(n − k),   n ≥ 2</pre>
+          <p>這是 <span class="term">Catalan Number<small>（卡特蘭數）</small></span>的遞迴式，P(n) = C<sub>n−1</sub> = C(2n − 2, n − 1) / n。和二元樹的形狀數是同一個數列（見 <a href="../../data-structures/tree/binary-tree-properties.html#special-trees">二元樹的性質</a>），因為每一種括號方式正好對應一棵有 n 個葉子的滿二元樹：葉子是矩陣、內部節點是一次乘法。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>矩陣個數 n</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>10</th><th>20</th></tr></thead>
+              <tbody><tr><th>P(n) = C<sub>n−1</sub></th><td>1</td><td>1</td><td>2</td><td>5</td><td>14</td><td>42</td><td>4862</td><td>約 17.7 億</td></tr></tbody>
+            </table>
+          </div>
+          <p>注意是 C<sub>n−1</sub> 不是 C<sub>n</sub>：4 個矩陣有 5 種（C<sub>3</sub>），不是 14 種。C<sub>n</sub> 大約是 4<sup>n</sup> / (n<sup>1.5</sup>√π)，成長是指數級的：n = 20 就有 17 億多種，暴力枚舉不可行。主例子的 5 種全部列出來，最好和最差差了 2.3 倍：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>括號方式</th><th>計算</th><th>純量乘法次數</th></tr></thead>
+              <tbody>
+                <tr><td><b>((A<sub>1</sub>(A<sub>2</sub>A<sub>3</sub>))A<sub>4</sub>)</b></td><td>15·12·3 + 10·15·3 + 10·3·6 = 540 + 450 + 180</td><td><b>1170</b>（最少）</td></tr>
+                <tr><td>(A<sub>1</sub>((A<sub>2</sub>A<sub>3</sub>)A<sub>4</sub>))</td><td>540 + 15·3·6 + 10·15·6 = 540 + 270 + 900</td><td>1710</td></tr>
+                <tr><td>(A<sub>1</sub>(A<sub>2</sub>(A<sub>3</sub>A<sub>4</sub>)))</td><td>12·3·6 + 15·12·6 + 10·15·6 = 216 + 1080 + 900</td><td>2196</td></tr>
+                <tr><td>(((A<sub>1</sub>A<sub>2</sub>)A<sub>3</sub>)A<sub>4</sub>)</td><td>10·15·12 + 10·12·3 + 10·3·6 = 1800 + 360 + 180</td><td>2340（由左到右）</td></tr>
+                <tr><td>((A<sub>1</sub>A<sub>2</sub>)(A<sub>3</sub>A<sub>4</sub>))</td><td>1800 + 216 + 10·12·6 = 1800 + 216 + 720</td><td>2736（最多）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>不存表的遞迴也是指數級</h3>
+          <p>就算不一個一個列舉，而是照下一節的遞迴式直接寫遞迴函式，因為子問題會重複（例如 m[2][3] 會被 m[1][3]、m[2][4] 都用到），呼叫次數 T(n) = 1 + Σ<sub>k=1</sub><sup>n−1</sup>(T(k) + T(n − k)) = 1 + 2Σ<sub>k=1</sub><sup>n−1</sup>T(k)。相減得 T(n) = 3T(n − 1)，所以 <b>T(n) = 3<sup>n−1</sup></b>：4 個矩陣 27 次、6 個 243 次、20 個超過 11 億次。這和 <a href="rod-cutting.html#naive">切鋼條的暴力遞迴</a>是同一個問題：不同的子問題很少，卻一再重算。遞迴呼叫次數的一般算法見 <a href="../../data-structures/basic-concepts/recursion.html#counting">遞迴：呼叫次數</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：recursiveChain() 不存表的遞迴</summary>
+            <div class="code-block"><div class="code-head">recursiveChain()：指數時間，3^(n−1) 次呼叫</div><pre class="code">long recursiveChain(const int p[], int i, int j) {
+  calls++;
+  if (i == j) return 0;
+  long best = INF;
+  for (int k = i; k &lt; j; k++) {
+    long q = recursiveChain(p, i, k) + recursiveChain(p, k + 1, j)
+             + (long)p[i - 1] * p[k] * p[j];
+    if (q &lt; best) best = q;
+  }
+  return best;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="recurrence">
+        <h2>最佳子結構與遞迴式</h2>
+        <div class="panel prose">
+          <p>DP 的四個步驟和 top-down／bottom-up 的差別已經在 <a href="rod-cutting.html#memo-bottom-up">切鋼條</a> 和 <a href="longest-common-subsequence.html#related">LCS 的四個步驟</a>講過，這裡直接套用。子問題定義成：</p>
+          <pre class="formula">m[i][j] = 算出 A_i A_(i+1) ⋯ A_j 最少要幾次純量乘法   （1 ≤ i ≤ j ≤ n）</pre>
+          <p>A<sub>i</sub>⋯A<sub>j</sub> 的最佳括號，最外層一定在某個 A<sub>k</sub> 和 A<sub>k+1</sub> 之間切開（i ≤ k &lt; j）：先算出左半 A<sub>i..k</sub>（大小 p<sub>i−1</sub> × p<sub>k</sub>）和右半 A<sub>k+1..j</sub>（大小 p<sub>k</sub> × p<sub>j</sub>），最後把兩個結果相乘一次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="matrix-chain-split"></div>
+            <figcaption><b>圖 2</b>：在 A<sub>k</sub> 後面切開。左半的結果是 p<sub>i−1</sub> × p<sub>k</sub>、右半是 p<sub>k</sub> × p<sub>j</sub>，最後一次相乘的成本是 p<sub>i−1</sub>·p<sub>k</sub>·p<sub>j</sub>，和左右兩半內部怎麼加括號無關。</figcaption>
+          </figure>
+          <p><span class="term">Optimal Substructure<small>（最佳子結構）</small></span>：如果最佳解在 k 切開，那麼它的左半一定也是 A<sub>i..k</sub> 的最佳括號。用剪貼論證：假設左半不是最佳，把它換成更好的括號，左半的次數變少，最後一次相乘的成本 p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub> 不變，總次數就變少了，和「原本是最佳解」矛盾。右半同理。所以只要枚舉切點 k：</p>
+          <pre class="formula">m[i][i] = 0
+m[i][j] = min_{i ≤ k &lt; j} ( m[i][k] + m[k+1][j] + p_(i−1) · p_k · p_j ),   i &lt; j
+          └ 左半最佳 ┘ └ 右半最佳 ┘ └ 最後一次相乘 ┘</pre>
+          <ul>
+            <li><b>k 從 i 到 j − 1</b>：k = j 的話右半是空的，不合法。所以 m[i][j] 有 j − i 個候選。</li>
+            <li><b>成本項是 p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub></b>：最容易寫錯成 p<sub>i</sub>p<sub>k</sub>p<sub>j</sub>。記法：左半的列數是 A<sub>i</sub> 的列數 p<sub>i−1</sub>，中間被消掉的是 p<sub>k</sub>，右半的行數是 A<sub>j</sub> 的行數 p<sub>j</sub>。</li>
+            <li>有些考卷用 r<sub>i</sub>、c<sub>i</sub>（M<sub>i</sub> 的列數、行數）寫成 r<sub>i</sub>c<sub>k</sub>c<sub>j</sub>，意思一樣：r<sub>i</sub> = p<sub>i−1</sub>、c<sub>k</sub> = p<sub>k</sub>。</li>
+            <li>為了印出括號，另外記 <b>s[i][j]</b> = 讓 m[i][j] 達到最小的 k。</li>
+          </ul>
+          <p>這是一個 <span class="term">Interval DP<small>（區間 DP）</small></span>：狀態是一段區間 [i, j]，轉移時枚舉區間內的切點。和切鋼條「枚舉第一段」不同，這裡切開後<b>左右兩邊都是子問題</b>，所以子問題是二維的 Θ(n²) 個，不是一維的 n 個。</p>
+          <p>它是 DP 而不是 <span class="term">Divide and Conquer<small>（分治法）</small></span>：雖然也是「切成兩半各自解」，但不同切法的子問題大量重疊（m[2][3] 是 m[1][3] 的右半，也是 m[2][4] 的左半），而且要比較所有切點，不是固定切在中間。</p>
+        </div>
+      </section>
+
+      <section id="bottom-up">
+        <h2>由下而上：依鏈長填表</h2>
+        <div class="panel prose">
+          <p>m[i][j] 用到的 m[i][k] 和 m[k+1][j] 都是<b>比較短的鏈</b>（長度分別是 k − i + 1 和 j − k，都小於 j − i + 1）。所以依<b>鏈長 l = j − i + 1 由小到大</b>填，用到的格子一定都算好了。在表格上，l 相同的格子在同一條對角線，所以填表是從主對角線開始，一條一條往右上推。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="matrix-chain-order"></div>
+            <figcaption><b>圖 3</b>：n = 5 的 m 表（只用到 i ≤ j 的上三角），格子裡寫的是鏈長 l。算 m[2][5]（橘）要用同一列左邊的 m[2][2..4] 和同一行下面的 m[3..5][5]（藍），它們的 l 都比 4 小。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：matrixChainOrder() 依鏈長填 m、s</summary>
+            <div class="code-block"><div class="code-head">matrixChainOrder()：bottom-up，Θ(n³)</div><pre class="code">long matrixChainOrder(const int p[], int n) {
+  for (int i = 1; i &lt;= n; i++) m[i][i] = 0;    /* 只有一個矩陣：不用乘 */
+  for (int l = 2; l &lt;= n; l++)                 /* l：鏈長 */
+    for (int i = 1; i &lt;= n - l + 1; i++) {
+      int j = i + l - 1;
+      m[i][j] = INF;
+      for (int k = i; k &lt; j; k++) {            /* 在 A_k 和 A_k+1 之間切開 */
+        long q = m[i][k] + m[k + 1][j] + (long)p[i - 1] * p[k] * p[j];
+        if (q &lt; m[i][j]) {
+          m[i][j] = q;
+          s[i][j] = k;                         /* 記下最佳切點 */
+        }
+      }
+    }
+  return m[1][n];
+}</pre></div>
+          </details>
+          <p>三層迴圈的意思：最外層 l 是鏈長；中間 i 是起點，j = i + l − 1 是終點（i 的上限 n − l + 1 讓 j 不超過 n）；最內層試每個切點 k。把主例子 p = ⟨10, 15, 12, 3, 6⟩ 跑一遍，每格列出所有候選（粗體是最小值）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>l</th><th>格子</th><th>候選 m[i][k] + m[k+1][j] + p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub></th><th>m</th><th>s</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>m[1][2]</td><td>k=1：<b>0 + 0 + 10·15·12 = 1800</b></td><td>1800</td><td>1</td></tr>
+                <tr><td>2</td><td>m[2][3]</td><td>k=2：<b>0 + 0 + 15·12·3 = 540</b></td><td>540</td><td>2</td></tr>
+                <tr><td>2</td><td>m[3][4]</td><td>k=3：<b>0 + 0 + 12·3·6 = 216</b></td><td>216</td><td>3</td></tr>
+                <tr><td>3</td><td>m[1][3]</td><td>k=1：<b>0 + 540 + 10·15·3 = 990</b>；k=2：1800 + 0 + 10·12·3 = 2160</td><td>990</td><td>1</td></tr>
+                <tr><td>3</td><td>m[2][4]</td><td>k=2：0 + 216 + 15·12·6 = 1296；k=3：<b>540 + 0 + 15·3·6 = 810</b></td><td>810</td><td>3</td></tr>
+                <tr><td>4</td><td>m[1][4]</td><td>k=1：0 + 810 + 10·15·6 = 1710；k=2：1800 + 216 + 10·12·6 = 2736；k=3：<b>990 + 0 + 10·3·6 = 1170</b></td><td>1170</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>填完的兩張表（空白是用不到的下三角）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>m</th><th>j=1</th><th>j=2</th><th>j=3</th><th>j=4</th><th></th><th>s</th><th>j=2</th><th>j=3</th><th>j=4</th></tr></thead>
+              <tbody>
+                <tr><th>i=1</th><td>0</td><td>1800</td><td>990</td><td><b>1170</b></td><td></td><th>i=1</th><td>1</td><td>1</td><td><b>3</b></td></tr>
+                <tr><th>i=2</th><td></td><td>0</td><td>540</td><td>810</td><td></td><th>i=2</th><td>2</td><td>3</td><td></td></tr>
+                <tr><th>i=3</th><td></td><td></td><td>0</td><td>216</td><td></td><th>i=3</th><td>3</td><td></td><td></td></tr>
+                <tr><th>i=4</th><td></td><td></td><td></td><td>0</td><td></td><th></th><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>答案是右上角 m[1][4] = 1170，比由左到右的 2340 少一半。注意 m[1][3] = 990 比 m[1][2] = 1800 還小：鏈變長不代表成本變大，因為多了 A<sub>3</sub>（12 × 3）之後，可以先把 15 × 12 × 3 乘成很窄的矩陣。</p>
+          <h3>哪些填表順序是合法的</h3>
+          <p>只要「被用到的格子比較早算」就合法。m[i][j] 用到 m[i][k]（同一列、j 比較小）和 m[k+1][j]（同一行、i 比較大），所以：</p>
+          <ul>
+            <li><b>依鏈長 j − i 遞增</b>（對角線）：合法，最常見。用 (j − i)²、−(i − j)³ 這類 j − i 的遞增函數排序也一樣。</li>
+            <li><b>i 由 n 往 1 遞減、每列 j 由 i 往 n 遞增</b>：也合法（由下往上一列一列填）。下面那幾列先算完，同一列左邊也先算好。</li>
+            <li><b>依 i + j 排序</b>：不合法。m[i][k] 的 i + k 比較小，但 m[k+1][j] 的 k + 1 + j 比較大，兩個方向都有，怎麼排都會有一邊還沒算。</li>
+            <li><b>i 由 1 往 n 遞增</b>：不合法，算第 1 列時，下面列的 m[k+1][j] 都還沒算。這是自己寫程式最常犯的錯。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入維度序列 p<sub>0</sub> p<sub>1</sub> … p<sub>n</sub>（2～6 個矩陣，每個維度 1～99）。預設做法是 <b>bottom-up</b>：依鏈長一條一條對角線填 m 表與 s 表，每格在下方列出所有 k 的候選，綠色是最小值；藍色是它用到的兩個子問題，以及上方序列中 p<sub>i−1</sub>、p<sub>k</sub>、p<sub>j</sub> 三個維度。填完後照 s 表遞迴印出括號，同時畫出括號樹（節點旁是那段子鏈的最少成本），最後和「由左到右依序相乘」比較。</p>
+          <p>按「做法」切換成 <b>top-down memo</b>（最多 5 個矩陣）：下方是呼叫堆疊，橘色格子是還在堆疊裡、等子問題回來的呼叫；青色是命中快取、直接回傳；最後列出 memo 的呼叫次數和不存表的 3<sup>n−1</sup> 對照。</p>
+        </div>
+        <div class="viz" data-viz="matrix-chain-dp"></div>
+      </section>
+
+      <section id="reconstruct">
+        <h2>用 s 表印出最佳括號</h2>
+        <div class="panel prose">
+          <p>m[1][n] 只說最少幾次。s[i][j] 記的是 A<sub>i..j</sub> 的最佳解<b>最外層</b>在哪裡切開，所以 s[1][n] 是最後一次乘法的位置；左半 A<sub>1..s[1][n]</sub> 和右半 A<sub>s[1][n]+1..n</sub> 要怎麼加括號，再分別查它們自己的 s。這是一個遞迴：</p>
+          <details class="code-fold">
+            <summary>看程式碼：printOptimalParens() 依 s 表遞迴</summary>
+            <div class="code-block"><div class="code-head">printOptimalParens()：i == j 印矩陣名，否則加括號、遞迴兩半</div><pre class="code">void printOptimalParens(int i, int j) {
+  if (i == j) {
+    printf("A%d", i);
+    return;
+  }
+  printf("(");
+  printOptimalParens(i, s[i][j]);              /* 左半 A_i..A_k */
+  printOptimalParens(s[i][j] + 1, j);          /* 右半 A_k+1..A_j */
+  printf(")");
+}</pre></div>
+          </details>
+          <p>主例子：s[1][4] = 3 → (A<sub>1..3</sub>)(A<sub>4</sub>)；s[1][3] = 1 → (A<sub>1</sub>)(A<sub>2..3</sub>)；s[2][3] = 2 → (A<sub>2</sub>)(A<sub>3</sub>)。印出 <b>((A<sub>1</sub>(A<sub>2</sub>A<sub>3</sub>))A<sub>4</sub>)</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="matrix-chain-tree"></div>
+            <figcaption><b>圖 4</b>：主例子的括號樹。每個內部節點是一次乘法，它的兩個孩子由 s 表決定；葉子是原本的矩陣。<b>越深的節點越早乘</b>：最先乘的是 A<sub>2</sub>A<sub>3</sub>，最後一次乘法是根節點（A<sub>1..3</sub> 的結果 × A<sub>4</sub>）。</figcaption>
+          </figure>
+          <ul>
+            <li>n 個矩陣的樹有 n − 1 個內部節點，所以一定剛好做 n − 1 次矩陣乘法，不同的只是每次的成本。印括號時每個節點拜訪一次，O(n)。</li>
+            <li>判斷「第一對先乘的是哪兩個」看最深的內部節點；「最後乘的是誰」看根節點的兩個孩子。兩個子樹互不相干時（例如 ((A<sub>1</sub>A<sub>2</sub>)(A<sub>3</sub>A<sub>4</sub>))），誰先乘都可以。</li>
+            <li>s[1][n] 只是第一刀，不能只看一格就寫出整個括號，要像上面一樣一路遞迴下去。</li>
+            <li>m 的最小值是唯一的，但<b>最佳括號不一定唯一</b>：有平手時 s 只記其中一個（程式用 <code>&lt;</code>，保留最先出現的 k）。判斷「最佳解是否唯一」要檢查每一格有沒有平手的候選。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度與 memoized 版本</h2>
+        <div class="panel prose">
+          <p>m 表有 n(n + 1)/2 格（含對角線），每格試 j − i 個切點，最多 n − 1 個，所以時間 O(n³)。精確算內層迴圈的次數：鏈長 l 有 n − l + 1 格、每格 l − 1 個 k：</p>
+          <pre class="formula">Σ_{l=2}^{n} (n − l + 1)(l − 1) = (n³ − n) / 6</pre>
+          <p>n = 4 時是 10 次、n = 6 是 35 次、n = 100 是 166650 次，約 n³/6，所以是 <b>Θ(n³)</b>，不只是 O(n³)。空間是 m、s 兩張 n × n 表，<b>Θ(n²)</b>。和 <a href="rod-cutting.html#subproblem-graph">切鋼條的子問題圖</a>一樣，時間 = 子問題數 × 每個子問題的選擇數 = Θ(n²) × O(n)。</p>
+          <h3>子問題圖：每格用到幾格、被幾格用到</h3>
+          <p>把每個 m[i][j] 當成一個點，「m[i][j] 的右邊出現 m[a][b]」畫一條邊。以 m[s][s+k]（鏈長 k + 1）為例：</p>
+          <ul>
+            <li><b>它用到幾個不同的 m</b>：切點有 k 個，每個用到左半、右半兩個，且彼此都不同，共 <b>2k</b> 個。</li>
+            <li><b>它被幾個 m[i][j] 用到</b>：當左半時起點 i = s 固定、終點 j 可以是 s + k + 1..n，有 n − s − k 個；當右半時終點 j = s + k 固定、起點 i 可以是 1..s − 1，有 s − 1 個。共 <b>n − k − 1</b> 個。</li>
+          </ul>
+          <p>全部的邊數就是內層迴圈次數的兩倍（每個 k 兩條），(n³ − n)/3，所以時間是 Θ(n³) 也可以從「點數 + 邊數」看出來。</p>
+          <h3>Top-down memoized 版本</h3>
+          <p>也可以保留遞迴的寫法，加一張表記住算過的 m[i][j]。一開始全部設成 INF 代表「還沒算」，進入函式先查表：</p>
+          <details class="code-fold">
+            <summary>看程式碼：memoizedMatrixChain()／lookupChain()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="lookupChain"><div class="code-head">lookupChain()：先查表，沒算過才遞迴</div><pre class="code">long lookupChain(const int p[], int i, int j) {
+  calls++;
+  if (m[i][j] != INF) return m[i][j];          /* 算過了，直接查表 */
+  if (i == j) m[i][j] = 0;
+  else
+    for (int k = i; k &lt; j; k++) {
+      long q = lookupChain(p, i, k) + lookupChain(p, k + 1, j)
+               + (long)p[i - 1] * p[k] * p[j];
+      if (q &lt; m[i][j]) {
+        m[i][j] = q;
+        s[i][j] = k;
+      }
+    }
+  return m[i][j];
+}</pre></div>
+              <div class="code-block" data-tab="memoizedMatrixChain"><div class="code-head">memoizedMatrixChain()：初始化成 INF 再呼叫</div><pre class="code">long memoizedMatrixChain(const int p[], int n) {
+  for (int i = 1; i &lt;= n; i++)
+    for (int j = i; j &lt;= n; j++) m[i][j] = INF;   /* INF 表示還沒算過 */
+  return lookupChain(p, 1, n);
+}</pre></div>
+            </div>
+          </details>
+          <p>每個子問題只有第一次被呼叫時會真的算，算的時候對每個 k 各呼叫兩次，所以總呼叫次數是 1 + Σ 2(j − i) = <b>1 + (n³ − n)/3</b>：n = 4 是 21 次（10 次真的計算、11 次查表），n = 6 是 71 次；不存表的版本是 3<sup>n−1</sup>，n = 6 就要 243 次。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>不存表的遞迴</th><th>top-down memo</th><th>bottom-up</th></tr></thead>
+              <tbody>
+                <tr><td>時間</td><td>Θ(3<sup>n</sup>)，至少 Ω(2<sup>n</sup>)</td><td>Θ(n³)</td><td>Θ(n³)</td></tr>
+                <tr><td>n = 6 的呼叫／內層迴圈次數</td><td>243 次呼叫</td><td>71 次呼叫</td><td>35 次</td></tr>
+                <tr><td>空間</td><td>堆疊 Θ(n)</td><td>表 Θ(n²) + 堆疊 Θ(n)</td><td>表 Θ(n²)</td></tr>
+                <tr><td>計算順序</td><td>—</td><td>遞迴自動決定</td><td>要自己排（依鏈長）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩種 DP 漸近時間一樣，選哪一個的考量和切鋼條相同：bottom-up 沒有函式呼叫成本、不怕遞迴深度；memo 寫起來和遞迴式一模一樣，而且不用自己想填表順序，不會犯「依 i 遞增填表」的錯。</p>
+        </div>
+      </section>
+
+      <section id="greedy">
+        <h2>貪婪法為什麼不行</h2>
+        <div class="panel prose">
+          <p>看起來有很多「聰明」的直覺可以用，但都不保證最佳。用主例子 p = ⟨10, 15, 12, 3, 6⟩（最佳 1170）來試：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>貪婪策略</th><th>主例子的結果</th><th>和最佳比</th></tr></thead>
+              <tbody>
+                <tr><td>每一步先做「目前最便宜」的相鄰乘法</td><td>先做 A<sub>3</sub>A<sub>4</sub>（216），得 (A<sub>1</sub>(A<sub>2</sub>(A<sub>3</sub>A<sub>4</sub>)))，共 2196</td><td>1.88 倍</td></tr>
+                <tr><td>先消掉最大的內部維度</td><td>最大的是 15，先乘 A<sub>1</sub>A<sub>2</sub>（1800），得 (((A<sub>1</sub>A<sub>2</sub>)A<sub>3</sub>)A<sub>4</sub>)，共 2340</td><td>2 倍</td></tr>
+                <tr><td>由左到右依序乘</td><td>(((A<sub>1</sub>A<sub>2</sub>)A<sub>3</sub>)A<sub>4</sub>)，共 2340</td><td>2 倍</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「最外層切在最小的 p<sub>k</sub>」在主例子剛好對（最小的內部維度是 p<sub>3</sub> = 3，最佳解也切在這裡），但換一組就錯：p = ⟨1, 2, 3, 10⟩（A<sub>1</sub> 是 1 × 2 的列向量）。最小的內部維度是 p<sub>1</sub> = 2，切在那裡得 A<sub>1</sub>(A<sub>2</sub>A<sub>3</sub>) = 2·3·10 + 1·2·10 = 80；但 (A<sub>1</sub>A<sub>2</sub>)A<sub>3</sub> = 1·2·3 + 1·3·10 = 36，不到一半。原因是 p<sub>0</sub> = 1 更小，先和它乘掉的矩陣都會變成「一列」。</p>
+          <p>根本原因和 <a href="rod-cutting.html#greedy">切鋼條的貪婪反例</a>一樣：眼前最好的一步，會影響之後每一次乘法的維度。這個問題沒有 greedy-choice property，所以要用 DP 把每個切點都試過。</p>
+        </div>
+      </section>
+
+      <section id="interval-dp">
+        <h2>換皮題與同類的區間 DP</h2>
+        <div class="panel prose">
+          <h3>向量在最後：神經網路的前向傳播</h3>
+          <p>考題會把矩陣鏈包裝成別的情境。例如全連接神經網路每層 v<sup>i+1</sup> = W<sub>i</sub>v<sup>i</sup>，輸出是 W<sub>5</sub>W<sub>4</sub>W<sub>3</sub>W<sub>2</sub>W<sub>1</sub>v<sup>1</sup>：這就是一條矩陣鏈，<b>最右邊是一個寬度 1 的向量</b>。第一步照乘法順序寫出維度序列（W<sub>i</sub> 是 P<sub>i+1</sub> × P<sub>i</sub>，所以序列要倒過來寫），再套 DP。最右邊的 1 非常小，一直和向量相乘的成本都只有 P<sub>i</sub>·P<sub>i+1</sub>，所以「一層一層往前算」通常就是最佳；如果先把兩個權重矩陣乘起來，反而會多很多。</p>
+          <p>維度序列整個反過來，最少次數不變（對整條鏈取轉置，每次乘法的 p·q·r 一樣），所以寫反了答案仍然對，但 s 表和括號要跟著反過來讀。</p>
+          <h3>同樣是區間 DP 的問題</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>狀態</th><th>轉移（枚舉切點或根）</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td>矩陣鏈乘法</td><td>m[i][j]：A<sub>i..j</sub></td><td>min<sub>k</sub> m[i][k] + m[k+1][j] + p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub></td><td>Θ(n³)</td></tr>
+                <tr><td>Optimal Binary Search Tree 最佳二元搜尋樹（籌備中）</td><td>e[i][j]：key<sub>i..j</sub> 組成的子樹</td><td>枚舉根 r：e[i][r−1] + e[r+1][j] + 這段的機率總和</td><td>Θ(n³)</td></tr>
+                <tr><td><span class="term">Polygon Triangulation<small>（凸多邊形三角剖分）</small></span></td><td>t[i][j]：頂點 v<sub>i</sub>..v<sub>j</sub> 圍成的多邊形</td><td>枚舉和邊 v<sub>i</sub>v<sub>j</sub> 組成三角形的頂點 k：t[i][k] + t[k][j] + w(v<sub>i</sub>, v<sub>k</sub>, v<sub>j</sub>)</td><td>Θ(n³)</td></tr>
+                <tr><td>合併相鄰的石子堆（每次合併成本 = 兩堆總和）</td><td>f[i][j]：第 i..j 堆合成一堆</td><td>min<sub>k</sub> f[i][k] + f[k+1][j] + (i..j 的總和)</td><td>Θ(n³)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三角剖分和矩陣鏈其實是同一題：凸 (n + 1) 邊形的頂點 v<sub>0</sub>..v<sub>n</sub>，把三角形 v<sub>i</sub>v<sub>k</sub>v<sub>j</sub> 的權重設成 p<sub>i</sub>p<sub>k</sub>p<sub>j</sub>，最小權重三角剖分就是最少乘法次數，三角剖分的個數也是 Catalan 數 C<sub>n−1</sub>。這幾題的共同點是「一段區間最後一步怎麼合併」，填表順序都依區間長度由短到長。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>手算 m 表某格、最少次數、最佳括號</td><td>很常考</td><td>先寫出 p = ⟨p<sub>0</sub>, …, p<sub>n</sub>⟩；依鏈長填表，每格列出 j − i 個候選；用 s 表遞迴寫括號；看清楚題目問的是哪一格</td><td><a class="q-link" href="#q-ntu-111-software-16">例題</a> <a class="q-link" href="#q-al-matrix-chain-04">例題</a> <a class="q-link" href="#q-al-matrix-chain-09">例題</a></td></tr>
+                <tr><td>寫遞迴式、bottom-up 程式填空</td><td>很常考</td><td>j = i + l − 1；q = m[i][k] + m[k+1][j] + p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub>；s[i][j] = k；k 從 i 到 j − 1</td><td><a class="q-link" href="#q-ncku-112-software-12">例題</a> <a class="q-link" href="#q-al-matrix-chain-03">例題</a></td></tr>
+                <tr><td>複雜度、迴圈或呼叫次數</td><td>很常考</td><td>Θ(n²) 格 × O(n) 切點 = Θ(n³)、空間 Θ(n²)；內層 (n³ − n)/6 次；memo 呼叫 1 + (n³ − n)/3 次</td><td><a class="q-link" href="#q-ntu-111-software-17">例題</a> <a class="q-link" href="#q-al-matrix-chain-07">例題</a></td></tr>
+                <tr><td>敘述判斷：DP 或 D&amp;C、先乘哪兩個、最後乘誰、是否唯一</td><td>常考</td><td>列出 s 表畫括號樹：最深的內部節點最先乘、根是最後一次；有平手的候選才可能不唯一</td><td><a class="q-link" href="#q-ncu-113-software-18">例題</a> <a class="q-link" href="#q-al-matrix-chain-09">例題</a></td></tr>
+                <tr><td>合法的填表順序</td><td>常考</td><td>被用到的 m[i][k]、m[k+1][j] 要先算：依 j − i 遞增（或它的遞增函數）合法，依 i + j、依 i 遞增不合法</td><td><a class="q-link" href="#q-ntu-113-software-7">例題</a></td></tr>
+                <tr><td>括號方式個數、暴力法的成長</td><td>常考</td><td>P(n) = Σ P(k)P(n − k) = C<sub>n−1</sub>；不存表的遞迴 3<sup>n−1</sup> 次呼叫，指數級</td><td><a class="q-link" href="#q-al-matrix-chain-02">例題</a> <a class="q-link" href="#q-al-matrix-chain-08">例題</a></td></tr>
+                <tr><td>由 s 表印出括號</td><td>常考</td><td>s[1][n] 是最外層；左右兩半各自查 s，遞迴到單一矩陣</td><td><a class="q-link" href="#q-al-matrix-chain-05">例題</a></td></tr>
+                <tr><td>子問題依賴計數</td><td>偶爾</td><td>m[s][s+k] 用到 2k 個、被 n − k − 1 個用到；總邊數 (n³ − n)/3</td><td><a class="q-link" href="#q-ntu-113-software-6">例題</a></td></tr>
+                <tr><td>換皮應用：向量、神經網路、三角剖分</td><td>偶爾</td><td>照乘法順序寫出維度序列再套 DP；最右是向量時逐層乘通常最省</td><td><a class="q-link" href="#q-ncku-113-software-12">例題</a> <a class="q-link" href="#q-al-matrix-chain-01">例題</a></td></tr>
+                <tr><td>貪婪策略的反例</td><td>偶爾</td><td>最便宜先乘、消最大維度、切在最小維度都有反例，要用 DP</td><td><a class="q-link" href="#q-al-matrix-chain-06">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 切在 k 的成本是 p<sub>i</sub>·p<sub>k</sub>·p<sub>j</sub></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> A<sub>i</sub> 是 p<sub>i−1</sub> × p<sub>i</sub>，所以是 p<sub>i−1</sub>·p<sub>k</sub>·p<sub>j</sub>；n 個矩陣有 n + 1 個維度</span> <a class="q-link" href="#q-ncku-112-software-12">例題</a> <a class="q-link" href="#q-al-matrix-chain-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 填表時 i 由 1 到 n、j 由 i 到 n 一列一列往下填</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 會用到下面列還沒算的 m[k+1][j]；要依鏈長 l 由小到大（對角線），或 i 由 n 往 1 倒著填</span> <a class="q-link" href="#q-ntu-113-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 題目問 m[2][5]，算到 m[2][4] 就當答案</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> m[i][j] 是 A<sub>i</sub> 到 A<sub>j</sub>（含兩端），先確認區間，再把 k = i..j − 1 的候選都列出來</span> <a class="q-link" href="#q-ntu-111-software-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 表格是 n × n，所以時間是 O(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每格還要試 O(n) 個切點，時間 Θ(n³)；空間才是 Θ(n²)</span> <a class="q-link" href="#q-ntu-111-software-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 切成左右兩半各自解，所以是 divide and conquer</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 子問題大量重疊、要比較所有切點，是 DP；最佳括號也不一定唯一，要檢查平手</span> <a class="q-link" href="#q-ncu-113-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> s[1][n] 就是答案的括號位置，或 s 只要看一格</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> s[1][n] 只是最外層（最後一次乘法），左右兩半要各自再查 s，遞迴下去</span> <a class="q-link" href="#q-al-matrix-chain-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> n 個矩陣的括號方式有 C<sub>n</sub> 種</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 C<sub>n−1</sub>：4 個矩陣 5 種、5 個 14 種</span> <a class="q-link" href="#q-al-matrix-chain-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每次先乘最便宜的、或先消掉最大的維度，就會最省</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 這些貪婪都有反例，一步的選擇會影響之後所有乘法的維度</span> <a class="q-link" href="#q-al-matrix-chain-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換成神經網路、向量的題目就不是矩陣鏈</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 照乘法順序寫出維度序列（向量的寬度是 1），一樣套 DP</span> <a class="q-link" href="#q-ncku-113-software-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="matrix-chain"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=74385696"></script>
+  <script src="../../../assets/js/viz-core.js?v=74385696"></script>
+  <script src="../../../assets/js/viz/algorithms/matrix-chain.js?v=74385696"></script>
+</body>
+</html>

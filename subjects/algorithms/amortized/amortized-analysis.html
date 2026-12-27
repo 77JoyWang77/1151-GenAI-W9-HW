@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amortized Analysis 攤銷分析 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="攤銷分析：aggregate、accounting、potential 三種方法，分析 multipop stack、二進位計數器與動態表">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=74385696">
+  <script src="../../../assets/js/theme.js?v=74385696"></script>
+</head>
+<body data-subject="algorithms" data-chapter="amortized" data-chno="7" data-topic="algorithms/amortized/amortized-analysis" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch7 Amortized Analysis 攤銷分析 › Amortized Analysis 攤銷分析</nav>
+      <div class="topic-head">
+        <h1>Amortized Analysis 攤銷分析<small>最壞情況下一串操作的平均：聚合法、記帳法、位能法與三個經典例子</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Amortized Analysis</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">aggregate</span>
+          <span class="chip">accounting</span>
+          <span class="chip">potential</span>
+          <span class="chip">dynamic table</span>
+          <span class="chip">binary counter</span>
+        </div>
+      </div>
+
+      <section id="why-amortized">
+        <h2>為什麼需要攤銷分析</h2>
+        <div class="panel prose">
+          <p>先看一個每天都在用的結構：C++ 的 <code>vector</code>、Java 的 <code>ArrayList</code>、Python 的 list。它們底層是一段連續陣列，可以 O(1) 用索引存取；空間不夠時，配置一塊更大的陣列、把舊元素全部搬過去，再放入新元素。這種會自己長大的陣列叫 <span class="term">Dynamic Table<small>（動態表）</small></span>，也常叫 dynamic array。</p>
+          <p>問題是：插入一個元素要多久？大部分時候只要放進下一格，成本 1；但剛好表滿的那一次要搬 n 個元素，成本是 Θ(n)。如果只看「單次最壞情況」，會得到「每次插入 O(n)，n 次插入 O(n²)」。這個上界沒有錯，但<b>太鬆</b>：昂貴的搬家很少發生，而且每搬一次家，容量就加倍，下一次搬家要等很久。</p>
+          <p>實際上，從空表連續插入 17 個元素，總成本只有 48（下面會算），平均每次不到 3。<span class="term">Amortized Analysis<small>（攤銷分析）</small></span>就是把這種「偶爾很貴、大部分很便宜」的操作，放在一整串操作裡一起算，證明整串的總成本是 O(n)，於是<b>平均到每個操作是 O(1)</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amortized-table-costs"></div>
+            <figcaption><b>圖 1</b>：容量倍增的動態表，從空表連續插入 17 個元素，每次的實際成本（放入 1 + 搬移的元素數）。橘色是要搬家的那幾次：第 2、3、5、9、17 次，成本越來越高，但間隔也越來越長。灰框是每次的均攤成本 3，所有長條加起來 48，不超過灰框總和 51。</figcaption>
+          </figure>
+          <p>這一頁用三個經典例子（multipop stack、binary counter、dynamic table），把攤銷分析的三種方法各做一遍。考研題目幾乎都圍繞這三個例子出題：判斷敘述對錯、算一串操作的總成本、選或設計位能函數。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：最壞情況下，一串操作的平均</h2>
+        <div class="panel prose">
+          <p>對一個資料結構執行 n 個操作，第 i 個的<b>實際成本</b>記作 c<sub>i</sub>。我們替每種操作指定一個 <span class="term">Amortized Cost<small>（均攤成本）</small></span> ĉ<sub>i</sub>，要求對<b>任何</b>操作序列、任何 n 都滿足：</p>
+          <pre class="formula">ĉ₁ + ĉ₂ + … + ĉₙ  ≥  c₁ + c₂ + … + cₙ</pre>
+          <p>也就是均攤成本的總和是實際總成本的<b>上界</b>。如果每個操作的 ĉ<sub>i</sub> 都是 O(1)，n 個操作的實際總成本就是 O(n)。注意這是對「最壞的那一串操作」也成立的保證，不是運氣好才成立。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 攤銷分析<b>沒有用到機率</b>。它保證的是「任何一串 n 個操作，總成本 ≤ Σĉ」，所以是最壞情況下每個操作的平均。和 average-case analysis（假設輸入是隨機的，求期望值）是兩回事。</p></div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>分析方式</th><th>回答的問題</th><th>需要機率嗎</th><th>動態表插入的答案</th></tr></thead>
+              <tbody>
+                <tr><td>單次 worst-case</td><td>最倒楣的「一次」操作要多久</td><td>不用</td><td>Θ(n)（剛好要搬家）</td></tr>
+                <tr><td>average-case</td><td>輸入隨機時，一次操作的期望成本</td><td>要（假設輸入分布）</td><td>不適用（插入沒有隨機性）</td></tr>
+                <tr><td>amortized</td><td>最倒楣的「一串」操作，平均每次多久</td><td>不用</td><td>O(1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個常見誤解（<a class="q-link" href="#q-ncu-115-software-2">例題</a>）：</p>
+          <ul>
+            <li><b>均攤 O(1) 不代表每次都 O(1)</b>。單一操作仍然可以是 Θ(n)，例如 <code>push_back</code> 剛好遇到擴容。對即時系統（每次操作都有時間限制）來說，均攤保證不夠，要的是 worst-case 保證。</li>
+            <li><b>均攤成本是我們「指定」的</b>，不是量出來的。同一個結構可以指定不同的均攤成本（例如 PUSH 收 2 或收 3），只要滿足上面的不等式就合法；收得越緊，得到的上界越精確。</li>
+          </ul>
+          <p>均攤上界和一般的時間複雜度一樣用 O、Ω、Θ 描述，記號的意義見<a href="../foundations/asymptotic-notation.html#definitions">漸近符號</a>。</p>
+        </div>
+      </section>
+
+      <section id="three-methods">
+        <h2>三種方法：aggregate、accounting、potential</h2>
+        <div class="panel prose">
+          <p>三種方法證明的是同一件事（總成本的上界），只是記帳的方式不同。考試常指定用哪一種，所以三種都要會。</p>
+          <h3>1. Aggregate Method（聚合法）</h3>
+          <p><span class="term">Aggregate Method<small>（聚合法）</small></span>最直接：直接算出 n 個操作<b>總共</b>最多花 T(n)，然後每個操作的均攤成本就是 T(n)/n，所有種類的操作都分到一樣的均攤成本。關鍵是換個角度數，例如不問「每次操作翻了幾個位元」，改問「每個位元總共被翻了幾次」。</p>
+          <h3>2. Accounting Method（記帳法）</h3>
+          <p><span class="term">Accounting Method<small>（記帳法）</small></span>替每種操作訂一個「收費」ĉ。收費比實際成本多的時候，多的部分變成 <span class="term">Credit<small>（存款）</small></span>，存放在資料結構裡的某個<b>物件</b>上（例如某個元素、某個位元）；之後實際成本比收費高的操作，就用這些存款付差額。</p>
+          <ul>
+            <li>不同種類的操作可以收不同的費用（例如 PUSH 收 2、POP 收 0）。</li>
+            <li><b>唯一的規則：任何時刻總存款都不能是負的</b>。存款 = 到目前為止的 Σĉ − Σc，它 ≥ 0 就等於 Σĉ ≥ Σc。不能先欠錢、之後再還，因為操作序列可能在還錢之前就結束。</li>
+          </ul>
+          <h3>3. Potential Method（位能法）</h3>
+          <p><span class="term">Potential Method<small>（位能法）</small></span>把存款看成整個資料結構的「位能」：定義函數 Φ 把每個狀態 D<sub>i</sub> 對應到一個實數，第 i 個操作的均攤成本定義成</p>
+          <pre class="formula">ĉᵢ = cᵢ + Φ(Dᵢ) − Φ(Dᵢ₋₁)          （實際成本 + 位能的變化 ΔΦ）</pre>
+          <p>把 n 個 ĉ<sub>i</sub> 加起來，中間的 Φ 一加一減全部消掉（telescoping）：</p>
+          <pre class="formula">Σĉᵢ = Σcᵢ + Φ(Dₙ) − Φ(D₀)</pre>
+          <p>所以只要 <b>Φ(D<sub>0</sub>) = 0 且對所有 i 都有 Φ(D<sub>i</sub>) ≥ 0</b>，就有 Σĉ<sub>i</sub> ≥ Σc<sub>i</sub>，均攤成本是合法的上界（<a class="q-link" href="#q-al-amortized-analysis-02">例題</a>）。便宜的操作讓 Φ 上升（存位能），昂貴的操作讓 Φ 下降（放出位能付帳），ĉ<sub>i</sub> 就被拉平了。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>怎麼記帳</th><th>各操作的均攤成本</th><th>要檢查什麼</th></tr></thead>
+              <tbody>
+                <tr><td>aggregate</td><td>直接算整串的總成本 T(n)</td><td>全部一樣：T(n)/n</td><td>T(n) 的上界要對任何序列成立</td></tr>
+                <tr><td>accounting</td><td>每種操作收費，存款放在物件上</td><td>可以不同</td><td>任何時刻存款 ≥ 0</td></tr>
+                <tr><td>potential</td><td>整個結構的位能 Φ</td><td>可以不同：c + ΔΦ</td><td>Φ(D<sub>0</sub>) = 0、Φ(D<sub>i</sub>) ≥ 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>accounting 和 potential 其實是同一件事的兩種說法：位能 Φ(D<sub>i</sub>) 就是那時候的總存款。差別在於 accounting 要說明「錢存在哪個物件上」，potential 只要寫出一個式子。</p>
+        </div>
+      </section>
+
+      <section id="multipop">
+        <h2>例一：Multipop Stack</h2>
+        <div class="panel prose">
+          <p>一般的 <a href="../../data-structures/stack-queue/stack.html#adt">Stack</a> 有 PUSH、POP，每個成本 1。加一個操作 <b>MULTIPOP(k)</b>：一次彈出 k 個元素，stack 不到 k 個就全部彈出。它的實際成本是實際彈出的個數 min(k, s)，s 是當時 stack 的大小。</p>
+          <details class="code-fold">
+            <summary>看程式碼：push / pop / multipop（含成本計數）</summary>
+            <div class="code-block">
+              <div class="code-head">push() / pop() / multipop()：每推入或彈出一個元素成本 1</div>
+              <pre class="code">#define MAXS 1024
+int S[MAXS], top = -1;
+long cost = 0;                  /* 實際成本：每推入或彈出一個元素算 1 */
+
+void push(int x) {
+  S[++top] = x;
+  cost += 1;
+}
+
+int pop(void) {
+  if (top &lt; 0) return -1;       /* 空 stack：不做事，成本 0 */
+  cost += 1;
+  return S[top--];
+}
+
+void multipop(int k) {
+  while (top &gt;= 0 &amp;&amp; k &gt; 0) {   /* 最多彈出 min(k, s) 個 */
+    pop();
+    k--;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>單看一次 MULTIPOP，最壞是把 n 個元素全部彈出，Θ(n)，所以 n 個操作的粗略上界是 O(n²)。三種方法都能把它改進成 O(n)：</p>
+          <h3>Aggregate</h3>
+          <p>換個角度數：每個元素<b>最多被推入一次、彈出一次</b>。不管 POP 還是 MULTIPOP，彈出的總數不會超過推入的總數，而推入的總數 ≤ n。所以 n 個操作的總成本 ≤ 2n，每個操作均攤 O(1)。</p>
+          <h3>Accounting</h3>
+          <p>收費：PUSH 收 2、POP 收 0、MULTIPOP 收 0。PUSH 的 2 元裡，1 元付自己的推入，另外 1 元當作存款<b>放在剛推入的元素上</b>。之後這個元素不管是被 POP 還是被 MULTIPOP 彈出，都用它身上的 1 元付帳。於是任何時刻存款 = stack 裡的元素個數 ≥ 0，合法。n 個操作的總成本 ≤ Σĉ ≤ 2n。</p>
+          <h3>Potential</h3>
+          <p>取 Φ(D) = stack 的大小 |S|。Φ(D<sub>0</sub>) = 0（空 stack），之後永遠 ≥ 0。設操作前大小為 s：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>實際成本 c</th><th>ΔΦ</th><th>ĉ = c + ΔΦ</th></tr></thead>
+              <tbody>
+                <tr><td>PUSH</td><td>1</td><td>(s + 1) − s = +1</td><td>2</td></tr>
+                <tr><td>POP</td><td>1</td><td>−1</td><td>0</td></tr>
+                <tr><td>MULTIPOP(k)，彈出 k′ = min(k, s) 個</td><td>k′</td><td>−k′</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三種操作的均攤成本都是 O(1)。注意 MULTIPOP 的均攤成本是 <b>0</b>，和 k、s 都無關。如果題目把 PUSH 的實際成本改成 2、POP 改成 0，只要把每一列重新算一次，結論的形式不會變（<a class="q-link" href="#q-ccu-115-software-12">例題</a>）。</p>
+          <h3>例子：一串操作走一遍</h3>
+          <p>PUSH ×4、POP、MULTIPOP(2)、PUSH ×3、MULTIPOP(10)，共 10 個操作。實際成本依序是 1, 1, 1, 1, 1, 2, 1, 1, 1, 4，總共 14，平均 1.4。最後的 MULTIPOP(10) 只彈出 4 個，成本 4 而不是 10。PUSH 共 7 次，收費 14，剛好等於實際總成本：每個元素身上的 1 元最後都被花掉了（<a class="q-link" href="#q-al-amortized-analysis-04">例題</a>）。下方動畫的「模式：Multipop」可以自己輸入操作，看硬幣怎麼存、怎麼花。</p>
+        </div>
+      </section>
+
+      <section id="binary-counter">
+        <h2>例二：Binary Counter，翻轉次數 &lt; 2n</h2>
+        <div class="panel prose">
+          <p>一個 k-bit 的 <span class="term">Binary Counter<small>（二進位計數器）</small></span>用陣列 A[0..k−1] 表示，A[0] 是最低位。INCREMENT 讓值加 1：從最低位開始，把連續的 1 都變成 0（進位），再把遇到的第一個 0 變成 1。成本 = 翻轉的位元數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：increment / decrement</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="increment()"><div class="code-head">increment()：尾端的 1 變 0，第一個 0 變 1</div><pre class="code">#define K 16
+int A[K];                       /* A[0] 是最低位 */
+
+int increment(void) {           /* 回傳這次翻轉了幾個位元（實際成本） */
+  int i = 0, flips = 0;
+  while (i &lt; K &amp;&amp; A[i] == 1) {  /* 尾端連續的 1 全部變 0 */
+    A[i] = 0;
+    i++; flips++;
+  }
+  if (i &lt; K) {                  /* 第一個 0 變 1（全 1 時溢位歸零） */
+    A[i] = 1;
+    flips++;
+  }
+  return flips;
+}</pre></div>
+              <div class="code-block" data-tab="decrement()"><div class="code-head">decrement() 與位能 ones()</div><pre class="code">int decrement(void) {           /* 對稱：尾端連續的 0 全部變 1，第一個 1 變 0 */
+  int i = 0, flips = 0;
+  while (i &lt; K &amp;&amp; A[i] == 0) {
+    A[i] = 1;
+    i++; flips++;
+  }
+  if (i &lt; K) {
+    A[i] = 0;
+    flips++;
+  }
+  return flips;
+}
+
+int ones(void) {                /* 位能 Φ = 計數器裡 1 的個數 */
+  int b = 0;
+  for (int i = 0; i &lt; K; i++) b += A[i];
+  return b;
+}</pre></div>
+            </div>
+          </details>
+          <p>單次最壞是 0111…1 → 1000…0，翻 k 個位元，所以粗略上界是 n 次 O(nk)。但從 0 開始連續 INCREMENT，大部分時候只翻 1、2 個位元：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾次</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
+              <tbody>
+                <tr><td>結果（A[3..0]）</td><td>0001</td><td>0010</td><td>0011</td><td>0100</td><td>0101</td><td>0110</td><td>0111</td><td>1000</td></tr>
+                <tr><td>翻轉數 c<sub>i</sub></td><td>1</td><td>2</td><td>1</td><td>3</td><td>1</td><td>2</td><td>1</td><td>4</td></tr>
+                <tr><td>累計 Σc</td><td>1</td><td>3</td><td>4</td><td>7</td><td>8</td><td>10</td><td>11</td><td>15</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Aggregate</h3>
+          <p>不數每次翻幾個，改數<b>每個位元被翻幾次</b>：A[0] 每次都翻，A[1] 每 2 次翻一次，A[2] 每 4 次翻一次……A[i] 在 n 次中翻 ⌊n/2<sup>i</sup>⌋ 次。</p>
+          <pre class="formula">總翻轉數 = Σ ⌊n / 2ⁱ⌋  &lt;  n · (1 + 1/2 + 1/4 + …)  =  2n</pre>
+          <p>所以 n 次 INCREMENT 總成本 &lt; 2n，每次均攤 O(1)。上表第 8 次後累計 15 &lt; 16；連續 16 次是 16 + 8 + 4 + 2 + 1 = 31 &lt; 32（<a class="q-link" href="#q-al-amortized-analysis-03">例題</a>）。</p>
+          <h3>Accounting</h3>
+          <p>每次 INCREMENT 收 2。每次 INCREMENT 恰好把<b>一個</b>位元由 0 設成 1：用 1 元付這個翻轉，另外 1 元當硬幣放在這個 1 上。之後它被進位清成 0 時，就用身上的硬幣付帳。所以「尾端連續的 1 變 0」完全由硬幣付掉，INCREMENT 自己只要付 0 → 1 那一下。任何時刻硬幣數 = 計數器裡 1 的個數 ≥ 0。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amortized-counter-coins"></div>
+            <figcaption><b>圖 2</b>：每個 1 上放一枚硬幣（橘色圓點）。01011 加 1 時，A[0]、A[1] 兩個 1 被清成 0（紅色），用它們身上的 2 枚硬幣付翻轉；A[2] 由 0 變 1（紫色），INCREMENT 收的 2 元一半付翻轉、一半變成新硬幣。</figcaption>
+          </figure>
+          <h3>Potential</h3>
+          <p>取 Φ = 計數器裡 1 的個數。設第 i 次 INCREMENT 把尾端 t<sub>i</sub> 個 1 清成 0，再把一個 0 設成 1：</p>
+          <pre class="formula">cᵢ  = tᵢ + 1
+ΔΦ  = −tᵢ + 1
+ĉᵢ  = cᵢ + ΔΦ = 2</pre>
+          <p>從 0 開始時 Φ(D<sub>0</sub>) = 0、Φ 永遠 ≥ 0，所以 Σc ≤ 2n。全部是 1 再加 1 會溢位歸零，那一次 c = k、ΔΦ = −k，ĉ = 0，仍然 ≤ 2。</p>
+          <p><b>起始值不是 0 時</b>：Φ(D<sub>0</sub>) = b<sub>0</sub>（起始 1 的個數）不是 0，要用完整的式子 Σc = Σĉ − Φ(D<sub>n</sub>) + Φ(D<sub>0</sub>) ≤ 2n + b<sub>0</sub> ≤ 2n + k。只要 n = Ω(k)，總成本仍是 O(n)（<a class="q-link" href="#q-al-amortized-analysis-12">例題</a>）。</p>
+          <h3>加入 DECREMENT 為什麼會失效</h3>
+          <p>DECREMENT 是對稱的：尾端連續的 0 都變 1，第一個 1 變 0。如果兩種操作都允許，從 0111…1 開始交替做 INCREMENT、DECREMENT，值在 0111…1 和 1000…0 之間來回，<b>每一次</b>都翻 k 個位元，n 次總共 nk，均攤 Θ(k)。</p>
+          <p>用位能看就很清楚：DECREMENT 把很多 0 變成 1，Φ 大增，ĉ = c + ΔΦ 可能接近 2k。攤銷能成立的前提是「昂貴的操作之後，要經過很多便宜的操作才會再遇到昂貴的」，而 DECREMENT 讓對手可以馬上把結構退回昂貴的狀態（<a class="q-link" href="#q-al-amortized-analysis-08">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="dynamic-table">
+        <h2>例三：Dynamic Table，倍增擴張均攤 O(1)</h2>
+        <div class="panel prose">
+          <p>動態表記錄兩個數字：<b>num</b>（目前元素個數）和 <b>size</b>（容量），<span class="term">Load Factor<small>（負載因子）</small></span> α = num / size。從空表（size = 0）開始；插入時若 size = 0 就配置 1 格，若表滿了（num = size）就配置 2 × size 的新表、把 num 個舊元素搬過去。成本模型：放入一個元素 1，搬移一個元素 1。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tableInsert（擴張）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="tableInsert()"><div class="code-head">Table、resize()、tableInsert()：滿了就擴張</div><pre class="code">typedef struct {
+  int *data;
+  int num, size;                /* num：元素個數；size：容量 */
+} Table;
+
+void resize(Table *T, int newSize) {
+  int *d = malloc(sizeof(int) * newSize);
+  for (int i = 0; i &lt; T-&gt;num; i++) d[i] = T-&gt;data[i];   /* 搬 num 個元素 */
+  free(T-&gt;data);
+  T-&gt;data = d;
+  T-&gt;size = newSize;
+}
+
+int tableInsert(Table *T, int x) {   /* 回傳實際成本：放入 1 + 搬移的元素數 */
+  int c = 1;
+  if (T-&gt;size == 0) {
+    resize(T, 1);                    /* 空表：配置 1 格 */
+  } else if (T-&gt;num == T-&gt;size) {    /* 滿了：擴張，舊的 num 個都要搬 */
+    c += T-&gt;num;
+    resize(T, nextSize(T-&gt;size));
+  }
+  T-&gt;data[T-&gt;num++] = x;
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="nextSize()"><div class="code-head">nextSize()：擴張倍率（×2、×1.5、+4 對照用）</div><pre class="code">int growMode = 0;               /* 0：×2（預設）  1：×1.5  2：+4（錯誤示範） */
+int shrinkAtHalf = 0;           /* 1：錯誤示範「剩一半就縮」 */
+
+int nextSize(int s) {
+  if (growMode == 1) return s + (s + 1) / 2;        /* ⌈1.5·s⌉ */
+  if (growMode == 2) return s + 4;                  /* 每次只多 4 格 */
+  return 2 * s;
+}</pre></div>
+            </div>
+          </details>
+          <h3>Aggregate</h3>
+          <p>第 i 次插入的成本：i − 1 剛好是 2 的次方時（表剛好滿）是 i（搬 i − 1 個、放入 1 個），其他時候是 1。n 次插入：</p>
+          <pre class="formula">總成本 ≤ n + (1 + 2 + 4 + … + 2^⌊lg(n−1)⌋)  &lt;  n + 2n  =  3n</pre>
+          <p>每次插入均攤 3 = O(1)。17 次插入時，搬移發生在第 2、3、5、9、17 次，總成本 17 + (1 + 2 + 4 + 8 + 16) = 48，最後容量 32（圖 1，<a class="q-link" href="#q-al-amortized-analysis-05">例題</a>）。換一個說法：「第 i 個操作是 2 的次方時成本 i，否則 1」的總成本也 &lt; 3n，是同一個計算（<a class="q-link" href="#q-al-amortized-analysis-14">例題</a>）。</p>
+          <h3>Accounting</h3>
+          <p>每次插入收 3：1 元付自己的放入；1 元存在自己身上，付將來<b>自己</b>被搬的費用；最後 1 元存在一個<b>已經搬過一次的舊元素</b>上，付它將來再被搬的費用。為什麼夠？表剛擴成 2s 時（裡面 s 個元素，身上都沒錢），到下一次滿之前會再插入 s 個新元素，存下 2s 元，剛好付下一次搬 2s 個元素。</p>
+          <h3>Potential</h3>
+          <p>取 Φ = 2·num − size。第一次插入後 num ≥ size/2，所以 Φ ≥ 0；空表時 Φ = 0。</p>
+          <ul>
+            <li>沒擴張：c = 1，num 加 1、size 不變，ΔΦ = 2，ĉ = 3。</li>
+            <li>擴張（表裡有 s 個元素且滿）：c = s + 1。Φ 前 = 2s − s = s，Φ 後 = 2(s + 1) − 2s = 2，ĉ = (s + 1) + 2 − s = 3。</li>
+          </ul>
+          <p>直覺：表剛擴張完 α = 1/2，Φ 接近 0；越接近滿 Φ 越大，滿的時候 Φ = s，剛好等於要搬的元素數。昂貴的搬家用掉存了很久的位能（<a class="q-link" href="#q-al-amortized-analysis-06">例題</a>）。換成 3·num − size 也能證明（上界變 4），但 num、size − num 這種就不行，選位能時要讓它「剛整理完接近 0、快要很貴時累積到夠付」（<a class="q-link" href="#q-al-amortized-analysis-13">例題</a>）。</p>
+          <h3>擴張要乘倍數，不能加常數</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>擴張方式</th><th>n 次插入的搬移總數</th><th>每次均攤</th><th>最多浪費的空間</th></tr></thead>
+              <tbody>
+                <tr><td>size + 1（每次多 1 格）</td><td>1 + 2 + … + (n − 1) = Θ(n²)</td><td>Θ(n)</td><td>0</td></tr>
+                <tr><td>size + c（例如 +10）</td><td>約 n²/(2c) = Θ(n²)</td><td>Θ(n)</td><td>c − 1 格</td></tr>
+                <tr><td>size × 1.5</td><td>&lt; 3n</td><td>&lt; 4，O(1)</td><td>約 1/3</td></tr>
+                <tr><td>size × 2</td><td>&lt; 2n</td><td>&lt; 3，O(1)</td><td>約 1/2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>加常數 c：每 c 次插入就要搬全部元素，第 j 次搬家要搬約 jc 個，總共 Θ(n²/c)，只是把常數變小，量級仍是 Θ(n²)（<a class="q-link" href="#q-ntu-113-software-3">例題</a>、<a class="q-link" href="#q-nycu-110-software-20">例題</a>）。乘以常數倍率 α &gt; 1：搬移總數 &lt; n·α/(α − 1)，均攤 O(1)，倍率越小常數越大、但浪費的空間越少（<a class="q-link" href="#q-al-amortized-analysis-10">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="contraction">
+        <h2>擴張加收縮：為什麼縮在 1/4 而不是 1/2</h2>
+        <div class="panel prose">
+          <p>如果也支援刪除，刪到很空時應該把表縮小，否則記憶體只增不減。最直覺的做法是「擴張時加倍，那 α 掉到 1/2 以下就減半」。這是<b>錯的</b>：</p>
+          <p>設表剛好滿，num = size = n。插入一個 → 擴成 2n，搬 n 個。刪除一個 → num = n，剛好一半，縮回 n，又搬 n 個。再插入 → 又滿了，又擴張……在邊界上交替插入、刪除，<b>每一次</b>都要搬 Θ(n) 個元素，n 個操作總共 Θ(n²)。這種現象叫 <span class="term">Thrashing<small>（抖動）</small></span>（<a class="q-link" href="#q-ntu-115-software-19">例題</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="amortized-thrashing"></div>
+            <figcaption><b>圖 3</b>：同一串操作（先插滿 8 個，再交替插入、刪除各 6 次），兩種收縮規則的每次實際成本。(a) 剩一半就減半：每一次都在擴張與收縮之間來回，成本都是 9（紅色）；(b) 不到 1/4 才減半：只有第一次插入擴張（成本 9），之後 α 停在 1/2 附近，每次成本 1。</figcaption>
+          </figure>
+          <p>問題出在：擴張後 α = 1/2，而收縮的門檻也是 1/2，兩者之間<b>沒有距離</b>，不需要累積多少便宜操作就會再遇到昂貴操作。正確做法是：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 滿了（α = 1）就加倍，α &lt; 1/4 才減半。不管擴張還是收縮，做完後 α 都回到 1/2，距離下一次擴張（α = 1）或收縮（α = 1/4）都至少還要 Θ(size) 次操作。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：tableDelete（收縮）與位能</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="tableDelete()"><div class="code-head">tooEmpty()、tableDelete()：不到 1/4 才減半</div><pre class="code">int tooEmpty(const Table *T) {
+  if (shrinkAtHalf) return 2 * T-&gt;num &lt;= T-&gt;size;   /* 剩一半就縮：會抖動 */
+  return 4 * T-&gt;num &lt; T-&gt;size;                      /* 不到 1/4 才縮（正確做法） */
+}
+
+int tableDelete(Table *T) {          /* 刪掉最後一個，回傳實際成本 */
+  if (T-&gt;num == 0) return 0;
+  T-&gt;num--;
+  int c = 1;
+  if (T-&gt;size &gt; 1 &amp;&amp; tooEmpty(T)) {  /* 太空了：容量減半，剩下的 num 個要搬 */
+    c += T-&gt;num;
+    resize(T, T-&gt;size / 2);
+  }
+  return c;
+}</pre></div>
+              <div class="code-block" data-tab="phi2()"><div class="code-head">phi2()：分段位能（乘 2 避免小數）</div><pre class="code">/* 位能（×2 擴張、1/4 收縮）：α ≥ 1/2 時 2·num − size，否則 size/2 − num；乘 2 避免小數 */
+int phi2(const Table *T) {
+  if (2 * T-&gt;num &gt;= T-&gt;size) return 2 * (2 * T-&gt;num - T-&gt;size);
+  return T-&gt;size - 2 * T-&gt;num;
+}</pre></div>
+            </div>
+          </details>
+          <h3>位能函數：分兩段</h3>
+          <pre class="formula">Φ = 2·num − size        （α ≥ 1/2）
+Φ = size/2 − num        （α &lt; 1/2）</pre>
+          <p>α = 1/2 時兩段都是 0；α 往 1 走（快要擴張）或往 1/4 走（快要收縮），Φ 都上升。α = 1 時 Φ = num，夠付擴張搬 num 個；α = 1/4 時 Φ = size/2 − size/4 = num，也夠付收縮搬 num 個。逐一檢查可以得到：<b>INSERT 的 ĉ ≤ 3、DELETE 的 ĉ ≤ 2</b>，任何插入、刪除混合的序列都均攤 O(1)。</p>
+          <p>例如 α &lt; 1/2 時刪除（沒收縮）：c = 1，num 減 1，ΔΦ = +1，ĉ = 2；收縮的那一次：刪除前 num = size/4，刪除後 num′ = size/4 − 1，c = 1 + num′，Φ 從 size/2 − size/4 = num′ + 1 降到 size/4 − num′ = 1，ĉ = (1 + num′) + 1 − (num′ + 1) = 1。</p>
+          <p>考題也會問「不同序列誰的平均成本最高」：均攤上界是 INSERT 3、DELETE 2，所以全部是插入的序列常數最大，但所有序列都是 O(1)（<a class="q-link" href="#q-ccu-115-software-11">例題</a>）。實際算一串操作的成本，見<a class="q-link" href="#q-al-amortized-analysis-11">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>上方三個「模式」按鈕切換三個例子，每個模式都可以自己輸入操作，也有快捷例子。每一步右邊（或上方）會列出實際成本 c<sub>i</sub>、位能 Φ 的變化和均攤成本 ĉ<sub>i</sub>，下方長條圖記錄每一步的成本。</p>
+          <ul>
+            <li><b>計數器</b>：起始值 0～31（5 個位元），操作輸入次數（例如 <code>16</code>）或 I、D 組成的字串（例如 <code>IDIDID</code>）。每個 1 上的橘色圓點是硬幣；長條是累計實際成本，灰框是 2 × INCREMENT 次數，只有 INCREMENT 時藍色永遠在灰框裡，混入 DECREMENT 就會超出（變紅）。</li>
+            <li><b>動態表</b>：操作輸入次數（例如 <code>17</code>）或 I、D，字母後可加重複次數（例如 <code>I8 D3</code>）。可以選擴張倍率（×2、×1.5、+4）與收縮規則；搬家時先畫出新表，再看元素一個個搬過去。×2 加 1/4 規則時灰框是均攤成本 ĉ<sub>i</sub>（INSERT ≤ 3、DELETE ≤ 2）。「抖動示範」和「同序列 1/4 規則」是同一串操作，可以比較兩種收縮規則。</li>
+            <li><b>Multipop</b>：P = PUSH、O = POP、Mk = MULTIPOP(k)，加 <code>*n</code> 重複 n 次（例如 <code>P*4 O M2</code>）。每個元素旁的硬幣就是 PUSH 多收的 1 元；長條是累計實際成本，灰框是累計收費。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="amortized-modes"></div>
+      </section>
+
+      <section id="how-to-solve">
+        <h2>計算題怎麼寫：算總成本、選位能、判斷合不合法</h2>
+        <div class="panel prose">
+          <h3>給一串操作，算總成本與平均</h3>
+          <ol>
+            <li>逐步列表：每一步的狀態（stack 大小、計數器值、num / size）與實際成本，<b>依題目的成本模型</b>算（MULTIPOP(k) 的成本是實際彈出數，不是 k；配置新表算不算成本照題目）。</li>
+            <li>加總後除以操作數，得到這串操作的平均；再和均攤上界（2、3 這種常數）比較，確認沒超過。</li>
+          </ol>
+          <h3>判斷一組均攤成本是否合法</h3>
+          <p>合法 ⇔ 任何序列的<b>每一個前綴</b>都滿足 Σĉ ≥ Σc。要證明不合法，只要找一個反例序列；最好用的反例通常是「先做一堆便宜的、再做一個最貴的」。例如 multipop stack 若 PUSH 收 1、MULTIPOP 收 1：PUSH ×n 再 MULTIPOP(n)，收費 n + 1、實際 2n，不夠。若 PUSH 收 0、POP 收 2：只做 PUSH 的序列就讓存款變負，「之後 POP 會補回來」不算數（<a class="q-link" href="#q-al-amortized-analysis-07">例題</a>）。</p>
+          <h3>設計位能函數</h3>
+          <ol>
+            <li>找出「昂貴操作要付的錢」和什麼量成正比（要搬的元素數、要清掉的 1 的個數、要倒過去的元素數）。</li>
+            <li>讓 Φ 在昂貴操作<b>之前</b>累積到至少那麼多，在昂貴操作<b>之後</b>降回接近 0。</li>
+            <li>檢查 Φ(D<sub>0</sub>) = 0、Φ ≥ 0，再對每一種操作（含昂貴的情況）算 ĉ = c + ΔΦ，確認是常數。</li>
+          </ol>
+          <p>難一點的題目會改成本模型，例如計數器的高位元寫入特別貴。這時直接用「Φ = 1 的個數 × 該位元的成本」不夠：設成 1 的那一刻就要一次存足之後清掉它的錢，ĉ 會跟著位元成本變大。要改成讓每個位元的位能隨低位的值<b>逐步</b>累積，到它真的被進位時剛好存滿（<a class="q-link" href="#q-ntu-114-software-18">例題</a>）。</p>
+          <h3>延伸：兩個 Stack 做 Queue</h3>
+          <p>用 S<sub>in</sub>、S<sub>out</sub> 兩個 stack 實作 queue：ENQUEUE 推進 S<sub>in</sub>；DEQUEUE 從 S<sub>out</sub> 彈出，S<sub>out</sub> 空了才把 S<sub>in</sub> 整個倒過去。單次 DEQUEUE 最壞 Θ(n)，但每個元素一生最多經歷 4 次 stack 操作（推進 S<sub>in</sub>、從 S<sub>in</sub> 彈出、推進 S<sub>out</sub>、從 S<sub>out</sub> 彈出），所以均攤 O(1)：記帳法讓 ENQUEUE 收 3、DEQUEUE 收 1，或用位能 Φ = 2·|S<sub>in</sub>|（<a class="q-link" href="#q-al-amortized-analysis-09">例題</a>）。Stack 本身的操作見<a href="../../data-structures/stack-queue/stack.html#array-impl">Stack 的陣列實作</a>。</p>
+        </div>
+      </section>
+
+      <section id="relations">
+        <h2>攤銷分析用在哪些資料結構</h2>
+        <div class="panel prose">
+          <p>很多「平常很快、偶爾整理一次」的結構，複雜度都是均攤上界。看到這些名稱要知道它們的保證是 amortized，不是每次的 worst-case（<a class="q-link" href="#q-al-amortized-analysis-15">例題</a>）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>均攤上界</th><th>昂貴的操作在做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>動態陣列（vector、ArrayList）</td><td>push_back O(1)</td><td>擴張時搬全部元素</td></tr>
+                <tr><td>Union-find（union by rank + path compression）</td><td>每個操作 O(α(n))</td><td>find 時把整條路徑壓平</td></tr>
+                <tr><td>Splay tree</td><td>每個操作 O(log n)</td><td>把存取的節點一路旋轉到根</td></tr>
+                <tr><td>Fibonacci heap</td><td>insert、decrease-key O(1)；extract-min O(log n)</td><td>extract-min 時合併同 degree 的樹、cascading cut</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>Union-find 的 α(n) 結論與 weighting、collapsing 兩條規則，見<a href="../../data-structures/tree/union-find.html#complexity">集合表示法的複雜度整理</a>；這裡只要記得：單次 find 可能很長，但會把路徑壓平，讓之後的 find 變短。</li>
+            <li>Splay Tree（籌備中）不存任何平衡資訊，單次存取可能走過 Θ(n) 的路徑，均攤 O(log n)，證明用的就是位能法（Φ = 各子樹大小取 log 的總和）。</li>
+            <li>Fibonacci heap 屬於進階堆積總覽（籌備中）。它讓 Dijkstra 的總時間降到 O(E + V lg V)，見 <a href="../graph-algorithms/dijkstra.html#complexity">Dijkstra 的實作與複雜度</a>；那裡的 O(1) decrease-key 是均攤的。</li>
+            <li>對照組：binary heap 的 insert、delete 每一次都是 O(log n)，是 worst-case 上界，不是均攤（見 <a href="../../data-structures/tree/heap.html#insert">Heap 的 insert</a>）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>定義觀念：amortized vs average-case vs 單次 worst-case</td><td>很常考</td><td>攤銷 = 任何序列的總成本上界 ÷ n，不用機率；單次仍可 Θ(n)；accounting 可以多收、potential 存未來的成本</td><td><a class="q-link" href="#q-ncu-115-software-2">例題</a> <a class="q-link" href="#q-nycu-110-software-20">例題</a> <a class="q-link" href="#q-al-amortized-analysis-01">例題</a></td></tr>
+                <tr><td>動態陣列的擴張策略（加常數 vs 乘倍數）</td><td>很常考</td><td>加常數：搬移總數 Θ(n²)，均攤 Θ(n)；乘 α 倍：&lt; n·α/(α − 1)，均攤 O(1)</td><td><a class="q-link" href="#q-ntu-113-software-3">例題</a> <a class="q-link" href="#q-nycu-110-software-20">例題</a> <a class="q-link" href="#q-al-amortized-analysis-05">例題</a> <a class="q-link" href="#q-al-amortized-analysis-10">例題</a></td></tr>
+                <tr><td>擴張加收縮：門檻 1/4 vs 1/2（thrashing）</td><td>很常考</td><td>擴張後 α = 1/2；收縮門檻也是 1/2 時交替 I/D 每次 Θ(n)；1/4 時 INSERT ≤ 3、DELETE ≤ 2</td><td><a class="q-link" href="#q-ntu-115-software-19">例題</a> <a class="q-link" href="#q-ccu-115-software-11">例題</a> <a class="q-link" href="#q-al-amortized-analysis-11">例題</a></td></tr>
+                <tr><td>給定 Φ 算均攤成本、用三種方法分析經典例子</td><td>常考</td><td>每種操作分開算 ĉ = c + ΔΦ；昂貴的情況（擴張、MULTIPOP、進位）一定要算</td><td><a class="q-link" href="#q-ccu-115-software-12">例題</a> <a class="q-link" href="#q-al-amortized-analysis-04">例題</a> <a class="q-link" href="#q-al-amortized-analysis-06">例題</a> <a class="q-link" href="#q-al-amortized-analysis-14">例題</a></td></tr>
+                <tr><td>binary counter：翻轉總數、加入 DECREMENT</td><td>常考</td><td>A[i] 翻 ⌊n/2<sup>i</sup>⌋ 次，總和 &lt; 2n；交替 I/D 每次翻 k 個</td><td><a class="q-link" href="#q-al-amortized-analysis-03">例題</a> <a class="q-link" href="#q-al-amortized-analysis-08">例題</a></td></tr>
+                <tr><td>判斷均攤成本設定或位能函數是否合法</td><td>常考</td><td>找「先便宜很多次、再一次最貴」的反例；檢查 Φ(D<sub>0</sub>) = 0、Φ ≥ 0、每種情況 ĉ 為常數</td><td><a class="q-link" href="#q-al-amortized-analysis-07">例題</a> <a class="q-link" href="#q-al-amortized-analysis-13">例題</a> <a class="q-link" href="#q-al-amortized-analysis-02">例題</a></td></tr>
+                <tr><td>設計位能函數、證明均攤上界</td><td>偶爾</td><td>讓 Φ 在昂貴操作前累積到付得起，之後歸零；起始狀態不是空的要加回 Φ(D<sub>0</sub>)</td><td><a class="q-link" href="#q-ntu-114-software-18">例題</a> <a class="q-link" href="#q-al-amortized-analysis-12">例題</a></td></tr>
+                <tr><td>兩個 Stack 做 Queue 等延伸結構</td><td>偶爾</td><td>數每個元素一生最多經歷幾次操作</td><td><a class="q-link" href="#q-al-amortized-analysis-09">例題</a></td></tr>
+                <tr><td>哪些結構的上界是均攤的</td><td>偶爾</td><td>動態陣列、union-find、splay tree、Fibonacci heap 是均攤；binary heap、AVL 是 worst-case</td><td><a class="q-link" href="#q-al-amortized-analysis-15">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 攤銷分析就是 average-case，對隨機輸入取期望值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 攤銷不用機率，保證最壞的那一串操作的平均；average-case 才是對輸入分布取期望</span> <a class="q-link" href="#q-ncu-115-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 均攤 O(1)，所以每一次操作都是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單次仍可能 Θ(n)，例如 push_back 剛好擴容；只有整串的總和保證 O(n)</span> <a class="q-link" href="#q-nycu-110-software-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 容量每次加 10（加常數）也是均攤 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 加常數的搬移總數是 Θ(n²)，均攤 Θ(n)；要乘上大於 1 的常數倍才是 O(1)</span> <a class="q-link" href="#q-ntu-113-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 擴張時加倍，所以 α 低於 1/2 就減半</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 會在邊界抖動，每次 Θ(n)；要 α &lt; 1/4 才減半</span> <a class="q-link" href="#q-ntu-115-software-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 記帳法可以先欠著，之後的操作多收一點補回來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 任何時刻存款都不能是負的，序列可能在補回之前就結束</span> <a class="q-link" href="#q-al-amortized-analysis-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MULTIPOP(k) 的成本是 k</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是實際彈出的個數 min(k, s)，stack 不夠就全部彈出</span> <a class="q-link" href="#q-al-amortized-analysis-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 位能法算出 MULTIPOP 的均攤成本是 0，所以是 Θ(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0 屬於 O(1)，但嚴格來說不是 Θ(1)（Θ 要有正的下界）</span> <a class="q-link" href="#q-ccu-115-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 計數器從任意值開始，Σc ≤ Σĉ = 2n 一樣成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Φ(D<sub>0</sub>) ≠ 0 時要加回起始位能：Σc = 2n − Φ(D<sub>n</sub>) + Φ(D<sub>0</sub>) ≤ 2n + k</span> <a class="q-link" href="#q-al-amortized-analysis-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 計數器加入 DECREMENT 之後，每個操作仍然均攤 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 交替 INCREMENT、DECREMENT 可以讓每次都翻 k 個位元，均攤 Θ(k)</span> <a class="q-link" href="#q-al-amortized-analysis-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要 Φ ≥ 0、Φ(D<sub>0</sub>) = 0，隨便選一個 Φ 都能證出 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那只保證 Σĉ 是上界；ĉ 是不是常數要看 Φ 選得好不好，Φ = num 就證不出來</span> <a class="q-link" href="#q-al-amortized-analysis-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 寫入成本不均時，Φ = Σ（是 1 的位元的寫入成本）就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 這樣設成昂貴的 1 那一次要一次存足，ĉ 跟著變大；位能要隨低位的值逐步累積</span> <a class="q-link" href="#q-ntu-114-software-18">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="amortized-analysis"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=74385696"></script>
+  <script src="../../../assets/js/viz-core.js?v=74385696"></script>
+  <script src="../../../assets/js/viz/algorithms/amortized-analysis.js?v=74385696"></script>
+</body>
+</html>

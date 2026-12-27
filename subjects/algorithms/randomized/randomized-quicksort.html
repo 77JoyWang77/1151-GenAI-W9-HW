@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Probabilistic Analysis and Randomized Algorithms 機率分析與隨機化演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="指示隨機變數與期望值線性性、hiring problem、Fisher–Yates、randomized quicksort 期望比較次數">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=74385696">
+  <script src="../../../assets/js/theme.js?v=74385696"></script>
+</head>
+<body data-subject="algorithms" data-chapter="randomized" data-chno="3" data-topic="algorithms/randomized/randomized-quicksort" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch3 Probabilistic Analysis 機率分析與隨機演算法 › Probabilistic Analysis and Randomized Algorithms 機率分析與隨機化演算法</nav>
+      <div class="topic-head">
+        <h1>Probabilistic Analysis and Randomized Algorithms 機率分析與隨機化演算法<small>用期望值分析隨機輸入與隨機選擇：hiring problem、隨機排列、randomized quicksort</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Probabilistic Analysis</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">randomized quicksort</span>
+          <span class="chip">indicator random variable</span>
+          <span class="chip">hiring problem</span>
+          <span class="chip">Fisher-Yates</span>
+          <span class="chip">Las Vegas</span>
+        </div>
+      </div>
+
+      <section id="why-random">
+        <h2>為什麼需要機率分析與隨機化</h2>
+        <div class="panel prose">
+          <p>分析演算法時最常講的是<b>最壞情況</b>：不管輸入長怎樣，時間都不會超過某個上界。可是有些演算法的最壞情況很難看，平常卻跑得很快。最典型的是 quicksort：固定拿第一個元素當 pivot 時，已排序或反向排序的輸入每次只切掉一個元素，比較次數 n(n − 1)/2，是 Θ(n²)；遇到一般亂亂的資料卻只要約 1.39 n log₂n 次（partition 的寫法和最壞輸入的細節在 <a href="../../data-structures/sorting/quick-sort.html#complexity">Quick Sort 快速排序</a>）。</p>
+          <p>要說清楚「平常很快」，需要兩種不同的工具：</p>
+          <ul>
+            <li><span class="term">Probabilistic Analysis<small>（機率分析）</small></span>：假設<b>輸入</b>服從某個分布（例如 n! 種排列機率相同），算出執行時間的期望值，叫做<span class="term">Average-Case Running Time<small>（平均情況執行時間）</small></span>。結論只在「輸入真的那麼隨機」時才成立。</li>
+            <li><span class="term">Randomized Algorithm<small>（隨機化演算法）</small></span>：演算法自己擲骰子，例如在區間裡隨機挑 pivot。這時隨機性來自演算法，<b>對每一個固定的輸入</b>都可以算執行時間的期望值，叫做<span class="term">Expected Running Time<small>（期望執行時間）</small></span>。</li>
+          </ul>
+          <p>隨機化的好處是：沒有任何一種「輸入長相」會固定害它變慢。對手就算知道你的程式碼，也不知道你這次會擲出什麼，所以造不出專門的壞輸入。這一頁先介紹算期望值最好用的工具（指示隨機變數），用 hiring problem 和隨機排列練習，再完整推導 randomized quicksort 的期望比較次數。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話分清楚：<b>平均情況</b>是「輸入隨機、演算法固定」；<b>期望時間</b>是「輸入固定、演算法隨機」。兩者常常算出一樣的式子，但保證的對象不同。</p></div>
+        </div>
+      </section>
+
+      <section id="indicator">
+        <h2>期望值與指示隨機變數</h2>
+        <div class="panel prose">
+          <h3>期望值</h3>
+          <p>一個<span class="term">Random Variable<small>（隨機變數）</small></span> X 是「每種隨機結果對應到一個數字」，例如擲 3 次硬幣得到的正面次數。它的<span class="term">Expected Value<small>（期望值）</small></span>是每個可能值乘上機率再加總：</p>
+          <pre class="formula">E[X] = Σ x · Pr{X = x}</pre>
+          <p>直接照定義算，常常要先求出整個分布，很麻煩。例如「擲 n 次硬幣的期望正面數」要先算 Pr{X = k} = C(n, k)/2<sup>n</sup>，再加總 Σ k · C(n, k)/2<sup>n</sup>。下面的工具可以完全跳過分布。</p>
+          <h3>指示隨機變數</h3>
+          <p>對一個事件 A，<span class="term">Indicator Random Variable<small>（指示隨機變數）</small></span>定義成</p>
+          <pre class="formula">I{A} = 1  若 A 發生
+       0  若 A 沒發生
+
+E[I{A}] = 1 · Pr{A} + 0 · Pr{非 A} = Pr{A}</pre>
+          <p>指示變數的期望值<b>就是事件的機率</b>。這句話是整套方法的核心：把要數的東西拆成一堆「發生或不發生」的小事件，每個小事件只要算機率。</p>
+          <h3>期望值的線性性</h3>
+          <pre class="formula">E[X₁ + X₂ + … + Xₙ] = E[X₁] + E[X₂] + … + E[Xₙ]     （不需要獨立）</pre>
+          <p><span class="term">Linearity of Expectation<small>（期望值的線性性）</small></span>對任何隨機變數都成立，<b>不需要彼此獨立</b>。所以只要把 X 寫成指示變數的和，E[X] 就等於各事件機率的和。</p>
+          <ul>
+            <li><b>擲 n 次硬幣的正面數</b>：X<sub>i</sub> = I{第 i 次是正面}，E[X<sub>i</sub>] = 1/2，所以 E[X] = n/2。完全不用二項式係數。</li>
+            <li><b>隨機排列的 fixed point 數</b>：n 個人把帽子丟進箱子再隨機各拿一頂，拿回自己帽子的人數期望值？X<sub>i</sub> = I{第 i 人拿到自己的}，機率 1/n，所以 E[X] = n · (1/n) = 1。這些事件<b>不獨立</b>（前 n − 1 人都拿對，最後一人一定對），線性性照樣成立。</li>
+            <li><b>隨機排列的逆序數</b>：每一對 (i, j)、i &lt; j，排反的機率是 1/2，共 C(n, 2) 對，期望逆序數 n(n − 1)/4。n = 8 時是 14，這也是 insertion sort 平均要搬移的次數。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 線性性只管「和」。乘積就不行：E[XY] = E[X]E[Y] 要求 X、Y 獨立；E[X²] 一般也不等於 (E[X])²。</p></div>
+        </div>
+      </section>
+
+      <section id="hiring">
+        <h2>Hiring Problem 雇用問題</h2>
+        <div class="panel prose">
+          <p>先用一個簡單的問題練習。你要找一位助理，仲介每天送一位候選人來面試。規則是：<b>只要這位比目前的助理好，就立刻雇用他</b>（辭退舊的）。面試很便宜（每位成本 c<sub>i</sub>），雇用很貴（每次成本 c<sub>h</sub>）。面試 n 位、雇用 m 次，總成本是 c<sub>i</sub> n + c<sub>h</sub> m；n 固定，所以只要關心 m。這就是 <span class="term">Hiring Problem<small>（雇用問題）</small></span>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：hireAssistant()</summary>
+            <div class="code-block">
+              <div class="code-head">hireAssistant()：回傳雇用次數</div>
+              <pre class="code">int hireAssistant(const int quality[], int n) {
+  int best = 0, hires = 0;              /* best = 0：一開始沒有人（虛擬的最差候選人） */
+  for (int i = 0; i &lt; n; i++) {
+    if (quality[i] &gt; best) {            /* 比目前雇用的人好 → 雇用（指示變數 X_i = 1） */
+      best = quality[i];
+      hires++;
+    }
+  }
+  return hires;
+}</pre>
+            </div>
+          </details>
+          <ul>
+            <li><b>最壞</b>：候選人能力剛好遞增，每一位都比前面好，雇 n 次。</li>
+            <li><b>最好</b>：第一位就是最好的，雇 1 次。</li>
+            <li><b>平均</b>：假設 n! 種面試順序機率相同，期望雇幾次？</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="randomized-quicksort-hiring"></div>
+            <figcaption><b>圖 1</b>：面試順序 3 1 5 2 7 4 8 6。綠色的 3、5、7、8 都比前面所有人好，所以被雇用，共 4 次。第二列是順序隨機時第 i 位被雇用的機率 1/i。</figcaption>
+          </figure>
+          <h3>用指示變數算期望雇用次數</h3>
+          <p>令 X<sub>i</sub> = I{第 i 位被雇用}。第 i 位被雇用 ⇔ 他是前 i 位裡最好的。順序隨機時，前 i 位裡每一位當「最好」的機會相同，所以 Pr{X<sub>i</sub> = 1} = 1/i。</p>
+          <pre class="formula">X = X₁ + X₂ + … + Xₙ
+E[X] = Σ (i = 1 到 n) E[Xᵢ] = Σ 1/i = H(n) = ln n + O(1)</pre>
+          <p>H(n) 是<span class="term">Harmonic Number<small>（調和數）</small></span>，H(n) ≈ ln n + 0.577。數字的意義：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>候選人數 n</th><th>最壞雇用次數</th><th>期望雇用次數 H(n)</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>10</td><td>10</td><td>2.93</td><td>平均不到 3 次，只有最壞的 29%</td></tr>
+                <tr><td>100</td><td>100</td><td>5.19</td><td>n 變 10 倍，期望只多 2.3（= ln 10）</td></tr>
+                <tr><td>1000</td><td>1000</td><td>7.49</td><td>最壞的 0.75%；ln 1000 = 6.91，再加 0.577 就很準</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以期望雇用成本是 O(c<sub>h</sub> ln n)，比最壞的 O(c<sub>h</sub> n) 好太多。n = 4 時可以全部列出來驗證：24 種順序中，雇 1、2、3、4 次的各有 6、11、6、1 種，平均 (6 + 22 + 18 + 4)/24 = 50/24 = 25/12 = H(4)。</p>
+          <h3>Randomized hiring：把假設變成保證</h3>
+          <p>上面的 H(n) 要靠「仲介送人的順序是隨機的」這個假設，如果仲介故意由差到好送人，就會雇 n 次。解法是<b>先把候選人名單隨機打亂再面試</b>。這樣不管仲介怎麼排，打亂後的順序都是均勻隨機的，對<b>每一個輸入</b>期望雇用次數都是 H(n)。這就是「平均情況分析」變成「隨機化演算法」的標準手法，前提是要會正確地打亂，見下一節。</p>
+        </div>
+      </section>
+
+      <section id="random-permutation">
+        <h2>產生均勻的隨機排列</h2>
+        <div class="panel prose">
+          <p>目標：把 A[1..n] 打亂，讓 n! 種排列<b>每一種的機率都剛好 1/n!</b>，這叫<span class="term">Uniform Random Permutation<small>（均勻隨機排列）</small></span>。</p>
+          <h3>Fisher–Yates：第 i 輪只從還沒定案的 A[i..n] 挑</h3>
+          <pre class="formula">for i = 1 to n
+    swap A[i] with A[RANDOM(i, n)]</pre>
+          <p>第 1 輪從 n 個中挑一個放到位置 1，第 2 輪從剩下的 n − 1 個挑一個放到位置 2……可能的亂數結果共 n · (n − 1) ⋯ 1 = n! 種，而且每一種結果對應到不同的排列（位置 1 放誰、位置 2 放誰……都由那一輪決定），所以 n! 種排列一一對應、機率都是 1/n!。這就是 <span class="term">Fisher–Yates Shuffle<small>（洗牌演算法）</small></span>，時間 O(n)、in-place。</p>
+          <p>正式的證明用<b>迴圈不變量</b>：第 i 輪開始前，A[1..i − 1] 是「從 n 個元素中選 i − 1 個的某種排列」，每一種的機率都是 (n − i + 1)!/n!。第 i 輪從剩下 n − i + 1 個挑一個，機率乘上 1/(n − i + 1)，得到 (n − i)!/n!；迴圈結束時 i = n + 1，機率 0!/n! = 1/n!。</p>
+          <h3>錯誤的寫法：每個位置都和「任意」位置交換</h3>
+          <pre class="formula">for i = 1 to n
+    swap A[i] with A[RANDOM(1, n)]      ← 錯</pre>
+          <p>看起來更「亂」，其實不均勻。每輪有 n 種選擇，亂數結果共 n<sup>n</sup> 種，每種機率 1/n<sup>n</sup>。如果要均勻，每個排列得分到 n<sup>n</sup>/n! 種結果，但 n ≥ 3 時 n<sup>n</sup> 不是 n! 的倍數（n − 1 整除 n!，卻和 n<sup>n</sup> 互質），不可能平分。n = 3 時 27 種結果分給 6 種排列：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="randomized-quicksort-shuffle"></div>
+            <figcaption><b>圖 2</b>：n = 3 列舉所有亂數結果。(a) 錯誤寫法中 132、213、231 各出現 5 次（5/27 ≈ 18.5%），其他三種各 4 次（14.8%），不是均勻的 1/6 ≈ 16.7%；(b) Fisher–Yates 的 6 種結果剛好各對應一種排列。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：Fisher–Yates 與錯誤的洗牌</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Fisher–Yates"><div class="code-head">fisherYates()：均勻隨機排列（索引從 0 開始）</div><pre class="code">void fisherYates(int a[], int n) {
+  for (int i = 0; i &lt; n; i++) {
+    int r = randomRange(i, n - 1);      /* 只從還沒定案的 a[i..n−1] 挑 */
+    swap(&amp;a[i], &amp;a[r]);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="錯誤寫法"><div class="code-head">naiveShuffle()：和任意位置交換，不均勻</div><pre class="code">void naiveShuffle(int a[], int n) {     /* 錯誤示範：每個位置都和「任意」位置交換 */
+  for (int i = 0; i &lt; n; i++) {
+    int r = randomRange(0, n - 1);      /* n^n 種結果，不是 n! 的倍數 → 不均勻 */
+    swap(&amp;a[i], &amp;a[r]);
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>程式裡的 randomRange() 會用到：</p>
+          <details class="code-fold">
+            <summary>看程式碼：randomRange() 與 swap()</summary>
+            <div class="code-block">
+              <div class="code-head">randomRange()、swap()</div>
+              <pre class="code">void swap(int *x, int *y) { int t = *x; *x = *y; *y = t; }
+
+/* 回傳 lo..hi 之間均勻的整數（rand() % m 有一點點偏差，教學用可忽略） */
+int randomRange(int lo, int hi) {
+  return lo + rand() % (hi - lo + 1);
+}
+
+/* 回傳 lo..hi 之間均勻的整數（rand() % m 有一點點偏差，教學用可忽略） */
+int randomRange(int lo, int hi) {
+  return lo + rand() % (hi - lo + 1);
+}</pre>
+            </div>
+          </details>
+          <h3>其他常考的變形</h3>
+          <ul>
+            <li><b>從 A[i + 1..n] 挑</b>（不讓 A[i] 留在原地）：這是 Sattolo 演算法，只會產生「一個大循環」的排列，共 (n − 1)! 種，不是全部 n! 種。</li>
+            <li><b>從 A[1..i] 挑</b>（往前挑，i 從 1 到 n）：這其實也是正確的（等價於反方向的 Fisher–Yates），結果數 1 · 2 ⋯ n = n!。考題若寫成 RANDOM(1, i − 1) 就少了「留在原地」的選擇，結果數不對。</li>
+            <li><span class="term">Permute by Sorting<small>（以排序打亂）</small></span>：每個元素抽一個隨機優先權 P[i] ∈ [1, n³]，再依 P 排序。優先權全部相異的機率至少 1 − 1/n，此時排列是均勻的；但要排序，時間 Θ(n log n)，比 Fisher–Yates 慢。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="birthday-balls">
+        <h2>生日問題與球和箱子</h2>
+        <div class="panel prose">
+          <p>這兩個模型都是「隨機把東西丟進格子」，和 hashing 的碰撞分析是同一件事（雜湊的做法見 <a href="../../data-structures/hashing/collision-resolution.html">Collision Resolution 碰撞處理</a>）。</p>
+          <h3><span class="term">Birthday Paradox<small>（生日問題）</small></span></h3>
+          <p>k 個人、一年 n = 365 天，生日獨立且均勻。至少兩人同一天的機率：</p>
+          <pre class="formula">Pr{全部不同} = (n/n) · ((n − 1)/n) ⋯ ((n − k + 1)/n) ≤ e^(−k(k−1)/(2n))</pre>
+          <p>k = 23 時至少兩人同天的機率已經是 0.507，超過一半，遠比直覺的 183（365 的一半）少。用指示變數算更快：X<sub>ij</sub> = I{第 i、j 人同一天}，機率 1/n，共 C(k, 2) 對，所以<b>期望的同天配對數 = k(k − 1)/(2n)</b>。要讓它 ≥ 1，k(k − 1) ≥ 730，k = 28（期望 1.04 對）。結論：k 約 √n 量級時就會開始碰撞，這也是雜湊表即使很空也躲不掉碰撞的原因（20 個 key 放進 100 格，期望就有 1.9 對碰撞）。</p>
+          <h3><span class="term">Balls and Bins<small>（球與箱子）</small></span></h3>
+          <ul>
+            <li>n 顆球隨機丟進 n 個箱子，某個箱子是空的機率 (1 − 1/n)<sup>n</sup> ≈ 1/e，所以<b>期望空箱數 ≈ n/e ≈ 0.37n</b>（n = 10 時是 3.49）。</li>
+            <li><span class="term">Coupon Collector<small>（集郵者問題）</small></span>：要丟幾顆球才能讓 n 個箱子都至少有一顆？已經有 i 個箱子非空時，下一顆落到新箱子的機率是 (n − i)/n，期望要等 n/(n − i) 顆。總和 n(1/n + 1/(n − 1) + … + 1) = <b>n H(n) ≈ n ln n</b>，n = 10 時約 29.3 顆，遠多於 10 顆。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="rqs-algorithm">
+        <h2>Randomized Quicksort 怎麼做</h2>
+        <div class="panel prose">
+          <p>回到 quicksort。打亂輸入（像 randomized hiring 那樣先洗牌）是一種做法，但更簡單的是<b>每次 partition 前在區間裡隨機挑一個元素當 pivot</b>，先把它換到 partition 要的位置，partition 本身一字不改。這就是 <span class="term">Randomized Quicksort<small>（隨機化快速排序）</small></span>。</p>
+          <p>這一頁用 <b>Lomuto partition</b>（pivot 放在最右邊，一個指標往右掃）來分析，因為它有兩個很好算的性質：</p>
+          <ul>
+            <li>大小 m 的區間剛好比較 m − 1 次：每個元素只和 pivot 比一次。</li>
+            <li><b>任兩個元素最多被比較一次</b>：比較一定是「某元素和 pivot 比」，而 pivot 比完就歸位、不再參與之後的遞迴。</li>
+          </ul>
+          <p>台灣考題常用的雙指標 partition（pivot 取 a[left]）一樣可以隨機化：抽到的位置換到 a[left] 就好。各種 partition 的追蹤方法在 <a href="../../data-structures/sorting/quick-sort.html#two-pointer">Quick Sort 快速排序</a>，這裡不再重複。</p>
+          <details class="code-fold">
+            <summary>看程式碼：randomizedPartition() 與 randomizedQuicksort()</summary>
+            <div class="code-block">
+              <div class="code-head">randomizedPartition()、randomizedQuicksort()：cmp 累計比較次數</div>
+              <pre class="code">int randomizedPartition(int a[], int lo, int hi, long *cmp) {
+  int r = randomRange(lo, hi);          /* 隨機挑一個位置當 pivot */
+  swap(&amp;a[r], &amp;a[hi]);                  /* 換到最右邊，之後照 Lomuto 做 */
+  int pivot = a[hi], i = lo - 1;        /* a[lo..i] 是 ≤ pivot 區 */
+  for (int j = lo; j &lt; hi; j++) {
+    (*cmp)++;                           /* 每個元素只和 pivot 比一次 */
+    if (a[j] &lt;= pivot) {
+      i++;
+      swap(&amp;a[i], &amp;a[j]);
+    }
+  }
+  swap(&amp;a[i + 1], &amp;a[hi]);              /* pivot 歸位 */
+  return i + 1;
+}
+
+void randomizedQuicksort(int a[], int lo, int hi, long *cmp) {
+  if (lo &lt; hi) {
+    int p = randomizedPartition(a, lo, hi, cmp);
+    randomizedQuicksort(a, lo, p - 1, cmp);
+    randomizedQuicksort(a, p + 1, hi, cmp);
+  }
+}</pre>
+            </div>
+          </details>
+          <p>呼叫方式是 randomizedQuicksort(a, 0, n - 1, &amp;cmp)。執行時間是 O(n + X)，X 是比較次數：每次 partition 的工作量和它的比較次數成正比，partition 最多呼叫 n 次。所以<b>只要算出 E[X]，就知道期望時間</b>。</p>
+        </div>
+      </section>
+
+      <section id="rqs-analysis">
+        <h2>期望比較次數：z<sub>i</sub> 與 z<sub>j</sub> 什麼時候會被比較</h2>
+        <div class="panel prose">
+          <p>假設 n 個元素都相異，把它們排好之後的順序記成 z<sub>1</sub> &lt; z<sub>2</sub> &lt; … &lt; z<sub>n</sub>（z<sub>i</sub> 是第 i 小，不是陣列的第 i 格）。令 Z<sub>ij</sub> = {z<sub>i</sub>, z<sub>i+1</sub>, …, z<sub>j</sub>}，共 j − i + 1 個元素。</p>
+          <p>因為每一對最多比一次，比較次數可以寫成指示變數的和：</p>
+          <pre class="formula">X = Σ (i = 1 到 n−1) Σ (j = i+1 到 n) X_ij ，   X_ij = I{ z_i 和 z_j 被比較 }</pre>
+          <h3>關鍵：看 Z<sub>ij</sub> 中誰最先被選為 pivot</h3>
+          <p>在 Z<sub>ij</sub> 裡還沒有任何元素當過 pivot 之前，z<sub>i</sub>、…、z<sub>j</sub> 一直待在同一個區間裡：區間外的 pivot 不是比它們全部都小、就是全部都大，會把它們整批分到同一邊。第一個從 Z<sub>ij</sub> 被選中的 pivot 決定了結果：</p>
+          <ul>
+            <li>如果是 z<sub>i</sub> 或 z<sub>j</sub>：它要和區間裡每個元素比，當然包括另一個，<b>比較恰好 1 次</b>。</li>
+            <li>如果是中間的某個 z<sub>k</sub>（i &lt; k &lt; j）：z<sub>i</sub> 被分到左邊、z<sub>j</sub> 被分到右邊，<b>永遠不會比較</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="randomized-quicksort-pair"></div>
+            <figcaption><b>圖 3</b>：n = 10，看 z<sub>3</sub> 和 z<sub>7</sub>。只有 Z<sub>37</sub> 裡的 5 個元素有影響：(a) 中間的 z<sub>5</sub> 先被選中，兩人被拆開；(b) 端點 z<sub>3</sub> 先被選中，它和 z<sub>7</sub> 比一次。區間外的 z<sub>1</sub>、z<sub>2</sub>、z<sub>8</sub>～z<sub>10</sub> 不影響結果。</figcaption>
+          </figure>
+          <p>pivot 是在區間裡均勻抽的，所以 Z<sub>ij</sub> 的 j − i + 1 個元素「誰最先被抽中」機會相同：</p>
+          <pre class="formula">Pr{z_i 和 z_j 被比較} = Pr{z_i 或 z_j 是 Z_ij 中第一個 pivot} = 2 / (j − i + 1)</pre>
+          <p>這個機率只和兩者的<b>名次差</b>有關，和 n、和輸入的排列方式都無關。相鄰的 z<sub>i</sub>、z<sub>i+1</sub> 機率是 2/2 = 1（中間沒有人能把它們拆開，一定要比一次才分得出大小）；最小和最大的 z<sub>1</sub>、z<sub>n</sub> 機率只有 2/n。</p>
+          <h3>加起來</h3>
+          <p>令 k = j − i（名次差），差 k 的配對有 n − k 對：</p>
+          <pre class="formula">E[X] = Σ_i Σ_(j&gt;i) 2/(j − i + 1)
+     = Σ (k = 1 到 n−1) (n − k) · 2/(k + 1)
+     = 2(n + 1)H(n) − 4n                       （精確值）
+     &lt; 2n H(n) = 2n ln n + O(n) ≈ 1.39 n log₂n</pre>
+          <p>1.39 來自 2 ln n = 2 ln 2 · log₂n ≈ 1.386 log₂n。所以 randomized quicksort 的期望時間是 <b>Θ(n log n)</b>，而且<b>對每一個輸入</b>都成立，連已排序的輸入也一樣。數字的意義：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元素個數 n</th><th>期望比較 2(n+1)H(n) − 4n</th><th>最壞 n(n−1)/2</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>29/6 ≈ 4.83</td><td>6</td><td>n 很小時期望和最壞差不多</td></tr>
+                <tr><td>10</td><td>24.44</td><td>45</td><td>約最壞的一半</td></tr>
+                <tr><td>1000</td><td>10,986</td><td>499,500</td><td>只有最壞的 2.2%；比 2n ln n ≈ 13,816 少，因為還有 −2.85n 左右的低階項</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>程式用已排序的 1..n 當輸入、跑 20000 次取平均，n = 10 得 24.42 次、n = 50 得 258.8 次，和公式的 24.44、258.92 吻合。</p>
+          <h3>另一條路：期望值的遞迴式</h3>
+          <p>也可以直接寫遞迴式。pivot 是第 q 小的機率都是 1/n，這一層比較 n − 1 次，左右兩邊大小 q − 1 和 n − q：</p>
+          <pre class="formula">E[C(n)] = (n − 1) + (1/n) Σ (q = 1 到 n) ( E[C(q − 1)] + E[C(n − q)] )
+        = (n − 1) + (2/n) Σ (k = 0 到 n−1) E[C(k)]</pre>
+          <p>兩邊乘 n、再和 n − 1 的式子相減，可以化成 E[C(n)]/(n + 1) = E[C(n − 1)]/n + 2(n − 1)/(n(n + 1))，展開就得到同一個 2(n + 1)H(n) − 4n（程式裡用遞迴式和公式逐一比對過）。考題常把這條遞迴式換個外殼出現，例如「每層做 n 件事、隨機切成兩段再遞迴」，答案都是 Θ(n log n)。遞迴式的一般解法見 <a href="../divide-and-conquer/recurrence-methods.html">Substitution and Recursion-Tree Methods 代入法與遞迴樹</a>。</p>
+        </div>
+      </section>
+
+      <section id="worst-depth">
+        <h2>最壞情況、遞迴深度與漸近最佳</h2>
+        <div class="panel prose">
+          <h3>最壞情況仍然是 Θ(n²)，只是機率極低</h3>
+          <p>隨機化<b>沒有消除</b>最壞情況：如果每次都剛好抽到區間的最小或最大值，比較次數仍是 n(n − 1)/2。大小 m 的區間抽到最小或最大的機率是 2/m，每一層都這麼倒楣的機率是</p>
+          <pre class="formula">Pr{比較 n(n−1)/2 次} = (2/n)(2/(n−1)) ⋯ (2/2) = 2^(n−1) / n!</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>元素個數 n</th><th>每層都抽到最小或最大的機率</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>5</td><td>16/120 ≈ 0.133</td><td>n 很小時不算罕見</td></tr>
+                <tr><td>10</td><td>1.4 × 10<sup>−4</sup></td><td>約 7000 次才遇到一次</td></tr>
+                <tr><td>20</td><td>2.2 × 10<sup>−13</sup></td><td>實際上不會發生</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>更強的結論是：比較次數以<b>高機率</b>（機率 ≥ 1 − 1/n）是 O(n log n)，不只期望值小，分布也很集中（「跑 200 次」的直方圖可以看到）。</p>
+          <h3>重複元素：隨機也救不了 Lomuto</h3>
+          <p>上面的分析假設元素相異。Lomuto 把「= pivot」的元素全丟進左邊，<b>全部相同</b>時不論抽到誰，都切成 n − 1 和 0，必定比較 n(n − 1)/2 次。實務上要改用三向分割（&lt;、=、&gt; 三段），或雙指標版「遇到相等也停下來交換」，讓相等的元素平均分到兩邊。</p>
+          <h3>遞迴深度</h3>
+          <p>期望遞迴深度是 Θ(log n)。程式模擬 n = 1000 的 300 次，最大深度平均約 22 層（lg 1000 ≈ 10，大約兩倍多），最多也才 31 層；最壞情況才會到 n 層。要保證堆疊 O(log n)，要先遞迴較小的一段、較大的一段用迴圈處理，見 <a href="../../data-structures/sorting/quick-sort.html#stability-space">Quick Sort 快速排序</a>的「空間：遞迴堆疊」。</p>
+          <h3>Quicksort 是不是 asymptotically optimal？</h3>
+          <p>任何比較排序的<b>最壞情況</b>都至少要 Ω(n log n) 次比較（決策樹下界，推導見 <a href="../../data-structures/sorting/sorting-summary.html#lower-bound">Sorting Summary and Lower Bound 排序總整理與下界</a>）。「asymptotically optimal（漸近最佳）」是拿<b>最壞情況</b>和這個下界比：merge sort、heap sort 最壞 Θ(n log n)，是漸近最佳；quicksort（包含隨機版）最壞 Θ(n²)，<b>不是</b>。只有說「期望／平均情況」時，quicksort 的 Θ(n log n) 才達到下界。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 四個量分清楚：最好 Θ(n log n)（每次切一半）、最壞 Θ(n²)（每次切 0 和 n − 1）、平均 Θ(n log n)（輸入隨機）、期望 Θ(n log n)（pivot 隨機，對每個輸入）。</p></div>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>動畫有兩種模式，用「模式」按鈕切換。</p>
+          <ul>
+            <li><b>Quicksort 模式</b>：輸入 2～10 個 0～99 的整數，第二格是亂數種子（同一個種子會重現同樣的 pivot 選擇）。每次 partition 先標出抽到的位置 r，換到最右邊，再逐一比較；左上角記錄比較次數和遞迴深度。按「跑 200 次」用同一個輸入、不同的亂數跑 200 次，畫出比較次數的直方圖，綠線是期望值 2(n + 1)H(n) − 4n、橘線是實際平均。「直方圖 n = 50」用已排序的 1..50 跑 200 次（固定 pivot 時這是最壞輸入）。</li>
+            <li><b>Hiring 模式</b>：輸入面試順序（每個數是能力值，最多 12 個），逐一面試並標出被雇用的人。按「重複 1000 次」會產生 1000 種隨機順序，畫出雇用次數的分布：藍色是模擬，灰色是精確機率（n! 種順序中恰好雇 k 次的比例），綠線是 H(n)。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="rqs-lab"></div>
+      </section>
+
+      <section id="average-vs-expected">
+        <h2>平均情況分析與期望時間的差別</h2>
+        <div class="panel prose">
+          <p>「quicksort 平均 O(n log n)」和「randomized quicksort 期望 O(n log n)」算出來的式子一模一樣（2(n + 1)H(n) − 4n），差別在隨機性從哪裡來、保證給誰：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>平均情況分析（固定 pivot）</th><th>期望時間（隨機 pivot）</th></tr></thead>
+              <tbody>
+                <tr><td>誰是隨機的</td><td>輸入：假設 n! 種排列機率相同</td><td>演算法內部的亂數；輸入任意</td></tr>
+                <tr><td>期望值對什麼取</td><td>對所有輸入取平均</td><td>對同一個輸入、所有亂數結果取平均</td></tr>
+                <tr><td>遇到已排序的輸入</td><td>每次都 Θ(n²)</td><td>期望仍是 Θ(n log n)</td></tr>
+                <tr><td>對手能不能造壞輸入</td><td>能（已排序、反序）</td><td>不能，最壞情況只能靠運氣不好</td></tr>
+                <tr><td>結論何時成立</td><td>實際資料真的夠隨機時</td><td>永遠成立（亂數夠好即可）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>實際資料常常「幾乎排好」，平均情況的假設不一定對，這就是為什麼要隨機化。Hiring problem 也一樣：「仲介隨機送人」是平均情況分析；「先自己洗牌再面試」是隨機化演算法。</p>
+        </div>
+      </section>
+
+      <section id="las-vegas-monte-carlo">
+        <h2>Las Vegas 與 Monte Carlo</h2>
+        <div class="panel prose">
+          <p>隨機化演算法依「亂數影響的是時間還是答案」分成兩類：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Las Vegas Algorithm<small>（拉斯維加斯演算法）</small></span></th><th><span class="term">Monte Carlo Algorithm<small>（蒙地卡羅演算法）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>答案</td><td><b>一定正確</b></td><td>可能錯，錯誤機率有上界</td></tr>
+                <tr><td>執行時間</td><td>隨機，分析期望時間</td><td>通常有確定的上界</td></tr>
+                <tr><td>例子</td><td>randomized quicksort、randomized select、randomized hiring</td><td>Miller–Rabin 質數測試、Karger 最小割</td></tr>
+                <tr><td>降低風險的方法</td><td>時間超過上限就重來（期望時間不變）</td><td>獨立重複 k 次，錯誤機率變成 p<sup>k</sup></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>Miller–Rabin</b>：說「合數」一定對；說「質數」時，每一輪錯的機率 ≤ 1/4，重複 k 輪錯誤率 ≤ 4<sup>−k</sup>（k = 20 時約 10<sup>−12</sup>）。這種只有一邊會錯的叫 one-sided error。</li>
+            <li><b>Karger 最小割</b>：隨機挑邊縮點直到剩兩個點，一次成功找到最小割的機率至少 2/(n(n − 1))；獨立重複 C(n, 2) · ln n 次，全部失敗的機率降到 1/n 以下。</li>
+          </ul>
+          <p>兩類可以互換：Monte Carlo 如果能<b>快速驗證</b>答案，就一直重跑到驗證成功，變成 Las Vegas；Las Vegas 跑到時間上限就停下來回答「不知道」或亂猜，變成 Monte Carlo（由 Markov 不等式，跑 2 倍期望時間還沒結束的機率 ≤ 1/2）。</p>
+          <h3>Randomized Select：期望 O(n) 找第 k 小</h3>
+          <p>同樣隨機挑 pivot 做 partition，但只往第 k 小所在的那一邊遞迴。期望時間 O(n)、最壞 Θ(n²)，是 Las Vegas 演算法（答案一定對）。直觀上 pivot 有一半的機率落在中間的一半，每次期望至少砍掉 1/4，成本是 n + (3/4)n + (3/4)²n + … = O(n)。追蹤方法和 DS 版的 quickselect 一樣（見 <a href="../../data-structures/sorting/quick-sort.html#quickselect">Quick Sort 快速排序</a>的 Quickselect），完整分析與最壞也 O(n) 的 median-of-medians 在 Order Statistics 順序統計量與選擇演算法（籌備中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：randomizedSelect()</summary>
+            <div class="code-block">
+              <div class="code-head">randomizedSelect()：第 k 小（k 從 1 開始）</div>
+              <pre class="code">int randomizedSelect(int a[], int lo, int hi, int k, long *cmp) {
+  if (lo == hi) return a[lo];
+  int p = randomizedPartition(a, lo, hi, cmp);
+  int rank = p - lo + 1;                /* pivot 是這段的第 rank 小 */
+  if (k == rank) return a[p];
+  if (k &lt; rank) return randomizedSelect(a, lo, p - 1, k, cmp);
+  return randomizedSelect(a, p + 1, hi, k - rank, cmp);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>quicksort 的最壞情況與 pivot 策略</td><td>很常考</td><td>最壞 = 每次切成 0 和 n − 1；固定 pivot 時已排序、反序都會觸發；隨機 pivot 期望 O(n log n)、最壞仍 Θ(n²)</td><td><a class="q-link" href="#q-ntu-110-software-1">例題</a> <a class="q-link" href="#q-ncu-115-software-1">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-01">例題</a></td></tr>
+                <tr><td>是否 asymptotically optimal</td><td>常考</td><td>拿<b>最壞情況</b>和比較排序下界 Ω(n log n) 比：quicksort 否、merge sort 是</td><td><a class="q-link" href="#q-ccu-111-software-18">例題</a> <a class="q-link" href="#q-ccu-112-software-10">例題</a> <a class="q-link" href="#q-ccu-114-software-7">例題</a></td></tr>
+                <tr><td>隨機切割的遞迴期望成本</td><td>常考</td><td>每層總成本 Θ(n)、隨機切點讓期望深度 Θ(log n) → Θ(n log n)；partition 本身 Θ(n)；分清楚哪個量是固定的</td><td><a class="q-link" href="#q-ntu-114-software-1">例題</a> <a class="q-link" href="#q-ccu-113-software-19">例題</a></td></tr>
+                <tr><td>z<sub>i</sub>、z<sub>j</sub> 被比較的機率與期望比較次數</td><td>常考</td><td>機率 2/(j − i + 1)；總和 2(n + 1)H(n) − 4n ≈ 1.39 n log₂n；小 n 可直接算精確分數</td><td><a class="q-link" href="#q-al-randomized-quicksort-05">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-06">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-12">例題</a></td></tr>
+                <tr><td>產生均勻隨機排列</td><td>常考</td><td>從 A[i..n] 挑才是 Fisher–Yates；[1, n] 有 n<sup>n</sup> 種結果不能整除 n!；[i + 1, n] 只產生循環排列</td><td><a class="q-link" href="#q-ntu-115-software-4">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-07">例題</a></td></tr>
+                <tr><td>Hiring problem 與指示隨機變數</td><td>偶爾</td><td>X<sub>i</sub> = I{第 i 位是前 i 位最好}，機率 1/i，E = H(n) ≈ ln n</td><td><a class="q-link" href="#q-al-randomized-quicksort-03">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-09">例題</a></td></tr>
+                <tr><td>期望值線性性的計數題</td><td>偶爾</td><td>拆成指示變數 → 每個算機率 → 加總；不需要獨立</td><td><a class="q-link" href="#q-al-randomized-quicksort-11">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-08">例題</a></td></tr>
+                <tr><td>最壞情況的機率</td><td>偶爾</td><td>每層抽到最小或最大的機率 2/m，相乘得 2<sup>n−1</sup>/n!</td><td><a class="q-link" href="#q-al-randomized-quicksort-10">例題</a></td></tr>
+                <tr><td>平均情況 vs 期望時間、Las Vegas vs Monte Carlo</td><td>偶爾</td><td>隨機在輸入還是在演算法；答案一定對的是 Las Vegas，可能錯的是 Monte Carlo</td><td><a class="q-link" href="#q-al-randomized-quicksort-04">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-02">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 隨機選 pivot 之後，quicksort 就沒有 O(n²) 的最壞情況了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最壞仍是 Θ(n²)，只是任何輸入都沒辦法固定觸發，機率 2<sup>n−1</sup>/n! 極低；期望才是 Θ(n log n)</span> <a class="q-link" href="#q-al-randomized-quicksort-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 隨機 pivot 對所有輸入都有效，包括全部相同的元素</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 期望值分析假設元素相異；Lomuto 遇到全部相同時，不管抽到誰都切成 n − 1 和 0</span> <a class="q-link" href="#q-al-randomized-quicksort-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「期望時間 O(n log n)」和「平均情況 O(n log n)」是同一件事</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均情況假設輸入隨機；期望時間是對每個固定輸入、對演算法的亂數取期望</span> <a class="q-link" href="#q-al-randomized-quicksort-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Quicksort 平均 Θ(n log n)，所以是 asymptotically optimal</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漸近最佳看最壞情況；quicksort 最壞 Θ(n²) 沒有達到 Ω(n log n) 下界</span> <a class="q-link" href="#q-ccu-111-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個位置都和「任意」位置交換，洗得更亂、一定均勻</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 共 n<sup>n</sup> 種等機率結果，不是 n! 的倍數，不可能均勻；要從 A[i..n] 挑</span> <a class="q-link" href="#q-ntu-115-software-4">例題</a> <a class="q-link" href="#q-al-randomized-quicksort-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> z<sub>i</sub> 和 z<sub>j</sub> 被比較的機率是 1/(j − i + 1)，或和 n 有關</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩個端點誰先被抽中都會比較，機率 2/(j − i + 1)，只看名次差</span> <a class="q-link" href="#q-al-randomized-quicksort-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 指示變數之間不獨立，就不能把期望值相加</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 期望值的線性性不需要獨立；只有乘積 E[XY] = E[X]E[Y] 才需要</span> <a class="q-link" href="#q-al-randomized-quicksort-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 候選人隨機出現時，大約會雇用 n/2 次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 i 位被雇用的機率是 1/i，期望 H(n) ≈ ln n；n = 1000 只雇約 7.5 次</span> <a class="q-link" href="#q-al-randomized-quicksort-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 隨機遞迴裡每個量都是「期望」Θ(n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先看哪些量其實是固定的：切到每段 1 個為止時葉子數一定是 n；只有每層的工作總和要用期望分析</span> <a class="q-link" href="#q-ntu-114-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Monte Carlo 演算法跑得比較久但答案一定對</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反過來：Las Vegas 答案一定對、時間隨機；Monte Carlo 時間固定、答案可能錯</span> <a class="q-link" href="#q-al-randomized-quicksort-02">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="randomized-quicksort"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-27 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=74385696"></script>
+  <script src="../../../assets/js/viz-core.js?v=74385696"></script>
+  <script src="../../../assets/js/viz/algorithms/randomized-quicksort.js?v=74385696"></script>
+</body>
+</html>
