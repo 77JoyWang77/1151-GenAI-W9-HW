@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carry-Lookahead Adder 前瞻進位加法器 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="ripple 為什麼慢、g/p 與 c1～c4 展開式、group G/P、多層 CLA 延遲與各種加法器比較。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=66fd4e97">
+  <script src="../../../assets/js/theme.js?v=66fd4e97"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="arithmetic" data-chno="3" data-topic="computer-organization/arithmetic/carry-lookahead-adder" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch3 Arithmetic for Computers 計算機算術 › Carry-Lookahead Adder 前瞻進位加法器</nav>
+      <div class="topic-head">
+        <h1>Carry-Lookahead Adder 前瞻進位加法器<small>Generate、propagate 與進位展開式，兩層、多層 CLA 的 gate delay 計算，以及 carry-select、carry-skip</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch3 Arithmetic for Computers</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">generate/propagate</span>
+          <span class="chip">gate delay</span>
+          <span class="chip">two-level CLA</span>
+          <span class="chip">carry-select</span>
+          <span class="chip">carry-skip</span>
+        </div>
+      </div>
+
+      <section id="why-fast-adder">
+        <h2>為什麼需要更快的加法器</h2>
+        <div class="panel prose">
+          <p>CPU 裡幾乎每條指令都會用到加法：算術指令、位址計算（base + offset）、branch 比較、PC + 4。加法器的延遲常常就是 ALU 的延遲，也就決定了時脈能多快。最直接的 n 位元加法器是把 n 個 <span class="term">Full Adder<small>（全加器）</small></span>串起來的 <span class="term">Ripple-Carry Adder<small>（漣波進位加法器）</small></span>，全加器的式子和二補數加減法在 <a href="twos-complement-overflow.html#add-sub">二補數的加法與減法</a>已經講過，這裡只看它<b>慢在哪裡</b>。</p>
+          <h3>延遲模型（整頁固定）</h3>
+          <p>要比較快慢，先約定怎麼數時間。這一頁一律用 <span class="term">Gate Delay<small>（閘延遲）</small></span>當單位：</p>
+          <ul>
+            <li><b>AND、OR、XOR 每個閘 1 個 gate delay</b>，不管有幾個輸入；反相器（NOT）不計。</li>
+            <li>輸入 a、b、c<sub>0</sub> 在 t0（時間 0）就到。</li>
+            <li>時間用<b>最壞情況</b>算：一個訊號的時間 = 它所有輸入中最晚到的那一個 + 經過的閘數。電路不會「看資料」提早結束。</li>
+          </ul>
+          <p>考題偶爾換假設（例如 XOR 算 2 個 gate delay、只問進位不問和），算法完全一樣，只是數字跟著變，下面的練習題詳解會點出來。</p>
+          <h3>漣波進位的延遲：2n</h3>
+          <p>第 i 個全加器的進位輸出 c<sub>i+1</sub> = a<sub>i</sub>b<sub>i</sub> + a<sub>i</sub>c<sub>i</sub> + b<sub>i</sub>c<sub>i</sub>，是一層 AND、一層 OR，所以<b>從 c<sub>i</sub> 到 c<sub>i+1</sub> 要 2 個 gate delay</b>。c<sub>i+1</sub> 一定要等 c<sub>i</sub> 穩定才能算，進位只能一位一位往上傳：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cla-ripple-chain"></div>
+            <figcaption><b>圖 1</b>：4 位元漣波進位加法器。橘色是進位鏈：c<sub>1</sub> 在 t2、c<sub>2</sub> 在 t4……c<sub>4</sub> 在 t8；每個和 s<sub>i</sub> 等自己的進位到了再 1 個 XOR（s<sub>0</sub> 只等 c<sub>0</sub>，t2）。</figcaption>
+          </figure>
+          <pre class="formula">c(i)   出現在 t = 2i
+s(i)   出現在 t = 2i + 1      （i ≥ 1；a ⊕ b 在 t1 就先算好）
+n 位元：進位輸出 c(n) 在 t = 2n，最慢的和 s(n−1) 在 t = 2n − 1</pre>
+          <p>數字的意思：16 位元要 32 個 gate delay、32 位元要 64 個，<b>位元數加倍、延遲就加倍</b>。如果一個閘 20 ps，32 位元的漣波加法器光是進位就要約 1.3 ns，時脈超過約 780 MHz 就來不及在一個 cycle 內做完一次加法。這就是為什麼要想辦法讓進位「不用一位一位等」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rippleAdd()（漣波進位）</summary>
+            <div class="code-block">
+              <div class="code-head">rippleAdd()：每一位一個全加器，c 從低位一路傳到高位</div>
+              <pre class="code">unsigned rippleAdd(unsigned a, unsigned b, unsigned c0, int n, unsigned *cout) {
+  unsigned sum = 0, c = c0;
+  for (int i = 0; i &lt; n; i++) {
+    unsigned ai = (a &gt;&gt; i) &amp; 1u, bi = (b &gt;&gt; i) &amp; 1u;
+    sum |= (ai ^ bi ^ c) &lt;&lt; i;                 /* s(i) = a ⊕ b ⊕ c(i) */
+    c = (ai &amp; bi) | (ai &amp; c) | (bi &amp; c);       /* c(i+1)：AND-OR 兩層，2 個 gate delay */
+  }
+  *cout = c;
+  return sum;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="generate-propagate">
+        <h2>Generate 與 Propagate</h2>
+        <div class="panel prose">
+          <p>想讓進位不用等，就要先看清楚「第 i 位什麼時候會送出進位」。把全加器的進位式整理一下：</p>
+          <pre class="formula">c(i+1) = a(i)·b(i) + a(i)·c(i) + b(i)·c(i)
+       = a(i)·b(i) + (a(i) + b(i))·c(i)
+       = g(i) + p(i)·c(i)</pre>
+          <p>其中 <span class="term">Generate<small>（產生）</small></span> g<sub>i</sub> = a<sub>i</sub>·b<sub>i</sub>、<span class="term">Propagate<small>（傳遞）</small></span> p<sub>i</sub> = a<sub>i</sub> + b<sub>i</sub>。兩個訊號都<b>只看 a<sub>i</sub>、b<sub>i</sub></b>，和進位無關，所以 n 位的 g、p 可以在 t1 全部同時算好。它們的意思：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>a<sub>i</sub> b<sub>i</sub></th><th>g<sub>i</sub></th><th>p<sub>i</sub>（OR 版）</th><th>c<sub>i+1</sub></th><th>白話</th></tr></thead>
+              <tbody>
+                <tr><td>0 0</td><td>0</td><td>0</td><td>0</td><td><b>吸收</b>（kill）：不管進來什麼，都不會進位</td></tr>
+                <tr><td>0 1、1 0</td><td>0</td><td>1</td><td>c<sub>i</sub></td><td><b>傳遞</b>：進來 1 就送出 1，進來 0 就送出 0</td></tr>
+                <tr><td>1 1</td><td>1</td><td>1</td><td>1</td><td><b>產生</b>：自己就會進位，不用等 c<sub>i</sub></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>p 用 OR 還是 XOR？</h3>
+          <p>很多教材把 propagate 定義成 p<sub>i</sub> = a<sub>i</sub> ⊕ b<sub>i</sub>。兩種定義只差在 a<sub>i</sub> = b<sub>i</sub> = 1 這一列：OR 版 p = 1、XOR 版 p = 0。但這時 g<sub>i</sub> = 1，c<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>c<sub>i</sub> 反正是 1，所以<b>用來算進位時兩種定義完全等價</b>。差別在別的地方：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>p = a + b（OR）</th><th>p = a ⊕ b（XOR）</th></tr></thead>
+              <tbody>
+                <tr><td>算進位 c<sub>i+1</sub> = g + p·c</td><td>對</td><td>對（結果完全相同）</td></tr>
+                <tr><td>算和</td><td>要另外算 a ⊕ b</td><td>直接 s<sub>i</sub> = p<sub>i</sub> ⊕ c<sub>i</sub>，省一組閘</td></tr>
+                <tr><td>意義</td><td>「進位進來就一定出得去」</td><td>「這一位<b>只</b>靠進來的進位決定」，g、p 互斥</td></tr>
+                <tr><td>Carry-skip（後面介紹）</td><td><b>不能用</b>，會判斷錯</td><td>必須用這一種</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這一頁的程式和動畫用 OR 版（閘比較簡單，也是考研最常見的寫法），算和時另外用 a ⊕ b，兩者都在 t1 算好。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>一句話：<b>g = 自己進位、p = 幫忙傳</b>。c<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>c<sub>i</sub>：「自己產生，或者下面送來而且我會傳」。</p></div>
+        </div>
+      </section>
+
+      <section id="carry-equations">
+        <h2>展開 c1～c4：同時算出所有進位</h2>
+        <div class="panel prose">
+          <p>c<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>c<sub>i</sub> 本身還是一位等一位。關鍵一步是<b>把 c<sub>i</sub> 一路代進去</b>，讓每個進位只剩 g、p 和 c<sub>0</sub>：</p>
+          <pre class="formula">c1 = g0 + p0·c0
+c2 = g1 + p1·g0 + p1·p0·c0
+c3 = g2 + p2·g1 + p2·p1·g0 + p2·p1·p0·c0
+c4 = g3 + p3·g2 + p3·p2·g1 + p3·p2·p1·g0 + p3·p2·p1·p0·c0</pre>
+          <p>每一項都能用白話讀：c<sub>4</sub> 的第三項 p<sub>3</sub>p<sub>2</sub>g<sub>1</sub> 是「第 1 位產生進位，第 2、3 位把它傳上來」；最後一項是「c<sub>0</sub> 被 4 位全部傳上來」。只要有一項成立，c<sub>4</sub> 就是 1。</p>
+          <h3>延遲與閘數</h3>
+          <p>每個式子都是「一層 AND、一層 OR」（第一項 g 不用 AND），而 g、p 在 t1 就有，所以 <b>c<sub>1</sub>～c<sub>4</sub> 全部在 t3 同時出現</b>，和 s<sub>i</sub> = (a<sub>i</sub> ⊕ b<sub>i</sub>) ⊕ c<sub>i</sub> 加起來，整個 4 位元加法在 <b>t4</b> 完成；同樣 4 位元的 ripple 是 c<sub>4</sub> 在 t8、最慢的和在 t7。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cla-4bit-structure"></div>
+            <figcaption><b>圖 2</b>：4 位元 CLA。所有 g、p 在 t1 同時算好，前瞻單元用 g、p、c<sub>0</sub> 在 t3 同時送出 c<sub>1</sub>～c<sub>4</sub>，和在 t4 完成。同一個單元也送出整組的 G、P，給更大的加法器用（下一節）。</figcaption>
+          </figure>
+          <p>c<sub>i</sub> 的式子有 i + 1 項，需要 i 個 AND（第一項只有 g）和一個 (i + 1) 輸入的 OR；最長的 AND 是 p<sub>i−1</sub>⋯p<sub>0</sub>c<sub>0</sub>，也是 i + 1 個輸入。c<sub>1</sub>～c<sub>4</sub> 共 1 + 2 + 3 + 4 = <b>10 個 AND、4 個 OR</b>，最大 <span class="term">Fan-in<small>（扇入，一個閘的輸入數）</small></span>是 5。如果整個 n 位元都這樣攤平（單層 CLA）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>算 c<sub>1</sub>～c<sub>n</sub> 的 AND 數 n(n+1)/2</th><th>OR 數</th><th>最大 fan-in</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>10</td><td>4</td><td>5</td><td>實用</td></tr>
+                <tr><td>8</td><td>36</td><td>8</td><td>9</td><td>勉強</td></tr>
+                <tr><td>16</td><td>136</td><td>16</td><td>17</td><td>17 輸入的閘做不出「1 個 gate delay」</td></tr>
+                <tr><td>32</td><td>528</td><td>32</td><td>33</td><td>不可行</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>閘數隨 n² 成長，fan-in 隨 n 成長。真實的閘輸入一多，就要拆成好幾層小閘，延遲也跟著變大（高位的 c<sub>n</sub> 每個 p 訊號都要接到很多閘，負載很重）。所以「單層 CLA 是常數延遲」只在模型裡成立，實際上 n 大時不划算，解法是下一節的分組。</p>
+          <h3>例子：1011 + 0110（c<sub>0</sub> = 0）</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位元 i</th><th>3</th><th>2</th><th>1</th><th>0</th></tr></thead>
+              <tbody>
+                <tr><td>a<sub>i</sub> / b<sub>i</sub></td><td>1 / 0</td><td>0 / 1</td><td>1 / 1</td><td>1 / 0</td></tr>
+                <tr><td>g<sub>i</sub> = a·b</td><td>0</td><td>0</td><td>1</td><td>0</td></tr>
+                <tr><td>p<sub>i</sub> = a + b</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+                <tr><td>c<sub>i+1</sub></td><td>c<sub>4</sub> = 1（p<sub>3</sub>p<sub>2</sub>g<sub>1</sub>）</td><td>c<sub>3</sub> = 1（p<sub>2</sub>g<sub>1</sub>）</td><td>c<sub>2</sub> = 1（g<sub>1</sub>）</td><td>c<sub>1</sub> = 0（g<sub>0</sub> = 0、c<sub>0</sub> = 0）</td></tr>
+                <tr><td>s<sub>i</sub> = a ⊕ b ⊕ c<sub>i</sub></td><td>1 ⊕ 0 ⊕ 1 = 0</td><td>0 ⊕ 1 ⊕ 1 = 0</td><td>1 ⊕ 1 ⊕ 0 = 0</td><td>1 ⊕ 0 ⊕ 0 = 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果 c<sub>4</sub>s<sub>3</sub>s<sub>2</sub>s<sub>1</sub>s<sub>0</sub> = 1 0001 = 17 = 11 + 6，正確。第 1 位產生的進位一路被第 2、3 位傳上去，ripple 要等 3 級全加器，CLA 在 t3 就直接從 p<sub>3</sub>p<sub>2</sub>g<sub>1</sub> 這一項看出來了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cla4()（4 位元前瞻進位單元）</summary>
+            <div class="code-block">
+              <div class="code-head">cla4()：輸入 4 組 g、p 和進位 c0，同時算出 c1～c4 與整組的 G、P</div>
+              <pre class="code">void cla4(const unsigned g[4], const unsigned p[4], unsigned c0,
+          unsigned c[5], unsigned *G, unsigned *P) {
+  c[0] = c0;
+  c[1] = g[0] | (p[0] &amp; c0);
+  c[2] = g[1] | (p[1] &amp; g[0]) | (p[1] &amp; p[0] &amp; c0);
+  c[3] = g[2] | (p[2] &amp; g[1]) | (p[2] &amp; p[1] &amp; g[0]) | (p[2] &amp; p[1] &amp; p[0] &amp; c0);
+  c[4] = g[3] | (p[3] &amp; g[2]) | (p[3] &amp; p[2] &amp; g[1]) | (p[3] &amp; p[2] &amp; p[1] &amp; g[0])
+       | (p[3] &amp; p[2] &amp; p[1] &amp; p[0] &amp; c0);
+  *P = p[3] &amp; p[2] &amp; p[1] &amp; p[0];                          /* 4 位都 propagate，c0 才傳得出去 */
+  *G = g[3] | (p[3] &amp; g[2]) | (p[3] &amp; p[2] &amp; g[1]) | (p[3] &amp; p[2] &amp; p[1] &amp; g[0]);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="two-level">
+        <h2>Group G、P 與兩層 CLA</h2>
+        <div class="panel prose">
+          <p>把 16 位元切成 4 組、每組 4 位。對整組來說，也可以問同樣的問題：這一組會不會<b>自己送出進位</b>？進到這組的進位會不會<b>整個傳出去</b>？答案就是組的 <span class="term">Group Generate<small>（組產生，又叫 super generate）</small></span> G 和 <span class="term">Group Propagate<small>（組傳遞，又叫 super propagate）</small></span> P：</p>
+          <pre class="formula">P0 = p3·p2·p1·p0                               （4 位都會傳 → t2：一個 AND）
+G0 = g3 + p3·g2 + p3·p2·g1 + p3·p2·p1·g0        （組內某位產生、上面都會傳 → t3：AND 再 OR）
+c4 = G0 + P0·c0</pre>
+          <p>G<sub>0</sub> 就是 c<sub>4</sub> 展開式去掉 c<sub>0</sub> 那一項，P<sub>0</sub> 就是那一項的係數。注意 G、P 都<b>和進位無關</b>，只看這組的 a、b。</p>
+          <h3>第二層：同一套邏輯再用一次</h3>
+          <p>c<sub>4</sub> = G<sub>0</sub> + P<sub>0</sub>c<sub>0</sub> 和 c<sub>1</sub> = g<sub>0</sub> + p<sub>0</sub>c<sub>0</sub> 長得一模一樣，只是把 g、p 換成 G、P。所以把 4 組的 G、P 送進<b>同一種 4 位元前瞻單元</b>，就能同時算出組與組之間的進位：</p>
+          <pre class="formula">c4  = G0 + P0·c0
+c8  = G1 + P1·G0 + P1·P0·c0
+c12 = G2 + P2·G1 + P2·P1·G0 + P2·P1·P0·c0
+c16 = G3 + P3·G2 + P3·P2·G1 + P3·P2·P1·G0 + P3·P2·P1·P0·c0</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cla-two-level-16"></div>
+            <figcaption><b>圖 3</b>：16 位元兩層 CLA。每個第一層 CLA 先往上送 G、P（t2／t3），第二層算出 c<sub>4</sub>、c<sub>8</sub>、c<sub>12</sub>、c<sub>16</sub>（t5）再送回各組，各組才算組內的 c<sub>4k+1</sub>～c<sub>4k+3</sub>（t7）。第 0 組直接拿 c<sub>0</sub>，所以 c<sub>1</sub>～c<sub>3</sub> 在 t3 就好。</figcaption>
+          </figure>
+          <h3>每個訊號在第幾個 gate delay 出現</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>訊號</th><th>由什麼算出</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td>g<sub>i</sub>、p<sub>i</sub>、a<sub>i</sub> ⊕ b<sub>i</sub></td><td>a、b，一個閘</td><td>t1</td></tr>
+                <tr><td>P<sub>k</sub></td><td>4 個 p 的 AND</td><td>t2</td></tr>
+                <tr><td>G<sub>k</sub></td><td>g、p 的 AND-OR</td><td>t3</td></tr>
+                <tr><td>c<sub>1</sub>～c<sub>3</sub></td><td>第 0 組的 g、p 與 c<sub>0</sub>（t0）</td><td>t3</td></tr>
+                <tr><td>c<sub>4</sub>、c<sub>8</sub>、c<sub>12</sub>、c<sub>16</sub></td><td>第二層：G、P（最晚 t3）的 AND-OR</td><td><b>t5</b></td></tr>
+                <tr><td>其餘組內進位（c<sub>5</sub>～c<sub>7</sub>、c<sub>9</sub>～c<sub>11</sub>、c<sub>13</sub>～c<sub>15</sub>）</td><td>第一層：g、p 和 c<sub>4k</sub>（t5）的 AND-OR</td><td>t7</td></tr>
+                <tr><td>s<sub>i</sub></td><td>(a ⊕ b) ⊕ c<sub>i</sub></td><td>最慢 <b>t8</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和 16 位元 ripple 比：c<sub>16</sub> 從 t32 變 t5，最慢的和從 t31 變 t8，快了將近 4 倍；而每個閘最多只有 5 個輸入，總閘數也比單層 CLA 少（見練習題）。考題常問訊號的<b>先後順序</b>：c<sub>1</sub> 比 c<sub>4</sub>～c<sub>15</sub> 早；G<sub>k</sub>、P<sub>k</sub> 一定比用到它們的 c<sub>4(k+1)</sub> 早；c<sub>4k</sub> 一定比同組的 c<sub>4k+1</sub>～c<sub>4k+3</sub> 早，因為後者就是用它算的。</p>
+          <details class="code-fold">
+            <summary>看程式碼：claTwoLevel()（兩層 CLA）</summary>
+            <div class="code-block">
+              <div class="code-head">claTwoLevel()：先算 g、p，第一層算組 G、P，第二層算 c4k，再回第一層算組內進位</div>
+              <pre class="code">unsigned claTwoLevel(unsigned a, unsigned b, unsigned c0, int n, unsigned *cout) {
+  unsigned g[16], p[16], c[17], Gk[4] = {0}, Pk[4] = {0}, cg[5], t[5], sum = 0, unusedG, unusedP;
+  int m = n / 4;                                           /* 組數 */
+  for (int i = 0; i &lt; n; i++) {                            /* 第 1 個 gate delay：所有 g、p 同時算 */
+    unsigned ai = (a &gt;&gt; i) &amp; 1u, bi = (b &gt;&gt; i) &amp; 1u;
+    g[i] = ai &amp; bi;                                        /* generate：自己就會產生進位 */
+    p[i] = ai | bi;                                        /* propagate：進位進來就傳出去 */
+  }
+  for (int k = 0; k &lt; m; k++)                              /* 第一層：每組的 G、P（和進位無關） */
+    cla4(&amp;g[4 * k], &amp;p[4 * k], 0, t, &amp;Gk[k], &amp;Pk[k]);
+  cla4(Gk, Pk, c0, cg, &amp;unusedG, &amp;unusedP);                /* 第二層：c4、c8、c12、c16 */
+  for (int k = 0; k &lt; m; k++) {                            /* 回到第一層：用 c(4k) 算組內進位 */
+    cla4(&amp;g[4 * k], &amp;p[4 * k], cg[k], t, &amp;unusedG, &amp;unusedP);
+    for (int j = 0; j &lt; 4; j++) c[4 * k + j] = t[j];
+  }
+  c[n] = cg[m];
+  for (int i = 0; i &lt; n; i++)
+    sum |= (((a &gt;&gt; i) ^ (b &gt;&gt; i) ^ c[i]) &amp; 1u) &lt;&lt; i;       /* s(i) = a ⊕ b ⊕ c(i) */
+  *cout = c[n];
+  return sum;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="cla-adder"></div>
+      </section>
+
+      <section id="multi-level">
+        <h2>更多層：64 位元與一般化</h2>
+        <div class="panel prose">
+          <p>同樣的想法可以一直疊上去：16 位元的兩層 CLA 也有自己的 G、P（「16 位元這一大組會不會自己送出進位」），4 個這樣的大組再接一個前瞻單元，就是 64 位元的三層 CLA。每多一層：</p>
+          <ul>
+            <li><b>往上</b>：G 多 2 個 gate delay（AND-OR），P 多 1 個（AND）。</li>
+            <li><b>往下</b>：上一層算出的進位送回來，組內進位再多 2 個 gate delay。</li>
+          </ul>
+          <p>以 L 層（n = 4<sup>L</sup> 位元）來說，最上層的 G 在 t(2L − 1)，所以：</p>
+          <pre class="formula">進位輸出 c(n)：t = 2L + 1        （最上層：等 G 再 2 層）
+最慢的組內進位：t = 4L − 1        （再一路往下 L − 1 層，每層 2）
+最慢的和：      t = 4L            （再 1 個 XOR）</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>層數 L</th><th>CLA 的 c<sub>n</sub></th><th>CLA 最慢的和</th><th>ripple 的 c<sub>n</sub></th><th>ripple 最慢的和</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>1</td><td>t3</td><td>t4</td><td>t8</td><td>t7</td></tr>
+                <tr><td>16</td><td>2</td><td>t5</td><td>t8</td><td>t32</td><td>t31</td></tr>
+                <tr><td>64</td><td>3</td><td>t7</td><td>t12</td><td>t128</td><td>t127</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>位元數乘 4，CLA 只多 2～4 個 gate delay，ripple 卻乘 4：<b>CLA 的延遲隨 log n 成長，ripple 隨 n 成長</b>。而每一層都是同一種 4 位元前瞻單元，fan-in 固定在 5，閘數大約和 n 成正比，這正是多層 CLA 的好處：有系統、可以做大，而且延遲也小。</p>
+          <p>位元數不是 4 的次方時（例如 32 位元），常見做法是 8 組 4 位元配一個第二層、或做成三層讓最上層只接 2 組；照「往上每層 G + 2、往下每層 + 2」一樣能算。還有一種折衷是<b>把幾個 16 位元 CLA 串起來</b>（組間用漣波）：64 位元串 4 個，c<sub>16</sub> 在 t5，之後每個區塊只要 c<sub>in</sub> + 2（c<sub>out</sub> = G + P·c<sub>in</sub>），c<sub>64</sub> 在 t11，比三層的 t7 慢但比 ripple 的 t128 快得多（<a class="q-link" href="#q-co-carry-lookahead-adder-09">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：claDelay()（L 層 CLA 的延遲）</summary>
+            <div class="code-block">
+              <div class="code-head">claDelay()：照延遲模型算 L 層 4 位元 CLA 的進位輸出與最慢的和</div>
+              <pre class="code">void claDelay(int L, int *tCout, int *tSum) {
+  int tG = 1, tP = 1;                       /* 第 0 層：g、p 各 1 個 gate delay */
+  for (int k = 1; k &lt; L; k++) {             /* 往上一層：G 多 2（AND-OR）、P 多 1（AND） */
+    tG = (tG &gt; tP ? tG : tP) + 2;
+    tP = tP + 1;
+  }
+  int tc = tG + 2;                          /* 最上層：c = G + P·c0 這類式子，再 2 層 */
+  *tCout = tc;
+  for (int k = 1; k &lt; L; k++) tc += 2;      /* 往下一層：拿上層的進位再算一次組內進位 */
+  *tSum = tc + 1;                           /* s(i) = (a ⊕ b) ⊕ c(i)，a ⊕ b 早就算好 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="select-skip">
+        <h2>Carry-Select 與 Carry-Skip</h2>
+        <div class="panel prose">
+          <p>CLA 不是唯一的快速加法器。另外兩種常見的做法都是在漣波加法器上動手腳，用比較少的額外硬體換速度。</p>
+          <h3>Carry-Select：兩種答案都先算好</h3>
+          <p><span class="term">Carry-Select Adder<small>（進位選擇加法器）</small></span>的想法是「高半部不知道進位是 0 還是 1，那就兩種都算」：低 8 位元正常算，高 8 位元用<b>兩個</b>加法器同時算「進位 = 0」和「進位 = 1」的結果，等低半部的 c<sub>8</sub> 到了，再用 <span class="term">Multiplexer<small>（多工器，MUX）</small></span>選一組。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cla-carry-select"></div>
+            <figcaption><b>圖 4</b>：16 位元 carry-select（每半 8 位元 ripple）。三個 8 位元加法器同時開始，都在 t16 完成；c<sub>8</sub> 一到，MUX 再 2 個 gate delay（AND-OR）選出高半部，t18 完成。</figcaption>
+          </figure>
+          <p>16 位元 ripple 要 t32，carry-select 只要 2 · 8 + 2 = <b>t18</b>，代價是高半部的加法器多一份（約 1.5 倍面積）加 9 個 2 選 1 MUX（8 個和、1 個進位）。切成更多段、每段長度遞增，延遲可以降到約 √n 的等級。</p>
+          <details class="code-fold">
+            <summary>看程式碼：carrySelect()</summary>
+            <div class="code-block">
+              <div class="code-head">carrySelect()：高半部同時算進位 0、進位 1，低半部的進位到了再選</div>
+              <pre class="code">unsigned carrySelect(unsigned a, unsigned b, unsigned c0, int n, unsigned *cout) {
+  int h = n / 2;
+  unsigned mask = (1u &lt;&lt; h) - 1, cLo, cHi0, cHi1;
+  unsigned lo  = rippleAdd(a &amp; mask, b &amp; mask, c0, h, &amp;cLo);
+  unsigned hi0 = rippleAdd(a &gt;&gt; h, b &gt;&gt; h, 0, n - h, &amp;cHi0);  /* 先假設進位是 0 */
+  unsigned hi1 = rippleAdd(a &gt;&gt; h, b &gt;&gt; h, 1, n - h, &amp;cHi1);  /* 同時假設進位是 1 */
+  *cout = cLo ? cHi1 : cHi0;                                 /* mux：低半部的進位到了才選 */
+  return lo | ((cLo ? hi1 : hi0) &lt;&lt; h);
+}</pre>
+            </div>
+          </details>
+          <h3>Carry-Skip：整塊都會傳，就直接跳過</h3>
+          <p><span class="term">Carry-Skip Adder<small>（進位跳躍加法器，又叫 carry-bypass）</small></span>把位元分成每 k 位一塊，每塊算一個區塊 P = p<sub>i</sub>⋯p<sub>j</sub>。如果整塊每一位都是「傳遞」，進來的進位一定原封不動地出去，就用一個 AND-OR 讓它<b>直接跳到下一塊</b>，不用在塊內一位一位傳。</p>
+          <p>這裡的 p <b>一定要用 XOR 版</b>（a ⊕ b）：OR 版在 a = b = 1 時也是 1，但那一位會自己產生進位，進來的是 0 時送出去的卻是 1，跳過就錯了（用程式掃過 8 位元、每塊 4 位的全部 131072 組輸入，OR 版會讓 21905 組的進位輸出出錯）。</p>
+          <p>最慢的情況是：第 0 位產生進位，在第一塊內漣波到塊尾，跳過中間各塊，最後在最後一塊從頭漣波到最高位。16 位元、每塊 4 位時大約是 8（第一塊）+ 2 × 2（跳過兩塊）+ 6 + 1（最後一塊傳到 c<sub>15</sub> 再算 s<sub>15</sub>）= 19 個 gate delay，硬體只多了每塊一個 AND-OR。（這是看「真的會發生」的最長路徑，跳躍路徑和塊內漣波不會同時是最壞情況。）</p>
+          <details class="code-fold">
+            <summary>看程式碼：carrySkip()</summary>
+            <div class="code-block">
+              <div class="code-head">carrySkip()：每 k 位一塊，塊內全部 propagate（a ⊕ b = 1）時進位直接跳過</div>
+              <pre class="code">unsigned carrySkip(unsigned a, unsigned b, unsigned c0, int n, int k, unsigned *cout) {
+  unsigned sum = 0, c = c0;
+  for (int base = 0; base &lt; n; base += k) {
+    int w = n - base &lt; k ? n - base : k;
+    unsigned m = (1u &lt;&lt; w) - 1, allP = 1, cb;
+    for (int i = base; i &lt; base + w; i++)
+      allP &amp;= ((a &gt;&gt; i) ^ (b &gt;&gt; i)) &amp; 1u;                    /* 區塊 P：每一位都要 a ⊕ b = 1 */
+    sum |= rippleAdd((a &gt;&gt; base) &amp; m, (b &gt;&gt; base) &amp; m, c, w, &amp;cb) &lt;&lt; base;
+    c = allP ? c : cb;                                       /* 全部 propagate：進位直接跳過 */
+  }
+  *cout = c;
+  return sum;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>各種加法器的比較</h2>
+        <div class="panel prose">
+          <p>同樣以 16 位元、這一頁的延遲模型比較（數字是進位輸出或最慢的和出現的 gate delay，面積是大概的閘數等級）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>加法器</th><th>16 位元延遲</th><th>延遲隨 n</th><th>面積隨 n</th><th>重點</th></tr></thead>
+              <tbody>
+                <tr><td>Ripple-carry</td><td>c<sub>16</sub> t32、和 t31</td><td>O(n)</td><td>O(n)，最小</td><td>最簡單；ALU 教學用的就是它</td></tr>
+                <tr><td>Carry-skip（每塊 4 位）</td><td>約 t19</td><td>O(√n)（塊大小選好時）</td><td>O(n)，多一點點</td><td>p 要用 XOR 版</td></tr>
+                <tr><td>Carry-select（8 + 8）</td><td>t18</td><td>O(√n)（分段遞增時）</td><td>約 1.5～2 倍</td><td>用面積換時間，兩種答案先算好</td></tr>
+                <tr><td>單層 CLA</td><td>c<sub>16</sub> t3（模型中）</td><td>模型上常數，實際被 fan-in 拖慢</td><td>O(n²)，fan-in n + 1</td><td>n 大時做不出來</td></tr>
+                <tr><td>多層 CLA（4 位一組）</td><td>c<sub>16</sub> t5、和 t8</td><td>O(log n)</td><td>O(n)，fan-in ≤ 5</td><td>最快、可擴充；考研最常考</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>ALU 裡的加法器</h3>
+          <p>MIPS 的 32 位元 ALU 是 32 個 1-bit ALU 串起來，每一個 1-bit ALU 裡的全加器把 CarryOut 接到下一個的 CarryIn，<b>整個 ALU 的加法部分就是一個漣波進位加法器</b>。減法、slt、溢位偵測、Ainvert／Binvert 等控制訊號在 <a href="twos-complement-overflow.html#alu">ALU 怎麼做減法、slt 與溢位偵測</a>有完整的說明；考題常把這類 ALU 題目和本頁放在一起。要讓 ALU 變快，只要把這條串接的進位鏈換成 CLA：每個 1-bit ALU 多輸出 g、p，外面加上前瞻單元送回進位，控制訊號和其他功能都不變。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>判斷題常見說法「位元越多，加法一定越慢、而且慢很多」：對 ripple 是對的（2n），對快速加法器不成立，多層 CLA 只隨 log n 慢一點點。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>ALU 串接與控制訊號（Set、sub、slt、nor）</td><td>很常考</td><td>ALU 的加法部分是漣波進位；sub／slt：Binvert = CarryIn = 1；slt 選 Less、Set 是 MSB 的和；nor 用 ā·b̄ 選 AND</td><td><a class="q-link" href="#q-nycu-110-hardware-27">例題</a> <a class="q-link" href="#q-nycu-110-hardware-28">例題</a> <a class="q-link" href="#q-nycu-110-hardware-29">例題</a> <a class="q-link" href="#q-nycu-111-hardware-12">例題</a> <a class="q-link" href="#q-nycu-115-hardware-13">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-10">例題</a> <a class="q-link" href="#q-co-twos-complement-overflow-11">例題</a></td></tr>
+                <tr><td>判斷：加法延遲和位元數的關係</td><td>常考</td><td>先分清楚是哪種加法器：ripple 2n（線性）；多層 CLA 隨 log n；說「快速加法器沒有延遲好處」一律錯</td><td><a class="q-link" href="#q-ncku-114-hardware-4">例題</a> <a class="q-link" href="#q-nycu-110-hardware-15">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-03">例題</a></td></tr>
+                <tr><td>多層 CLA 的目的與訊號先後順序</td><td>常考</td><td>單層：fan-in n + 1、閘數 n²；多層：fan-in ≤ 5；時間 g、p t1 → P t2、G t3 → c<sub>4k</sub> t5 → 組內 t7 → 和 t8</td><td><a class="q-link" href="#q-nycu-113-hardware-18">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-10">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-12">例題</a></td></tr>
+                <tr><td>算第幾個 gate delay 得到 c<sub>16</sub>、c<sub>64</sub>、和</td><td>常考</td><td>先確認模型（g、p 1；AND-OR 2；XOR 幾個）；往上每層 G + 2、往下每層 + 2；ripple 每位 + 2</td><td><a class="q-link" href="#q-nycu-113-hardware-18">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-06">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-09">例題</a></td></tr>
+                <tr><td>g、p、c<sub>i</sub> 展開式、group G、P 與追蹤</td><td>常考</td><td>g = ab、p = a + b；c<sub>i+1</sub> = g<sub>i</sub> + p<sub>i</sub>c<sub>i</sub> 代入展開；G = c<sub>4</sub> 去掉 c<sub>0</sub> 項、P = 4 個 p 相乘；逐位列表驗算</td><td><a class="q-link" href="#q-nycu-110-hardware-15">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-02">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-04">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-05">例題</a></td></tr>
+                <tr><td>propagate 的兩種定義、carry-select、carry-skip</td><td>偶爾</td><td>算進位 OR／XOR 等價，算和與 skip 要 XOR；select：兩份高半部 + MUX；skip：整塊 P = 1 就跳過</td><td><a class="q-link" href="#q-ncku-114-hardware-4">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-07">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-08">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 位元數越多，加法一定慢很多，因為 1-bit adder 變多了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 慢的原因是進位一位一位傳，不是 adder 個數；ripple 是 2n，多層 CLA 只隨 log n 成長</span> <a class="q-link" href="#q-ncku-114-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多層 CLA 只是讓設計比較有系統，延遲上沒有好處</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 在 fan-in 有限的前提下，多層 CLA 把延遲從 O(n) 降到 O(log n)，這正是它的主要好處</span> <a class="q-link" href="#q-nycu-110-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 單層 CLA 已經是常數延遲，再多位元也沒問題</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> c<sub>n</sub> 要 n + 1 輸入的閘、閘數 n(n+1)/2，高位的輸入負載很大，實際延遲會變大；所以才分組做多層</span> <a class="q-link" href="#q-nycu-113-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩層 CLA 的進位全部同時出現</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> c<sub>1</sub>～c<sub>3</sub> t3，c<sub>4</sub>、c<sub>8</sub>、c<sub>12</sub>、c<sub>16</sub> t5，其餘組內進位 t7；c<sub>4k</sub> 一定比同組 c<sub>4k+1</sub>～c<sub>4k+3</sub> 早</span> <a class="q-link" href="#q-co-carry-lookahead-adder-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 組的 G、P 一樣都要 2 個 gate delay</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> P 只是 4 個 p 的 AND（t2），G 是 AND-OR（t3）；後面的時間要以較晚的 G 為準</span> <a class="q-link" href="#q-co-carry-lookahead-adder-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> n 位元 ripple-carry 的延遲是 n 個 gate delay</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個全加器的進位是 AND 再 OR，每位 2 個，c<sub>n</sub> 在 2n</span> <a class="q-link" href="#q-co-carry-lookahead-adder-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> p = a + b 和 p = a ⊕ b 算出來的進位不一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只在 a = b = 1 時不同，那時 g = 1，進位一樣是 1；差別在算和（XOR 版可共用）與 carry-skip（只能用 XOR 版）</span> <a class="q-link" href="#q-co-carry-lookahead-adder-11">例題</a> <a class="q-link" href="#q-co-carry-lookahead-adder-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Carry-select 不用多花硬體</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 高半部要兩份加法器加一排 MUX，是用面積換時間</span> <a class="q-link" href="#q-co-carry-lookahead-adder-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> slt 的 Set 取自 MSB 的 CarryOut</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Set 是 MSB 加法器的<b>和</b>（a − b 的符號位），CarryOut 只和無號比較有關</span> <a class="q-link" href="#q-nycu-110-hardware-27">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 減法 a − b 只要 Binvert = 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要 CarryIn = 1（+1）；CarryIn = 0 算出的是 a − b − 1</span> <a class="q-link" href="#q-nycu-110-hardware-28">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="carry-lookahead-adder"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=66fd4e97"></script>
+  <script src="../../../assets/js/viz-core.js?v=66fd4e97"></script>
+  <script src="../../../assets/js/viz/computer-organization/carry-lookahead-adder.js?v=66fd4e97"></script>
+</body>
+</html>

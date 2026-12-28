@@ -10,10 +10,10 @@
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 30 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 18 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 23 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 21 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 20 個），已完成 18 個 | Leon《Linear Algebra with Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 22 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 19 個），已完成 19 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -83,6 +83,7 @@
 | Propositional Logic（命題邏輯） | 輸入命題公式，逐列逐欄填真值表，判斷恆真／矛盾／可滿足；輸入第二式比較是否等價並標出反例 |
 | Predicates and Quantifiers（述詞與量詞） | 兩個動畫：在 1～6 個整數的論域上，從選單挑量詞式（∀、∃、∃!、四種巢狀與換序）與述詞，逐一代值（巢狀時畫成 n×n 表格），找到反例或見證就停；輸入量詞式，逐步把 ¬ 推進量詞與連接詞內並標出每一步用的規則 |
 | Rules of Inference and Proof Methods（推論規則與證明方法） | 輸入前提與結論（p q r s 的命題式），三種模式：真值表逐列檢查（前提全真的列標出，判斷有效或找出反例列）、內建例題的推論鏈（每步標規則與引用行號）、自動化成 CNF 做 resolution 推出空子句 |
+| Sets and Set Operations（集合與集合運算） | ∈ vs ⊆、冪集合、笛卡兒積、五種運算與恆等式、三種證明法、位元字串；動畫逐步計算運算式與 membership table |
 | Functions（函數：一對一、映成） | 兩個動畫：兩排點輸入對應，逐關檢查是否為函數、一對一、映成並標出違反的點；三排點逐步算出 g∘f，比較 f、g、g∘f 的一對一／映成並標出反例 |
 | Cardinality of Sets（集合的基數與可數性） | 兩個動畫：在 ℕ×ℕ 上逐格標出 Cantor 配對 π(m,n) 的編號（可查詢與反查），或切到 ℚ⁺ 跳過非最簡分數；輸入 2～8 列小數，逐列改掉第 i 位組出新數，說明它和每一列都不同所以不在列表中 |
 | Mathematical and Structural Induction（數學歸納法與結構歸納法） | 兩個動畫：挑一個命題（求和、不等式、整除、郵票）並選起點，先檢查基底再逐行推導 P(k)⇒P(k+1)（標出用到歸納假設的那一行），骨牌依序倒下，起點選錯時標出斷在哪；輸入郵票面額 a、b 與目標 n，用強歸納表格找出連續 a 個可湊出的基底並算出 Frobenius 數 |
@@ -115,6 +116,7 @@
 | Row Space, Column Space and Rank（列空間、行空間與秩） | 輸入矩陣（最多 4×5，可用分數），逐步列運算化成 RREF，讀出 rank、行空間基底（回原矩陣標出樞軸行）、列空間與零空間基底，驗證 rank + nullity = n；可切換看 Aᵀ 與四個基本子空間的維度 |
 | Linear Transformations（線性變換） | 兩個動畫：輸入 2×2 矩陣或指令（旋轉、鏡射、投影、剪切、伸縮與合成），單位方格、e₁、e₂ 與小旗子逐步變換，看 T(eⱼ) 就是第 j 行、面積倍率 |det|，不可逆時畫出 range 與 ker；輸入 T 在非標準基底上的像，逐步解出標準矩陣並驗算 |
 | Matrix Representations（線性變換的矩陣表示） | 兩個動畫：輸入標準矩陣 A 與新基底，逐步算 P、P⁻¹、[T]_B＝P⁻¹AP（分數精確），同時畫標準格線與 B 格線對照同一個向量的兩組座標並驗算 trace、det 不變；選多項式或矩陣空間上的變換（微分、x·p′、p(x+1)、轉置、AX−XA…），逐個算 T(b_j) 並填入矩陣，最後讀出 rank 與 ker |
+| Similarity（相似矩陣） | S⁻¹AS、相似不變量與反例、判斷步驟、找 S、正交相似、AB 與 BA；動畫逐項比不變量與計算 S⁻¹AS |
 | Inner Products and Projections（內積與投影） | 兩個動畫：輸入向量（可用分數），逐步算投影係數、投影與誤差並驗證垂直，可切換投影到平面（不正交時先示範錯誤做法再解 Gram 方程組）；輸入 2×2 矩陣 M 檢查 uᵀMv 是否為內積並給反例，畫出 ⟨u,u⟩=1 的形狀 |
 | Orthogonal Subspaces（正交子空間與四大子空間） | 輸入矩陣（可用分數，精確計算），由 RREF 求出 C(Aᵀ)、N(A)、C(A)、N(Aᵀ) 的基底，用內積表驗證兩兩正交並核對維度；輸入 x 時解出 x = x_r + x_n 並驗證最小範數，3 維時畫出平面、法線與分解 |
 | Least Squares Problems（最小平方法） | 輸入 3～6 個資料點，逐步建 A、b、算 AᵀA 與 Aᵀb、解正規方程式（可切換直線／拋物線），畫出擬合線與垂直殘差，算誤差平方和並驗算 Aᵀe = 0 |
@@ -136,6 +138,7 @@
 | Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
 | Multiplication and Division Hardware（乘法與除法硬體） | 改良版乘法器、Booth 與 radix-4、Wallace tree、restoring/non-restoring 除法、MIPS Hi/Lo；動畫逐步追蹤暫存器 |
 | IEEE 754 Floating Point（IEEE 754 浮點數） | 兩個動畫：十進位／位元互轉（半／單／雙精度），逐步正規化、加 bias、算 G、R、S 與 round to nearest even，涵蓋 denormal、±0、∞、NaN 與溢位；浮點加法逐步對齊、加減、正規化、捨入並和精確和比較誤差 |
+| Carry-Lookahead Adder（前瞻進位加法器） | ripple 延遲、g/p 與 c1～c4 展開、兩層與多層 CLA、carry-select/skip、延遲與面積比較；動畫逐訊號標 gate delay |
 | Single-Cycle Datapath（單一週期資料路徑） | 選一條 MIPS 指令（add/sub/and/or/slt、lw/sw、beq、j）並輸入暫存器與記憶體值，依 IF→ID→EX→MEM→WB 逐步高亮用到的元件與線、標出各多工器選哪一路與控制訊號（含 X）；可開延遲顯示各元件穩定時間與關鍵路徑，或注入 stuck-at 故障和正常結果比較 |
 | Pipelining（管線化） | 輸入 2～6 行 MIPS 指令，逐個時脈畫管線時序圖，切換有／無 forwarding，算出總週期、stall 數與 CPI |
 | Data Hazards and Forwarding（資料危障與轉送） | 輸入 2～7 行 MIPS 指令，逐週期看各階段的指令、forwarding unit 比對 rd 算出 ForwardA/B、hazard detection unit 何時插 bubble；另一個動畫逐步重排指令避開 load-use stall |
