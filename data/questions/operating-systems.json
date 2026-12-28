@@ -12759,7 +12759,7 @@
       "id": "os-classic-sync-problems-13",
       "topics": [
         "classic-sync-problems"
-      ],
+      , "monitors"],
       "level": "exam",
       "type": "簡答",
       "source": {
@@ -12782,6 +12782,152 @@
       "question": "bounded buffer 問題中，若系統<b>只有一個 producer 和一個 consumer</b>，有人主張可以把 mutex 拿掉，只留 empty（初值 N）與 full（初值 0）。<br>(1) 這個主張對嗎？證明你的答案。<br>(2) 如果有兩個 producer，拿掉 mutex 會發生什麼事？舉一個具體的交錯。",
       "answer": "(1) 對：in 只被 producer 修改、out 只被 consumer 修改，兩人同時存取同一格只可能在 buffer 全空或全滿時，而此時 full = 0 或 empty = 0 會讓其中一人等待；(2) 兩個 producer 都通過 wait(empty)，讀到同一個 in，寫進同一格，一個 item 被蓋掉、另一格沒有資料",
       "explanation": "<p><b>(1)</b> 正確。共享的東西只有 buffer 的格子、in、out。</p><ul><li>in 只有 producer 讀寫，out 只有 consumer 讀寫，各自只有一個人用，不需要保護。</li><li>producer 寫 buffer[in]、consumer 讀 buffer[out]，兩人碰到<b>同一格</b>只有 in == out 的時候，而 in == out 只發生在 buffer 全空或全滿。全空時已經放好的資料數為 0，full = 0，consumer 會被 wait(full) 擋住；全滿時 empty = 0，producer 會被 wait(empty) 擋住。所以兩人不會同時存取同一格。</li><li>producer 要先寫好 buffer[in]，才 signal(full)；consumer 要 wait(full) 通過才讀，所以 consumer 讀到的一定是寫好的資料。</li></ul><p><b>(2)</b> 兩個 producer P1、P2 時，in 變成兩人共用：buffer 有空格（empty ≥ 2），P1、P2 都通過 wait(empty)，P1 讀到 in = 0、P2 也讀到 in = 0（P1 還沒做 in = in + 1），兩人都寫 buffer[0]，後寫的蓋掉先寫的；接著 in 可能被加兩次變成 2，buffer[1] 沒有資料卻被 full 算成一格，consumer 會讀到垃圾。這就是 race condition，所以多個 producer（或多個 consumer）時一定要 mutex。</p>"
+    },
+    {
+      "id": "os-monitors-01",
+      "topics": [
+        "monitors"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 monitor，下列哪些正確？",
+      "choices": [
+        "(A) 同一時間，monitor 裡最多只有一個 process 是 active 的",
+        "(B) 程式設計師要在 monitor 的每個程序開頭自己寫 wait(mutex)，結尾寫 signal(mutex)",
+        "(C) 在 condition variable 上 wait 的 process 會讓出 monitor，所以別的 process 可以進來執行",
+        "(D) 只要所有共享資料都放進 monitor，就保證不會發生 deadlock",
+        "(E) monitor 外面的程式可以直接讀寫 monitor 的共享變數，只是不建議"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<ul><li><b>(A) 對</b>：monitor 的定義就是一次只有一個 active，其他想進來的人在 entry queue 排隊。</li><li><b>(B) 錯</b>：互斥由語言和編譯器自動加上，這正是 monitor 比 semaphore 安全的地方。（用 Pthreads 自己組 monitor 時才要手寫 lock／unlock。）</li><li><b>(C) 對</b>：x.wait() 會讓出 monitor 再睡著；它人還在 monitor 的程序中間，但不算 active，所以「一次一個 active」不等於「一次只有一個人在裡面」。</li><li><b>(D) 錯</b>：monitor 只保證互斥。漏寫 signal 會讓人永遠等；兩個 monitor 互相呼叫會形成 circular wait；在巢狀 monitor 呼叫裡 wait 只讓出內層 monitor，外層一直被佔住，也會卡死。</li><li><b>(E) 錯</b>：共享變數只能透過 monitor 的程序存取，外面根本看不到（像 private 成員）。</li></ul>"
+    },
+    {
+      "id": "os-monitors-02",
+      "topics": [
+        "monitors"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "semaphore S 初值 0；monitor 裡有 condition x，一開始沒有人在 x 上等。P0 先執行 <code>signal(S)</code>，接著在 monitor 裡執行 <code>x.signal()</code> 後離開。之後 P1 執行 <code>wait(S)</code>，再進入 monitor 執行 <code>x.wait()</code>（沒有其他 process）。P1 會怎樣？",
+      "choices": [
+        "(A) wait(S) 和 x.wait() 都直接通過",
+        "(B) wait(S) 直接通過，但在 x.wait() 睡著，而且永遠不會醒",
+        "(C) 在 wait(S) 就被 block",
+        "(D) wait(S) 被 block，x.wait() 直接通過"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>semaphore 有值：signal(S) 把 S 從 0 加到 1，這次 signal 被<b>記住</b>，P1 的 wait(S) 把 1 減成 0，直接通過。</p><p>condition variable 沒有值：P0 的 x.signal() 時 x 上沒有人在等，這次 signal <b>沒有任何效果</b>。P1 之後的 x.wait() 一定會睡著，而之後沒有人再 signal x，它永遠醒不來（lost wakeup）。</p><p>所以 x.wait() 前一定要先檢查一個共享變數（例如 count、ready），條件已經成立就不要 wait；signal 的「記憶」要放在共享變數裡，不能靠 condition variable。</p>"
+    },
+    {
+      "id": "os-monitors-03",
+      "topics": [
+        "monitors"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "填出對應的 Java 與 Pthreads 寫法：<br>(1) 讓一個方法自動成為 monitor 程序（一次一個 thread）：Java 用 ____；Pthreads 要在程序前後呼叫 ____ 與 ____。<br>(2) <code>x.wait()</code>：Java 是 ____；Pthreads 是 ____。<br>(3) <code>x.signal()</code>：Java 是 ____；Pthreads 是 ____。<br>(4) 叫醒全部：Java 是 ____；Pthreads 是 ____。<br>(5) Java 與 Pthreads 採用的 signal 語意是 ____，所以等待要寫成 ____ 迴圈。",
+      "answer": "(1) synchronized；pthread_mutex_lock、pthread_mutex_unlock (2) wait()；pthread_cond_wait(&amp;c, &amp;m) (3) notify()；pthread_cond_signal(&amp;c) (4) notifyAll()；pthread_cond_broadcast(&amp;c) (5) signal-and-continue（Mesa）；while",
+      "explanation": "<ul><li>(1) Java 每個物件有一把內建的鎖，<code>synchronized</code> 方法進入時自動上鎖、離開時自動解鎖。Pthreads 沒有 monitor 語法，要自己在程序開頭 <code>pthread_mutex_lock(&amp;m)</code>、結尾 <code>pthread_mutex_unlock(&amp;m)</code>。</li><li>(2) <code>pthread_cond_wait</code> 要傳 mutex 當參數：它會原子地放開 m 並睡著，醒來返回前重新拿回 m。Java 的 <code>wait()</code> 也必須在 synchronized 裡呼叫，否則丟出 IllegalMonitorStateException。</li><li>(3)(4) signal／notify 叫醒一個，broadcast／notifyAll 叫醒全部；沒人等時都沒有效果。</li><li>(5) 兩者都是 signal-and-continue：signal 的人繼續執行、不放開鎖，被叫醒的人要重新拿到鎖才能繼續，期間條件可能被別人改掉，再加上 spurious wakeup，所以一律寫 <code>while (!條件) wait</code>。</li></ul><p>常見錯誤：以為 Java 每個物件可以有多個 condition。synchronized 物件只有一個等待集合，要分成 notFull、notEmpty 兩個 condition 得用 ReentrantLock 的 newCondition()。</p>"
+    },
+    {
+      "id": "os-monitors-04",
+      "topics": [
+        "monitors"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "bounded buffer monitor，容量 N = 1，一開始是空的。consumer C1 先進入、發現 buffer 空，在 notEmpty 上 wait。接著 producer P1 進入 monitor；P1 還在裡面時，consumer C2 呼叫 remove，在 entry queue 排隊。然後 P1 放入一筆資料、執行 <code>notEmpty.signal()</code>，再離開。程式的等待都寫成 <code>while (count == 0) notEmpty.wait();</code>，佇列都是 FIFO。<br>(1) Hoare 語意（signal-and-wait）下，P1 signal 之後，C1、P1、C2 依序是誰先取得 monitor？最後誰沒有拿到資料、停在哪裡？<br>(2) 改成 Mesa 語意（signal-and-continue），同樣的問題。",
+      "answer": "(1) C1 → P1 → C2；C1 拿到資料，C2 發現 count = 0，睡在 notEmpty 上。(2) P1 → C2 → C1；C2 拿到資料，C1 醒來重新檢查 count = 0，再睡回 notEmpty。",
+      "explanation": "<p><b>(1) Hoare</b>：P1 signal 時，monitor 立刻交給被叫醒的 C1，P1 自己到 next 佇列等。C1 取出資料（count 1 → 0）、離開。monitor 空出來時 <b>next 佇列優先</b>，所以交還給 P1（不是排在 entry queue 的 C2）。P1 從 signal 之後繼續、離開，monitor 才交給 C2。C2 檢查 count == 0，在 notEmpty 上 wait。</p><p><b>(2) Mesa</b>：P1 signal 只是把 C1 從 notEmpty 移到 entry queue，<b>排在 C2 後面</b>；P1 繼續執行到離開。monitor 交給 entry queue 最前面的 C2，C2 看到 count = 1，取走資料、離開。輪到 C1 時 count = 0，它用 while 重新檢查，再睡回 notEmpty。如果寫成 if，C1 會直接從空的 buffer 取資料（count 變成 −1）。</p><p>兩種語意下都是一人拿到、一人等，但拿到的人不同。用本頁的動畫（情境「Hoare：signal 後立刻交棒」與「Mesa 用 while：重新檢查」）逐步驗算過。</p>"
+    },
+    {
+      "id": "os-monitors-05",
+      "topics": [
+        "monitors"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）某系統的 monitor 採 Mesa 語意（signal-and-continue），bounded buffer 的 remove 寫成：<pre class=\"code\">if (count == 0)\n    notEmpty.wait();\nitem = buffer[out]; out = (out + 1) % N; count--;\nnotFull.signal();</pre>實際執行時偶爾會從空的 buffer 取資料。下列哪些修改<b>單獨使用</b>就能保證不再發生？",
+      "choices": [
+        "(A) 把 if 改成 while",
+        "(B) producer 改用 notEmpty.broadcast()（notifyAll）叫醒所有 consumer",
+        "(C) 把 monitor 改成 Hoare 語意（signal-and-wait），程式不動",
+        "(D) producer 改成先離開 monitor（unlock）再 signal",
+        "(E) 把 buffer 容量 N 加大"
+      ],
+      "answer": "(A)(C)",
+      "explanation": "<p>出錯的原因：Mesa 語意下 consumer 被叫醒後要重新排隊取得 monitor，在它之前可能有別的 consumer 先進來把資料拿走；if 不會重新檢查，於是從空的 buffer 取資料。</p><ul><li><b>(A) 對</b>：while 讓醒來的人重新檢查 count，不成立就再睡。</li><li><b>(B) 錯</b>：叫醒所有人只會讓更多 consumer 搶同一筆資料，if 版更容易出錯。</li><li><b>(C) 對</b>：Hoare 語意下 signal 的人直接把 monitor 交給被叫醒的 consumer，中間沒有人插隊，醒來時 count 一定大於 0，if 就夠。</li><li><b>(D) 錯</b>：仍然是 Mesa，被叫醒的人還是要和其他 consumer 搶 monitor。</li><li><b>(E) 錯</b>：問題發生在 buffer 空的時候，和容量無關。</li></ul><p>本頁動畫的「Mesa 用 if：被插隊」情境，換成 Mesa＋while 或 Hoare 重播，就是 (A)、(C) 兩種修法。</p>"
+    },
+    {
+      "id": "os-monitors-06",
+      "topics": [
+        "monitors"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 semaphore 實作 Hoare monitor：<code>mutex</code> 初值 1、<code>next</code> 初值 0、<code>next_count</code> = 0；condition notEmpty 有 <code>x_sem</code>（初值 0）與 <code>x_count</code> = 0。離開程序時：next_count &gt; 0 就 signal(next)，否則 signal(mutex)；x.wait() 與 x.signal() 照標準寫法。buffer 容量 1、一開始是空的。依序：C1 呼叫 remove（buffer 空，notEmpty.wait()）；P1 呼叫 insert（放入一筆，notEmpty.signal()）；C1 醒來取走資料後離開；P1 離開。<br>(1) C1 從 x.wait() 返回的那一刻，mutex、next_count、notEmpty.x_count 各是多少？P1 睡在哪個 semaphore 上？<br>(2) C1 離開 monitor 時 signal 的是哪個 semaphore？<br>(3) 如果 consumer C2 在 P1 進入 monitor 之後才呼叫 remove，它什麼時候進得了 monitor？進去後會怎樣？",
+      "answer": "(1) mutex = 0、next_count = 1、x_count = 0；P1 睡在 next 上。(2) signal(next)。(3) P1 最後離開、signal(mutex) 時才進得去；那時 count = 0，C2 在 notEmpty 上 wait。",
+      "explanation": "<p>逐步追蹤（括號是之後的值）：</p><ol><li>C1 wait(mutex)（mutex = 0）。count == 0，x.wait()：x_count = 1；next_count == 0，所以 signal(mutex)（mutex = 1）；wait(x_sem) 睡著。</li><li>P1 wait(mutex)（mutex = 0），放入一筆。x.signal()：x_count = 1 &gt; 0，next_count = 1，signal(x_sem) 叫醒 C1，自己 wait(next) 睡著。</li><li>C1 醒來，x_count-- → 0。<b>此刻 mutex = 0、next_count = 1、x_count = 0，P1 睡在 next</b>。</li><li>C1 取出資料、離開：next_count = 1 &gt; 0，所以 <b>signal(next)</b> 叫醒 P1，mutex 仍是 0。</li><li>P1 next_count-- → 0，離開：next_count == 0，signal(mutex)（mutex = 1）。</li></ol><p>(3) C2 在第 2 步之後呼叫 wait(mutex)，mutex = 0，它睡在 mutex 上（就是 entry queue）。monitor 的使用權在 P1 → C1 → P1 之間透過 x_sem 和 next 傳遞，mutex 一直是 0，直到第 5 步 P1 signal(mutex) 才把 C2 叫醒。C2 進去時資料已被 C1 拿走，count = 0，它在 notEmpty 上 wait。</p><p>常見錯誤：以為 C1 離開時 signal(mutex)，那樣 C2 可能比 P1 先進 monitor，P1 卡在 next 上沒人叫醒。用模擬程式逐步驗算過各變數的值。</p>"
+    },
+    {
+      "id": "os-monitors-07",
+      "topics": [
+        "monitors"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(a) 為什麼 Hoare 語意（signal-and-wait）的 monitor，等待條件可以寫 <code>if (!B) x.wait();</code>，而 Mesa 語意（signal-and-continue）一定要寫 <code>while (!B) x.wait();</code>？請說明 Mesa 語意下 x.wait() 返回時 B 可能不成立的三種原因。<br>(b) 既然 Hoare 語意比較好推理，為什麼 Java、Pthreads 都採用 Mesa 語意？<br>(c) 一段在 Mesa 語意下正確的程式（全部用 while），搬到 Hoare 語意的系統上還正確嗎？反過來呢？",
+      "answer": "(a) Hoare：signal 時 B 成立且 monitor 直接交給被叫醒者，中間沒人能改 B；Mesa：被叫醒者要重新排隊，原因有被其他 process 插隊改掉 B、broadcast 叫醒多人只有部分能滿足、spurious wakeup。(b) Mesa 實作簡單、少兩次 context switch、自然支援 broadcast，只要求寫 while。(c) Mesa 正確的程式在 Hoare 下仍正確；Hoare 下用 if 的程式搬到 Mesa 不一定正確。",
+      "explanation": "<p><b>(a)</b> Hoare 語意：signaler 只在 B 成立時 signal，並且立刻把 monitor 交給被叫醒的 Q，自己去 next 等。從 signal 到 Q 執行之間沒有任何人進得了 monitor，B 不會被改掉，所以 Q 醒來時 B 一定成立，if 就夠。</p><p>Mesa 語意：signal 只是把 Q 移到 entry queue，signaler 繼續執行，Q 要等 monitor 空出來再重新取得。x.wait() 返回時 B 可能不成立：</p><ol><li><b>被插隊</b>：signaler 後面的程式、或 entry queue 裡排在 Q 前面的人，先進 monitor 改掉了 B（例如先把唯一一筆資料拿走）。</li><li><b>broadcast</b>：一次叫醒好幾個人，只有前幾個能滿足，後面的人醒來時 B 已不成立。</li><li><b>spurious wakeup</b>：Pthreads 允許 pthread_cond_wait 在沒人 signal 時返回。</li></ol><p>所以 signal 在 Mesa 下只是「B 可能成立了」的提示，醒來要重新檢查。</p><p><b>(b)</b> Hoare 每次 signal 要多兩次 context switch（交給 Q、Q 用完再交還 signaler），還要維護 next 佇列，實作複雜；Mesa 的 signal 只是把人移到 entry queue，便宜，也能自然支援 broadcast 與 timeout。代價只是「等待寫成 while」，換到簡單又有效率的實作。</p><p><b>(c)</b> 全部用 while 的程式，在 Hoare 下第一次重新檢查一定成立，迴圈只多檢查一次，仍然正確（只是多一點成本）。反過來，Hoare 下用 if 的程式依賴「醒來時 B 一定成立」，搬到 Mesa 就可能出錯。所以 while 是兩種語意都安全的寫法。</p>"
+    },
+    {
+      "id": "os-monitors-08",
+      "topics": [
+        "monitors"
+      ],
+      "level": "exam",
+      "type": "實作",
+      "source": {
+        "kind": "original"
+      },
+      "question": "只用 Pthreads 的 mutex 與 condition variable（也就是用 monitor），實作一個 counting semaphore：<code>msem_init(s, v)</code>、<code>msem_wait(s)</code>、<code>msem_signal(s)</code>，語意和 semaphore 相同（值代表剩下幾份資源，值為 0 時 wait 要睡著）。並回答：(1) 為什麼這個 semaphore 的 signal「會被記住」，condition variable 本身卻不會？(2) msem_wait 的等待為什麼要用 while？",
+      "answer": "用 value 記錄資源數：wait 在 while (value == 0) 時 cond_wait，之後 value--；signal 先 value++ 再 cond_signal。(1) 記憶存在共享變數 value 裡；(2) Mesa 語意與 spurious wakeup，醒來時 value 可能又被別人拿成 0。",
+      "explanation": "<pre class=\"code\">typedef struct { int value; pthread_mutex_t m; pthread_cond_t c; } msem_t;\n\nvoid msem_init(msem_t *s, int v) {\n  s-&gt;value = v;\n  pthread_mutex_init(&amp;s-&gt;m, NULL);\n  pthread_cond_init(&amp;s-&gt;c, NULL);\n}\n\nvoid msem_wait(msem_t *s) {\n  pthread_mutex_lock(&amp;s-&gt;m);\n  while (s-&gt;value == 0)              /* 沒資源就睡 */\n    pthread_cond_wait(&amp;s-&gt;c, &amp;s-&gt;m);\n  s-&gt;value--;\n  pthread_mutex_unlock(&amp;s-&gt;m);\n}\n\nvoid msem_signal(msem_t *s) {\n  pthread_mutex_lock(&amp;s-&gt;m);\n  s-&gt;value++;                        /* 先記下多了一份 */\n  pthread_cond_signal(&amp;s-&gt;c);        /* 有人在等就叫醒一個 */\n  pthread_mutex_unlock(&amp;s-&gt;m);\n}</pre><p><b>(1)</b> msem_signal 先把 value 加 1，再 signal。沒有人在等時 cond_signal 沒有效果，但 value 已經記住了「多一份資源」，之後的 msem_wait 看到 value &gt; 0 根本不會睡。semaphore 的記憶就是這個整數；condition variable 只是一條等待佇列，沒有地方存記憶。</p><p><b>(2)</b> Pthreads 是 signal-and-continue：被叫醒的 thread 要重新拿到 mutex，期間另一個剛呼叫 msem_wait 的 thread 可能先拿到鎖、把 value 減回 0；再加上 spurious wakeup，所以醒來要重新檢查 value == 0。</p><p>這個實作的值永遠 ≥ 0（不像 block 版 semaphore 用負值表示等待人數），等待人數記在 condition variable 的佇列裡。實際用 6 個 thread、初值 2 跑過，同時在臨界區的最多 2 個；先 signal 再 wait 也不會睡死。這也證明 monitor 和 semaphore 能力相同：本頁「用 Semaphore 實作 Monitor」是另一個方向。</p>"
+    },
+    {
+      "id": "os-monitors-09",
+      "topics": [
+        "monitors"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "ResourceAllocator monitor 用 conditional wait 分配一份資源：<pre class=\"code\">void acquire(int time) { if (busy) x.wait(time); busy = true; }\nvoid release()         { busy = false; x.signal(); }</pre>x.signal() 叫醒 time 最小的 process。<br>(1) A 正在使用資源，B、C、D 依序呼叫 acquire，time 分別是 7、3、5。A release 之後，B、C、D 拿到資源的順序？<br>(2) 用 Pthreads 實作時沒有 x.wait(time)，改成把等待者的 time 存在陣列，acquire 寫成 <code>while (busy || time != 最小的 time) pthread_cond_wait(&amp;x, &amp;m);</code>。如果 release 用 <code>pthread_cond_signal</code> 而不是 <code>pthread_cond_broadcast</code>，可能發生什麼事？<br>(3) 這個 monitor 可能造成哪一種 liveness 問題？另外舉出兩種 monitor 本身防不了的誤用。",
+      "answer": "(1) C → D → B。(2) 可能叫醒 B（不是最小），它重新檢查後又睡回去，C、D 沒被叫醒，資源空著沒人用、等待者永遠等下去。(3) time 大的 process 可能 starvation；誤用例如沒 acquire 就用資源、acquire 後不 release、沒 acquire 就 release、連續 acquire 兩次。",
+      "explanation": "<p><b>(1)</b> 三人都睡在 x 上，各自帶著 time。A release 時 x.signal() 叫醒 time 最小的 C（3）；C 用完 release，叫醒剩下最小的 D（5）；最後是 B（7）。順序 <b>C → D → B</b>，和呼叫 acquire 的先後無關，這就是把 SJF 用在資源分配。用 pthread 版的程式實際跑過，順序是 3、5、7。</p><p><b>(2)</b> pthread_cond_signal 叫醒的是任意一個等待者，不保證是 time 最小的。若叫醒 B：B 重新檢查 busy == false 但 7 ≠ 3，又睡回去；之後沒有人會再 signal，C、D 永遠醒不來，資源空著卻沒有人用（等同 lost wakeup）。用 broadcast 叫醒所有人，每個人各自檢查，只有 time 最小的會拿到，其他人睡回去，才保證不漏掉。</p><p><b>(3)</b> <b>starvation</b>：time 小的申請源源不絕時，B 這種宣告時間長的永遠排不到（和 SJF 一樣）。monitor 只保證分配邏輯互斥，防不了使用者：沒有 acquire 就直接用資源、acquire 後永遠不 release、沒有 acquire 就 release（busy 被清掉，兩人同時用）、同一個 process 連續 acquire 兩次（自己等自己）。要避免得把資源存取也放進 monitor，或由編譯器、系統檢查呼叫順序。</p>"
     }
   ]
 }

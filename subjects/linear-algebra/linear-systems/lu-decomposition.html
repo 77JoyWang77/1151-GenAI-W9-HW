@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LU Decomposition LU 分解 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="A = LU 的求法、存在條件與唯一性、LDU 與 LDLᵀ、PA = LU，以及解方程組的運算量。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=af1ce1ee">
+  <script src="../../../assets/js/theme.js?v=af1ce1ee"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="linear-systems" data-chno="1" data-topic="linear-algebra/linear-systems/lu-decomposition" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch1 Matrices and Systems of Equations 矩陣與線性方程組 › LU Decomposition LU 分解</nav>
+      <div class="topic-head">
+        <h1>LU Decomposition LU 分解<small>把高斯消去的乘數記成 L：分解一次 n³/3，之後每個 b 只要 n²</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Matrices and Systems of Equations</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">LU</span>
+          <span class="chip">PA = LU</span>
+          <span class="chip">LDU</span>
+          <span class="chip">forward substitution</span>
+          <span class="chip">pivot</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要分解</h2>
+        <div class="panel prose">
+          <p>解 Ax = b 最直接的做法是 <a href="gaussian-elimination.html#gaussian">高斯消去法</a>：把 [A | b] 化成上三角，再回代。可是實際問題常常是<b>同一個 A 配上很多個 b</b>：電路的元件不變、只換輸入電壓；結構的形狀不變、只換受力；或是像求反矩陣那樣，一次要解 Ae<sub>1</sub>、Ae<sub>2</sub>、…、Ae<sub>n</sub> 共 n 個方程組。每換一個 b 就從頭消去一次，A 的部分會被重複化簡 n 次，非常浪費。</p>
+          <p>仔細看消去的過程：每一步「第 i 列減掉 l 倍的第 k 列」只跟 A 有關，跟 b 無關。只要把這些倍數記下來，之後拿到新的 b，照著紀錄對 b 做同樣的事就好，不用再碰 A。把這份紀錄整理成矩陣，就是 <span class="term">LU Decomposition<small>（LU 分解）</small></span>：</p>
+          <pre class="formula">A = L U</pre>
+          <ul>
+            <li><b>L</b>：<span class="term">Lower Triangular Matrix<small>（下三角矩陣）</small></span>，對角線全是 1，對角線下方放消去時用的倍數。</li>
+            <li><b>U</b>：<span class="term">Upper Triangular Matrix<small>（上三角矩陣）</small></span>，就是消去做完的結果。</li>
+          </ul>
+          <p>有了 A = LU，Ax = b 變成 L(Ux) = b。令 y = Ux，就拆成兩個三角方程組：</p>
+          <ol>
+            <li><b>Ly = b</b>：L 是下三角，從第 1 列開始由上往下解，叫 <span class="term">Forward Substitution<small>（前代）</small></span>。</li>
+            <li><b>Ux = y</b>：U 是上三角，從最後一列開始由下往上解，叫 <span class="term">Back Substitution<small>（回代）</small></span>。</li>
+          </ol>
+          <p>分解一次約要 n³/3 次乘法，之後<b>每個 b 只要 n² 次</b>。n = 1000 時，分解大約 3.3 億次，每多一個 b 只多 100 萬次，約是分解的 0.3%。這就是 LU 的價值：把貴的部分（n³）只做一次，便宜的部分（n²）可以重複做很多次。</p>
+          <p>這一頁要回答的問題：L 怎麼從消去過程直接寫出來、什麼時候不換列就能分解（存在性與唯一性）、換列時怎麼變成 PA = LU、對稱矩陣的 LDL<sup>T</sup>，以及運算量到底省多少。三種列運算、REF 與回代本身在 <a href="gaussian-elimination.html">Gaussian Elimination 高斯消去法與列梯形</a>，基本矩陣在 <a href="matrix-inverse.html#elementary-matrices">基本矩陣：把列運算寫成矩陣</a>，這裡只簡短帶過。</p>
+        </div>
+      </section>
+
+      <section id="elimination-to-lu">
+        <h2>從高斯消去到 A = LU</h2>
+        <div class="panel prose">
+          <h3>做法：乘數直接填進 L</h3>
+          <p>只用第 3 型列運算「R<sub>i</sub> ← R<sub>i</sub> − l<sub>ik</sub>R<sub>k</sub>」（i &gt; k，不換列、不把列乘以常數）把 A 消成上三角 U。第 k 步的 pivot 是 u<sub>kk</sub>，要消掉的元素是它下面的 a<sub>ik</sub>，<span class="term">Multiplier<small>（乘數）</small></span>是</p>
+          <pre class="formula">l_ik = （第 i 列第 k 行目前的值） / （pivot u_kk）</pre>
+          <p>把每個 l<sub>ik</sub> <b>原封不動</b>放在 L 的 (i, k) 位置，對角線放 1，上三角放 0，就得到 L。注意放的是「減掉的倍數」本身：如果做的是 R<sub>3</sub> ← R<sub>3</sub> + 3R<sub>2</sub>，乘數是 −3，L 的 (3, 2) 就是 −3。</p>
+          <h3>例子：A = [2 1 −1; 4 5 −3; −2 5 3]</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>pivot</th><th>乘數</th><th>列運算</th><th>做完後</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>u<sub>11</sub> = 2</td><td>l<sub>21</sub> = 4/2 = 2</td><td>R<sub>2</sub> ← R<sub>2</sub> − 2R<sub>1</sub></td><td>R<sub>2</sub> = (0, 3, −1)</td></tr>
+                <tr><td>2</td><td>u<sub>11</sub> = 2</td><td>l<sub>31</sub> = −2/2 = −1</td><td>R<sub>3</sub> ← R<sub>3</sub> − (−1)R<sub>1</sub></td><td>R<sub>3</sub> = (0, 6, 2)</td></tr>
+                <tr><td>3</td><td>u<sub>22</sub> = 3</td><td>l<sub>32</sub> = 6/3 = 2</td><td>R<sub>3</sub> ← R<sub>3</sub> − 2R<sub>2</sub></td><td>R<sub>3</sub> = (0, 0, 4)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lu-decomposition-a-equals-lu"></div>
+            <figcaption><b>圖 1</b>：三次消去的乘數 2、−1、2 直接成為 L 的下三角（紫色）；U 是消完的上三角，對角線 2、3、4 是 pivot（橘色）。程式已驗證 LU 乘回來等於 A。</figcaption>
+          </figure>
+          <h3>為什麼 LU 會等於 A</h3>
+          <p>關鍵觀察：第 k 列被當成 pivot 列使用時，它<b>已經不會再改變</b>（之後只改 k 以下的列），所以那時候的第 k 列就是 U 的第 k 列 u<sub>k</sub>。第 i 列從頭到尾被減掉了 l<sub>i1</sub>u<sub>1</sub>、l<sub>i2</sub>u<sub>2</sub>、…、l<sub>i,i−1</sub>u<sub>i−1</sub>，最後剩下 u<sub>i</sub>，所以</p>
+          <pre class="formula">A 的第 i 列 = l_i1·u_1 + l_i2·u_2 + … + l_i,i−1·u_(i−1) + 1·u_i</pre>
+          <p>右邊正是「L 的第 i 列乘上 U」（矩陣乘法的列觀點），每一列都成立，所以 A = LU。拿例子的第 3 列驗算：(−1)·(2, 1, −1) + 2·(0, 3, −1) + 1·(0, 0, 4) = (−2, 5, 3)，正是 A 的第 3 列。</p>
+          <h3>用基本矩陣來看</h3>
+          <p>每次消去是左乘一個第 3 型基本矩陣 E<sub>ik</sub>（I 的 (i, k) 放 −l<sub>ik</sub>）。例子做了三次：</p>
+          <pre class="formula">E32 · E31 · E21 · A = U
+⇒ A = E21⁻¹ · E31⁻¹ · E32⁻¹ · U = L U</pre>
+          <p>E<sub>ik</sub><sup>−1</sup> 只是把 −l<sub>ik</sub> 變號成 +l<sub>ik</sub>（反向的列運算）。有趣的是乘的順序：<b>E<sub>21</sub><sup>−1</sup>E<sub>31</sub><sup>−1</sup>E<sub>32</sub><sup>−1</sup> 這個順序乘起來，每個乘數剛好各就各位</b>，沒有任何交叉項，所以 L 可以直接抄乘數；反過來的 E<sub>32</sub>E<sub>31</sub>E<sub>21</sub> = L<sup>−1</sup> 就沒有這麼乾淨。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lu-decomposition-l-vs-linv"></div>
+            <figcaption><b>圖 2</b>：左邊是 L<sup>−1</sup> = E<sub>32</sub>E<sub>31</sub>E<sub>21</sub>，(3, 1) 的 5 = l<sub>32</sub>l<sub>21</sub> − l<sub>31</sub> = 2·2 − (−1) 是交叉項（紅色）；右邊的 L 每個位置都只是一個乘數。程式已驗證兩者相乘是 I。</figcaption>
+          </figure>
+          <p>這也說明 L 一定可逆（det L = 1），而且下三角矩陣的反矩陣、乘積都還是下三角，這些性質在後面證明唯一性時會用到。</p>
+          <p>考題偶爾會給另一種寫法：直接用公式逐列、逐行算 U 和 L（叫 Doolittle 法）：</p>
+          <pre class="formula">u_kj = a_kj − Σ(s=1..k−1) l_ks·u_sj        （j ≥ k，U 的第 k 列）
+l_ik = ( a_ik − Σ(s=1..k−1) l_is·u_sk ) / u_kk   （i > k，L 的第 k 行）</pre>
+          <p>這兩條就是把「A = LU 的 (k, j) 與 (i, k) 元素」移項而已，算出來的數字和消去法<b>完全一樣</b>，只是計算順序不同（一次算完 U 的一整列、L 的一整行）。若改成 U 的對角線是 1、pivot 放在 L 的對角線，叫 Crout 法；考研沒特別說明時，預設都是 L 對角線為 1 的版本。</p>
+          <details class="code-fold">
+            <summary>看程式碼：luDecompose()：不換列的 LU 分解（精確分數）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="luDecompose()">
+                <div class="code-head">luDecompose()：乘數填進 L，A 消成 U</div>
+                <pre class="code">#define MAXN 4
+int n;                                         /* 矩陣大小 n×n */
+
+int luDecompose(Frac A[MAXN][MAXN], Frac L[MAXN][MAXN], Frac U[MAXN][MAXN]) {   /* 成功回傳 1 */
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) {
+      U[i][j] = A[i][j];                       /* U 從 A 開始，一路消成上三角 */
+      L[i][j] = frac(i == j, 1);               /* L 從 I 開始，對角線固定是 1 */
+    }
+  for (int k = 0; k &lt; n - 1; k++) {
+    if (isZero(U[k][k])) return 0;             /* pivot 是 0：不換列就做不下去 */
+    for (int i = k + 1; i &lt; n; i++) {
+      Frac l = fdiv(U[i][k], U[k][k]);         /* 乘數 l_ik = U_ik / U_kk */
+      L[i][k] = l;                             /* 乘數原封不動填進 L 的 (i, k) */
+      U[i][k] = frac(0, 1);                    /* 這一格被消成 0 */
+      for (int j = k + 1; j &lt; n; j++)
+        U[i][j] = fsub(U[i][j], fmul(l, U[k][j]));   /* R_i ← R_i − l_ik · R_k */
+    }
+  }
+  return 1;                                    /* U[n-1][n-1] 可以是 0（A 奇異但 LU 仍存在） */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="分數運算">
+                <div class="code-head">Frac：分子分母都是整數，隨時約分</div>
+                <pre class="code">typedef struct { long long n, d; } Frac;
+
+long long gcdll(long long a, long long b) {
+  if (a &lt; 0) a = -a;
+  if (b &lt; 0) b = -b;
+  while (b) { long long t = a % b; a = b; b = t; }
+  return a ? a : 1;
+}
+
+Frac frac(long long n, long long d) {          /* 建立分數並約分 */
+  if (d &lt; 0) { n = -n; d = -d; }
+  long long g = gcdll(n, d);
+  Frac f = { n / g, d / g };
+  return f;
+}
+Frac fadd(Frac x, Frac y) { return frac(x.n * y.d + y.n * x.d, x.d * y.d); }
+Frac fsub(Frac x, Frac y) { return frac(x.n * y.d - y.n * x.d, x.d * y.d); }
+Frac fmul(Frac x, Frac y) { return frac(x.n * y.n, x.d * y.d); }
+Frac fdiv(Frac x, Frac y) { return frac(x.n * y.d, x.d * y.n); }   /* 呼叫前要確定 y 不是 0 */
+int isZero(Frac x) { return x.n == 0; }
+int absLess(Frac x, Frac y) { return llabs(x.n) * y.d &lt; llabs(y.n) * x.d; }   /* |x| &lt; |y| */</pre>
+              </div>
+            </div>
+          </details>
+          <p>下面的動畫跑的就是這個 luDecompose()（切換模式後是後面的 pluDecompose()）：每一步標出 pivot（橘色）、要消的元素，算出乘數後填進 L 的對應位置（紫色），U 那一列同步更新。分解完可以按「解 Ax = b」看前代、回代，或按「拆成 LDU」。</p>
+        </div>
+        <div class="viz" data-viz="lu-steps"></div>
+      </section>
+
+      <section id="solving">
+        <h2>用 L、U 解 Ax = b：前代與回代</h2>
+        <div class="panel prose">
+          <p>A = LU 之後，解 Ax = b 分兩步：</p>
+          <pre class="formula">Ax = b  ⇔  L(Ux) = b
+第 1 步：Ly = b   前代：y_i = b_i − Σ(j&lt;i) l_ij·y_j          （L 對角線是 1，不用除）
+第 2 步：Ux = y   回代：x_i = ( y_i − Σ(j&gt;i) u_ij·x_j ) / u_ii</pre>
+          <p>用上一節的 A，取 b = (−1, −7, −1)：</p>
+          <ul>
+            <li><b>前代</b>：y<sub>1</sub> = −1；y<sub>2</sub> = −7 − 2·(−1) = −5；y<sub>3</sub> = −1 − (−1)·(−1) − 2·(−5) = 8。所以 y = (−1, −5, 8)。</li>
+            <li><b>回代</b>：x<sub>3</sub> = 8/4 = 2；x<sub>2</sub> = (−5 − (−1)·2)/3 = −1；x<sub>1</sub> = (−1 − 1·(−1) − (−1)·2)/2 = 1。所以 x = (1, −1, 2)。</li>
+          </ul>
+          <p>驗算 A 的第 2 列：4·1 + 5·(−1) + (−3)·2 = −7，正確。換成另一個 b = (2, 6, 6) 時，L、U 完全不用重算，前代得 y = (2, 2, 4)、回代得 x = (1, 1, 1)（兩組都已用程式驗算）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lu-decomposition-substitution"></div>
+            <figcaption><b>圖 3</b>：前代由上往下（第 i 列只用到已經算好的 y<sub>1</sub>…y<sub>i−1</sub>），回代由下往上（第 i 列只用到 x<sub>i+1</sub>…x<sub>n</sub>）。藍色是會用到的係數，青色是對角線。</figcaption>
+          </figure>
+          <p>y 其實就是「對 b 做和 A 相同的消去」的結果：Ly = b 一列一列減掉 l<sub>ij</sub>y<sub>j</sub>，正是把當初對 A 做的列運算補做在 b 上。所以 LU 只是把高斯消去拆成「只跟 A 有關」與「只跟 b 有關」兩半。</p>
+          <p>運算量：前代第 i 列有 i − 1 次乘法，總共 n(n − 1)/2；回代第 i 列有 n − i 次乘法加 1 次除法，總共 n(n + 1)/2；合起來<b>剛好 n² 次乘除法</b>（程式逐次計數驗證）。這是三角方程組比一般方程組便宜的原因：已經是三角形，不用再消去。</p>
+          <details class="code-fold">
+            <summary>看程式碼：forwardSub() / backSub()（前代／回代）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="前代">
+                <div class="code-head">forwardSub()：解 Ly = b，由上往下</div>
+                <pre class="code">void forwardSub(Frac L[MAXN][MAXN], Frac b[MAXN], Frac y[MAXN]) {   /* 由上往下 */
+  for (int i = 0; i &lt; n; i++) {
+    Frac s = b[i];
+    for (int j = 0; j &lt; i; j++) s = fsub(s, fmul(L[i][j], y[j]));   /* 減掉已知的 y_j */
+    y[i] = s;                                  /* L 的對角線是 1，不用除 */
+  }
+}</pre>
+              </div>
+              <div class="code-block" data-tab="回代">
+                <div class="code-head">backSub()：解 Ux = y，由下往上</div>
+                <pre class="code">void backSub(Frac U[MAXN][MAXN], Frac y[MAXN], Frac x[MAXN]) {      /* 由下往上 */
+  for (int i = n - 1; i &gt;= 0; i--) {
+    Frac s = y[i];
+    for (int j = i + 1; j &lt; n; j++) s = fsub(s, fmul(U[i][j], x[j]));   /* 減掉已知的 x_j */
+    x[i] = fdiv(s, U[i][i]);                   /* 呼叫前要確定 U 的對角線沒有 0 */
+  }
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="existence">
+        <h2>什麼時候存在、是否唯一</h2>
+        <div class="panel prose">
+          <p>不換列的消去法只有一個地方會卡住：<b>某一步的 pivot 是 0</b>，下面的元素除不下去。最簡單的例子是 A = [0 1; 1 1]：A 可逆，但 a<sub>11</sub> = 0，第一步就做不下去。事實上它根本沒有 LU 分解：若 [0 1; 1 1] = [1 0; l 1][u<sub>11</sub> u<sub>12</sub>; 0 u<sub>22</sub>]，比較 (1, 1) 得 u<sub>11</sub> = 0，再比較 (2, 1) 得 l·u<sub>11</sub> = 1，矛盾。</p>
+          <p>什麼時候 pivot 不會是 0？答案藏在 <span class="term">Leading Principal Minor<small>（領先主子式、順序主子式）</small></span>：Δ<sub>k</sub> = A 左上角 k×k 子矩陣 A<sub>k</sub> 的行列式。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lu-decomposition-minors"></div>
+            <figcaption><b>圖 4</b>：A 左上角 1×1、2×2、3×3 的子矩陣與它們的行列式 Δ<sub>1</sub>、Δ<sub>2</sub>、Δ<sub>3</sub>。每個 pivot 都是相鄰兩個 Δ 的比值（Δ<sub>0</sub> 定義為 1）。</figcaption>
+          </figure>
+          <h3>為什麼 pivot = Δ<sub>k</sub>/Δ<sub>k−1</sub></h3>
+          <p>L 是下三角、U 是上三角，(LU) 的左上角 k×k 只會用到 L、U 的左上角 k×k，所以 A<sub>k</sub> = L<sub>k</sub>U<sub>k</sub>。取行列式：Δ<sub>k</sub> = det L<sub>k</sub> · det U<sub>k</sub> = 1 · u<sub>11</sub>u<sub>22</sub>⋯u<sub>kk</sub>。兩個相鄰的 k 相除，就得到</p>
+          <pre class="formula">u_kk = Δ_k / Δ_(k−1)        （Δ_0 = 1）</pre>
+          <p>例子：Δ<sub>1</sub> = 2、Δ<sub>2</sub> = 2·5 − 1·4 = 6、Δ<sub>3</sub> = 24，pivot 依序是 2、6/2 = 3、24/6 = 4，和圖 1 一樣。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>存在定理</b>：設 A 是 n×n。<br>(1) 若 Δ<sub>1</sub>, …, Δ<sub>n−1</sub> 都不是 0，則不換列就能做完，A = LU（L 對角線為 1），pivot u<sub>kk</sub> = Δ<sub>k</sub>/Δ<sub>k−1</sub>。最後一個 pivot u<sub>nn</sub> = Δ<sub>n</sub>/Δ<sub>n−1</sub> 可以是 0（此時 A 奇異）。<br>(2) 若 A <b>可逆</b>，則 A 有 LU 分解 ⇔ Δ<sub>1</sub>, …, Δ<sub>n</sub> 全都不是 0。</p></div>
+          <p>(1) 用歸納法：前 k − 1 個 pivot 都不是 0 時，第 k 個 pivot = Δ<sub>k</sub>/Δ<sub>k−1</sub>，Δ<sub>k</sub> ≠ 0 就保證它不是 0，可以繼續。(2) 的「⇒」：A 可逆時 det A = u<sub>11</sub>⋯u<sub>nn</sub> ≠ 0，所以每個 u<sub>kk</sub> ≠ 0，每個 Δ<sub>k</sub> = u<sub>11</sub>⋯u<sub>kk</sub> 也不是 0。</p>
+          <p>中途卡住的例子：A = [1 2 3; 2 4 5; 1 3 4]，Δ<sub>1</sub> = 1、Δ<sub>2</sub> = 0、Δ<sub>3</sub> = det A = 1。第一步消完，第二個 pivot 位置變成 0、下面卻是 1，A 又可逆，所以 A 沒有 LU 分解，只能換列（下一節的 PA = LU）。動畫的「LU 不存在」就是這個矩陣。</p>
+          <h3>奇異矩陣的特殊情況</h3>
+          <ul>
+            <li><b>奇異也可以有 LU</b>：A = [1 2 3; 2 5 7; 3 7 10]，Δ<sub>1</sub> = 1、Δ<sub>2</sub> = 1，消完 U = [1 2 3; 0 1 1; 0 0 0]，L = [1 0 0; 2 1 0; 3 1 1]。最後一個 pivot 是 0，A 奇異，但 A = LU 照樣成立。所以「有 LU ⇒ A 可逆」是錯的。</li>
+            <li><b>Δ<sub>k</sub> = 0 也可能有 LU</b>：A = [0 1; 0 1]，Δ<sub>1</sub> = 0。但 [1 0; l 1][0 1; 0 1 − l] = [0 1; 0 1] 對<b>任何</b> l 都成立（程式驗證 l = −2～2），LU 存在而且有無限多組。原因是 pivot 是 0 時，下面剛好也是 0，乘數可以隨便填。這種情況只發生在奇異矩陣，所以定理 (2) 要加上「A 可逆」。</li>
+          </ul>
+          <h3>唯一性</h3>
+          <p>若 A 可逆，L 對角線為 1 的 LU 分解是<b>唯一</b>的。證明：設 A = L<sub>1</sub>U<sub>1</sub> = L<sub>2</sub>U<sub>2</sub>。A 可逆 ⇒ det U<sub>1</sub>、det U<sub>2</sub> ≠ 0，U<sub>1</sub>、U<sub>2</sub> 可逆。兩邊左乘 L<sub>2</sub><sup>−1</sup>、右乘 U<sub>1</sub><sup>−1</sup>：</p>
+          <pre class="formula">L2⁻¹ · L1 = U2 · U1⁻¹</pre>
+          <p>左邊是兩個「對角線為 1 的下三角」相乘，還是對角線為 1 的下三角；右邊是兩個上三角相乘，還是上三角。一個矩陣同時是下三角和上三角，只能是對角矩陣；又因為左邊對角線全是 1，它就是 I。所以 L<sub>1</sub> = L<sub>2</sub>、U<sub>1</sub> = U<sub>2</sub>。上面 [0 1; 0 1] 的例子說明 A 奇異時這個證明不成立（U 不可逆），唯一性也真的會失敗。</p>
+        </div>
+      </section>
+
+      <section id="ldu">
+        <h2>LDU 分解與對稱矩陣的 LDLᵀ</h2>
+        <div class="panel prose">
+          <p>A = LU 有點不對稱：L 的對角線是 1，U 的對角線卻是 pivot。把 U 每一列的 pivot 提出來，放進對角矩陣 D，U 剩下的部分 V 對角線也變成 1：</p>
+          <pre class="formula">U = D · V，  D = diag(u_11, …, u_nn)，  V 的第 i 列 = U 的第 i 列 / u_ii
+⇒  A = L D V     （L 單位下三角、D 對角、V 單位上三角）</pre>
+          <p>這叫 <span class="term">LDU Decomposition<small>（LDU 分解）</small></span>，要求每個 pivot 都不是 0，也就是 A 可逆且有 LU。它也是唯一的（L、U 唯一，D 和 V 又是從 U 直接讀出來的）。用前面的例子：D = diag(2, 3, 4)，V = [1 1/2 −1/2; 0 1 −1/3; 0 0 1]（程式驗證）。</p>
+          <h3>對稱矩陣：A = LDLᵀ</h3>
+          <p>如果 A 對稱且有 LDU 分解，取轉置：A = A<sup>T</sup> = V<sup>T</sup>DL<sup>T</sup>。V<sup>T</sup> 是單位下三角、L<sup>T</sup> 是單位上三角，所以這也是一組 LDU 分解。由唯一性，<b>V<sup>T</sup> = L，也就是 V = L<sup>T</sup></b>：</p>
+          <pre class="formula">A 對稱  ⇒  A = L D Lᵀ</pre>
+          <p>好處是只要算 L 和 pivot，U 的上半部可以直接由 L 轉置得到，計算量和儲存量都省一半。例：A = [4 2 2; 2 5 3; 2 3 6]，乘數 l<sub>21</sub> = 1/2、l<sub>31</sub> = 1/2、l<sub>32</sub> = 1/2，pivot 全是 4，所以 L = [1 0 0; 1/2 1 0; 1/2 1/2 1]、D = 4I，V 確實等於 L<sup>T</sup>（動畫的「對稱 LDLᵀ」可以看到）。</p>
+          <h3>pivot 的正負與正定、Cholesky</h3>
+          <p>對稱矩陣 A 是正定 ⇔ 不換列消去時<b>所有 pivot 都 &gt; 0</b>（等價判別法的完整說明見 <a href="../eigenvalues/positive-definite.html#tests">正定的等價判別法</a>）。這時 D 的對角線都是正數，可以開根號：</p>
+          <pre class="formula">A = L D Lᵀ = (L√D)(L√D)ᵀ = Rᵀ R，   R = √D · Lᵀ（對角線為正的上三角）</pre>
+          <p>這就是 <span class="term">Cholesky Decomposition<small>（Cholesky 分解）</small></span>，也有人寫成 A = LL<sup>T</sup>（這裡的 L 是 L√D，對角線不再是 1）。上例 √D = 2I，R = 2L<sup>T</sup> = [2 1 1; 0 2 1; 0 0 2]，R<sup>T</sup>R 乘回來就是 A。手算 Cholesky 通常直接逐項比對 A = RᵀR 的元素，做法與存在條件在 <a href="../eigenvalues/positive-definite.html#cholesky">Cholesky 分解 A = RᵀR</a> 詳細說明，這裡只要記住它就是「對稱正定時的 LU」，運算量約 n³/6 次乘法，是一般 LU 的一半。</p>
+          <p>如果有 pivot 是負的（例如練習題的 D = diag(2, 3, −5)），A 對稱但不定，仍然有 LDL<sup>T</sup>，只是 √D 不是實數，沒有 Cholesky。pivot 正負的個數也就是正、負特徵值的個數。</p>
+          <details class="code-fold">
+            <summary>看程式碼：toLDU()：把 pivot 提出來</summary>
+            <div class="code-block">
+              <div class="code-head">toLDU()：U = D·V，V 是單位上三角</div>
+              <pre class="code">void toLDU(Frac U[MAXN][MAXN], Frac D[MAXN], Frac V[MAXN][MAXN]) {   /* U = D·V，V 是單位上三角 */
+  for (int i = 0; i &lt; n; i++) {
+    D[i] = U[i][i];                            /* D 的對角線就是 pivot */
+    for (int j = 0; j &lt; n; j++)
+      V[i][j] = j &lt; i ? frac(0, 1) : fdiv(U[i][j], D[i]);   /* 第 i 列除以 pivot */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="pa-lu">
+        <h2>PA = LU：換列與 partial pivoting</h2>
+        <div class="panel prose">
+          <p>遇到 0 pivot 時，高斯消去的標準做法是和下面的某一列交換。換列是左乘 <span class="term">Permutation Matrix<small>（排列矩陣）</small></span>，所以有換列時得到的是</p>
+          <pre class="formula">P A = L U       （P：I 的列重新排列，記錄最後的列順序）</pre>
+          <p>想法很直接：如果一開始就知道要換哪些列，先把 A 的列排好（PA），PA 就不用再換列，可以照常做 LU。實際上換列是邊做邊發現的，所以要注意一件事：<b>第 k 步交換 R<sub>k</sub>、R<sub>p</sub> 時，L 裡已經算好的前 k − 1 行乘數也要跟著交換</b>，因為那些乘數屬於「那一列」，列搬家了，紀錄也要跟著搬；L 的對角線 1 和還沒算的部分不動。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>每個方陣都有 PA = LU</b>。A 可逆時，每一步往下一定找得到非零的 pivot（否則消到一半的矩陣第 k 行從第 k 列往下全是 0，前 k 行線性相依，A 就不可逆了）；A 奇異時，遇到往下全是 0 的行就跳過，U 的那個對角元素是 0。</p></div>
+          <p>有了 PA = LU，解 Ax = b 時兩邊左乘 P：PAx = Pb ⇒ LUx = Pb，所以先把 b <b>照 P 重排</b>，再前代、回代。因為 P<sup>−1</sup> = P<sup>T</sup>，也可以寫成 A = P<sup>T</sup>LU。</p>
+          <h3>例子：A = [0 2 1; 1 1 1; 2 1 3]</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>選 pivot 的規則</th><th>換列</th><th>P（列順序）</th><th>L</th><th>U</th></tr></thead>
+              <tbody>
+                <tr><td>0 pivot 才換，換成下面第一個非零（手算）</td><td>1 次：R<sub>1</sub> ↔ R<sub>2</sub></td><td>(2, 1, 3)</td><td>[1 0 0; 0 1 0; 2 −1/2 1]</td><td>[1 1 1; 0 2 1; 0 0 3/2]</td></tr>
+                <tr><td>partial pivoting：挑絕對值最大</td><td>2 次：R<sub>1</sub> ↔ R<sub>3</sub>、R<sub>2</sub> ↔ R<sub>3</sub></td><td>(3, 1, 2)</td><td>[1 0 0; 0 1 0; 1/2 1/4 1]</td><td>[2 1 3; 0 2 1; 0 0 −3/4]</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>「P（列順序）」(2, 1, 3) 的意思是 PA 的第 1、2、3 列依序是 A 的第 2、1、3 列。兩種規則的 P、L、U 都不同，但都滿足 PA = LU（程式驗證），所以<b>PA = LU 不唯一</b>，答案和選 pivot 的規則有關。考試沒指定時，用「0 pivot 才換」的手算規則即可；題目說 partial pivoting 才每一步都挑最大的。兩種做法算出的 det A 都是 −3（見下一節）。</p>
+          <h3>為什麼要 partial pivoting</h3>
+          <p>精確計算時，只要 pivot 不是 0 就能做。但電腦用浮點數，<b>很小的 pivot 會產生很大的乘數</b>，把捨入誤差放大。例：A = [0.0001 1; 1 1]、b = (1, 2)，真正的解約是 x ≈ (1.0001, 0.9999)。只保留 3 位有效數字計算：</p>
+          <ul>
+            <li><b>不換列</b>：l<sub>21</sub> = 1/0.0001 = 10000，u<sub>22</sub> = 1 − 10000 = −9999，捨入成 −10000；y<sub>2</sub> = 2 − 10000 也捨入成 −10000。得 x<sub>2</sub> = 1、x<sub>1</sub> = (1 − 1)/0.0001 = <b>0</b>，x<sub>1</sub> 完全錯了。</li>
+            <li><b>先換列</b>（1 的絕對值比較大）：l<sub>21</sub> = 0.0001，u<sub>22</sub> = 1 − 0.0001 捨入成 1.00、y<sub>2</sub> = 1 − 0.0002 捨入成 1.00。得 x<sub>2</sub> = 1、x<sub>1</sub> = 2 − 1 = <b>1</b>，兩個都正確到 3 位。</li>
+          </ul>
+          <p>（以上兩種情況都用程式模擬 3 位有效數字驗證過。）partial pivoting 讓每個乘數都滿足 |l<sub>ik</sub>| ≤ 1，誤差不會被放大。另外還有 full pivoting（行和列都可以換，挑整個剩餘子矩陣中最大的），更穩定但比較貴，實務上很少用。對角優勢矩陣、對稱正定矩陣不用換列也很穩定。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pluDecompose()：PA = LU（兩種選 pivot 規則）</summary>
+            <div class="code-block">
+              <div class="code-head">pluDecompose()：partial = 1 時挑絕對值最大，0 時 0 pivot 才換</div>
+              <pre class="code">void swapRow(Frac M[MAXN][MAXN], int r1, int r2, int cols) {
+  for (int j = 0; j &lt; cols; j++) { Frac t = M[r1][j]; M[r1][j] = M[r2][j]; M[r2][j] = t; }
+}
+
+int pluDecompose(Frac A[MAXN][MAXN], int partial, int perm[MAXN], Frac L[MAXN][MAXN], Frac U[MAXN][MAXN]) {
+  int swaps = 0;                               /* 回傳換列次數，det P = (−1)^swaps */
+  for (int i = 0; i &lt; n; i++) {
+    perm[i] = i;                               /* P 的第 i 列是 I 的第 perm[i] 列 */
+    for (int j = 0; j &lt; n; j++) { U[i][j] = A[i][j]; L[i][j] = frac(0, 1); }
+  }
+  for (int k = 0; k &lt; n; k++) {
+    int p = k;
+    if (partial) {                             /* partial pivoting：挑絕對值最大的 */
+      for (int i = k + 1; i &lt; n; i++)
+        if (absLess(U[p][k], U[i][k])) p = i;
+    } else {                                   /* 手算：0 pivot 才換，換成下面第一個非零的 */
+      while (p &lt; n &amp;&amp; isZero(U[p][k])) p++;
+      if (p == n) p = k;
+    }
+    if (isZero(U[p][k])) continue;             /* 這一行往下全是 0：不用消，U[k][k] = 0（A 奇異） */
+    if (p != k) {
+      swapRow(U, k, p, n);                     /* U 整列交換 */
+      swapRow(L, k, p, k);                     /* L 只換已經算好的前 k 行乘數 */
+      int t = perm[k]; perm[k] = perm[p]; perm[p] = t;
+      swaps++;
+    }
+    for (int i = k + 1; i &lt; n; i++) {
+      Frac l = fdiv(U[i][k], U[k][k]);         /* 乘數 l_ik */
+      L[i][k] = l;
+      U[i][k] = frac(0, 1);
+      for (int j = k + 1; j &lt; n; j++)
+        U[i][j] = fsub(U[i][j], fmul(l, U[k][j]));
+    }
+  }
+  for (int i = 0; i &lt; n; i++) L[i][i] = frac(1, 1);   /* 最後補上 L 的對角線 1 */
+  return swaps;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="determinant-tridiagonal">
+        <h2>det A 與三對角矩陣</h2>
+        <div class="panel prose">
+          <h3>行列式：pivot 的乘積</h3>
+          <p>三角矩陣的行列式是對角線乘積（見 <a href="../determinants/determinant-properties.html#special-matrices">特殊結構的行列式</a>），det L = 1，所以</p>
+          <pre class="formula">A = LU    ⇒  det A = det U = u_11 · u_22 ⋯ u_nn        （pivot 的乘積）
+PA = LU   ⇒  det A = det U / det P = (−1)^(換列次數) · u_11 ⋯ u_nn</pre>
+          <p>每換一次列，det P 乘上 −1（det P = ±1，所以除以 det P 和乘上 det P 一樣）。前面的例子：A = [2 1 −1; 4 5 −3; −2 5 3] 不用換列，det A = 2·3·4 = 24；PA = LU 的例子手算規則換 1 次，det A = (−1)·(1·2·3/2) = −3，partial pivoting 換 2 次，det A = (+1)·(2·2·(−3/4)) = −3，兩種做法結果一致（程式也用餘因子展開核對過）。電腦算行列式就是這樣做的，只要 n³/3 次乘法，比餘因子展開的 n! 快非常多。</p>
+          <h3>三對角矩陣：L、U 都只有兩條對角線</h3>
+          <p><span class="term">Tridiagonal Matrix<small>（三對角矩陣）</small></span>只有主對角線和緊鄰的上、下兩條對角線不是 0，常出現在微分方程的差分近似。設第 i 列的下對角元素是 a<sub>i</sub>、主對角 d<sub>i</sub>、上對角 c<sub>i</sub>。消去第 i − 1 行時，下面只有第 i 列需要消，而且 pivot 列除了 pivot 只有 c<sub>i−1</sub> 一個非零元素，所以</p>
+          <pre class="formula">u_1 = d_1
+l_i = a_i / u_(i−1)，  u_i = d_i − l_i · c_(i−1)        （i = 2, …, n）</pre>
+          <p>L 只有一條次對角線（乘數 l<sub>i</sub>），U 只有主對角線（pivot u<sub>i</sub>）和不變的上對角線 c<sub>i</sub>，<b>不會產生新的非零元素</b>。每一列只要 1 次除法、1 次乘法、1 次減法，整個分解約 3n 次運算，是 O(n) 而不是 O(n³)，這個特化版也叫 Thomas 演算法。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lu-decomposition-tridiagonal"></div>
+            <figcaption><b>圖 5</b>：主對角 2、上下對角 −1 的 4×4 三對角矩陣。L 只有次對角線上的乘數（紫色），U 的上對角線還是 −1，pivot（橘色）是 2、3/2、4/3、5/4。</figcaption>
+          </figure>
+          <p>這個矩陣的 pivot 有規律：u<sub>1</sub> = 2，u<sub>k</sub> = 2 − (−1)(−1)/u<sub>k−1</sub> = 2 − 1/u<sub>k−1</sub>。用歸納法，若 u<sub>k−1</sub> = k/(k − 1)，則 u<sub>k</sub> = 2 − (k − 1)/k = (k + 1)/k。所以 pivot 全為正，矩陣對稱，A = LDL<sup>T</sup> 而且正定；det A 是 pivot 的乘積 (2/1)(3/2)⋯((n+1)/n) = <b>n + 1</b>（前後項消掉）。程式用 n = 197 驗算：最後一個 pivot 是 198/197，行列式 198。</p>
+          <details class="code-fold">
+            <summary>看程式碼：detFromLU() / triLU()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="detFromLU()">
+                <div class="code-head">detFromLU()：(−1)^換列次數 × pivot 乘積</div>
+                <pre class="code">Frac detFromLU(Frac U[MAXN][MAXN], int swaps) {
+  Frac d = frac(swaps % 2 ? -1 : 1, 1);
+  for (int i = 0; i &lt; n; i++) d = fmul(d, U[i][i]);
+  return d;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="triLU()">
+                <div class="code-head">triLU()：三對角矩陣的 LU，O(n)</div>
+                <pre class="code">#define MAXT 200
+int triLU(int size, Frac a[MAXT], Frac d[MAXT], Frac c[MAXT], Frac l[MAXT], Frac u[MAXT]) {
+  /* a[i]：第 i 列主對角左邊那格；d[i]：主對角；c[i]：主對角右邊那格 */
+  u[0] = d[0];
+  for (int i = 1; i &lt; size; i++) {
+    if (isZero(u[i - 1])) return 0;            /* pivot 是 0：不換列做不下去 */
+    l[i] = fdiv(a[i], u[i - 1]);               /* 每一列只有一個乘數要算 */
+    u[i] = fsub(d[i], fmul(l[i], c[i - 1]));   /* 上對角 c 不會變，只更新主對角 */
+  }
+  return 1;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="cost">
+        <h2>運算量：分解 n³/3、每個 b 只要 n²</h2>
+        <div class="panel prose">
+          <p>以 n×n 矩陣、算乘除法次數為例（加減法的次數差不多，若全部都算，叫 flops，大約是乘除法的 2 倍）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>工作</th><th>乘除法次數</th><th>flops（加減乘除）</th><th>n = 1000 時的乘除法</th></tr></thead>
+              <tbody>
+                <tr><td>LU 分解（一次）</td><td>(n³ − n)/3 ≈ n³/3</td><td>≈ 2n³/3</td><td>333,333,000</td></tr>
+                <tr><td>每個 b：前代＋回代</td><td>n²</td><td>2n² − n</td><td>1,000,000，約是分解的 0.3%</td></tr>
+                <tr><td>求 A<sup>−1</sup>（Gauss–Jordan）</td><td>n³</td><td>≈ 2n³</td><td>1,000,000,000，是 LU 分解的 3 倍</td></tr>
+                <tr><td>每個 b：算 A<sup>−1</sup>b</td><td>n²</td><td>2n² − n</td><td>1,000,000，和前代＋回代一樣</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>分解的 (n³ − n)/3 是這樣來的：第 k 步（k = 1…n − 1）下面有 n − k 列要消，每一列要 1 次除法求乘數、n − k 次乘法更新這一列，所以總共 Σ<sub>m=1</sub><sup>n−1</sup> m(m + 1) = (n − 1)n(n + 1)/3。n = 1000 時是 333,333,000，和 n³/3 只差 0.0001%，所以通常只寫最高次項：<b>分解 Θ(n³)，每個 b Θ(n²)</b>。若算 flops，分解約 2n³/3（n = 1000 時程式計數為 666,166,500），這也是很多考題寫的數字。</p>
+          <h3>要解 k 個 b 時</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法（n = 100、k = 100 個 b）</th><th>乘除法次數</th><th>和 LU 比</th></tr></thead>
+              <tbody>
+                <tr><td>LU 分解一次，每個 b 前代＋回代：n³/3 + kn²</td><td>1,333,300</td><td>基準</td></tr>
+                <tr><td>先求 A<sup>−1</sup>，每個 b 算 A<sup>−1</sup>b：n³ + kn²</td><td>2,000,000</td><td>多 50%</td></tr>
+                <tr><td>每個 b 都重新高斯消去：k(n³/3 + n² − n/3)</td><td>34,330,000</td><td>約 26 倍</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結論：<b>不要每個 b 都重新消去，也不要為了解方程組去求 A<sup>−1</sup></b>。b 越多，LU 和求反矩陣的差距越接近「n³/3 vs n³」被 kn² 稀釋，但 LU 永遠不會比較慢；而且浮點計算時，LU 的誤差通常也比先求 A<sup>−1</sup> 再相乘小。反矩陣本身的求法與成本見 <a href="matrix-inverse.html#cost">用反矩陣解方程組划算嗎</a>。</p>
+          <h3>比 n³ 更快：分塊 LU</h3>
+          <p>把 A 切成四塊 [A<sub>11</sub> A<sub>12</sub>; A<sub>21</sub> A<sub>22</sub>]（各 n/2 × n/2），LU 可以寫成</p>
+          <pre class="formula">[A11 A12]   [L11  0 ] [U11 U12]
+[A21 A22] = [L21 L22] [ 0  U22]
+
+A11 = L11·U11（遞迴）    U12 = L11⁻¹·A12    L21 = A21·U11⁻¹
+S = A22 − L21·U12（Schur complement）    S = L22·U22（遞迴）</pre>
+          <p>除了兩次遞迴，其他都是三角解和矩陣乘法。如果矩陣乘法用 Strassen 演算法（Θ(n<sup>log<sub>2</sub>7</sup>) ≈ Θ(n<sup>2.81</sup>)，見 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>），三角解也遞迴拆成乘法，遞迴式就是 T(n) = 2T(n/2) + Θ(n<sup>2.81</sup>) = Θ(n<sup>2.81</sup>)。也就是說，<b>LU 分解和矩陣乘法的複雜度是同一級</b>，乘法能做多快，LU 就能做多快。不過這只是理論上的結果，實務上 n 不夠大時，常數項讓一般的 n³ 版本更快。</p>
+          <p>另一個方向是利用稀疏結構：三對角矩陣只要 O(n)（上一節）；每列只有少數非零元素的大型矩陣，常改用 Jacobi、Gauss–Seidel 這類迭代法，每次迭代的成本和非零元素個數成正比（屬於 Numerical Linear Algebra 數值線性代數（籌備中））。</p>
+          <details class="code-fold">
+            <summary>看程式碼：countLU() / countSolve()：乘除法次數</summary>
+            <div class="code-block">
+              <div class="code-head">countLU() / countSolve() / countFlopsLU()：逐次計數</div>
+              <pre class="code">long long countLU(long long size) {            /* 分解一次 */
+  long long cnt = 0;
+  for (long long k = 0; k &lt; size - 1; k++)
+    cnt += (size - k - 1) * (1 + (size - k - 1));   /* 下面每列：1 次除法求乘數 + (n−k−1) 次乘法 */
+  return cnt;
+}
+long long countSolve(long long size) {         /* 每個 b：前代 + 回代 */
+  long long cnt = 0;
+  for (long long i = 0; i &lt; size; i++) cnt += i;          /* 前代：第 i 列用到 i 個已知 y */
+  for (long long i = 0; i &lt; size; i++) cnt += (size - 1 - i) + 1;   /* 回代：乘法 + 1 次除法 */
+  return cnt;
+}
+long long countFlopsLU(long long size) {       /* 加減乘除全部算（flops） */
+  long long cnt = 0;
+  for (long long k = 0; k &lt; size - 1; k++)
+    cnt += (size - k - 1) * (1 + 2 * (size - k - 1));
+  return cnt;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>手算 3×3 的 LU</td><td>很常考</td><td>逐行消去，乘數 l<sub>ik</sub> = 目前元素 / pivot，<b>連同正負號</b>填進 L 的 (i, k)；U 是消完的結果；最後挑一列驗算 LU = A</td><td><a class="q-link" href="#q-ncu-113-math-1">例題</a> <a class="q-link" href="#q-la-lu-decomposition-04">例題</a> <a class="q-link" href="#q-la-lu-decomposition-10">例題</a></td></tr>
+                <tr><td>LU 存不存在、唯一性；遇到 0 pivot 改做 PA = LU</td><td>常考</td><td>算 leading principal minors：A 可逆時 LU 存在 ⇔ 每個 Δ<sub>k</sub> ≠ 0；有 0 pivot 就換列，換列時 P 跟著換、L 裡已算好的乘數也跟著換；唯一性用 L<sub>2</sub><sup>−1</sup>L<sub>1</sub> = U<sub>2</sub>U<sub>1</sub><sup>−1</sup> = I</td><td><a class="q-link" href="#q-nycu-113-math-7">例題</a> <a class="q-link" href="#q-la-lu-decomposition-05">例題</a> <a class="q-link" href="#q-la-lu-decomposition-08">例題</a> <a class="q-link" href="#q-la-lu-decomposition-07">例題</a></td></tr>
+                <tr><td>用 L、U 解 Ax = b</td><td>常考</td><td>先 Ly = b（或 Pb）由上往下，再 Ux = y 由下往上；三角解各約 n²/2 次乘法</td><td><a class="q-link" href="#q-ncu-110-math-36">例題</a> <a class="q-link" href="#q-la-lu-decomposition-02">例題</a></td></tr>
+                <tr><td>運算量比較</td><td>常考</td><td>分解 ≈ n³/3 次乘法（≈ 2n³/3 flops）、每個 b n²、求 A<sup>−1</sup> n³；分塊 LU 配 Strassen 是 Θ(n<sup>log<sub>2</sub>7</sup>)</td><td><a class="q-link" href="#q-ncku-115-math-6">例題</a> <a class="q-link" href="#q-ncu-110-math-36">例題</a> <a class="q-link" href="#q-la-lu-decomposition-09">例題</a></td></tr>
+                <tr><td>對稱矩陣：LDL<sup>T</sup> 與 Cholesky</td><td>常考</td><td>做 LU，D = pivot，V = L<sup>T</sup>；pivot 全正 ⇔ 正定 ⇒ R = √D·L<sup>T</sup>；或直接逐項比對 A = LL<sup>T</sup></td><td><a class="q-link" href="#q-nycu-113-math-11">例題</a> <a class="q-link" href="#q-ncu-111-math-12">例題</a> <a class="q-link" href="#q-la-lu-decomposition-06">例題</a></td></tr>
+                <tr><td>三對角矩陣的 pivot 與 det</td><td>偶爾</td><td>u<sub>i</sub> = d<sub>i</sub> − a<sub>i</sub>c<sub>i−1</sub>/u<sub>i−1</sub>，找規律再用歸納法；det = pivot 乘積</td><td><a class="q-link" href="#q-ncu-111-math-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 做 R<sub>3</sub> ← R<sub>3</sub> + 3R<sub>2</sub>，L 的 (3, 2) 填 3</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> L 放的是「減掉的倍數」：R<sub>3</sub> ← R<sub>3</sub> − (−3)R<sub>2</sub>，所以填 −3；乘數 = 目前元素 / pivot，符號一起帶進去</span> <a class="q-link" href="#q-ncu-113-math-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> L = E<sub>32</sub>E<sub>31</sub>E<sub>21</sub>，乘數變號就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> E<sub>32</sub>E<sub>31</sub>E<sub>21</sub> 是 L<sup>−1</sup>，會有交叉項；L = E<sub>21</sub><sup>−1</sup>E<sub>31</sub><sup>−1</sup>E<sub>32</sub><sup>−1</sup>，才是乘數直接各就各位</span> <a class="q-link" href="#q-la-lu-decomposition-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 換列時只換 U 的兩列</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> P 也要換，L 裡已經算好的前 k − 1 行乘數也要跟著換（對角線 1 不動）；解方程組時要用 Pb</span> <a class="q-link" href="#q-nycu-113-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A 可逆就一定有 LU 分解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 可逆只保證有 PA = LU；不換列的 LU 需要每個 leading principal minor 都不是 0，例如 [0 1; 1 1] 可逆卻沒有 LU</span> <a class="q-link" href="#q-la-lu-decomposition-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 LU 分解 ⇒ A 可逆，而且 LU 一定唯一</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最後一個 pivot 可以是 0（A 奇異仍有 LU）；唯一性要 A 可逆，[0 1; 0 1] 就有無限多組 LU</span> <a class="q-link" href="#q-la-lu-decomposition-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LU 分解的成本和 n² 成正比</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 分解約 n³/3 次乘法（2n³/3 flops），n² 的是之後每個 b 的前代＋回代</span> <a class="q-link" href="#q-ncu-110-math-36">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 要解很多個 b，先求 A<sup>−1</sup> 最划算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 求 A<sup>−1</sup> 要 n³，是 LU 分解的 3 倍；之後每個 b 兩者都是 n²，所以 LU 永遠不會比較慢</span> <a class="q-link" href="#q-la-lu-decomposition-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LU 分解不可能比 Θ(n³) 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 分塊 LU 把工作化成矩陣乘法，配 Strassen 就是 Θ(n<sup>log<sub>2</sub>7</sup>)；LU 和矩陣乘法同一級</span> <a class="q-link" href="#q-ncku-115-math-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱矩陣都有 Cholesky 分解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對稱只保證 LDL<sup>T</sup>（不換列做得下去時）；Cholesky 要所有 pivot &gt; 0（正定）。pivot 有負的就不行；有 0 的是半正定，L 的對角線會出現 0</span> <a class="q-link" href="#q-la-lu-decomposition-06">例題</a> <a class="q-link" href="#q-nycu-113-math-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三對角矩陣做 LU 會把 L、U 填滿，還是 O(n³)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不換列時 L、U 都只有兩條對角線，pivot 遞迴 u<sub>i</sub> = d<sub>i</sub> − a<sub>i</sub>c<sub>i−1</sub>/u<sub>i−1</sub>，O(n) 就做完</span> <a class="q-link" href="#q-ncu-111-math-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="lu-decomposition"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz-core.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz/linear-algebra/lu-decomposition.js?v=af1ce1ee"></script>
+</body>
+</html>

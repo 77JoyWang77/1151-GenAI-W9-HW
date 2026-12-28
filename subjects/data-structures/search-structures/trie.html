@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trie 字典樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Trie 的結構、insert／search／delete、節點數、壓縮 trie、數位搜尋樹與 Patricia，附逐步動畫。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=af1ce1ee">
+  <script src="../../../assets/js/theme.js?v=af1ce1ee"></script>
+</head>
+<body data-subject="data-structures" data-chapter="search-structures" data-chno="10" data-topic="data-structures/search-structures/trie" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch10 Search Structures 搜尋結構 › Trie 字典樹</nav>
+      <div class="topic-head">
+        <h1>Trie 字典樹<small>一個字元一層、共同前綴只存一次：搜尋 O(L)、前綴查詢與自動完成，以及二進位 key 的數位搜尋結構</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch10 Search Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">prefix</span>
+          <span class="chip">compressed trie</span>
+          <span class="chip">digital search tree</span>
+          <span class="chip">Patricia</span>
+          <span class="chip">autocomplete</span>
+        </div>
+      </div>
+
+      <section id="why-trie">
+        <h2>為什麼需要 Trie</h2>
+        <div class="panel prose">
+          <p>假設要做一個字典：存很多英文單字，支援「這個字在不在」「刪掉一個字」，還要支援輸入法、搜尋框最常見的<b>自動完成</b>：使用者打了 <code>car</code>，馬上列出 car、card、care……。先想想已經學過的結構會怎樣：</p>
+          <ul>
+            <li><b>BST／平衡樹</b>（見 <a href="../tree/binary-search-tree.html#what-is-bst">Binary Search Tree 二元搜尋樹</a>）：n 個字的平衡樹要比較 O(log n) 次，但每次比較是<b>整個字串</b>比較，最多要看 L 個字元，所以一次搜尋是 O(L log n)。前綴查詢做得到（找到第一個 ≥ 前綴的字，再往後中序走），但每一步都在重複比較同樣的前綴。</li>
+            <li><span class="term">Hash Table<small>（雜湊表）</small></span>（見 <a href="../hashing/hash-functions.html#string-hashing">字串雜湊</a>）：算雜湊值要看完整個字串，平均 O(L)，很快。但雜湊把相近的字打散到不同的格子，<b>完全不知道誰和誰有共同前綴</b>，也沒有順序：要列出所有以 car 開頭的字，只能把整張表掃一遍。</li>
+          </ul>
+          <p><span class="term">Trie<small>（字典樹、前綴樹）</small></span>換一個角度：不把字串當成一個整體來比，而是<b>一個字元一個字元往下走</b>。根節點代表空字串，從根往下每走一條邊就多讀一個字元，所以「從根走到某個節點」這條路本身就是一個字串（這個節點代表的前綴）。所有以 <code>car</code> 開頭的字，都住在 <code>c → a → r</code> 這個節點底下的子樹裡。名字來自 re<b>trie</b>val（取回），唸法有人唸 tree、有人唸 try。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>需求（n 個字、查詢字長 L）</th><th>平衡 BST</th><th>Hash table</th><th>Trie</th></tr></thead>
+              <tbody>
+                <tr><td>search／insert／delete</td><td>O(L log n)</td><td>平均 O(L)，最差 O(nL)</td><td>O(L)，和 n 無關</td></tr>
+                <tr><td>列出所有以 p 開頭的字</td><td>O(|p| log n + 輸出量)</td><td>只能全部掃一遍</td><td>O(|p| + 子樹大小)</td></tr>
+                <tr><td>依字典序輸出全部</td><td>中序走訪</td><td>要另外排序</td><td>前序走訪</td></tr>
+                <tr><td>空間</td><td>n 個節點，每個存整個字串</td><td>表格 + 字串</td><td>最多 1 + 總字長 個節點，但每個節點要放子節點指標</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Trie 的代價是空間：每個節點都要能找到它的每一個小孩，字母表大的時候會很浪費（下一節細講）。所以它適合「前綴查詢很多、字串有大量共同前綴」的情況，例如字典、自動完成、路由表。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <b>一句話</b>：trie 把字串拆成一個個字元，存成一棵樹；共同前綴只存一次，查一個長度 L 的字只要往下走 L 步，和裡面存了多少字無關。</p></div>
+        </div>
+      </section>
+
+      <section id="structure">
+        <h2>節點結構與結束標記</h2>
+        <div class="panel prose">
+          <p>一個 trie 節點要存兩樣東西：</p>
+          <ol>
+            <li><b>子節點</b>：每一個可能的下一個字元，各有一個指標。小寫英文的字母表 Σ = {a, …, z}，|Σ| = 26。</li>
+            <li><b>結束標記</b>（<span class="term">end-of-word<small>（字尾標記）</small></span>，程式裡叫 <code>isEnd</code>）：有沒有一個字正好在這個節點結束。</li>
+          </ol>
+          <p>結束標記是初學最容易忽略的地方。存了 card 之後，c → a → r 這條路一定存在，但 car 不一定是一個字：<b>路存在只代表它是某個字的前綴</b>，要這個節點的 isEnd = 1 才代表 car 本身也被存過。同理，字可以在中間的節點結束（car 結束在 r，r 底下還有 d、e），所以「葉子 = 字尾」只對了一半：每個葉子一定是字尾，但字尾不一定是葉子。</p>
+          <p>注意<b>字元是放在邊上（或子節點上），不是放在根</b>：根代表空字串，深度 d 的節點代表長度 d 的前綴。本頁的圖把字元寫在子節點裡，意思是「從父節點走到這裡讀到的字元」；用陣列實作時，節點根本不用存自己的字元，因為它在父節點陣列裡的位置 <code>child[c - 'a']</code> 就代表了這個字元。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-basic"></div>
+            <figcaption><b>圖 1</b>：存 cat、car、card、care、dog、do 的 trie。黑底節點的 isEnd = 1：do 結束在中間的 o（它還有小孩 g），car 結束在 r。6 個字總長 19 個字元，但共同前綴只存一次，只有 10 個節點。</figcaption>
+          </figure>
+          <h3>子節點怎麼存：三種做法</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>每個節點的空間</th><th>往下走一步</th><th>適合</th></tr></thead>
+              <tbody>
+                <tr><td><b>陣列</b> <code>child[|Σ|]</code></td><td>|Σ| 個指標（大多是 NULL）</td><td>O(1)：直接用字元當索引</td><td>字母表小（小寫英文、DNA 的 4 個鹼基、二進位）；考試預設</td></tr>
+                <tr><td><b>鏈結串列</b>（first-child／next-sibling）</td><td>只有實際存在的小孩，各一個節點</td><td>O(|Σ|)：要沿兄弟串列找</td><td>字母表大但每個節點小孩很少</td></tr>
+                <tr><td><b>雜湊表</b>（或平衡樹）</td><td>和小孩數成正比</td><td>平均 O(1)（平衡樹 O(log |Σ|)）</td><td>Unicode 這種很大的字母表</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>陣列版最快，但最浪費：圖 1 的 10 個節點、每個 26 格，共 260 個指標，真正用到的只有 9 個（每個非 root 節點恰好被一個指標指到）。鏈結版把空格省掉，代價是找小孩要一個一個看兄弟。這就是空間和時間的取捨，選哪一種看字母表大小與資料量。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-child-repr"></div>
+            <figcaption><b>圖 2</b>：(a) 陣列做法：root 的 26 格裡只有 c、d 兩格有指標，其他都是 NULL。(b) 鏈結做法：每個節點只連到第一個小孩，兄弟之間用 next 串起來，依字元排序。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構（陣列子節點／鏈結子節點）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="陣列子節點"><div class="code-head">TrieNode：child[26] ＋ isEnd</div><pre class="code">#define SIGMA 26                     /* 字母表大小 |Σ|：只收小寫英文 */
+
+typedef struct TrieNode {
+    struct TrieNode *child[SIGMA];   /* child[c - 'a']，NULL 代表沒有這個字元 */
+    int isEnd;                       /* 1 = 有一個字在這個節點結束 */
+} TrieNode;
+
+TrieNode *newNode(void) {
+    TrieNode *p = calloc(1, sizeof(TrieNode));   /* 26 個指標全部是 NULL */
+    if (p == NULL) exit(1);
+    return p;
+}</pre></div>
+              <div class="code-block" data-tab="鏈結子節點"><div class="code-head">LNode：first-child／next-sibling，insertL()、searchL()</div><pre class="code">typedef struct LNode {
+    char ch;                 /* 這個節點代表的字元 */
+    int isEnd;
+    struct LNode *child;     /* 第一個子節點 */
+    struct LNode *next;      /* 下一個兄弟（依字元由小到大） */
+} LNode;
+
+void insertL(LNode *root, const char *w) {
+    LNode *p = root;
+    for (int i = 0; w[i] != '\0'; i++) {
+        LNode **pp = &amp;p-&gt;child;
+        while (*pp != NULL &amp;&amp; (*pp)-&gt;ch &lt; w[i]) pp = &amp;(*pp)-&gt;next;   /* 在兄弟串列裡找 */
+        if (*pp == NULL || (*pp)-&gt;ch != w[i]) {
+            LNode *q = newL(w[i]);
+            q-&gt;next = *pp;               /* 依字元順序插進兄弟串列 */
+            *pp = q;
+        }
+        p = *pp;
+    }
+    p-&gt;isEnd = 1;
+}
+
+int searchL(const LNode *root, const char *w) {
+    const LNode *p = root;
+    for (int i = 0; w[i] != '\0'; i++) {
+        p = p-&gt;child;
+        while (p != NULL &amp;&amp; p-&gt;ch != w[i]) p = p-&gt;next;   /* 最多看 |Σ| 個兄弟 */
+        if (p == NULL) return 0;
+    }
+    return p-&gt;isEnd;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="insert-search">
+        <h2>insert、search 與 startsWith</h2>
+        <div class="panel prose">
+          <p>三個操作都是同一個動作：<b>從 root 出發，照著字串的字元一格一格往下走</b>。差別只在「路斷了怎麼辦」和「走完之後看什麼」。</p>
+          <h3>insert(w)</h3>
+          <ol>
+            <li>p 指向 root。</li>
+            <li>對 w 的每個字元 c：如果 <code>p-&gt;child[c]</code> 已經存在，就直接走下去（這段前綴和已經存在的字<b>共用</b>）；如果是 NULL，就開一個新節點接上去再走下去。</li>
+            <li>字元處理完，在最後到達的節點設 <code>isEnd = 1</code>。</li>
+          </ol>
+          <p>以圖 1 為例，假設 trie 裡已經有 cat、car，現在插入 card：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>字元</th><th>p 目前在</th><th>child[字元]</th><th>動作</th></tr></thead>
+              <tbody>
+                <tr><td>c</td><td>root</td><td>存在</td><td>走下去（共用 c）</td></tr>
+                <tr><td>a</td><td>c</td><td>存在</td><td>走下去（共用 ca）</td></tr>
+                <tr><td>r</td><td>ca</td><td>存在</td><td>走下去（共用 car，它本身也是字）</td></tr>
+                <tr><td>d</td><td>car</td><td>NULL</td><td>開新節點 d，走下去</td></tr>
+                <tr><td>結束</td><td>card</td><td></td><td>isEnd = 1，這次只新開 1 個節點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>插入一個字新開的節點數 = 字長 − 它和 trie 裡已有字的<b>最長共同前綴</b>長度。插入已經存在的字不會新開節點，只是把 isEnd 再設成 1 一次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insert()</summary>
+            <div class="code-block">
+              <div class="code-head">insert()：沒有路就開新節點，有路就沿用</div>
+              <pre class="code">void insert(TrieNode *root, const char *w) {
+    TrieNode *p = root;
+    for (int i = 0; w[i] != '\0'; i++) {
+        int c = w[i] - 'a';
+        if (p-&gt;child[c] == NULL)
+            p-&gt;child[c] = newNode();     /* 沒有這條路：開一個新節點 */
+        p = p-&gt;child[c];                 /* 有就沿用：共用前綴 */
+    }
+    p-&gt;isEnd = 1;                        /* 標記：有一個字在這裡結束 */
+}</pre>
+            </div>
+          </details>
+          <h3>search(w) 與 startsWith(p)</h3>
+          <p>兩者都先用 <code>walk()</code> 沿著字串往下走，中途碰到 NULL 就是路斷了，代表 trie 裡沒有任何字以這段字串開頭。路走完之後：</p>
+          <ul>
+            <li><b>search</b> 還要檢查最後的節點 isEnd = 1，才算這個字存在。在圖 1 裡 search("ca") 會走到 a 節點，路是通的，但 a 不是黑底，所以回傳 0。</li>
+            <li><b>startsWith</b>（前綴查詢）只要路走得完就回傳 1，不看 isEnd。startsWith("ca") 回傳 1，因為 cat、car 都以 ca 開頭。</li>
+          </ul>
+          <p>每走一步只看一個字元、做一次陣列索引，所以搜尋長度 L 的字串最多 L 步，<b>和 trie 裡存了多少個字無關</b>。存 10 個字和存 100 萬個字，查 card 都是 4 步；BST 則會隨 n 變深。</p>
+          <details class="code-fold">
+            <summary>看程式碼：walk() / search() / startsWith()</summary>
+            <div class="code-block">
+              <div class="code-head">walk()、search()、startsWith()</div>
+              <pre class="code">/* 沿著 s 一個字元一個字元往下走，回傳最後到達的節點；路斷了回傳 NULL */
+TrieNode *walk(TrieNode *root, const char *s) {
+    TrieNode *p = root;
+    for (int i = 0; s[i] != '\0'; i++) {
+        p = p-&gt;child[s[i] - 'a'];
+        if (p == NULL) return NULL;      /* 沒有這個字元的子節點 */
+    }
+    return p;
+}
+
+int search(TrieNode *root, const char *w) {
+    TrieNode *p = walk(root, w);
+    return p != NULL &amp;&amp; p-&gt;isEnd;        /* 路要走得完，而且要有結束標記 */
+}
+
+int startsWith(TrieNode *root, const char *pre) {
+    return walk(root, pre) != NULL;      /* 只要路走得完就好，不看結束標記 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入字（小寫英文、每個 1～7 個字母、最多 8 個字）。按「檢視」可以把同一組步驟改成壓縮後的畫法（見下方 Compressed Trie 一節），看共用前綴被合併後的樣子。</p>
+        </div>
+        <div class="viz" data-viz="trie-ops"></div>
+      </section>
+
+      <section id="delete-prefix">
+        <h2>delete 與前綴列舉</h2>
+        <div class="panel prose">
+          <h3>delete(w)：先拿掉結束標記，再往回清</h3>
+          <p>刪除不能把整條路徑都拆掉，因為路上的節點可能還被別的字用著。正確的做法分兩步：</p>
+          <ol>
+            <li>沿著 w 往下走到字尾，把 isEnd 改成 0。如果路中途斷了，或者走到底發現 isEnd 本來就是 0，代表 w 不在 trie 裡，什麼都不做。</li>
+            <li><b>從字尾往回（往 root 的方向）</b>檢查每個節點：如果它「不是任何字的字尾，也沒有任何小孩」，代表已經沒有字需要它，就把它刪掉，並把父節點對應的指標設成 NULL；碰到第一個「是字尾」或「還有別的小孩」的節點就停下來，它上面的節點一定都還有用。</li>
+          </ol>
+          <p>用遞迴寫最自然：<code>removeRec</code> 往下遞迴到字尾，回來的時候回傳「我被刪掉了沒有」，父節點收到 1 就把指標清成 NULL，再檢查自己。root 永遠不刪（條件 <code>depth &gt; 0</code>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-delete"></div>
+            <figcaption><b>圖 3</b>：從圖 1 的 trie 刪除。(a) 刪 card：d 沒有小孩又不是字尾，刪掉；往回到 r，它是 car 的字尾，停止。(b) 刪 do：只把 o 的結束標記拿掉，o 還有小孩 g（dog 要用），一個節點都不刪。</figcaption>
+          </figure>
+          <p>用圖 1 連續操作看節點數的變化：刪 card 後 10 → 9 個節點；接著刪 do，節點數仍是 9（只少了一個結束標記）；再刪 dog，g、o、d 三個節點都變成「不是字尾也沒有小孩」，一路往回清掉，剩 6 個節點，startsWith("d") 也變成 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：removeRec()</summary>
+            <div class="code-block">
+              <div class="code-head">hasChild()、removeRec()：往回清掉沒用的節點</div>
+              <pre class="code">int hasChild(const TrieNode *p) {
+    for (int c = 0; c &lt; SIGMA; c++)
+        if (p-&gt;child[c] != NULL) return 1;
+    return 0;
+}
+
+/* 刪除 w；回傳 1 代表 p 已經沒有用、被釋放了，父節點要把指標清成 NULL */
+int removeRec(TrieNode *p, const char *w, int depth) {
+    if (w[depth] == '\0') {
+        p-&gt;isEnd = 0;                    /* 走到字尾：先拿掉結束標記 */
+    } else {
+        int c = w[depth] - 'a';
+        if (p-&gt;child[c] == NULL) return 0;          /* 路斷了：這個字不在 trie 裡 */
+        if (removeRec(p-&gt;child[c], w, depth + 1))
+            p-&gt;child[c] = NULL;                     /* 子節點被清掉了 */
+    }
+    if (depth &gt; 0 &amp;&amp; !p-&gt;isEnd &amp;&amp; !hasChild(p)) {   /* 不是別的字的字尾、也沒有小孩 */
+        free(p);
+        return 1;                                   /* 往回清：告訴父節點 */
+    }
+    return 0;
+}</pre>
+            </div>
+          </details>
+          <h3>前綴列舉（自動完成）與排序</h3>
+          <p>要列出所有以 p 開頭的字：先 walk 到 p 的節點，然後對它的子樹做<b>前序走訪</b>（先處理自己，再依 a → z 處理每個小孩），沿路記下目前的字串，碰到 isEnd = 1 就輸出。因為「先輸出自己、再輸出小孩」而小孩又照字元順序，輸出的順序就是<b>字典序</b>：car 會排在 card、care 前面（短的前綴先出現），card 排在 care 前面（第 4 個字元 d &lt; e）。前序走訪的規則見 <a href="../tree/binary-tree-traversal.html#what-is-traversal">Binary Tree Traversal 二元樹走訪與重建</a>。</p>
+          <p>從 root 做一次前序走訪，就把所有字排好了。這其實就是 <a href="../sorting/radix-sort.html#msd-radix">MSD Radix Sort</a> 的樹狀版本：第一層依第 1 個字元分組，每組再依第 2 個字元分組……，字串總長 S 時，建 trie 加走訪是 O(S·|Σ|)（陣列版每個節點要掃 26 格），字母表固定時就是線性時間。</p>
+          <p>前綴列舉的時間是 O(|p| + 子樹的節點數)：只會走進以 p 開頭的那一小塊，不會碰到其他的字。這正是自動完成、搜尋建議要的性質。</p>
+          <details class="code-fold">
+            <summary>看程式碼：collect() / listPrefix()</summary>
+            <div class="code-block">
+              <div class="code-head">collect()：前序走訪印出子樹裡的字；listPrefix()：自動完成</div>
+              <pre class="code">/* 前序走訪：先看自己是不是字尾，再依 a → z 拜訪子節點，印出的字就是字典序 */
+void collect(TrieNode *p, char buf[], int depth) {
+    if (p-&gt;isEnd) {
+        buf[depth] = '\0';
+        printf(" %s", buf);
+    }
+    for (int c = 0; c &lt; SIGMA; c++)
+        if (p-&gt;child[c] != NULL) {
+            buf[depth] = (char)('a' + c);
+            collect(p-&gt;child[c], buf, depth + 1);
+        }
+}
+
+/* 自動完成：列出所有以 pre 開頭的字 */
+void listPrefix(TrieNode *root, const char *pre) {
+    char buf[64];
+    TrieNode *p = walk(root, pre);
+    if (p == NULL) return;               /* 沒有任何字以 pre 開頭 */
+    strcpy(buf, pre);
+    collect(p, buf, (int)strlen(pre));
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>時間、空間與節點數計算</h2>
+        <div class="panel prose">
+          <p>設 trie 裡有 N 個字，最長的字長 L，所有字的總長 S（S ≤ N·L），字母表大小 |Σ|。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>陣列子節點</th><th>鏈結子節點</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>search／startsWith（長度 L）</td><td>O(L)</td><td>O(L·|Σ|)</td><td>每層一步；鏈結版每層最多看 |Σ| 個兄弟</td></tr>
+                <tr><td>insert（長度 L）</td><td>O(L·|Σ|)</td><td>O(L·|Σ|)</td><td>陣列版新開節點要把 |Σ| 格清成 NULL；不算這個就是 O(L)</td></tr>
+                <tr><td>delete（長度 L）</td><td>O(L·|Σ|)</td><td>O(L·|Σ|)</td><td>往回檢查「有沒有小孩」要掃 |Σ| 格</td></tr>
+                <tr><td>列出以 p 開頭的字</td><td>O(|p| + m·|Σ|)</td><td>O(|p|·|Σ| + m)</td><td>m 是 p 子樹的節點數</td></tr>
+                <tr><td>空間</td><td>O(S·|Σ|)</td><td>O(S)</td><td>節點最多 S + 1 個</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>節點數怎麼算</h3>
+          <p>trie 的每個節點恰好對應一個「某個字的前綴」，而且相同的前綴只有一個節點。所以：</p>
+          <pre class="formula">節點數 = 1（root）+ 所有字的「相異非空前綴」個數 ≤ 1 + S</pre>
+          <p>算法：把每個字的每個前綴列出來，去掉重複再數。以 tea、ten、to、inn、in、i 為例：</p>
+          <ul>
+            <li>t 開頭：t、te、tea、ten、to → 5 個（tea 和 ten 共用 t、te）</li>
+            <li>i 開頭：i、in、inn → 3 個（in 和 i 都是 inn 的前綴，不另外開節點）</li>
+            <li>總共 1 + 5 + 3 = <b>9 個節點</b>，而 6 個字的總長是 14：共用前綴省下了 14 − 8 = 6 個節點。</li>
+          </ul>
+          <p><b>最壞情況</b>是所有字完全沒有共同前綴（例如每個字的第一個字母都不一樣），節點數達到 1 + S ≈ N·L。陣列版每個節點有 |Σ| 個指標，所以空間是 <b>O(N·L·|Σ|)</b>。估算一下它代表多少：10 萬個字、平均長度 8、|Σ| = 26、指標 8 bytes，最壞有約 80 萬個節點、每個 26 × 8 = 208 bytes，超過 160 MB；而實際存的字元只有 80 萬 bytes 左右。這個差距就是下一節壓縮、或改用鏈結子節點的動機。</p>
+          <p>最好的情況是字之間大量共用前綴：N 個字都長 L、而且彼此只差最後一個字元，節點數只有 1 + (L − 1) + N。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>重點</b>：時間 O(L) 和 N 無關，是 trie 最大的優點；空間最壞 O(N·L·|Σ|)，是最大的缺點。節點數 = 1 + 相異非空前綴數。</p></div>
+        </div>
+      </section>
+
+      <section id="compressed-trie">
+        <h2>Compressed Trie／Radix Tree</h2>
+        <div class="panel prose">
+          <p>觀察圖 1 的 d → o → g 或任何長字的尾巴：很多節點只有一個小孩、又不是字尾，它們只是一條「沒有選擇的路」，每個節點卻都要付出一整個節點的空間。<span class="term">Compressed Trie<small>（壓縮字典樹）</small></span>把這種鏈合併成一個節點，節點（或邊）上改存一段字串而不是一個字元。這種結構也叫 <span class="term">Radix Tree<small>（基數樹）</small></span>或 compact trie。</p>
+          <p><b>規則</b>：一個非 root 節點如果「不是字尾」而且「只有一個小孩」，就和它的小孩合併。合併完之後，每個非 root 的節點要嘛是某個字的字尾，要嘛至少有 2 個小孩。</p>
+          <p><b>節點數上界</b>：壓縮後的非 root 節點只有兩種：字尾（最多 N 個），以及「不是字尾、至少 2 個小孩」的分岔點。每多一個分岔點，樹至少多出一個分支，所以分岔點的個數比葉子少；葉子一定是字尾、最多 N 個，分岔點最多 N − 1 個。總共 ≤ 1 + N + (N − 1) = 2N 個節點，<b>和字有多長無關</b>，只和字的個數有關。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-compressed"></div>
+            <figcaption><b>圖 4</b>：romane、romanus、romulus、rubens、ruber、rubicon 壓縮後的樣子。一般 trie 每個字元一個節點，有 23 個（含 root）；合併單一小孩的鏈之後只剩 12 個，例如 om 下面的 an 就是 a → n 這條鏈合併的結果。</figcaption>
+          </figure>
+          <h3>插入時節點會被拆開</h3>
+          <p>壓縮節點存的是一段字串，插入新字時要先比對共同前綴：如果新字在某個壓縮節點的<b>中間</b>岔開，就要把這個節點從岔開的位置拆成兩段，上半段變成新的分岔點。例如 trie 裡只有 dog 時，壓縮後是一個 dog 節點；插入 do，要把 dog 拆成 do（字尾）和 g；再插入 dot，do 底下多一個 t。刪除則反過來：刪掉之後如果某個節點變成「不是字尾、只有一個小孩」，就要和小孩合併回去。搜尋時一次比對一整段字串，走的節點數變少，但每個節點要比對的字元變多，總共比對的字元數仍然是 O(L)。</p>
+          <p>在上面的動畫按「檢視：compressed trie」，同一段插入步驟會畫成壓縮後的樣子，可以看到插入 car 時原本的 cat 被拆成 ca 和 t、插入 do 時 dog 被拆成 do 和 g。</p>
+          <h3>和 Huffman 編碼樹的關係</h3>
+          <p>「沒有一個碼字是另一個碼字的前綴」的 prefix code，畫出來就是一棵二進位 trie，所有碼字都在葉子上，見 <a href="../../algorithms/greedy/huffman-coding.html#prefix-code">Prefix Code 與編碼樹</a>。解碼時從根照著位元往下走，碰到葉子就輸出一個字元，和 trie 的搜尋是同一件事。</p>
+        </div>
+      </section>
+
+      <section id="digital-search-tree">
+        <h2>二進位 key：Digital Search Tree</h2>
+        <div class="panel prose">
+          <p>考題常把 key 當成固定長度的<b>二進位字串</b>（例如 4 bit 的 1001），這時字母表只有 {0, 1}，trie 變成二元樹：0 往左、1 往右。本頁一律把<b>最左邊的 bit 叫第 1 個 bit</b>，和考題的寫法一致。接下來三種結構都用 bit 決定方向，合稱 digital search structures；先從最簡單的開始。</p>
+          <p><span class="term">Digital Search Tree<small>（數位搜尋樹，DST）</small></span>：<b>每個節點都存一個 key</b>，看起來像 BST，但往哪邊走不是比大小，而是看 bit：</p>
+          <ul>
+            <li>插入：從根開始，第 d 層（根是第 0 層）看 key 的第 d + 1 個 bit，0 往左、1 往右，走到空位就放進去。</li>
+            <li>搜尋：每經過一個節點，先拿<b>整個 key</b>和它比，相同就找到；不同就照 bit 往下，走到空位代表不存在。</li>
+            <li>刪除：葉子直接拿掉；不是葉子的話，拿它子樹裡<b>任何一個葉子</b>的 key 補到它的位置，再拿掉那個葉子。可以任選，是因為子樹裡所有 key 的前 d 個 bit 都和這個位置相符。</li>
+          </ul>
+          <p>因為 key 有 k 個 bit，樹高最多 k + 1 層（根之後每層用掉一個 bit），所以搜尋最多 O(k) 次 key 比較，不會像一般 BST 一樣退化成 O(n)。但它<b>不是</b> BST：中序走訪不會得到排序的結果，因為放在節點上的 key 只是「先到的那一個」。形狀也和插入順序有關。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-dst"></div>
+            <figcaption><b>圖 5</b>：依序插入 1001、0011、1100、0001、1011 的 DST。1011 的第 1 個 bit 是 1，往右碰到 1100；第 2 個 bit 是 0，往左放下。搜尋 1011 時，路上的 1001、1100、1011 都要各比一次整個 key。</figcaption>
+          </figure>
+          <p>DST 的缺點就在這裡：key 很長的時候（例如 128 bit 的位址、長字串），每一層都比一次整個 key 很貴。接下來的 trie 只在最後比一次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dstInsert() / dstSearch() / dstDelete()</summary>
+            <div class="code-block">
+              <div class="code-head">Digital Search Tree：第 d 層看第 d 個 bit（d 從 1 開始）</div>
+              <pre class="code">int bit(const char *k, int i) { return k[i - 1] - '0'; }   /* 第 i 個 bit，最左邊是第 1 個 */
+
+DNode *dstInsert(DNode *root, const char *k) {
+    DNode **pp = &amp;root;
+    int d = 1;
+    while (*pp != NULL) {
+        if (strcmp((*pp)-&gt;key, k) == 0) return root;     /* 已存在 */
+        pp = bit(k, d) ? &amp;(*pp)-&gt;right : &amp;(*pp)-&gt;left;  /* 第 d 層看第 d 個 bit */
+        d++;
+    }
+    *pp = newD(k);                                     /* 走到空位就放進去 */
+    return root;
+}
+
+DNode *dstSearch(DNode *t, const char *k) {
+    for (int d = 1; t != NULL; d++) {
+        if (strcmp(t-&gt;key, k) == 0) return t;          /* 每個節點都比一次整個 key */
+        t = bit(k, d) ? t-&gt;right : t-&gt;left;
+    }
+    return NULL;
+}
+
+/* 刪除 k：不是葉子時，拿它子樹裡任何一個葉子的 key 來補位 */
+DNode *dstDelete(DNode *root, const char *k) {
+    DNode **pp = &amp;root;
+    int d = 1;
+    while (*pp != NULL &amp;&amp; strcmp((*pp)-&gt;key, k) != 0) {
+        pp = bit(k, d) ? &amp;(*pp)-&gt;right : &amp;(*pp)-&gt;left;
+        d++;
+    }
+    if (*pp == NULL) return root;                  /* 找不到 */
+    DNode *x = *pp, **lp = pp;
+    while ((*lp)-&gt;left != NULL || (*lp)-&gt;right != NULL)     /* 往下找一個葉子 */
+        lp = (*lp)-&gt;left != NULL ? &amp;(*lp)-&gt;left : &amp;(*lp)-&gt;right;
+    DNode *leaf = *lp;
+    if (leaf != x) strcpy(x-&gt;key, leaf-&gt;key);      /* 子樹裡的 key 前幾個 bit 都符合 x 的位置 */
+    *lp = NULL;
+    free(leaf);
+    return root;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="binary-trie">
+        <h2>Binary Trie 與 Compressed Binary Trie</h2>
+        <div class="panel prose">
+          <p><span class="term">Binary Trie<small>（二元字典樹）</small></span>把節點分成兩種：</p>
+          <ul>
+            <li><span class="term">Branch Node<small>（分支節點）</small></span>：不放 key，只負責「看某個 bit 決定往左還是往右」。</li>
+            <li><span class="term">Element Node<small>（元素節點）</small></span>：放 key，都在葉子。</li>
+          </ul>
+          <p>建法：根看第 1 個 bit，把 key 分成「這個 bit 是 0」和「是 1」兩群，各自往下一層看下一個 bit 繼續分，直到某一群只剩 1 個 key，就放一個 element node。搜尋時路上只看 bit，<b>只有最後到 element node 時才比一次整個 key</b>，這是它勝過 DST 的地方。</p>
+          <p>問題是：如果一群 key 在接下來好幾個 bit 都一樣，binary trie 每一個 bit 都要放一個 branch node，而這些 branch node 只有一個小孩，什麼都沒分開。<span class="term">Compressed Binary Trie<small>（壓縮二元字典樹）</small></span>把這些只有一個小孩的 branch node 拿掉，所以每個 branch node 要記下自己看的是第幾個 bit，叫做 <b>bitNumber</b>。</p>
+          <ul>
+            <li>建法：一群 key 先找「第一個不是大家都一樣的 bit」b，放一個 bitNumber = b 的 branch node，0 的往左、1 的往右，再對兩群各自從 b + 1 開始繼續找。</li>
+            <li>bitNumber <b>不等於層數</b>：根不一定看第 1 個 bit（如果所有 key 的第 1 個 bit 都一樣），而且從根往下 bitNumber 一定變大，但可以跳號。</li>
+            <li>每個 branch node 都有 2 個小孩，所以 <b>n 個 key 恰好有 n 個 element node、n − 1 個 branch node</b>，共 2n − 1 個節點。考題問「compressed trie 有 n 個節點，key 有幾個」時，key 只有約一半。</li>
+            <li>搜尋時中間跳過的 bit 沒有檢查，所以到了 element node 一定要比一次整個 key，才知道是不是真的相同。</li>
+            <li>形狀只由 key 的集合決定，和插入順序無關（DST、Patricia 都和順序有關）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-binary-compressed"></div>
+            <figcaption><b>圖 6</b>：同樣 5 個 key。圓形是 branch node（裡面寫看第幾個 bit），方形是 element node。(a) 一般 binary trie：0001、0011 的第 2 個 bit 都是 0，第 2 個 bit 的 branch node 只有一個小孩；(b) 壓縮後把它拿掉，左子樹直接看第 3 個 bit。</figcaption>
+          </figure>
+          <p>考題常要「依 BFS 順序列出 branch node 的 bitNumber」：先照上面的方法把樹建好，再一層一層從左到右列出圓形節點。圖 6(b) 的答案是 1, 3, 2, 3。</p>
+          <details class="code-fold">
+            <summary>看程式碼：buildCompressed() / cSearch()</summary>
+            <div class="code-block">
+              <div class="code-head">Compressed Binary Trie：從排好序的 key 遞迴建樹、搜尋</div>
+              <pre class="code">typedef struct CNode {
+    int bitNumber;              /* branch node：這裡看第幾個 bit；element node 為 0 */
+    char key[KEYLEN];           /* element node 才有 key */
+    struct CNode *left, *right;
+} CNode;
+
+int sameBit(char keys[][KEYLEN], int n, int b) {
+    for (int i = 1; i &lt; n; i++)
+        if (bit(keys[i], b) != bit(keys[0], b)) return 0;
+    return 1;
+}
+
+/* keys 已經由小到大排好；from 之前的 bit 大家都一樣 */
+CNode *buildCompressed(char keys[][KEYLEN], int n, int from) {
+    if (n == 1) return newC(0, keys[0]);           /* 只剩一個 key：element node */
+    int b = from;
+    while (sameBit(keys, n, b)) b++;               /* 跳過大家都一樣的 bit：這就是「壓縮」 */
+    int m = 0;
+    while (bit(keys[m], b) == 0) m++;              /* 第 b 個 bit 是 0 的排在前面 */
+    CNode *x = newC(b, NULL);
+    x-&gt;left = buildCompressed(keys, m, b + 1);
+    x-&gt;right = buildCompressed(keys + m, n - m, b + 1);
+    return x;
+}
+
+CNode *cSearch(CNode *t, const char *k) {
+    while (t != NULL &amp;&amp; t-&gt;bitNumber &gt; 0)          /* branch node：看第 bitNumber 個 bit */
+        t = bit(k, t-&gt;bitNumber) ? t-&gt;right : t-&gt;left;
+    if (t != NULL &amp;&amp; strcmp(t-&gt;key, k) == 0) return t;   /* 到 element node 才比一次 key */
+    return NULL;
+}</pre>
+            </div>
+          </details>
+          <h3>IP 路由：longest prefix match</h3>
+          <p>路由器的轉送表是一堆「網段前綴 → 下一站」，例如 140.115.0.0/16 和 140.115.50.0/24。收到一個封包的目的位址，要找<b>最長</b>符合的前綴，這叫 <span class="term">Longest Prefix Match<small>（最長前綴比對）</small></span>。把所有前綴的 bit 存進 binary trie，從根照目的位址的 bit 往下走，沿路記下最後一個「是某個前綴結尾」的節點，路斷了就用它：走得越深，符合的前綴越長。早期 BSD 系統的路由表就是用 Patricia 這類壓縮過的二元 trie 實作；高速路由器則常用一次看好幾個 bit 的 <span class="term">Multibit Trie<small>（多位元字典樹）</small></span>，減少記憶體存取次數。</p>
+        </div>
+      </section>
+
+      <section id="patricia">
+        <h2>Patricia</h2>
+        <div class="panel prose">
+          <p>compressed binary trie 還有兩種節點，n 個 key 要 2n − 1 個節點。<span class="term">Patricia<small>（Practical Algorithm To Retrieve Information Coded In Alphanumeric）</small></span>把兩種節點合在一起：<b>每個節點同時是 branch node 和 element node</b>，存一個 key 和一個 bit number，n 個 key 只要 n 個節點。</p>
+          <h3>結構</h3>
+          <ul>
+            <li>多一個 <b>header</b> 節點，bit number = 0，放第一個插入的 key，只用 left 指標指向真正的樹。</li>
+            <li>其他節點的 bit number ≥ 1，代表「走到這裡要看第幾個 bit」，0 走 left、1 走 right。</li>
+            <li>沒有 NULL 指標：原本 compressed trie 裡指向 element node 的指標，改成指回「放著那個 key 的節點」，這個節點可能在上面，也可能就是自己。這種指標叫 <span class="term">Back Pointer<small>（回指）</small></span>。</li>
+            <li><b>怎麼分辨往下還是回指</b>：從 p 走到 q 時，q 的 bit number 比 p 大就是往下；沒有比較大（≤）就是回指，搜尋到此為止。</li>
+          </ul>
+          <h3>搜尋</h3>
+          <p>從 header 開始：p = header、q = header 的 left。只要 q 的 bit number 比 p 大，就看 key 的第 q.bitNumber 個 bit 決定往左往右，繼續走；一旦碰到回指就停在 q，<b>最後比一次整個 key</b>。和 compressed trie 一樣，中間只看 bit，整趟只有 1 次 key 比較。</p>
+          <h3>插入 k</h3>
+          <ol>
+            <li>先搜尋 k，停在某個節點 t。如果 t 的 key 就是 k，已存在。</li>
+            <li>比對 k 和 t 的 key，找出<b>第一個不同的 bit i</b>，新節點的 bit number 就是 i。</li>
+            <li>再從 header 往下走一次，走到「下一個要去的節點 bit number ≥ i」或「碰到回指」為止：新節點要插在目前的 p 和它要去的 q 之間。注意這裡常常不是第 1 步停下來的位置。</li>
+            <li>新節點的第 i 個 bit 是 1，就 <b>right 指向自己</b>、left 接原本的 q；是 0 就 left 指向自己、right 接 q。最後把 p 原本指向 q 的指標改成指向新節點（p 是 header 就改 left）。</li>
+          </ol>
+          <p>為什麼一定有一個指標指向自己：新節點放的 key 是 k，之後搜尋 k 時，會在新節點看第 i 個 bit 走某一邊，而那一邊就要能回到放 k 的地方，也就是它自己。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="trie-patricia"></div>
+            <figcaption><b>圖 7</b>：依序插入 1001、0011、1100、0001、1011 的 Patricia。header 放 1001（bit number 0）。實線往下，虛線指到的框表示回指，框裡寫的是指回去的那個 key。例如 1100(2) 的 right 指回自己，1011(3) 的 left 指回 header 的 1001。</figcaption>
+          </figure>
+          <p>用圖 7 走一遍插入 1011：搜尋時 header → 0011（看第 1 bit = 1，走 right）→ 1100（bit number 2 &gt; 1，看第 2 bit = 0，走 left）→ 這時 1100 的 left 還指回 header 的 1001，停下。1011 和 1001 第一個不同的是第 3 個 bit，所以新節點 bit number = 3。第二趟往下走：0011 的 bit number 1 &lt; 3、1100 的 2 &lt; 3 都繼續，下一步是回指，停下，插在 1100 的 left。1011 的第 3 個 bit 是 1，所以 right 指向自己、left 接原本回指的 1001。</p>
+          <details class="code-fold">
+            <summary>看程式碼：patSearch() / patInsert()</summary>
+            <div class="code-block">
+              <div class="code-head">Patricia：搜尋、找第一個不同的 bit、插入</div>
+              <pre class="code">typedef struct PNode {
+    int bitNumber;              /* 這個節點要看第幾個 bit；header 為 0 */
+    char key[KEYLEN];
+    struct PNode *left, *right;
+} PNode;
+
+/* t 是 header；回傳搜尋停下來的節點，呼叫的人還要再比一次 key */
+PNode *patSearch(PNode *t, const char *k) {
+    if (t == NULL) return NULL;
+    PNode *p = t, *q = t-&gt;left;
+    while (q-&gt;bitNumber &gt; p-&gt;bitNumber) {          /* bit number 變大：還在往下走 */
+        p = q;
+        q = bit(k, q-&gt;bitNumber) ? q-&gt;right : q-&gt;left;
+    }
+    return q;                                      /* 沒變大：碰到回指，停下來 */
+}
+
+int firstDiff(const char *a, const char *b) {
+    int i = 1;
+    while (bit(a, i) == bit(b, i)) i++;
+    return i;                                      /* 第一個不同的 bit */
+}
+
+void patInsert(PNode **t, const char *k) {
+    if (*t == NULL) {                              /* 空樹：header 放第一個 key */
+        *t = newP(k, 0);
+        (*t)-&gt;left = *t;
+        return;
+    }
+    PNode *last = patSearch(*t, k);
+    if (strcmp(last-&gt;key, k) == 0) return;         /* 已存在 */
+    int i = firstDiff(k, last-&gt;key);               /* 新節點要看的 bit */
+    PNode *p = *t, *q = (*t)-&gt;left;
+    while (q-&gt;bitNumber &gt; p-&gt;bitNumber &amp;&amp; q-&gt;bitNumber &lt; i) {
+        p = q;                                     /* 停在 bit number ≥ i 或回指的地方 */
+        q = bit(k, q-&gt;bitNumber) ? q-&gt;right : q-&gt;left;
+    }
+    PNode *z = newP(k, i);
+    if (bit(k, i)) { z-&gt;left = q; z-&gt;right = z; }  /* 第 i bit 是 1：自己在右邊 */
+    else { z-&gt;left = z; z-&gt;right = q; }            /* 第 i bit 是 0：自己在左邊 */
+    if (p == *t) p-&gt;left = z;                      /* header 只用 left */
+    else if (bit(k, p-&gt;bitNumber)) p-&gt;right = z;
+    else p-&gt;left = z;
+}</pre>
+            </div>
+          </details>
+          <h3>刪除 k</h3>
+          <p>先搜尋 k，記下放 k 的節點 q、讓搜尋停下的最後一個節點 y（y 有一個回指 q 的指標），以及 y 的父節點 x。</p>
+          <ul>
+            <li><b>情況一：q = y</b>，也就是放 k 的節點有一個指向自己的指標。直接拿掉它：x 原本指向 y 的指標，改成 y 的<b>另一個</b>指標所指的對象。</li>
+            <li><b>情況二：q ≠ y</b>。q 在樹的上面，直接拿掉會讓樹斷開，所以改成拿掉 y：把 y 的 key 搬進 q（q 的 bit number 不變），x 指向 y 的指標改接 y 的另一個指標。原本有某個節點回指 y（搜尋 y 的 key 會停在那裡），也要改成回指 q，因為 y 的 key 現在住在 q。如果 y 的另一個指標就是指向自己，x 就改成回指 q。</li>
+            <li>只剩 header 一個節點時，刪掉就變成空樹。</li>
+          </ul>
+          <p>以圖 7 為例：刪 0001，它的 left 指向自己，屬於情況一，父節點 0011 的 left 改成 0001 的另一個指標（回指 0011 自己）。刪 header 的 1001 則是情況二：搜尋 1001 停在 1011 的回指，y = 1011，把 1011 搬進 header，1100 的 left 改成回指 header。</p>
+          <details class="code-fold">
+            <summary>看程式碼：patDelete()</summary>
+            <div class="code-block">
+              <div class="code-head">Patricia 刪除：情況一直接拿掉，情況二把 y 的 key 搬上來</div>
+              <pre class="code">/* 把 from 裡指向 old 的那個指標改成 now */
+void repoint(PNode *from, PNode *old, PNode *now) {
+    if (from-&gt;left == old) from-&gt;left = now;
+    else from-&gt;right = now;
+}
+
+void patDelete(PNode **t, const char *k) {
+    if (*t == NULL) return;
+    PNode *x = NULL, *y = *t, *q = (*t)-&gt;left;     /* x 是 y 的父節點，y 是最後一個節點 */
+    while (q-&gt;bitNumber &gt; y-&gt;bitNumber) {
+        x = y;
+        y = q;
+        q = bit(k, q-&gt;bitNumber) ? q-&gt;right : q-&gt;left;
+    }
+    if (strcmp(q-&gt;key, k) != 0) return;            /* 找不到 */
+    if (x == NULL) {                               /* 只剩 header 一個節點 */
+        free(*t);
+        *t = NULL;
+        return;
+    }
+    /* y 裡沒有被這次搜尋用到的那個指標 */
+    PNode *other = (y-&gt;bitNumber &gt; 0 &amp;&amp; bit(k, y-&gt;bitNumber)) ? y-&gt;left : y-&gt;right;
+    if (q == y) {                                  /* 情況一：k 所在的節點有指向自己的指標 */
+        repoint(x, y, other);                      /* 直接拿掉，父節點接到另一個指標 */
+        free(y);
+        return;
+    }
+    /* 情況二：把 y 的 key 搬進 q，再拿掉 y */
+    if (other != y) {                              /* 找出回指 y 的節點，改成回指 q */
+        PNode *a = y, *b = other;
+        while (b-&gt;bitNumber &gt; a-&gt;bitNumber) {
+            a = b;
+            b = bit(y-&gt;key, b-&gt;bitNumber) ? b-&gt;right : b-&gt;left;
+        }
+        repoint(a, y, q);
+    }
+    strcpy(q-&gt;key, y-&gt;key);
+    repoint(x, y, other == y ? q : other);
+    free(y);
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫用同一組 key 比較三種結構：輸入 3～6 bit、長度相同的 0／1 字串（最多 7 個）。切換結構時，會用目前的 key 依插入順序重新建好。</p>
+        </div>
+        <div class="viz" data-viz="binary-trie-ops"></div>
+      </section>
+
+      <section id="comparison">
+        <h2>四種數位搜尋結構比較</h2>
+        <div class="panel prose">
+          <p>考題最愛問的兩件事：<b>key 比較次數</b>（一次比較要看整個 key，key 長的時候很貴）和<b>節點數（空間）</b>。設 n 個 key、每個 k 個 bit：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>節點數</th><th>搜尋時 key 比較次數</th><th>和插入順序有關？</th></tr></thead>
+              <tbody>
+                <tr><td>Digital Search Tree</td><td>n（每個都放 key）</td><td>路上每個節點一次，最多 k + 1 次</td><td>有關</td></tr>
+                <tr><td>Binary Trie</td><td>n 個 element ＋ 很多 branch（最多約 n·k）</td><td>1 次（只在 element node）</td><td>無關</td></tr>
+                <tr><td>Compressed Binary Trie</td><td>n 個 element ＋ n − 1 個 branch = 2n − 1</td><td>1 次</td><td>無關</td></tr>
+                <tr><td>Patricia</td><td>n（含 header）</td><td>1 次</td><td>有關</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>trie 比 DST 省比較</b>：DST 每層都比一次 key，trie 類只在最後比一次。</li>
+            <li><b>compressed 比一般 binary trie 省空間</b>：拿掉只有一個小孩的 branch node，從可能很多降到固定 n − 1 個。</li>
+            <li><b>Patricia 比 compressed trie 省空間</b>：2n − 1 個節點降到 n 個，而且仍然只比一次 key。</li>
+            <li><b>Patricia 和 DST 的空間同階</b>：都是一個 key 一個節點，Θ(n)。Patricia 每個節點多存一個 bit number。</li>
+          </ul>
+          <p>樹高方面，四種都不超過 k + 1 層（每往下一層至少多看一個 bit），所以和 n 無關、不會像 BST 退化。字串版的 trie 也一樣：高度是最長的字長。</p>
+        </div>
+      </section>
+
+      <section id="suffix-trie">
+        <h2>Suffix Trie 與 Suffix Tree</h2>
+        <div class="panel prose">
+          <p>把一個字串 T 的<b>所有後綴</b>都插進 trie，就得到 <span class="term">Suffix Trie<small>（後綴字典樹）</small></span>。「P 有沒有出現在 T 裡」等於「P 是不是 T 某個後綴的前綴」，所以只要在 suffix trie 上做 startsWith(P)，O(|P|) 就能回答，和 T 有多長無關。通常會在 T 後面加一個沒出現過的結束符號 $，保證每個後綴都結束在葉子。</p>
+          <p>問題是長度 m 的字串有 m 個後綴、總長約 m²/2，suffix trie 最壞有 O(m²) 個節點。把它壓縮（Compressed Trie 一節的做法），邊上的字串改用「T 的第幾個字元到第幾個字元」兩個數字表示，就是 <span class="term">Suffix Tree<small>（後綴樹）</small></span>：最多 m 個葉子，內部節點每個至少 2 個小孩，總節點數 O(m)，而且有演算法可以在 O(m) 時間建出來。它可以回答子字串搜尋、最長重複子字串、兩個字串的最長共同子字串等問題。細節屬於字串演算法，見 Advanced String Matching 進階字串比對（籌備中）；單一 pattern 的比對見 String Pattern Matching (KMP) 字串比對（籌備中）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>T = banana$ 的後綴</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>banana$、anana$、nana$、ana$、na$、a$、$</td><td>7 個後綴，全部插進 trie</td></tr>
+                <tr><td>找 P = ana</td><td>沿 a → n → a 走得通，所以 ana 出現在 T 裡；它底下有 2 個葉子（anana$、ana$），代表出現 2 次</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與選擇</h2>
+        <div class="panel prose">
+          <ul>
+            <li><span class="term">Autocomplete<small>（自動完成）</small></span>、搜尋建議：walk 到使用者打的前綴，對子樹做前序走訪列出候選字；實務上每個節點再多存「子樹裡最熱門的幾個字」，就不用每次走完整棵子樹。</li>
+            <li><b>字典與拼字檢查</b>：search 判斷字在不在；找不到時，從斷掉的地方附近試著替換、插入一個字元，就能找出相近的字。</li>
+            <li><b>IP 路由的 longest prefix match</b>：用 binary trie（或 Patricia）存網段前綴，見 Binary Trie 一節最後的說明。</li>
+            <li><b>字串排序</b>：插入所有字再從 root 做前序走訪，得到字典序，相當於 MSD radix sort。</li>
+            <li><b>多個 pattern 同時比對</b>：把所有 pattern 建成 trie，再加上失敗時要跳去哪裡的指標，就能一次掃過文字找出所有 pattern（這是進階字串比對的內容）。</li>
+          </ul>
+          <p><b>什麼時候不要用 trie</b>：只需要「在不在」而不需要前綴或順序時，hash table 簡單、空間小（見 <a href="../hashing/collision-resolution.html#chaining">Separate Chaining 鏈結法</a>）；資料在磁碟上、要範圍查詢時，用 <a href="b-tree.html#why-b-tree">B 樹</a>這類矮胖的樹；字母表很大又沒什麼共同前綴時，trie 的空間不划算。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>Patricia 依序插入，畫出結果（指標表）</td><td>很常考</td><td>每插一個 key：搜尋停在哪 → 找第一個不同的 bit i → 從 header 再走一次，停在 bit number ≥ i 或回指的位置 → 第 i bit 是 1 則 right 指自己，否則 left 指自己</td><td><a class="q-link" href="#q-ncku-111-software-6">例題</a> <a class="q-link" href="#q-ds-trie-08">例題</a></td></tr>
+              <tr><td>Patricia 刪除後某節點指向誰</td><td>常考</td><td>先搜尋記下 x、y、q；q 有自我指標（q = y）就直接拿掉、父節點接另一個指標；否則把 y 的 key 搬進 q、改掉回指 y 的指標</td><td><a class="q-link" href="#q-ncku-112-software-9">例題</a> <a class="q-link" href="#q-ds-trie-08">例題</a></td></tr>
+              <tr><td>Compressed binary trie 建樹、列 bitNumber（BFS）</td><td>常考</td><td>key 排序 → 找第一個不是大家都一樣的 bit 當 bitNumber → 0 左 1 右遞迴 → 只剩一個 key 放 element node → BFS 只列 branch node</td><td><a class="q-link" href="#q-ncku-115-software-i-2">例題</a> <a class="q-link" href="#q-ds-trie-07">例題</a></td></tr>
+              <tr><td>Digital Search Tree 插入、搜尋路徑</td><td>常考</td><td>第 d 層看第 d + 1 個 bit，0 左 1 右，走到空位放下；搜尋路徑列出路上每個比過的 key</td><td><a class="q-link" href="#q-ncku-115-software-i-1">例題</a> <a class="q-link" href="#q-ds-trie-06">例題</a></td></tr>
+              <tr><td>DST／trie／compressed／Patricia 比較（複選）</td><td>常考</td><td>比較次數：DST 每層一次，trie 類一次；節點數：DST n、compressed 2n − 1、Patricia n</td><td><a class="q-link" href="#q-ncku-112-software-10">例題</a> <a class="q-link" href="#q-ds-trie-03">例題</a></td></tr>
+              <tr><td>節點數與 key 數（字串 trie、壓縮後、compressed trie）</td><td>偶爾</td><td>字串 trie：1 + 相異非空前綴數；壓縮：合併「非字尾、單一小孩」的鏈；compressed binary trie：n 個 key 對 2n − 1 個節點</td><td><a class="q-link" href="#q-ncku-114-software-7">例題</a> <a class="q-link" href="#q-ds-trie-04">例題</a> <a class="q-link" href="#q-ds-trie-10">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> search 時只要路走得完就算找到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 路走得完只代表是前綴（startsWith），還要最後的節點 isEnd = 1 才是存過的字</span> <a class="q-link" href="#q-ds-trie-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> trie 的搜尋時間會隨字數 n 變大，像 BST 的 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只和查詢字串的長度 L 有關：O(L)，存多少字都一樣</span> <a class="q-link" href="#q-ds-trie-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪除一個字就把它整條路徑上的節點刪掉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先拿掉結束標記，再從字尾往回，只刪「不是字尾也沒有小孩」的節點，碰到第一個還有用的節點就停</span> <a class="q-link" href="#q-ds-trie-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> compressed trie 有 n 個節點，就存了 n 個 key</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 節點分 branch 和 element，key 只在 element node：n 個 key 對 2n − 1 個節點</span> <a class="q-link" href="#q-ncku-114-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DST 和 trie 一樣，只在最後比一次 key</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> DST 每個節點都放 key，路上每個節點都要比一次整個 key</span> <a class="q-link" href="#q-ncku-115-software-i-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> compressed binary trie 第 d 層的 bitNumber 就是 d</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 會跳過大家都一樣的 bit，bitNumber 往下一定變大但可以跳號，也可能左右子樹不同</span> <a class="q-link" href="#q-ncku-115-software-i-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Patricia 的新節點接在搜尋停下的那個節點下面</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要從 header 再走一次，停在 bit number ≥ 新 bit 或回指的位置，常常比搜尋停下的地方高</span> <a class="q-link" href="#q-ncku-111-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Patricia 刪除就是把放 k 的節點拿掉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有它有自我指標時才能直接拿掉；否則要把最後一個節點 y 的 key 搬上來，拿掉的是 y</span> <a class="q-link" href="#q-ncku-112-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Patricia 比 DST 省空間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都是一個 key 一個節點，空間同為 Θ(n)；Patricia 省的是 key 比較次數</span> <a class="q-link" href="#q-ncku-112-software-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="trie"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz-core.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz/data-structures/trie.js?v=af1ce1ee"></script>
+</body>
+</html>

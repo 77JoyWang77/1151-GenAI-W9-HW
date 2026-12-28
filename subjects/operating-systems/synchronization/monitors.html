@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitors 監視器 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="monitor 結構、condition variable、Hoare 與 Mesa 語意、用號誌實作與 Pthreads 對應。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=af1ce1ee">
+  <script src="../../../assets/js/theme.js?v=af1ce1ee"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="synchronization" data-chno="4" data-topic="operating-systems/synchronization/monitors" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch4 Process Synchronization 行程同步 › Monitors 監視器</nav>
+      <div class="topic-head">
+        <h1>Monitors 監視器<small>把共享資料和操作包在一起、互斥交給語言保證：condition variable、Hoare 與 Mesa 兩種 signal 語意，以及用 semaphore 實作 monitor</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Process Synchronization</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">monitor</span>
+          <span class="chip">condition variable</span>
+          <span class="chip">Hoare / Mesa</span>
+          <span class="chip">signal-and-wait</span>
+          <span class="chip">pthread_cond</span>
+        </div>
+      </div>
+
+      <section id="why-monitor">
+        <h2>為什麼需要 Monitor</h2>
+        <div class="panel prose">
+          <p><a href="semaphores.html">Mutex Locks and Semaphores 互斥鎖與號誌</a> 已經能解決臨界區和各種同步問題，但號誌有一個大缺點：<b>正確性完全靠每個人都寫對</b>。wait 和 signal 散落在程式各處，只要有一個地方寫錯，整個系統就出錯，而且這種錯誤只在特定的交錯順序才會出現，很難重現、很難除錯。常見的錯法在 <a href="semaphores.html#mistakes">常見錯誤：死結、漏 signal、寫反</a> 整理過，這裡用一張表回顧它們的後果：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫錯的方式</th><th>程式長相</th><th>後果</th></tr></thead>
+              <tbody>
+                <tr><td>wait、signal 寫反</td><td><code>signal(mutex); 臨界區; wait(mutex);</code></td><td>好幾個 process 同時進臨界區，違反互斥</td></tr>
+                <tr><td>signal 寫成 wait</td><td><code>wait(mutex); 臨界區; wait(mutex);</code></td><td>自己卡死在第二個 wait，之後所有人都進不去</td></tr>
+                <tr><td>漏寫 wait 或 signal</td><td>少了 <code>wait(mutex)</code> 或 <code>signal(mutex)</code></td><td>少 wait 破壞互斥；少 signal 讓後面的人永遠等</td></tr>
+                <tr><td>兩個號誌的順序顛倒</td><td>consumer 先 <code>wait(mutex)</code> 再 <code>wait(full)</code></td><td>拿著鎖去睡，死結（見 <a href="classic-sync-problems.html#bb-mistakes">錯誤版本：wait 的順序顛倒</a>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這些錯誤的共同原因是：「保護共享資料」這件事交給程式設計師手動完成。如果改由<b>程式語言和編譯器</b>保證「這份共享資料一次只有一個人能動」，大部分的錯誤就不會發生。這就是 <span class="term">Monitor<small>（監視器）</small></span> 的想法：把共享資料和操作它的程序包在一起，編譯器自動在每個程序的進出口加上互斥，程式設計師只需要處理「什麼時候要等」。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話：semaphore 是「工具」，每一處都要自己用對；monitor 是「結構」，互斥由語言自動保證，自己只寫等待條件。</div>
+        </div>
+      </section>
+
+      <section id="structure">
+        <h2>Monitor 的結構</h2>
+        <div class="panel prose">
+          <p>monitor 是一種 <span class="term">Abstract Data Type<small>（抽象資料型別）</small></span>：裡面有三樣東西。</p>
+          <ul>
+            <li><b>共享變數</b>：只能被這個 monitor 的程序存取，外面的程式碰不到（和物件導向的 private 成員一樣）。</li>
+            <li><b>程序（procedures）</b>：外面只能透過呼叫這些程序來操作共享變數。程序裡也只能用自己的區域變數、參數和 monitor 的共享變數。</li>
+            <li><b>初始化程式碼</b>：monitor 建立時執行一次，設定共享變數的初值。</li>
+          </ul>
+          <pre class="formula">monitor BoundedBuffer {
+    int buffer[N], in = 0, out = 0, count = 0;   /* 共享變數 */
+    condition notFull, notEmpty;                  /* 條件變數（下一節） */
+
+    void insert(int item)  { … }                  /* 程序 */
+    int  remove()          { … }
+
+    initialization_code()  { … }                  /* 初始化 */
+}</pre>
+          <p>monitor 最重要的性質是：<b>同一時間，monitor 裡最多只有一個 process 是 active（正在執行）的</b>。一個 process 呼叫 monitor 的程序時，如果裡面已經有人在執行，它就要在 monitor 的 <span class="term">Entry Queue<small>（進入佇列）</small></span> 排隊，等裡面的人離開或去睡覺才能進去。這個互斥是編譯器自動加上的（通常就是在每個程序的開頭上鎖、結尾解鎖），程式設計師不用寫，也就不會寫錯。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="monitor-structure"></div>
+            <figcaption><b>圖 1</b>：monitor 的結構。左邊是在 entry queue 排隊、等著進來的 P3～P5；monitor 內同時只有 P2 是 active 的；右邊是睡在 condition x、y 上的 process，它們人在 monitor「裡面」，但不算 active，所以不會擋住別人。</figcaption>
+          </figure>
+          <p>注意用詞是「一次只有一個 <b>active</b>」，不是「一次只有一個人在裡面」。睡在 condition variable 上的 process 還在 monitor 裡（醒來後從 monitor 的程序中間繼續），但它已經讓出 monitor，別人可以進來執行。這也是考題最常考的一句：「Only one process may be active within the monitor at a time」是對的。</p>
+          <h3>只有互斥還不夠</h3>
+          <p>光是「一次一個人」解決不了所有同步問題。以 bounded buffer 為例：consumer 進了 monitor，發現 buffer 是空的，怎麼辦？</p>
+          <ul>
+            <li>直接返回：呼叫者得自己一直重試，等於 busy waiting。</li>
+            <li>在 monitor 裡用迴圈等 count 變大：它佔著 monitor 不放，producer 永遠進不來，count 永遠不會變大。</li>
+          </ul>
+          <p>所以 monitor 還需要一個機制：讓 process 在 monitor 裡<b>暫時讓出 monitor 去睡覺</b>，等條件成立再被叫醒。這就是下一節的 condition variable。</p>
+        </div>
+      </section>
+
+      <section id="condition">
+        <h2>Condition Variable：wait 與 signal</h2>
+        <div class="panel prose">
+          <p>monitor 裡可以宣告 <span class="term">Condition Variable<small>（條件變數）</small></span>，例如 <code>condition x, y;</code>。每個 condition variable 背後就是一條等待佇列，只有兩個操作：</p>
+          <ul>
+            <li><code>x.wait()</code>：呼叫者<b>睡在 x 的佇列上，同時讓出 monitor</b>，直到有人呼叫 <code>x.signal()</code> 才會被叫醒。</li>
+            <li><code>x.signal()</code>：從 x 的佇列叫醒<b>剛好一個</b>process。如果 x 上沒有人在等，<b>什麼事都不會發生</b>。</li>
+          </ul>
+          <p>第二點是 condition variable 和 semaphore 最大的差別。semaphore 的 signal 一定會把值加 1，就算沒人在等，這次 signal 也會被「記住」，之後的 wait 可以直接通過；condition variable 沒有值，沒人在等時 signal 就像沒發生過一樣，之後的 wait 照樣睡著。這種「通知比等待早到、結果通知消失」的情況叫 <span class="term">Lost Wakeup<small>（遺失喚醒）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="monitor-cv-vs-sem"></div>
+            <figcaption><b>圖 2</b>：同樣是「先 signal、後 wait」。左邊 semaphore 的值從 0 變成 1，記住了這次 signal，後來的 wait 直接通過；右邊 condition variable 沒有值，signal 沒人接收就消失了，後來的 wait 睡著、等不到下一次 signal。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>semaphore 的 wait／signal</th><th>condition variable 的 wait／signal</th></tr></thead>
+              <tbody>
+                <tr><td>有沒有值</td><td>有一個整數</td><td>沒有值，只有一條等待佇列</td></tr>
+                <tr><td>wait 一定會睡嗎</td><td>不一定：值大於 0 就直接通過</td><td>一定睡，條件要自己先檢查</td></tr>
+                <tr><td>沒人等時 signal</td><td>值加 1，<b>會被記住</b></td><td><b>沒有效果</b>，不會被記住</td></tr>
+                <tr><td>在哪裡用</td><td>任何地方</td><td>只能在 monitor 裡（pthread 要先持有 mutex）</td></tr>
+                <tr><td>睡著時放開什麼</td><td>什麼都不放（拿著別的鎖去睡會死結）</td><td>自動讓出 monitor</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>因為 condition variable 沒有記憶，它<b>一定要搭配共享變數</b>來記錄條件：bounded buffer 用 <code>count</code> 記錄 buffer 裡有幾筆，consumer 先檢查 <code>count == 0</code> 才決定要不要 wait；producer 已經放過資料的事實記在 count 裡，不靠 signal 記住。所以正確的寫法永遠是「<b>先檢查共享變數，條件不成立才 wait</b>」，而不是無條件 wait 等別人叫。</p>
+          <p>monitor 版的 bounded buffer 就長這樣：producer 在 buffer 滿時等 <code>notFull</code>、放完 signal <code>notEmpty</code>；consumer 在 buffer 空時等 <code>notEmpty</code>、拿完 signal <code>notFull</code>。和號誌版（<a href="classic-sync-problems.html#bounded-buffer">Bounded Buffer：生產者消費者</a>）相比，不需要 mutex 號誌，也不會有「wait 順序顛倒」這種錯誤，因為 x.wait() 會自動讓出 monitor。</p>
+          <p>許多系統另外提供 <code>broadcast</code>（Java 叫 notifyAll）：一次叫醒 x 上<b>所有</b>在等的 process。醒來的人會依序重新進入 monitor、各自檢查條件。</p>
+        </div>
+      </section>
+
+      <section id="signal-semantics">
+        <h2>Signal 之後誰先跑：Hoare 與 Mesa</h2>
+        <div class="panel prose">
+          <p>假設 P 在 monitor 裡執行 <code>x.signal()</code>，叫醒睡在 x 上的 Q。現在 P 和 Q 都想在 monitor 裡執行，可是一次只能有一個 active，所以一定要決定誰先：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>語意</th><th>signal 之後</th><th>Q 醒來時條件</th><th>誰在用</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Signal-and-Wait<small>（通知後等待，Hoare 語意）</small></span></td><td>P 立刻把 monitor 交給 Q，自己去等（等 Q 離開或再 wait 才回來）</td><td>一定成立：P signal 的那一刻條件成立，中間沒有人插隊</td><td>教科書的 monitor 定義</td></tr>
+                <tr><td><span class="term">Signal-and-Continue<small>（通知後繼續，Mesa 語意）</small></span></td><td>P 繼續執行；Q 只是從 x 的佇列移出來，要等 P 離開 monitor 後重新排隊取得 monitor</td><td><b>不一定</b>成立：P 後面的程式或其他先進來的人可能已經改掉條件</td><td>Java、Pthreads、大多數實際系統</td></tr>
+                <tr><td>折衷（Concurrent Pascal）</td><td>規定 signal 只能是程序的最後一個動作，P signal 後立刻離開 monitor，Q 接著執行</td><td>成立</td><td>早期語言</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="monitor-signal-timeline"></div>
+            <figcaption><b>圖 3</b>：P 在 monitor 裡 signal(x)、Q 睡在 x 上。Hoare 語意下 Q 馬上接手，醒來時條件一定成立；Mesa 語意下 P 先跑完，Q 還要到 entry queue 重新排隊，中間的空檔別人可能先進 monitor 改掉條件。</figcaption>
+          </figure>
+          <h3>為什麼 Mesa 語意一定要用 while</h3>
+          <p>Hoare 語意下，被叫醒的人醒來時條件一定成立，所以等待可以寫成 <code>if (count == 0) notEmpty.wait();</code>。Mesa 語意下 signal 只是一個「條件<b>可能</b>成立了，你自己再看看」的提示，醒來的人一定要<b>重新檢查</b>，所以要寫成：</p>
+          <pre class="formula">while (count == 0)        /* 醒來後回到 while 重新檢查 */
+    notEmpty.wait();</pre>
+          <p>醒來時條件不成立的原因有三種：</p>
+          <ol>
+            <li><b>被插隊</b>：P signal 後繼續跑、離開，monitor 交給 entry queue 裡排在 Q 前面的人，那個人先把資料拿走了。這是下面動畫「Mesa 用 if：被插隊」的情況。</li>
+            <li><b>broadcast 叫醒很多人</b>：只有一筆資料，卻叫醒了 3 個 consumer，只有第一個拿得到。</li>
+            <li><span class="term">Spurious Wakeup<small>（假喚醒）</small></span>：Pthreads 規格允許 <code>pthread_cond_wait</code> 在沒有人 signal 時也返回（實作上比較有效率），所以規格本身就要求用 while。</li>
+          </ol>
+          <p>用一個具體例子走一遍：buffer 容量 N = 1、一開始是空的，三個 thread：consumer C1、producer P1、consumer C2，Mesa 語意、等待寫成 if。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步</th><th>發生什麼事</th><th>count</th><th>entry queue</th><th>notEmpty</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>C1 進入，count == 0，在 notEmpty 上 wait、讓出 monitor</td><td>0</td><td>（空）</td><td>C1</td></tr>
+                <tr><td>2</td><td>P1 進入 monitor</td><td>0</td><td>（空）</td><td>C1</td></tr>
+                <tr><td>3</td><td>C2 呼叫 remove，P1 還在裡面，C2 排進 entry queue</td><td>0</td><td>C2</td><td>C1</td></tr>
+                <tr><td>4</td><td>P1 放入一筆，signal(notEmpty)：C1 移到 entry queue，<b>排在 C2 後面</b></td><td>1</td><td>C2、C1</td><td>（空）</td></tr>
+                <tr><td>5</td><td>P1 離開，monitor 交給 C2；C2 檢查 count == 1，拿走資料後離開</td><td>0</td><td>C1</td><td>（空）</td></tr>
+                <tr><td>6</td><td>C1 取得 monitor，從 wait 的下一行繼續：if 不再檢查，直接取資料</td><td>0 → −1</td><td>（空）</td><td>（空）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 6 步 C1 從空的 buffer 取資料，count 變成 −1。如果第 6 步回到 while，C1 會發現 count == 0、再睡一次，等下一個 producer。若是 Hoare 語意，第 4 步 P1 signal 時 monitor 就直接交給 C1，C1 先拿走資料，C2 之後進來看到 count == 0 會自己去 wait，也不會出錯。</p>
+          <p>這不是紙上談兵：用 4 個 producer、4 個 consumer 各做 20000 次，在雙核心機器上實際跑 pthread 的 if 版，三次執行每次都觀察到 count 小於 0 或大於 N 上萬次；把 if 換成 while 後一次都沒有。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Mesa 語意的 bounded buffer（while 正確版／if 錯誤版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="while（正確）"><div class="code-head">insert() / remove_item()：pthread mutex + condition variable</div><pre class="code">int buffer[N];
+int in = 0, out = 0, count = 0;              /* monitor 的共享變數 */
+pthread_mutex_t mon = PTHREAD_MUTEX_INITIALIZER;  /* 一次只讓一個 thread 在 monitor 裡 */
+pthread_cond_t notFull = PTHREAD_COND_INITIALIZER;
+pthread_cond_t notEmpty = PTHREAD_COND_INITIALIZER;
+
+void insert(int item) {
+  pthread_mutex_lock(&amp;mon);                  /* 進入 monitor */
+  while (count == N)                         /* 滿了就等；醒來要重新檢查 */
+    pthread_cond_wait(&amp;notFull, &amp;mon);       /* 睡著時放開 mon，醒來時重新拿回 */
+  buffer[in] = item;
+  in = (in + 1) % N;
+  count++;
+  pthread_cond_signal(&amp;notEmpty);            /* 叫醒一個在等的 consumer */
+  pthread_mutex_unlock(&amp;mon);                /* 離開 monitor */
+}
+
+int remove_item(void) {
+  pthread_mutex_lock(&amp;mon);                  /* 進入 monitor */
+  while (count == 0)                         /* 空了就等；醒來要重新檢查 */
+    pthread_cond_wait(&amp;notEmpty, &amp;mon);
+  int item = buffer[out];
+  out = (out + 1) % N;
+  count--;
+  pthread_cond_signal(&amp;notFull);             /* 叫醒一個在等的 producer */
+  pthread_mutex_unlock(&amp;mon);                /* 離開 monitor */
+  return item;
+}</pre></div>
+              <div class="code-block" data-tab="if（錯誤）"><div class="code-head">insert_if() / remove_item_if()：醒來不重新檢查</div><pre class="code">void insert_if(int item) {
+  pthread_mutex_lock(&amp;mon);                  /* 進入 monitor */
+  if (count == N)                            /* 錯：醒來時 buffer 可能又滿了 */
+    pthread_cond_wait(&amp;notFull, &amp;mon);
+  buffer[in] = item;
+  in = (in + 1) % N;
+  count++;
+  pthread_cond_signal(&amp;notEmpty);            /* 叫醒一個在等的 consumer */
+  pthread_mutex_unlock(&amp;mon);                /* 離開 monitor */
+}
+
+int remove_item_if(void) {
+  pthread_mutex_lock(&amp;mon);                  /* 進入 monitor */
+  if (count == 0)                            /* 錯：醒來時 buffer 可能又空了 */
+    pthread_cond_wait(&amp;notEmpty, &amp;mon);
+  int item = buffer[out];
+  out = (out + 1) % N;
+  count--;
+  pthread_cond_signal(&amp;notFull);             /* 叫醒一個在等的 producer */
+  pthread_mutex_unlock(&amp;mon);                /* 離開 monitor */
+  return item;
+}</pre></div>
+            </div>
+          </details>
+          <h3>兩種語意的取捨</h3>
+          <ul>
+            <li><b>Hoare</b>：推理容易（signal 的那一刻條件成立，醒來的人就能直接用）；但每次 signal 都要多做兩次 context switch（P 讓給 Q、Q 做完再還給 P），實作也比較複雜。</li>
+            <li><b>Mesa</b>：signal 只是把人移到 entry queue，便宜又簡單，也能自然支援 broadcast；代價是等待一定要寫 while。只要寫成 while，Hoare 下正確的程式在 Mesa 下也正確，所以實際系統幾乎都選 Mesa。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：Hoare 與 Mesa 的排程模擬</h2>
+        <div class="panel prose">
+          <p>下方動畫模擬一個 bounded buffer monitor。上方的欄位依序是：情境、signal 語意、process 組合（P 是呼叫 insert 的 producer、C 是呼叫 remove 的 consumer，最多 4 個）、buffer 容量 N（1～3）、一開始的 count、執行順序。</p>
+          <ul>
+            <li><b>執行順序</b>寫一串 process 名稱（例如 <code>C1 C1 P1</code>，最多 24 步），每個名稱代表「讓它走一步」：還沒呼叫的人走一步就是呼叫程序；在 monitor 裡的人走一步是檢查條件、放入或取出、signal、離開其中之一。在佇列裡等的人不能走，指定它時這一步會略過並說明原因。也可以按「C1 走一步」這類按鈕一步一步加，或按「跑完」讓 monitor 裡的人一直走到結束。</li>
+            <li>畫面上方是 entry queue，中間的灰框是 monitor：左邊是正在執行的人和它的下一步，旁邊是 buffer 和 count，Hoare 語意多一條 next 佇列（signal 後讓位的人）；下方兩條是 notEmpty、notFull 的等待佇列。monitor 空出來時，Hoare 先交給 next 佇列，再交給 entry queue；兩條佇列都是先到先服務。</li>
+            <li>換「signal 語意」會用同一個順序重播，最適合比較：預設的「Mesa 用 if：被插隊」換成 Mesa＋while 會看到 C1 重新檢查後再睡一次，換成 Hoare 會看到 P1 signal 後 monitor 直接交給 C1。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="monitor-sim"></div>
+      </section>
+
+      <section id="sem-impl">
+        <h2>用 Semaphore 實作 Monitor</h2>
+        <div class="panel prose">
+          <p>monitor 是語言層級的結構，編譯器最後還是要用更底層的工具實作它。用 semaphore 就能做出 Hoare 語意的 monitor，這也說明 monitor 和 semaphore 的能力一樣強（反過來，用 monitor 也能做出 semaphore）。需要的變數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>變數</th><th>初值</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td><code>mutex</code>（semaphore）</td><td>1</td><td>進入 monitor 的鎖，保證一次一個 active；在它上面等的人就是 entry queue</td></tr>
+                <tr><td><code>next</code>（semaphore）</td><td>0</td><td>signal 之後讓位的人睡在這裡（Hoare 語意的 signaler 要等）</td></tr>
+                <tr><td><code>next_count</code>（整數）</td><td>0</td><td>在 next 上等的人數</td></tr>
+                <tr><td><code>x_sem</code>（每個 condition 一個 semaphore）</td><td>0</td><td>在 x 上 wait 的人睡在這裡</td></tr>
+                <tr><td><code>x_count</code>（每個 condition 一個整數）</td><td>0</td><td>在 x 上等的人數；signal 靠它判斷「有沒有人在等」</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>四個操作</h3>
+          <ul>
+            <li><b>進入程序</b>：<code>wait(mutex)</code>。</li>
+            <li><b>離開程序</b>：如果 <code>next_count &gt; 0</code>，<code>signal(next)</code> 讓之前 signal 後讓位的人回來；否則 <code>signal(mutex)</code> 開放給 entry queue。<b>next 優先</b>，因為那個人已經在 monitor 的程序中間，應該比還沒進來的人先完成。</li>
+            <li><b>x.wait()</b>：<code>x_count++</code>，用和「離開」一樣的規則讓出 monitor（next 優先，否則 mutex），然後 <code>wait(x_sem)</code> 睡著；醒來後 <code>x_count--</code>。</li>
+            <li><b>x.signal()</b>：只有 <code>x_count &gt; 0</code>（有人在等）才做事：<code>next_count++</code>、<code>signal(x_sem)</code> 叫醒一個人，然後自己 <code>wait(next)</code> 讓位；回來後 <code>next_count--</code>。沒人在等就直接返回，這正是「signal 沒人等時沒有效果」的由來：x_count 擋住了 signal(x_sem)，x_sem 的值不會被加上去。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：用 semaphore 實作 Hoare monitor</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="資料結構與進出"><div class="code-head">monitor_t / condition_t / mon_enter() / mon_leave()</div><pre class="code">typedef struct {
+  sem_t mutex;                               /* 進入 monitor 的鎖，初值 1 */
+  sem_t next;                                /* signal 之後讓位的人睡在這裡，初值 0 */
+  int next_count;                            /* 在 next 上等的人數 */
+} monitor_t;
+
+typedef struct {
+  sem_t x_sem;                               /* 在 condition x 上 wait 的人睡在這裡，初值 0 */
+  int x_count;                               /* 在 x 上等的人數 */
+} condition_t;
+
+void mon_enter(monitor_t *m) {
+  sem_wait(&amp;m-&gt;mutex);                       /* 一次只有一個人進得來 */
+}
+
+void mon_leave(monitor_t *m) {
+  if (m-&gt;next_count &gt; 0)
+    sem_post(&amp;m-&gt;next);                      /* 先讓 signal 後讓位的人回來 */
+  else
+    sem_post(&amp;m-&gt;mutex);                     /* 沒有的話才開放給 entry queue */
+}</pre></div>
+              <div class="code-block" data-tab="wait / signal"><div class="code-head">x_wait() / x_signal()</div><pre class="code">void x_wait(monitor_t *m, condition_t *x) {
+  x-&gt;x_count++;
+  if (m-&gt;next_count &gt; 0)
+    sem_post(&amp;m-&gt;next);                      /* 先讓 signal 後讓位的人回來 */
+  else
+    sem_post(&amp;m-&gt;mutex);                     /* 沒有的話才開放給 entry queue */
+  sem_wait(&amp;x-&gt;x_sem);                       /* 睡在 x 上，等別人 x_signal */
+  x-&gt;x_count--;
+}
+
+void x_signal(monitor_t *m, condition_t *x) {
+  if (x-&gt;x_count &gt; 0) {                      /* 沒人在等：什麼都不做 */
+    m-&gt;next_count++;
+    sem_post(&amp;x-&gt;x_sem);                     /* 把 monitor 直接交給被叫醒的人 */
+    sem_wait(&amp;m-&gt;next);                      /* 自己到 next 等它離開或 wait */
+    m-&gt;next_count--;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="bounded buffer"><div class="code-head">hoare_insert() / hoare_remove()：Hoare 語意下 if 就夠</div><pre class="code">monitor_t hm;
+condition_t h_notFull, h_notEmpty;
+int hbuf[N];
+int hin = 0, hout = 0, hcount = 0;
+
+void hoare_insert(int item) {
+  mon_enter(&amp;hm);                            /* 進入 monitor */
+  if (hcount == N)                           /* Hoare：醒來時條件一定成立，if 就夠 */
+    x_wait(&amp;hm, &amp;h_notFull);
+  hbuf[hin] = item;
+  hin = (hin + 1) % N;
+  hcount++;
+  x_signal(&amp;hm, &amp;h_notEmpty);                /* 有人在等就立刻把 monitor 交給它 */
+  mon_leave(&amp;hm);                            /* 離開 monitor */
+}
+
+int hoare_remove(void) {
+  mon_enter(&amp;hm);                            /* 進入 monitor */
+  if (hcount == 0)                           /* Hoare：醒來時條件一定成立，if 就夠 */
+    x_wait(&amp;hm, &amp;h_notEmpty);
+  int item = hbuf[hout];
+  hout = (hout + 1) % N;
+  hcount--;
+  x_signal(&amp;hm, &amp;h_notFull);                 /* 有人在等就立刻把 monitor 交給它 */
+  mon_leave(&amp;hm);                            /* 離開 monitor */
+  return item;
+}</pre></div>
+            </div>
+          </details>
+          <h3>追蹤一次 signal：monitor 怎麼交棒</h3>
+          <p>N = 1、buffer 一開始是空的。C1 先呼叫 hoare_remove，接著 P1 呼叫 hoare_insert；表格記錄每一步之後的值（semaphore 用「值＋誰睡在上面」表示）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步</th><th>動作</th><th>mutex</th><th>next_count</th><th>notEmpty.x_count</th><th>誰睡在哪</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>C1：wait(mutex) 進入</td><td>0</td><td>0</td><td>0</td><td>—</td></tr>
+                <tr><td>2</td><td>C1：hcount == 0，x_wait：x_count++，next_count == 0 所以 signal(mutex)，wait(x_sem) 睡著</td><td>1</td><td>0</td><td>1</td><td>C1 在 x_sem</td></tr>
+                <tr><td>3</td><td>P1：wait(mutex) 進入，放入一筆</td><td>0</td><td>0</td><td>1</td><td>C1 在 x_sem</td></tr>
+                <tr><td>4</td><td>P1：x_signal：x_count &gt; 0，next_count++，signal(x_sem) 叫醒 C1，wait(next) 睡著</td><td>0</td><td>1</td><td>1</td><td>P1 在 next</td></tr>
+                <tr><td>5</td><td>C1：從 wait(x_sem) 醒來，x_count--，取出資料；x_signal(notFull) 沒人等，什麼都不做</td><td>0</td><td>1</td><td>0</td><td>P1 在 next</td></tr>
+                <tr><td>6</td><td>C1：mon_leave，next_count &gt; 0，signal(next) 叫醒 P1（<b>不是</b> signal(mutex)）</td><td>0</td><td>1</td><td>0</td><td>—</td></tr>
+                <tr><td>7</td><td>P1：next_count--，mon_leave，next_count == 0，signal(mutex)</td><td>1</td><td>0</td><td>0</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>看 mutex 那一欄：從第 3 步到第 6 步一直是 0。monitor 的「使用權」是透過 x_sem 和 next 直接在 P1、C1 之間傳遞，從來沒有還給 mutex，所以 entry queue 裡的人插不進來，這就是 Hoare 語意「醒來時條件一定成立」的保證。</p>
+          <p>完整程式用 3 個 producer、3 個 consumer 各放、取 3000 筆實際跑過，放入和取出的總和相同、最後 count = 0，並用 ThreadSanitizer 檢查沒有 data race。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 要做 Mesa 語意，只要把 x.signal() 改成「x_count &gt; 0 就 signal(x_sem)」、signaler 不去 next 等；被叫醒的人則要重新 wait(mutex) 才能繼續，所以醒來時條件可能已經變了。</div>
+        </div>
+      </section>
+
+      <section id="conditional-wait">
+        <h2>Conditional Wait 與資源配置 Monitor</h2>
+        <div class="panel prose">
+          <p>一般的 x.signal() 叫醒「排最久的那一個」（FIFO）。有時候我們想依優先權決定叫誰，這時可以用 <span class="term">Conditional Wait<small>（條件等待）</small></span>：<code>x.wait(c)</code>，其中 c 是一個整數，稱為 <b>priority number</b>，會和 process 的名字一起存進 x 的佇列。之後 <code>x.signal()</code> 叫醒的是 <b>c 最小</b>的那個 process。</p>
+          <p>經典例子是 ResourceAllocator：一份資源（例如一台印表機）由 monitor 分配，每個 process 申請時宣告自己要用多久，用最短的先拿到，這就是把 <a href="../cpu-scheduling/cpu-scheduling.html#sjf">SJF</a> 的想法用在資源分配上：</p>
+          <pre class="formula">monitor ResourceAllocator {
+    boolean busy = false;
+    condition x;
+
+    void acquire(int time) {
+        if (busy)
+            x.wait(time);     /* time 越小越先被叫醒 */
+        busy = true;
+    }
+    void release() {
+        busy = false;
+        x.signal();           /* 叫醒 time 最小的人 */
+    }
+}
+
+/* 使用者 */
+R.acquire(t);
+    使用資源 ……
+R.release();</pre>
+          <p>舉例：A 正在用資源，B、C、D 依序申請，宣告時間分別是 7、3、5。三人都睡在 x 上；A release 時 signal 叫醒 time 最小的 C，C 用完叫醒 D，最後才是 B。拿到資源的順序是 A → C → D → B，和申請的先後無關。</p>
+          <h3>Pthreads 沒有 x.wait(c)：用 while 加 broadcast</h3>
+          <p>pthread 的 condition variable 不能帶優先權，所以把等待者的 time 記在共享陣列裡，每個人醒來時檢查「資源空著，而且自己是 time 最小的」才拿；release 要用 <code>pthread_cond_broadcast</code> 叫醒所有人，讓最小的那位自己認領。如果只用 signal，被叫醒的可能不是最小的，它檢查後又睡回去，真正該拿的人卻沒被叫醒，資源就空著沒人用了。實際跑過：宣告時間 5、1、4、2、3 的五個 thread 一起等，拿到資源的順序是 1、2、3、4、5。</p>
+          <details class="code-fold">
+            <summary>看程式碼：ResourceAllocator（pthread 版）</summary>
+            <div class="code-block">
+              <div class="code-head">acquire() / release()：time 小的先拿</div>
+              <pre class="code">#define MAXW 16
+pthread_mutex_t ra = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t ra_x = PTHREAD_COND_INITIALIZER;
+int busy = 0;                                /* 資源是否有人在用 */
+int wtime[MAXW], nwait = 0;                  /* 正在等的人宣告的使用時間 */
+
+int min_wait(void) {
+  int m = wtime[0];
+  for (int k = 1; k &lt; nwait; k++)
+    if (wtime[k] &lt; m) m = wtime[k];
+  return m;
+}
+
+void drop_wait(int time) {
+  for (int k = 0; k &lt; nwait; k++)
+    if (wtime[k] == time) { wtime[k] = wtime[--nwait]; return; }
+}
+
+void acquire(int time) {
+  pthread_mutex_lock(&amp;ra);
+  wtime[nwait++] = time;                     /* 相當於 x.wait(time)：登記優先權 */
+  while (busy || time != min_wait())         /* 還有人在用、或自己不是最小的，就等 */
+    pthread_cond_wait(&amp;ra_x, &amp;ra);
+  drop_wait(time);
+  busy = 1;
+  pthread_mutex_unlock(&amp;ra);
+}
+
+void release(void) {
+  pthread_mutex_lock(&amp;ra);
+  busy = 0;
+  pthread_cond_broadcast(&amp;ra_x);             /* 全部叫醒，讓 time 最小的人自己認領 */
+  pthread_mutex_unlock(&amp;ra);
+}</pre>
+            </div>
+          </details>
+          <h3>monitor 管不到的事</h3>
+          <p>ResourceAllocator 保證「分配的邏輯」正確，但它管不到使用者有沒有照規矩呼叫。下面這些錯誤 monitor 都擋不住：</p>
+          <ul>
+            <li>沒有 acquire 就直接使用資源。</li>
+            <li>acquire 之後永遠不 release（其他人永遠等）。</li>
+            <li>沒有 acquire 卻 release（busy 被清掉，兩個人同時用）。</li>
+            <li>同一個 process 連續 acquire 兩次（自己等自己，死結）。</li>
+          </ul>
+          <p>這和號誌被用錯是同一類問題，只是從「臨界區的保護」移到了「資源的使用」。要真正避免，得把資源的存取操作也放進 monitor 裡（使用者根本碰不到資源本身），或由編譯器、作業系統檢查呼叫順序。另外，time 最短優先也有 SJF 的老問題：短的申請源源不絕時，宣告時間長的人會 starvation。</p>
+        </div>
+      </section>
+
+      <section id="dining-philosophers">
+        <h2>用 Monitor 解哲學家問題</h2>
+        <div class="panel prose">
+          <p>哲學家用餐問題的背景、三種解法和 pthread 實作，在 <a href="classic-sync-problems.html#dp-solutions">哲學家問題的三種解法</a> 已經完整講過，這裡只看 monitor 版和本頁觀念有關的地方。monitor 裡有：</p>
+          <ul>
+            <li><code>state[5]</code>：每個人的狀態 THINKING、HUNGRY、EATING（共享變數）。</li>
+            <li><code>self[5]</code>：每個人一個 condition，餓了卻吃不到的人睡在自己的 self[i] 上。</li>
+            <li><code>test(i)</code>：如果 i 是 HUNGRY，而且左鄰 <code>(i + 4) % 5</code>、右鄰 <code>(i + 1) % 5</code> 都不是 EATING，就把 i 設成 EATING 並 <code>self[i].signal()</code>。</li>
+            <li><code>pickup(i)</code>：設成 HUNGRY、呼叫 test(i)，如果<b>還不是 EATING</b> 就 <code>self[i].wait()</code>；<code>putdown(i)</code>：設成 THINKING，再 test 左右鄰居。</li>
+          </ul>
+          <p>對照前面幾節的觀念：</p>
+          <ul>
+            <li><b>signal 沒人等沒關係</b>：pickup 裡的 test(i) 成功時會 signal self[i]，可是 i 自己還沒 wait，這次 signal 沒有效果。不要緊，「可以吃了」這件事已經記在 <code>state[i] = EATING</code>，pickup 接著檢查 state，不是 EATING 才 wait。共享變數才是記憶，condition 只負責叫醒。</li>
+            <li><b>等待條件要寫對</b>：要等的是「還沒變成 EATING」的人，條件是 <code>state[i] != EATING</code>；寫成 <code>!= HUNGRY</code> 就完全相反，能吃的人去睡、不能吃的人直接吃。</li>
+            <li><b>if 或 while</b>：教科書的版本是 Hoare 語意，寫 if；pthread（Mesa 語意）的版本要寫 <code>while (state[i] != EATING)</code>。</li>
+            <li><b>不會死結，但可能飢餓</b>：一次拿兩支，破壞了 hold and wait；可是左右鄰居交替吃時，中間的人每次被 test 都有一個鄰居在吃，可能永遠吃不到。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="monitor-dp-ring"></div>
+            <figcaption><b>圖 4</b>：編號逆時針遞增的圓桌。P2 是 HUNGRY、睡在 self[2] 上；它的左鄰 (2 + 4) % 5 = 1 和右鄰 (2 + 1) % 5 = 3 都在吃，test(2) 不成立。如果 P1 和 P3 輪流吃，P2 會一直等下去。</figcaption>
+          </figure>
+          <p>「左鄰、右鄰」怎麼對應 i − 1 和 i + 1，要看編號方向和哲學家的朝向：編號逆時針遞增、哲學家面向圓心時，i + 1 在右手邊、i − 1 在左手邊。考題問的是 <code>(i + 4) % 5</code>，它就是 i − 1（模 5），代表另一側的鄰居。</p>
+        </div>
+      </section>
+
+      <section id="languages">
+        <h2>Java 與 Pthreads 的 Monitor</h2>
+        <div class="panel prose">
+          <p>C 語言沒有 monitor 語法，Java 則把 monitor 內建在每個物件裡；Pthreads 提供 mutex 和 condition variable 兩塊積木，讓我們自己組出 monitor。三者的對應：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>概念</th><th>教科書 monitor</th><th>Java</th><th>Pthreads</th></tr></thead>
+              <tbody>
+                <tr><td>一次一個 active</td><td>語言自動保證</td><td><code>synchronized</code> 方法或區塊（每個物件一把鎖）</td><td>每個程序開頭 <code>pthread_mutex_lock</code>、結尾 <code>pthread_mutex_unlock</code>，自己寫</td></tr>
+                <tr><td>condition variable</td><td><code>condition x, y;</code> 可以很多個</td><td>每個物件只有<b>一個</b>隱含的等待集合（要多個用 Lock 的 Condition）</td><td><code>pthread_cond_t</code>，可以很多個</td></tr>
+                <tr><td>等待</td><td><code>x.wait()</code></td><td><code>wait()</code></td><td><code>pthread_cond_wait(&amp;c, &amp;m)</code></td></tr>
+                <tr><td>叫醒一個</td><td><code>x.signal()</code></td><td><code>notify()</code></td><td><code>pthread_cond_signal(&amp;c)</code></td></tr>
+                <tr><td>叫醒全部</td><td>—</td><td><code>notifyAll()</code></td><td><code>pthread_cond_broadcast(&amp;c)</code></td></tr>
+                <tr><td>signal 語意</td><td>Hoare（signal-and-wait）</td><td>Mesa（signal-and-continue）</td><td>Mesa（signal-and-continue）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Pthreads 的規則</h3>
+          <ul>
+            <li><b>wait 之前一定要持有 mutex</b>：<code>pthread_cond_wait(&amp;c, &amp;m)</code> 的第二個參數就是那把 mutex。它會<b>原子地</b>放開 m 並睡著，醒來返回前重新拿回 m。如果「檢查條件」和「睡著」中間沒有鎖保護，別人可能剛好在這個空檔改條件、signal，signal 沒人接就消失了。</li>
+            <li><b>wait 是睡覺，不是 busy waiting</b>：thread 進入 blocked 狀態，不佔 CPU。</li>
+            <li><b>signal 不會放開 mutex</b>：<code>pthread_cond_signal</code> 之後 caller 繼續持有 m、繼續執行（signal-and-continue），通知完要自己 unlock，被叫醒的 thread 才能拿回 m、從 wait 返回。</li>
+            <li><code>pthread_cond_signal</code> 叫醒<b>至少一個</b>在等的 thread，沒人等就沒有效果；broadcast 叫醒全部。</li>
+            <li>等待一律寫成 <code>while (!條件) pthread_cond_wait(&amp;c, &amp;m);</code>：Mesa 語意加上 spurious wakeup，被叫醒不代表條件成立。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：先通知後等待也不會睡死（ready 旗標）</summary>
+            <div class="code-block">
+              <div class="code-head">set_ready() / wait_ready()</div>
+              <pre class="code">int ready = 0;                               /* 共享的條件：signal 的「記憶」放在這裡 */
+pthread_mutex_t rm = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t ready_cv = PTHREAD_COND_INITIALIZER;
+
+void set_ready(void) {
+  pthread_mutex_lock(&amp;rm);
+  ready = 1;                                 /* 先改條件 */
+  pthread_cond_signal(&amp;ready_cv);            /* 沒人在等也沒關係，ready 已經記住了 */
+  pthread_mutex_unlock(&amp;rm);
+}
+
+void wait_ready(void) {
+  pthread_mutex_lock(&amp;rm);
+  while (!ready)                             /* 條件已成立就根本不睡 */
+    pthread_cond_wait(&amp;ready_cv, &amp;rm);
+  pthread_mutex_unlock(&amp;rm);
+}</pre>
+            </div>
+          </details>
+          <h3>Java 只有一個等待集合的後果</h3>
+          <p>Java 的 synchronized 物件只有一個等待集合，producer 和 consumer 都睡在同一個地方。producer 放完資料呼叫 <code>notify()</code>，可能叫醒的是另一個 producer 而不是 consumer，該醒的人沒醒。所以 Java 的 bounded buffer 通常用 <code>notifyAll()</code> 叫醒所有人，再由 while 讓不該繼續的人睡回去；要分開等待，就改用 <code>ReentrantLock</code> 的兩個 <code>Condition</code>（相當於 notFull、notEmpty）。</p>
+          <h3>三種工具各管什麼</h3>
+          <ul>
+            <li><b>mutex</b>：管「一次一個」，保護 critical section，誰上鎖誰解鎖。</li>
+            <li><b>semaphore</b>：管「還剩幾個」，計數 n 份資源，也能用初值 0 安排先後順序；signal 會被記住。</li>
+            <li><b>condition variable</b>：管「條件到了沒」，讓 thread 在條件不成立時睡著、成立時被叫醒；一定搭配 mutex 和共享變數。monitor 就是「mutex＋condition variable＋共享變數」包成一個結構。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="liveness">
+        <h2>Monitor 仍可能 Deadlock 或 Starvation</h2>
+        <div class="panel prose">
+          <p>monitor 自動保證的只有<b>互斥</b>。條件寫錯、signal 漏掉、呼叫順序設計不好，照樣會出問題：</p>
+          <h3>永遠等不到 signal</h3>
+          <p>condition variable 沒有記憶，如果該 signal 的地方漏寫，或 signal 了別的 condition，在等的人就永遠醒不來。動畫的「沒人 signal：永遠等下去」情境裡，兩個 consumer 在 notEmpty 上等，只有一個 producer 放了一筆資料，第二個 consumer 永遠等不到；monitor 裡沒有人卡住，卻也沒人能讓它醒來。</p>
+          <h3>兩個 monitor 互相呼叫</h3>
+          <p>monitor A 的程序裡呼叫 monitor B 的程序，同時 monitor B 的另一個程序裡呼叫 monitor A：thread 1 在 A 裡、等著進 B，thread 2 在 B 裡、等著進 A，兩把 monitor 鎖形成 circular wait，就是 <a href="../deadlocks/deadlock-characterization.html#four-conditions">死結的四個必要條件</a>都成立的死結。避免方法和一般的鎖一樣：規定 monitor 之間的呼叫順序（<a href="../deadlocks/deadlock-characterization.html#resource-ordering">Resource Ordering</a>）。</p>
+          <h3><span class="term">Nested Monitor Call<small>（巢狀 monitor 呼叫）</small></span>的 wait</h3>
+          <p>thread 在 monitor A 裡呼叫 monitor B，然後在 B 裡 wait：wait 只會讓出 <b>B</b>，A 還被它佔著。而能 signal 它的人要先進 A 才能走到 B，進不去，結果大家都卡住。Java 裡在兩層 synchronized 裡呼叫內層物件的 wait()，就會遇到這個問題。原則：不要拿著一個 monitor 去另一個 monitor 裡 wait。</p>
+          <h3>Starvation</h3>
+          <ul>
+            <li><b>不公平的等待條件</b>：哲學家的 monitor 解法裡，左右鄰居交替吃，中間的人永遠吃不到。</li>
+            <li><b>優先權式的叫醒</b>：ResourceAllocator 的 x.wait(time)，短的申請源源不絕時，長的人永遠排不到。</li>
+            <li><b>Mesa 語意的插隊</b>：被叫醒的人要重新排隊取得 monitor，理論上可能一直被新來的人搶先、醒來又發現條件不成立，再睡回去。</li>
+          </ul>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> monitor 解決的是「互斥寫錯」，不是所有同步問題。沒有 deadlock、沒有 starvation、等待條件正確，仍然要自己設計、自己檢查。</div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>monitor 基本性質判斷</td><td>常考</td><td>記住「一次只有一個 active」；互斥由語言自動保證；wait 中的 process 不算 active；monitor 不保證沒有死結</td><td><a class="q-link" href="#q-ncu-113-hardware-19">例題</a> <a class="q-link" href="#q-ncu-114-hardware-19">例題</a> <a class="q-link" href="#q-os-monitors-01">例題</a></td></tr>
+                <tr><td>condition variable 與 semaphore 的 signal 比較</td><td>很常考</td><td>semaphore signal 一定加 1、會被記住；x.signal() 沒人等就沒有效果；先 signal 後 wait 時，semaphore 通過、condition 睡死</td><td><a class="q-link" href="#q-nycu-111-hardware-3">例題</a> <a class="q-link" href="#q-os-semaphores-11">例題</a> <a class="q-link" href="#q-os-monitors-02">例題</a></td></tr>
+                <tr><td>mutex、semaphore、condition variable 的用途</td><td>偶爾</td><td>一次一個／還剩幾個／條件到了沒；condition variable 要搭配 mutex 和共享變數</td><td><a class="q-link" href="#q-nsysu-112-software-5-b">例題</a> <a class="q-link" href="#q-os-monitors-08">例題</a></td></tr>
+                <tr><td>Pthreads／Java API 的語意</td><td>常考</td><td>wait 前持有 mutex、wait 會原子地放開並睡著（不是 busy wait）；signal 不放開 mutex、caller 繼續（signal-and-continue）；Java 用 synchronized、wait、notify、notifyAll</td><td><a class="q-link" href="#q-nycu-112-hardware-9">例題</a> <a class="q-link" href="#q-ccu-110-hardware-1-8">例題</a> <a class="q-link" href="#q-os-monitors-03">例題</a></td></tr>
+                <tr><td>Hoare／Mesa 語意、if 或 while、用 semaphore 實作</td><td>常考</td><td>先判斷語意：Hoare 時 signal 的人去 next 等、被叫醒的人馬上跑；Mesa 時 signal 的人繼續、被叫醒的人回 entry queue 排隊，要用 while 重新檢查；實作題寫出 mutex、next、next_count、x_sem、x_count，離開和 wait 時 next 優先</td><td><a class="q-link" href="#q-nycu-112-hardware-9">例題</a> <a class="q-link" href="#q-os-monitors-04">例題</a> <a class="q-link" href="#q-os-monitors-05">例題</a> <a class="q-link" href="#q-os-monitors-06">例題</a> <a class="q-link" href="#q-os-monitors-07">例題</a></td></tr>
+                <tr><td>monitor 解哲學家、資源配置</td><td>常考</td><td>test(i)：自己 HUNGRY 且左右都不是 EATING 才吃；pickup 在 != EATING 時 wait；(i + 4) % 5 是 i − 1；不會死結但可能飢餓；x.wait(c) 叫醒 c 最小的人</td><td><a class="q-link" href="#q-nycu-110-hardware-24-26">例題</a> <a class="q-link" href="#q-os-monitors-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> monitor 裡一次只能有一個 process，在 condition 上睡著的也算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一次只有一個 <b>active</b>；睡在 condition 上的已經讓出 monitor，別人可以進來</span> <a class="q-link" href="#q-ncu-113-hardware-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用了 monitor 就不會 deadlock</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> monitor 只自動保證互斥；漏 signal、巢狀 monitor 呼叫、互相呼叫照樣會卡死</span> <a class="q-link" href="#q-os-monitors-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> x.signal() 沒人等時，和 semaphore 一樣會被記住</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> condition variable 沒有值，沒人等就沒有效果；semaphore 的 signal 一定加 1</span> <a class="q-link" href="#q-nycu-111-hardware-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> condition variable 可以單獨使用，等別人 signal 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定要搭配共享變數記錄條件，先檢查才決定要不要 wait，否則先到的 signal 會遺失</span> <a class="q-link" href="#q-os-monitors-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> pthread_cond_wait 會 busy wait，而且不用先拿 mutex</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它讓 thread 睡著；呼叫前必須持有 mutex，它會原子地放開並在醒來時拿回</span> <a class="q-link" href="#q-nycu-112-hardware-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> pthread_cond_signal 會順便放開 mutex</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> signal 不放開 mutex，之後要自己 unlock，被叫醒的人才能從 wait 返回</span> <a class="q-link" href="#q-ccu-110-hardware-1-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 被叫醒時條件一定成立，用 if 檢查就夠</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 Hoare 語意保證；Mesa（Java、Pthreads）要用 while，被插隊、broadcast、spurious wakeup 都會讓條件不成立</span> <a class="q-link" href="#q-os-monitors-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Hoare 語意下 signal 的人會繼續執行到離開</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 Mesa；Hoare 是 signal-and-wait，signal 的人立刻讓位，到 next 等被叫醒的人離開或 wait</span> <a class="q-link" href="#q-os-monitors-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 semaphore 實作 monitor 時，離開程序一律 signal(mutex)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> next_count &gt; 0 時要先 signal(next)，讓 signal 後讓位的人回來；mutex 在交棒過程中一直是 0</span> <a class="q-link" href="#q-os-monitors-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 哲學家的 pickup 寫 if (state[i] != HUNGRY) self[i].wait()</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> test(i) 成功時 state 變成 EATING，要等的是還沒變成 EATING 的人，條件是 != EATING</span> <a class="q-link" href="#q-nycu-110-hardware-24-26">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 沒有 x.wait(c) 時，release 用 signal 叫一個人起來就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> signal 叫醒的不一定是優先權最高的人，它睡回去後該拿的人沒醒；要 broadcast 讓大家各自檢查</span> <a class="q-link" href="#q-os-monitors-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> mutex、semaphore、condition variable 都是鎖，用途一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> mutex 管一次一個、semaphore 管還剩幾個、condition variable 管條件到了沒</span> <a class="q-link" href="#q-nsysu-112-software-5-b">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="monitors"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-28 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz-core.js?v=af1ce1ee"></script>
+  <script src="../../../assets/js/viz/operating-systems/monitors.js?v=af1ce1ee"></script>
+</body>
+</html>

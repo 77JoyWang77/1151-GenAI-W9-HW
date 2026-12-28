@@ -8,12 +8,12 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 30 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 31 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 23 個 | Silberschatz《Operating System Concepts》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 24 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 22 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 19 個），已完成 19 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 20 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -48,6 +48,7 @@
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
 | B+ Tree（B+ 樹） | 資料只在葉子、葉子串鏈、copy up vs push up、借與合併、fan-out 與 I/O 計算；動畫 insert/delete/range query |
+| Trie（字典樹） | 陣列/鏈結子節點、insert/search/delete、節點數計算、compressed trie、DST、Patricia；動畫字串與二進位 key 兩種 |
 | C Programming for Data Structures（C 語言與資料結構程式基礎） | 兩個動畫：從 6 段內建 C 程式（指標走訪陣列、swap 傳值與傳址、malloc 建串列後正確 free 或只 free 頭造成 leak、字串反轉、const 指標）逐行執行，畫出 stack frame 的變數格、陣列、指標箭頭與 heap 區塊（free 後變灰、dangling 標紅）；位元運算小工具逐位顯示 8／16 位元的 & | ^ ~ << >> 與 x&-x、x&(x−1)，附 %d／%o／%X |
 
 ### 演算法已完成的主題
@@ -109,6 +110,7 @@
 |---|---|
 | Gaussian Elimination（高斯消去法與列梯形） | 自己輸入增廣矩陣（可用分數），逐步列運算化成 RREF，判斷唯一解／無限多解／無解並寫出通解 |
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
+| LU Decomposition（LU 分解） | 乘數填 L、前代回代、存在與唯一性、LDU/LDLᵀ、PA = LU、運算量；動畫逐步分解並解 Ax = b |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
 | Vector Spaces and Subspaces（向量空間與子空間） | 子空間檢查器：從 21 個集合（ℝ²、ℝ³、M₂ₓ₂、P₂ 中由條件定義）挑一個，逐步檢查零向量、加法封閉、純量乘法封閉（或一步檢查 c·u+v），失敗時停在具體反例，ℝ² 時畫出集合與向量 |
 | Linear Independence（線性獨立） | 輸入 2～4 個向量（可用分數，精確計算），逐步化簡解 Ac=0，相依時解出非零係數並寫出關係式，ℝ²／ℝ³ 時畫出向量與 span；向量含參數 k 時算出 det(k) 並因式分解，解出使向量相依的 k 值 |
@@ -164,6 +166,7 @@
 | Multiprocessor and Real-Time Scheduling（多處理器與即時排程） | 輸入 2～4 個週期任務（t p），切換 RM／EDF，畫出每個任務的時間軸與 CPU 甘特圖，標出釋放、搶占、完成與 deadline miss，並計算使用率 U、RM 上限，判斷可排程性 |
 | The Critical-Section Problem（臨界區問題） | 選 6 種同步寫法（只用 turn、flag 先看再設／先設再看、Peterson、test_and_set 等），輸入 P0／P1 的執行順序逐步看各自位置、共享變數與誰在臨界區；「自動找反例」以狀態空間搜尋播放違反互斥、progress 或 bounded waiting 的最短反例 |
 | Mutex Locks and Semaphores（互斥鎖與號誌） | 2～3 個 process 搭配號誌值與 waiting queue，輸入執行順序或逐步走，看 block／wakeup（可切換 block 版與 busy waiting 版）；「找死結」窮舉交錯播放最短卡死順序並區分死結與永久阻塞，「所有可能輸出」列出全部結果 |
+| Monitors（監視器） | monitor 結構、condition variable vs semaphore、Hoare vs Mesa（while 重新檢查）、用 semaphore 實作 monitor；動畫切換三種語意 |
 | Classic Synchronization Problems（經典同步問題） | 生產者消費者、讀者寫者兩類、哲學家用餐三種解法、sleeping barber、barrier；動畫可排程並窮舉找死結 |
 | Deadlock Characterization and Prevention（死結的條件與預防） | 兩個動畫：輸入資源（含 instance 數）與請求／配置邊，畫出資源配置圖，DFS 找環後用圖歸約判斷是否真的死結（有環不一定死結）；輸入各行程取得資源的順序，逐個檢查是否遵守 resource ordering 並畫出資源等待方向找環 |
 | Deadlock Avoidance and Banker's Algorithm（死結避免與銀行家演算法） | 編輯 Available／Max／Allocation，逐步跑安全演算法找安全序列；輸入請求先檢查再試算安全性 |
