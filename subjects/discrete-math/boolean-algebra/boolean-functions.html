@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boolean Functions and Karnaugh Maps 布林函數與卡諾圖 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="布林代數恆等式與對偶、minterm 與標準形式、函數完備集、邏輯閘，以及用卡諾圖找最簡 SOP／POS。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2a4db94e">
+  <script src="../../../assets/js/theme.js?v=2a4db94e"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="boolean-algebra" data-chno="10" data-topic="discrete-math/boolean-algebra/boolean-functions" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch10 Boolean Algebra 布林代數 › Boolean Functions and Karnaugh Maps 布林函數與卡諾圖</nav>
+      <div class="topic-head">
+        <h1>Boolean Functions and Karnaugh Maps 布林函數與卡諾圖<small>從恆等式、標準形式、函數完備集到卡諾圖化簡</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch10 Boolean Algebra</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">minterm</span>
+          <span class="chip">functional completeness</span>
+          <span class="chip">K-map</span>
+          <span class="chip">prime implicant</span>
+          <span class="chip">don't care</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要學布林函數</h2>
+        <div class="panel prose">
+          <p>電腦裡每一條線只有高、低兩種電位，記成 1 和 0。CPU 的加法器、比較器、控制單元，說穿了都是「輸入幾個 0／1，輸出一個 0／1」的規則，這種規則就叫 <span class="term">Boolean Function<small>（布林函數）</small></span>。研究這些函數怎麼表示、怎麼化簡的數學，就是 <span class="term">Boolean Algebra<small>（布林代數）</small></span>。</p>
+          <p>它和命題邏輯其實是同一件事換個寫法：T／F 換成 1／0，∨ 換成 +，∧ 換成 ·，¬p 換成 p′。<a href="../logic/propositional-logic.html#normal-forms">命題邏輯的 DNF 與 CNF</a> 已經講過「從真值表寫出公式」，這一頁要往下多走幾步：</p>
+          <ul>
+            <li><b>代數</b>：布林代數有哪些恆等式，為什麼每條恆等式都有一條「對偶」的兄弟。</li>
+            <li><b>表示</b>：minterm、maxterm 和兩種標準形式；n 個變數一共有多少個不同的函數，加上限制（自對偶、對稱）又有多少。</li>
+            <li><b>電路</b>：哪些閘的組合能做出所有函數（函數完備集），為什麼晶片可以只用 NAND。</li>
+            <li><b>化簡</b>：同一個函數有很多種寫法，<span class="term">Karnaugh Map<small>（卡諾圖，K-map）</small></span>讓我們用眼睛找出項數最少的寫法，項越少，電路的閘越少、越便宜也越快。</li>
+          </ul>
+          <p>考研題目以<b>數一個 DNF 有幾組可滿足的指派</b>（台大連續兩年考）和<b>函數完備集的判斷</b>為主，K-map 化簡、prime implicant、自對偶函數計數則是常見的延伸題。</p>
+        </div>
+      </section>
+
+      <section id="boolean-algebra">
+        <h2>布林代數：運算與恆等式</h2>
+        <div class="panel prose">
+          <p>布林代數在集合 B = {0, 1} 上定義三個運算：</p>
+          <ul>
+            <li><b>補數</b> x′（也寫成 x̄）：0′ = 1、1′ = 0。</li>
+            <li><b>布林和</b> x + y：兩個都是 0 才是 0，其他都是 1（就是 OR）。注意 1 + 1 = 1，不是 2。</li>
+            <li><b>布林積</b> x · y（常省略成 xy）：兩個都是 1 才是 1（就是 AND）。</li>
+          </ul>
+          <p>沒有括號時的優先順序是：補數 &gt; 積 &gt; 和，所以 x + yz′ 是 x + (y · (z′))。</p>
+          <h3>常用恆等式</h3>
+          <p>下面每一條都可以用真值表驗證（只有 0、1 兩種值，最多 2<sup>3</sup> = 8 列）。右邊一欄是它的對偶式，下一小節解釋。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名稱</th><th>恆等式</th><th>對偶式</th></tr></thead>
+              <tbody>
+                <tr><td>雙重補數</td><td>(x′)′ = x</td><td>（自己）</td></tr>
+                <tr><td>Identity（單位律）</td><td>x + 0 = x</td><td>x · 1 = x</td></tr>
+                <tr><td>Domination（支配律）</td><td>x + 1 = 1</td><td>x · 0 = 0</td></tr>
+                <tr><td>Idempotent（冪等律）</td><td>x + x = x</td><td>x · x = x</td></tr>
+                <tr><td>Complement（補數律）</td><td>x + x′ = 1</td><td>x · x′ = 0</td></tr>
+                <tr><td>交換律</td><td>x + y = y + x</td><td>xy = yx</td></tr>
+                <tr><td>結合律</td><td>x + (y + z) = (x + y) + z</td><td>x(yz) = (xy)z</td></tr>
+                <tr><td>分配律</td><td>x(y + z) = xy + xz</td><td>x + yz = (x + y)(x + z)</td></tr>
+                <tr><td>De Morgan</td><td>(x + y)′ = x′y′</td><td>(xy)′ = x′ + y′</td></tr>
+                <tr><td>Absorption（吸收律）</td><td>x + xy = x</td><td>x(x + y) = x</td></tr>
+                <tr><td>常用化簡</td><td>x + x′y = x + y</td><td>x(x′ + y) = xy</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和一般代數最不一樣的是第二條分配律 x + yz = (x + y)(x + z)：一般數字沒有「加法對乘法分配」，布林代數有。這些恆等式和<a href="../logic/propositional-logic.html#equivalence">命題邏輯的等價律</a>一條對一條，只是符號不同。</p>
+          <h3>對偶原理</h3>
+          <p>一個布林式子的 <span class="term">Dual<small>（對偶式）</small></span>：把 + 和 · 互換、0 和 1 互換，<b>變數和補數符號都不動</b>。例如 x(y + 0) 的對偶式是 x + (y · 1)。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div><b>Duality Principle（對偶原理）</b>：如果一條恆等式成立，把兩邊同時換成對偶式，得到的新恆等式也成立。原因是公理本身成對出現（上表的左右兩欄），證明原式用到的每一步，換成對偶的那一步就證明了對偶式。</div></div>
+          <p>例：先證明吸收律 x + xy = x：</p>
+          <pre class="formula">x + xy = x · 1 + x · y     （單位律）
+       = x(1 + y)          （分配律）
+       = x · 1             （支配律：1 + y = 1）
+       = x                 （單位律）</pre>
+          <p>每一步換成對偶，就直接得到 x(x + y) = x，不用再證一次。常見錯誤是把對偶和「取補數」搞混：x + y 的對偶是 xy，不是 x′y′；後者是補數 (x + y)′，那是 De Morgan，不是對偶。</p>
+          <p>更一般地，只要一個集合配上兩個運算、補數、0 和 1，滿足上表的單位律、補數律、交換律、結合律、分配律，就叫一個布林代數。例如「某個集合 S 的所有子集合，配上 ∪、∩、補集、∅、S」也是布林代數。用偏序的語言說，布林代數就是有補數、滿足分配律的 <a href="../relations/partial-orders.html#lattice">lattice（格）</a>。考研以 {0, 1} 的版本為主。</p>
+        </div>
+      </section>
+
+      <section id="boolean-functions">
+        <h2>布林函數與計數</h2>
+        <div class="panel prose">
+          <p>n 個變數的布林函數是一個函數 f : B<sup>n</sup> → B，也就是一張 2<sup>n</sup> 列的真值表。兩個式子如果每一列的值都相同，就代表<b>同一個函數</b>，例如 x + x′y 和 x + y。</p>
+          <h3>一共有幾個函數</h3>
+          <p>真值表有 2<sup>n</sup> 列，每一列的輸出各自選 0 或 1，所以 n 個變數的函數共有 <b>2<sup>2<sup>n</sup></sup></b> 個。數字長得非常快：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>真值表列數 2<sup>n</sup></th><th>函數個數 2<sup>2<sup>n</sup></sup></th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>2</td><td>4</td><td>0、1、x、x′</td></tr>
+                <tr><td>2</td><td>4</td><td>16</td><td>AND、OR、XOR、NAND…… 兩輸入的閘最多就這 16 種</td></tr>
+                <tr><td>3</td><td>8</td><td>256</td><td></td></tr>
+                <tr><td>4</td><td>16</td><td>65,536</td><td>4 個輸入就有六萬多種，不可能一個一個背，所以需要化簡方法</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>加上限制時，方法都一樣：<b>找出哪些列可以自由選、哪些列被別的列決定</b>，答案是 2<sup>自由的列數</sup>。例如 f(0, …, 0) = 0 規定了 1 列，剩 2<sup>n</sup> − 1 列自由，共 2<sup>2<sup>n</sup> − 1</sup> 個。</p>
+          <h3>對偶函數與自對偶函數</h3>
+          <p>把式子取對偶，得到的函數叫 f 的對偶函數 f<sup>d</sup>。它也可以不靠式子、直接用真值表定義：</p>
+          <pre class="formula">f^d(x1, x2, …, xn) = [ f(x1′, x2′, …, xn′) ]′</pre>
+          <p>也就是「輸入全部取反、代進 f、輸出再取反」。例如 f = x + y 時，f<sup>d</sup> = (x′ + y′)′ = xy，和換符號的結果一樣。如果 f<sup>d</sup> = f，f 就是 <span class="term">Self-dual Function<small>（自對偶函數）</small></span>，條件等於：<b>輸入全部取反，輸出也剛好取反</b>，f(x̄) = f(x)′。</p>
+          <ul>
+            <li>x′ 是自對偶：輸入取反，輸出也跟著反。</li>
+            <li>多數決 xy + yz + zx 是自對偶：它的對偶 (x + y)(y + z)(z + x) 展開後還是 xy + yz + zx。</li>
+            <li>x + y 不是：f(0, 1) = 1，輸入取反變成 (1, 0)，輸出應該變成 0，但 f(1, 0) 還是 1。</li>
+          </ul>
+          <p><b>有幾個自對偶函數</b>：真值表的 2<sup>n</sup> 列可以兩兩配對成 (x, x̄)（例如 n = 3 時 000 配 111、001 配 110），共 2<sup>n−1</sup> 對。每一對裡只要決定一列，另一列就被迫取反，所以有 <b>2<sup>2<sup>n−1</sup></sup></b> 個：n = 2 時 4 個（x、y、x′、y′），n = 3 時 16 個（程式窮舉 256 個函數驗算）。</p>
+          <h3>對稱函數</h3>
+          <p>如果任意交換變數，函數值都不變，叫 <span class="term">Symmetric Function<small>（對稱函數）</small></span>，例如 x + y + z、xyz、x ⊕ y ⊕ z、多數決。這時 f 只看「有幾個輸入是 1」，而 1 的個數只有 0, 1, …, n 這 n + 1 種，每種各選一個輸出，共 <b>2<sup>n+1</sup></b> 個：n = 3 時 16 個，遠少於全部的 256 個。</p>
+          <details class="code-fold">
+            <summary>看程式碼：判斷自對偶與對稱</summary>
+            <div class="code-block">
+              <div class="code-head">isSelfDual() / isSymmetric()：f[m] 是真值表第 m 列</div>
+              <pre class="code">/* 自對偶：f^d(x1, …, xn) = [f(x1', …, xn')]'，f = f^d 就是 self-dual */
+int isSelfDual(int n, const int f[]) {
+  int all = (1 &lt;&lt; n) - 1;
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++)
+    if (f[m] == f[all ^ m]) return 0;   /* 輸入全部取反，輸出也要取反 */
+  return 1;
+}
+
+/* 對稱函數：值只和「有幾個輸入是 1」有關，和是哪幾個無關 */
+int isSymmetric(int n, const int f[]) {
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++)
+    for (int t = 0; t &lt; m; t++)
+      if (bits(m) == bits(t) &amp;&amp; f[m] != f[t]) return 0;
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="normal-forms">
+        <h2>Minterm、Maxterm 與標準形式</h2>
+        <div class="panel prose">
+          <p>變數或它的補數叫 <span class="term">Literal<small>（文字）</small></span>。n 個變數的函數裡：</p>
+          <ul>
+            <li><span class="term">Minterm<small>（最小項）</small></span>：每個變數剛好出現一次的乘積，例如 A′BC。它只在<b>一列</b>是 1（A = 0、B = 1、C = 1，也就是第 011 = 3 列），記成 m<sub>3</sub>。變數是 1 就寫原樣、是 0 就寫補數。</li>
+            <li><span class="term">Maxterm<small>（最大項）</small></span>：每個變數剛好出現一次的和，例如 A + B′ + C′。它只在<b>一列</b>是 0（同樣是 011 那一列），記成 M<sub>3</sub>。這次是變數為 0 寫原樣、為 1 寫補數，剛好反過來。</li>
+          </ul>
+          <p>由 De Morgan，M<sub>i</sub> = (m<sub>i</sub>)′。以 3 個變數為例：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>列 i</th><th>A B C</th><th>minterm m<sub>i</sub></th><th>maxterm M<sub>i</sub></th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>0 0 0</td><td>A′B′C′</td><td>A + B + C</td></tr>
+                <tr><td>1</td><td>0 0 1</td><td>A′B′C</td><td>A + B + C′</td></tr>
+                <tr><td>2</td><td>0 1 0</td><td>A′BC′</td><td>A + B′ + C</td></tr>
+                <tr><td>3</td><td>0 1 1</td><td>A′BC</td><td>A + B′ + C′</td></tr>
+                <tr><td>4</td><td>1 0 0</td><td>AB′C′</td><td>A′ + B + C</td></tr>
+                <tr><td>5</td><td>1 0 1</td><td>AB′C</td><td>A′ + B + C′</td></tr>
+                <tr><td>6</td><td>1 1 0</td><td>ABC′</td><td>A′ + B′ + C</td></tr>
+                <tr><td>7</td><td>1 1 1</td><td>ABC</td><td>A′ + B′ + C′</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>兩種標準形式</h3>
+          <ul>
+            <li><span class="term">Sum-of-Products<small>（積之和，SOP；也就是 DNF）</small></span>：把 f = 1 的那些列的 minterm 加起來，記成 f = Σm(…)。</li>
+            <li><span class="term">Product-of-Sums<small>（和之積，POS；也就是 CNF）</small></span>：把 f = 0 的那些列的 maxterm 乘起來，記成 f = ΠM(…)。</li>
+          </ul>
+          <p>例：f(A, B, C) = A′B + AC。A′B 在 A = 0、B = 1 時為 1，C 隨便，蓋到 010、011 兩列；AC 蓋到 101、111。所以 f = Σm(2, 3, 5, 7)，其餘的列就是 f = ΠM(0, 1, 4, 6)。<b>Σm 和 ΠM 的編號剛好互補</b>，合起來是 0～2<sup>n</sup> − 1 全部；f′ 則是 Σm(0, 1, 4, 6)。</p>
+          <p>用代數展開也可以：缺哪個變數，就乘上 (x + x′) = 1。A′B = A′B(C + C′) = A′BC + A′BC′，得到一樣的 m<sub>3</sub>、m<sub>2</sub>。這種把式子寫成 minterm 之和的展開叫 sum-of-products expansion；它的存在也說明<b>每個布林函數都寫得出 SOP</b>，下一節的函數完備就靠這點。</p>
+          <h3>數一個 DNF 有幾組可滿足的指派</h3>
+          <p>這是台大的經典題型。關鍵觀察：一個乘積項有 k 個 literal 時，那 k 個變數被固定，其他 n − k 個變數任意，所以它<b>剛好蓋到 2<sup>n−k</sup> 列</b>。例如 4 個變數 w、x、y、z 時，w′x′y 有 3 個 literal，蓋 2<sup>1</sup> = 2 列（z = 0 或 1）。</p>
+          <p>整個 DNF 的可滿足指派數，就是各項蓋到的列合起來有幾列。項和項之間如果有重疊，要用 <a href="../advanced-counting/inclusion-exclusion.html#three-sets">排容原理</a> 扣掉；兩項如果有一個變數一邊是 x、一邊是 x′，它們就不可能同時成立，沒有重疊。後面的 K-map 會把這件事畫出來（圖 5）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><div>一句話：<b>k 個 literal 的項 → 2<sup>n−k</sup> 個 minterm</b>；變數總數 n 要看整個式子，題目沒寫出來的變數一樣要算進去。</div></div>
+        </div>
+      </section>
+
+      <section id="functional-completeness">
+        <h2>函數完備集</h2>
+        <div class="panel prose">
+          <p>一組運算如果能組合出<b>任何</b>布林函數，就叫 <span class="term">Functionally Complete<small>（函數完備）</small></span>。這對電路很重要：只要工廠會做這幾種閘，任何電路都做得出來。</p>
+          <h3>{+, ·, ′} 是完備的</h3>
+          <p>上一節說過：任何函數都能寫成它 f = 1 那些列的 minterm 之和，而 minterm 只用到 ·、′，加起來只用到 +。全部是 0 的函數也可以寫成 x · x′。所以 {+, ·, ′} 完備。</p>
+          <h3>再少一點：{·, ′} 與 {+, ′}</h3>
+          <p>由 De Morgan，x + y = (x′ · y′)′，+ 可以用 · 和 ′ 換掉，所以 {·, ′} 也完備；對偶地 xy = (x′ + y′)′，{+, ′} 也完備。</p>
+          <h3>只要一個：NAND 與 NOR</h3>
+          <p>NAND 是 x | y = (xy)′，NOR 是 x ↓ y = (x + y)′。要證明 {NAND} 完備，只要用 NAND 做出一組已知完備的運算 {·, ′} 就好：</p>
+          <pre class="formula">x′    = (x · x)′           = x | x
+xy    = ((xy)′)′           = (x | y) | (x | y)
+x + y = (x′ · y′)′         = (x | x) | (y | y)</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-nand"></div>
+            <figcaption><b>圖 1</b>：只用 NAND 做出 (a) NOT、(b) AND、(c) OR。綠色是做出來的結果；OR 先把兩個輸入各自取反，再 NAND 一次。</figcaption>
+          </figure>
+          <p>NOR 完全是對偶：x′ = x ↓ x、x + y = (x ↓ y) ↓ (x ↓ y)、xy = (x ↓ x) ↓ (y ↓ y)，所以 {NOR} 也完備。實際的 CMOS 製程裡 NAND 閘最便宜，所以晶片常整片只用 NAND。</p>
+          <details class="code-fold">
+            <summary>看程式碼：只用 NAND／NOR 做出 NOT、AND、OR</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="NAND"><div class="code-head">只用 nand() 組出三種運算</div><pre class="code">int nand(int x, int y) { return !(x &amp;&amp; y); }
+int notN(int x) { return nand(x, x); }                            /* x' = (x · x)' */
+int andN(int x, int y) { return nand(nand(x, y), nand(x, y)); }   /* xy = ((xy)')' */
+int orN(int x, int y) { return nand(nand(x, x), nand(y, y)); }    /* x + y = (x' · y')' */</pre></div>
+              <div class="code-block" data-tab="NOR"><div class="code-head">只用 nor() 組出三種運算</div><pre class="code">int nor(int x, int y) { return !(x || y); }
+int notR(int x) { return nor(x, x); }                             /* x' = (x + x)' */
+int orR(int x, int y) { return nor(nor(x, y), nor(x, y)); }       /* x + y = ((x + y)')' */
+int andR(int x, int y) { return nor(nor(x, x), nor(y, y)); }      /* xy = (x' + y')' */</pre></div>
+            </div>
+          </details>
+          <h3>{+, ·} 不完備</h3>
+          <p>要證明「不完備」，標準做法是找一個<b>所有組合都保持、但某個函數違反</b>的性質。對 {+, ·}：</p>
+          <ul>
+            <li>性質：輸入全為 0 時輸出一定是 0。變數本身符合（x = 0 時輸出 0）；如果 g、h 都符合，g + h 和 g · h 在全 0 時也是 0 + 0 = 0、0 · 0 = 0。用歸納法，任何只用 +、· 組出來的式子都符合。</li>
+            <li>但 x′ 在 x = 0 時是 1，違反這個性質，所以 x′ 組不出來，{+, ·} 不完備。</li>
+          </ul>
+          <p>同樣的手法可以判斷其他集合，例如 {⊕, ·}：0 ⊕ 0 = 0、0 · 0 = 0，也保持「全 0 進、0 出」，所以不完備（加上常數 1 就完備了，因為 x ⊕ 1 = x′）。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><div>判斷完備的完整準則（Post 定理）：一組運算完備，若且唯若它<b>不全部</b>保持 0、<b>不全部</b>保持 1、<b>不全部</b>單調、<b>不全部</b>自對偶、<b>不全部</b>線性（可寫成 XOR 的形式）。考題通常只需要用到前兩個：{+, ·} 全部保持 0，所以不完備；NAND 五個性質都不滿足，所以單獨一個就完備。</div></div>
+        </div>
+      </section>
+
+      <section id="logic-gates">
+        <h2>邏輯閘與加法器</h2>
+        <div class="panel prose">
+          <p>每個布林運算對應一種 <span class="term">Logic Gate<small>（邏輯閘）</small></span>，一個布林式子就是一張閘接閘的電路圖，訊號從輸入往輸出流。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>閘</th><th>式子</th><th>什麼時候輸出 1</th></tr></thead>
+              <tbody>
+                <tr><td>NOT（inverter）</td><td>x′</td><td>x = 0</td></tr>
+                <tr><td>AND</td><td>xy</td><td>全部是 1</td></tr>
+                <tr><td>OR</td><td>x + y</td><td>至少一個是 1</td></tr>
+                <tr><td>NAND</td><td>(xy)′</td><td>至少一個是 0</td></tr>
+                <tr><td>NOR</td><td>(x + y)′</td><td>全部是 0</td></tr>
+                <tr><td>XOR</td><td>x ⊕ y = xy′ + x′y</td><td>兩個不同</td></tr>
+                <tr><td>XNOR</td><td>(x ⊕ y)′ = xy + x′y′</td><td>兩個相同</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>半加器與全加器</h3>
+          <p>兩個 1 位元相加，和 S 與進位 C 的真值表是：00 → S = 0、C = 0；01 與 10 → S = 1、C = 0；11 → S = 0、C = 1。看 1 在哪幾列，直接寫出 S = x ⊕ y、C = xy，這就是 <span class="term">Half Adder<small>（半加器）</small></span>。</p>
+          <p>多位元相加時，每一位還要加上從低位來的進位 cin，三個輸入的叫 <span class="term">Full Adder<small>（全加器）</small></span>：S = x ⊕ y ⊕ cin（1 的個數是奇數才是 1），cout = xy + xcin + ycin（至少兩個 1，就是多數決函數）。它可以用兩個半加器加一個 OR 組成：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-full-adder"></div>
+            <figcaption><b>圖 2</b>：兩個半加器（XOR＋AND）和一個 OR 組成全加器。第一個半加器算 x + y，第二個再加上 cin；兩個進位不會同時是 1，所以用 OR 合併。</figcaption>
+          </figure>
+          <p>為什麼 cout = xy + (x ⊕ y)cin 和 xy + xcin + ycin 相同？x、y 都是 1 時兩式都是 1；只有一個是 1 時 x ⊕ y = 1，兩式都等於 cin；都是 0 時兩式都是 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：半加器與全加器</summary>
+            <div class="code-block">
+              <div class="code-head">halfAdder() / fullAdder()</div>
+              <pre class="code">void halfAdder(int x, int y, int *s, int *c) {
+  *s = x ^ y;                     /* 和：兩個不同才是 1 */
+  *c = x &amp; y;                     /* 進位：兩個都是 1 */
+}
+
+void fullAdder(int x, int y, int cin, int *s, int *cout) {
+  int s1, c1, c2;
+  halfAdder(x, y, &amp;s1, &amp;c1);      /* 先加 x + y */
+  halfAdder(s1, cin, s, &amp;c2);     /* 再加上 cin */
+  *cout = c1 | c2;                /* 兩個半加器最多只有一個會進位 */
+}</pre>
+            </div>
+          </details>
+          <p>n 個全加器串起來就是 ripple-carry adder，進位要從最低位一路傳到最高位，延遲和 n 成正比。怎麼讓進位不用等、以及 ALU 怎麼用同一個加法器做減法和比較，屬於計算機組織的內容，見 <a href="../../computer-organization/arithmetic/carry-lookahead-adder.html#why-fast-adder">為什麼需要更快的加法器</a> 與 <a href="../../computer-organization/arithmetic/twos-complement-overflow.html#alu">ALU 怎麼做減法、slt 與溢位偵測</a>。</p>
+        </div>
+      </section>
+
+      <section id="karnaugh-map">
+        <h2>Karnaugh Map 卡諾圖</h2>
+        <div class="panel prose">
+          <p>化簡的基本動作是 xy + xy′ = x(y + y′) = x：<b>兩個只差一個變數的 minterm 可以合併，消掉那個變數</b>。用代數做很容易漏掉可以合併的對，K-map 的想法是把真值表排成格子，讓「只差一個變數」的 minterm 剛好排在相鄰的位置，用眼睛就看得出來。</p>
+          <h3>格子怎麼排</h3>
+          <p>2 個變數畫 2 × 2，3 個變數畫 2 × 4，4 個變數畫 4 × 4，每一格是一個 minterm。行和列的標號不照二進位 00、01、10、11，而是照 <span class="term">Gray Code<small>（格雷碼）</small></span> 00、01、11、10：相鄰兩個只差一個位元。這樣每一格和上下左右的格子都只差一個變數，而且<b>最左和最右、最上和最下也只差一個變數</b>（00 和 10 只差第一位），所以 K-map 要想成左右、上下都接起來的環。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-kmap-layout"></div>
+            <figcaption><b>圖 3</b>：(a) 3 個變數、(b) 4 個變數的 K-map，格子裡是 minterm 編號。藍色格子的鄰居塗成青色：4 個變數時每一格都有 4 個鄰居，m0 的鄰居 m2、m8 是靠環繞相鄰的。</figcaption>
+          </figure>
+          <h3>圈群組的規則</h3>
+          <ul>
+            <li>群組裡只能有 1（後面的 don't care X 也可以），不能有 0。</li>
+            <li>群組的大小必須是 <b>2 的冪</b>：1、2、4、8、16 格，而且是長方形（可以環繞）。3 格、6 格、L 形都不行。</li>
+            <li>群組越大越好：2<sup>k</sup> 格的群組裡有 k 個變數會變動、被消掉，剩下 n − k 個 literal。</li>
+            <li>每個 1 至少被一個群組蓋到；群組可以重疊（因為 x + x = x）。</li>
+          </ul>
+          <p><b>讀出群組的乘積項</b>：看群組裡哪些變數始終不變，不變的是 1 就寫原樣、是 0 就寫補數，會變的變數不寫。例如 4 個角 m0、m2、m8、m10：A 有 0 有 1、C 有 0 有 1，B 一直是 0、D 一直是 0，所以這組是 B′D′。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-groups"></div>
+            <figcaption><b>圖 4</b>：(a) 合法的群組：四個角靠環繞相鄰，是 4 格的 B′D′（第 1 組）；m5、m13 上下相鄰，是 BC′D（第 2 組）。小圓點的顏色和數字代表組別。(b) m5、m7、m13 是 L 形 3 格，不能圈成一組，要拆成兩個 2 格的群組。</figcaption>
+          </figure>
+          <h3>回頭看計數題</h3>
+          <p>前面的「k 個 literal 的項蓋 2<sup>n−k</sup> 格」在 K-map 上一目了然。台大 113 年的題目 (w′xy′z′) + (w′x′y) + (w′x′z)，把 w x y z 當成 K-map 的 A B C D：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-term-cells"></div>
+            <figcaption><b>圖 5</b>：三個乘積項分別蓋 1、2、2 格，第 2、3 組在 m3（w′x′yz）重疊，所以可滿足的指派是 1 + 2 + 2 − 1 = 4 組，K-map 上剛好 4 格是 1。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：乘積項與 implicant 的表示法</summary>
+            <div class="code-block">
+              <div class="code-head">Cube：一個乘積項（K-map 上的一個群組）</div>
+              <pre class="code">/* 乘積項（K-map 上的一個群組）：care 是有出現的變數，val 是它們的值 */
+typedef struct { int care, val; } Cube;
+
+/* minterm m 在這個群組裡嗎：有出現的變數值都要對 */
+int covers(Cube c, int m) { return (m &amp; c.care) == c.val; }
+
+/* 群組裡沒有 0（1 或 don't care 都可以）就是 implicant */
+int isImplicant(Cube c, int n, const int f[]) {
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++)
+    if (covers(c, m) &amp;&amp; f[m] == 0) return 0;
+  return 1;
+}</pre>
+            </div>
+          </details>
+          <p>程式把乘積項存成兩個位元遮罩：care 記哪些變數有出現、val 記它們的值。例如 4 個變數的 B′D′ 是 care = 0101、val = 0000，minterm m 在群組裡若且唯若 (m &amp; care) == val。</p>
+        </div>
+      </section>
+
+      <section id="implicants">
+        <h2>Prime Implicant 與 Essential Prime Implicant</h2>
+        <div class="panel prose">
+          <p>「圈越大越好、圈越少越好」要講精確，需要三個名詞：</p>
+          <ul>
+            <li><span class="term">Implicant<small>（蘊含項）</small></span>：一個乘積項，它為 1 的地方 f 也一定是 1（K-map 上：一個合法的群組，裡面沒有 0）。</li>
+            <li><span class="term">Prime Implicant<small>（質蘊含項，PI）</small></span>：再拿掉任何一個 literal 就不是 implicant 了（群組再擴大一倍就會碰到 0），也就是「最大」的群組。</li>
+            <li><span class="term">Essential Prime Implicant<small>（必要質蘊含項，EPI）</small></span>：某個 1 只被這一個 PI 蓋到。不選它，那個 1 就沒人蓋，所以<b>每一個最簡 SOP 都一定包含它</b>。</li>
+          </ul>
+          <p>為什麼最簡 SOP 只需要用 PI：如果答案裡有一項不是 PI，把它換成包含它的那個更大的 PI，蓋到的 1 只多不少、literal 還變少，所以 literal 數最少的 SOP 一定全部由 PI 組成。</p>
+          <h3>化簡的步驟</h3>
+          <ol>
+            <li>由大到小找出<b>所有</b> prime implicant（8 格、4 格、2 格、1 格）。</li>
+            <li>找出 essential：逐一看每個 1，只被一個 PI 蓋到的，那個 PI 一定要選。</li>
+            <li>essential 蓋完後還沒蓋到的 1，從剩下的 PI 中挑<b>最少組數</b>（同樣多時挑 literal 最少）補滿。這一步可能有好幾種答案一樣好。</li>
+          </ol>
+          <p>例：F(A, B, C, D) = Σm(0, 4, 5, 7, 8, 9, 13, 15)。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="boolean-functions-primes"></div>
+            <figcaption><b>圖 6</b>：Σm(0, 4, 5, 7, 8, 9, 13, 15) 共有 6 個 prime implicant（小圓點的數字是組號，顏色代表組別）。綠框是最後選中的 G1、G3、G6；其他 3 組雖然也是 prime implicant，但它們蓋的格子已經被選中的組蓋住了。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>做法</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>1. 找 PI</td><td>4 格：m5、m7、m13、m15 是 BD；2 格：B′C′D′、A′C′D′、AC′D、A′BC′、AB′C′</td><td>6 個 PI</td></tr>
+                <tr><td>2. 找 EPI</td><td>m7、m15 只被 BD 蓋到（m0、m4、m5、m8、m9、m13 都被兩組蓋到）</td><td>BD 是 essential</td></tr>
+                <tr><td>3. 補滿</td><td>剩 m0、m4、m8、m9：A′C′D′ 蓋 m0、m4，AB′C′ 蓋 m8、m9，兩組剛好</td><td>F = BD + A′C′D′ + AB′C′</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>答案 3 項、8 個 literal，原本的 Σm 是 8 項、32 個 literal。注意第 3 步不能貪心地「先選蓋最多的」：B′C′D′ 蓋 m0、m8，選了它之後 m4、m9 還得各用一組，變成 4 項。</p>
+          <p>如果每一個 1 都至少被兩個 PI 蓋到，就<b>沒有任何 essential</b>，稱為 cyclic 的情況，例如 3 個變數的 Σm(0, 1, 2, 5, 6, 7)：6 個 PI 繞成一圈，有兩種一樣好的 3 項答案。這時只能比較各種組合（下面動畫的「例：cyclic」）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：找出所有 prime implicant</summary>
+            <div class="code-block">
+              <div class="code-head">isPrime() / findPrimes()：由大群組到小群組</div>
+              <pre class="code">/* 拿掉任何一個 literal（群組擴大一倍）都會碰到 0，才是 prime implicant */
+int isPrime(Cube c, int n, const int f[]) {
+  for (int b = 0; b &lt; n; b++)
+    if (c.care &gt;&gt; b &amp; 1) {
+      Cube big = { c.care &amp; ~(1 &lt;&lt; b), c.val &amp; ~(1 &lt;&lt; b) };
+      if (isImplicant(big, n, f)) return 0;   /* 還能再擴大 */
+    }
+  return 1;
+}
+
+/* 由大群組到小群組，列出所有 prime implicant（只蓋到 don't care 的不要） */
+int findPrimes(int n, const int f[], Cube pi[]) {
+  int k = 0;
+  for (int lit = 0; lit &lt;= n; lit++)          /* literal 越少 = 群組越大 */
+    for (int care = 0; care &lt; (1 &lt;&lt; n); care++) {
+      if (bits(care) != lit) continue;
+      int val = 0;
+      do {
+        Cube c = { care, val };
+        if (isImplicant(c, n, f) &amp;&amp; hasOne(c, n, f) &amp;&amp; isPrime(c, n, f)) pi[k++] = c;
+        val = (val - care) &amp; care;            /* 下一個 care 的子集合 */
+      } while (val != 0);
+    }
+  return k;
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：essential 與最少組數的覆蓋</summary>
+            <div class="code-block">
+              <div class="code-head">essential() / uncovered() / search()</div>
+              <pre class="code">/* 某個 1 只被一個 prime implicant 蓋到，那個 PI 就是 essential */
+int essential(int n, const int f[], const Cube pi[], int k, int chosen[]) {
+  int cnt = 0;
+  for (int i = 0; i &lt; k; i++) chosen[i] = 0;
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++) {
+    if (f[m] != 1) continue;                  /* don't care 不用蓋 */
+    int who = -1, c = 0;
+    for (int i = 0; i &lt; k; i++)
+      if (covers(pi[i], m)) { who = i; c++; }
+    if (c == 1 &amp;&amp; !chosen[who]) { chosen[who] = 1; cnt++; }
+  }
+  return cnt;
+}
+
+/* 回傳第一個還沒被選中的 PI 蓋到的 1；全部蓋好回傳 -1 */
+int uncovered(int n, const int f[], const Cube pi[], int k, const int chosen[]) {
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++) {
+    if (f[m] != 1) continue;
+    int ok = 0;
+    for (int i = 0; i &lt; k; i++)
+      if (chosen[i] &amp;&amp; covers(pi[i], m)) ok = 1;
+    if (!ok) return m;
+  }
+  return -1;
+}
+
+static int bestCnt, bestLit, best[MAXPI];
+
+/* 剩下的 1：找「項數最少，再來 literal 最少」的 PI 組合 */
+void search(int n, const int f[], const Cube pi[], int k, int chosen[], int cnt, int lit) {
+  if (cnt &gt; bestCnt || (cnt == bestCnt &amp;&amp; lit &gt;= bestLit)) return;   /* 不會更好，剪掉 */
+  int m = uncovered(n, f, pi, k, chosen);
+  if (m &lt; 0) {                                /* 全部蓋好：記下目前最好的答案 */
+    bestCnt = cnt; bestLit = lit;
+    memcpy(best, chosen, sizeof(int) * k);
+    return;
+  }
+  for (int i = 0; i &lt; k; i++)
+    if (!chosen[i] &amp;&amp; covers(pi[i], m)) {     /* m 總要有人蓋：逐一試 */
+      chosen[i] = 1;
+      search(n, f, pi, k, chosen, cnt + 1, lit + bits(pi[i].care));
+      chosen[i] = 0;
+    }
+}</pre>
+            </div>
+          </details>
+          <p>程式的做法和手算一樣：findPrimes 依 literal 數由少到多（群組由大到小）列舉每一個乘積項，留下「沒有 0、至少蓋到一個 1、不能再擴大」的；search 每次挑第一個還沒蓋到的 1，逐一試能蓋它的 PI，保留組數最少、literal 最少的組合。</p>
+        </div>
+        <div class="viz" data-viz="boolean-functions-kmap"></div>
+      </section>
+
+      <section id="dont-care-pos">
+        <h2>Don't Care 與 POS 化簡</h2>
+        <div class="panel prose">
+          <h3>Don't care</h3>
+          <p>有些輸入組合永遠不會出現，或出現時輸出是什麼都無所謂，這些列叫 <span class="term">Don't Care<small>（隨意項）</small></span>，在 K-map 上填 X，記成 d(…)。化簡時 X 可以<b>當成 1 借來把群組變大</b>，但不必被蓋到；沒用到的 X 就當成 0。</p>
+          <p>典型例子是 BCD 碼：4 個位元 ABCD 只用來表示 0～9，1010～1111（10～15）不會出現。設計「這個數字 ≥ 5 時輸出 1」：</p>
+          <ul>
+            <li>f = Σm(5, 6, 7, 8, 9) + d(10, 11, 12, 13, 14, 15)。</li>
+            <li>不用 don't care：F = AB′C′ + A′BD + A′BC，3 項、9 個 literal。</li>
+            <li>借用 don't care：A = 1 的 8 格（m8～m15）全是 1 或 X，圈成一組只剩 A；m5、m7 借 m13、m15 變成 BD；m6、m7 借 m14、m15 變成 BC。F = <b>A + BD + BC</b>，5 個 literal。</li>
+          </ul>
+          <p>代價是：m10～m15 化簡後的值不再是固定的 0（例如 m12 = 1100 會輸出 1），但題目保證它們不會出現，所以沒關係。</p>
+          <h3>POS：改圈 0</h3>
+          <p>要寫出最簡 POS，就在 K-map 上<b>圈 0</b>：0 的群組化簡出 F′ 的最簡 SOP，再兩邊取補數，用 De Morgan 把每個乘積項變成和項（每個 literal 取反、· 換成 +）。</p>
+          <p>以上一節的 F = Σm(0, 4, 5, 7, 8, 9, 13, 15) 為例，0 在 m1、m2、m3、m6、m10、m11、m12、m14。圈 0 得到 F′ = CD′ + B′C + A′B′D + ABD′，所以</p>
+          <pre class="formula">F = (C′ + D)(B + C′)(A + B + D′)(A′ + B′ + D)</pre>
+          <p>POS 這邊是 4 項、10 個 literal，比 SOP 的 8 個 literal 多，所以同一個函數「SOP 和 POS 哪個比較省」要兩個都算才知道。動畫的「做法」按鈕可以切換成圈 0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：POS（圈 0 再取補數）</summary>
+            <div class="code-block">
+              <div class="code-head">complementTable() / sumStr()</div>
+              <pre class="code">/* POS：0 和 1 對調（don't care 不變），化簡出 F' 的 SOP，再用 De Morgan 得到 F 的 POS */
+void complementTable(int n, const int f[], int g[]) {
+  for (int m = 0; m &lt; (1 &lt;&lt; n); m++) g[m] = f[m] == 2 ? 2 : !f[m];
+}
+
+/* F' 的乘積項 A'BD 取補數變成 F 的和項 (A + B' + D') */
+void sumStr(Cube c, int n, char *out) {
+  int p = 0;
+  if (c.care == 0) { strcpy(out, "0"); return; }
+  out[p++] = '(';
+  for (int i = 0; i &lt; n; i++) {
+    int b = n - 1 - i;
+    if (!(c.care &gt;&gt; b &amp; 1)) continue;
+    if (p &gt; 1) { out[p++] = ' '; out[p++] = '+'; out[p++] = ' '; }
+    out[p++] = (char)('A' + i);
+    if (c.val &gt;&gt; b &amp; 1) out[p++] = '\'';    /* F' 裡是原變數，F 裡就要取反 */
+  }
+  out[p++] = ')';
+  out[p] = '\0';
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="quine-mccluskey">
+        <h2>Quine–McCluskey 方法</h2>
+        <div class="panel prose">
+          <p>K-map 靠眼睛找相鄰，超過 4 個變數就畫不清楚（5 個變數要兩張 4 × 4 疊起來看）。<span class="term">Quine–McCluskey Method<small>（Q–M 法，表格法）</small></span>把同一件事改成可以寫成程式的表格操作：</p>
+          <ol>
+            <li>把 minterm（含 don't care）寫成二進位，依「1 的個數」分組。</li>
+            <li>只比較相鄰兩組：兩個只差一個位元的就合併，差的那一位寫成 -，被合併過的打勾。重複直到不能再合併。</li>
+            <li>從頭到尾都沒被打勾的就是 prime implicant。</li>
+            <li>畫 PI × minterm 的覆蓋表：只有一個 × 的欄對應 essential，剩下的再挑最少的列補滿。</li>
+          </ol>
+          <p>以 Σm(0, 4, 5, 7, 8, 9, 13, 15) 為例（ABCD）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>1 的個數</th><th>minterm</th><th>合併一次（2 格）</th><th>合併兩次（4 格）</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>0 = 0000</td><td>0,4 = 0-00　0,8 = -000</td><td></td></tr>
+                <tr><td>1</td><td>4 = 0100、8 = 1000</td><td>4,5 = 010-　8,9 = 100-</td><td></td></tr>
+                <tr><td>2</td><td>5 = 0101、9 = 1001</td><td>5,7 = 01-1　5,13 = -101　9,13 = 1-01</td><td>5,7,13,15 = -1-1</td></tr>
+                <tr><td>3</td><td>7 = 0111、13 = 1101</td><td>7,15 = -111　13,15 = 11-1</td><td></td></tr>
+                <tr><td>4</td><td>15 = 1111</td><td></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>2 格那一欄裡，5,7、5,13、7,15、13,15 合併成 -1-1（BD）被打勾；沒打勾的 0-00、-000、010-、100-、1-01 加上 -1-1，正是前面 K-map 找到的 6 個 PI（A′C′D′、B′C′D′、A′BC′、AB′C′、AC′D、BD），之後的覆蓋表步驟和 K-map 的第 2、3 步完全相同。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>適用</th><th>優點</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td>代數化簡</td><td>式子短、證明恆等式</td><td>每一步有根據</td><td>不知道是不是已經最簡</td></tr>
+                <tr><td>K-map</td><td>2～4 個變數</td><td>快、直觀，考試最常用</td><td>變數多就畫不了，容易漏環繞</td></tr>
+                <tr><td>Quine–McCluskey</td><td>變數多、寫成程式</td><td>機械化，保證找到全部 PI</td><td>手算很長；PI 數量最壞會隨 n 指數成長</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>求最少的覆蓋（第 4 步）一般情況是 NP-hard 的 set cover 問題，所以實際的電路合成工具（例如 Espresso）用啟發式方法，不保證最簡，但能處理上百個變數。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DNF 的可滿足指派數</td><td>很常考</td><td>先數總變數數 n → 每項 k 個 literal 蓋 2<sup>n−k</sup> 列 → 有互補 literal 的兩項不重疊，其餘用排容扣重疊（或畫 K-map 數格子）</td><td><a class="q-link" href="#q-ntu-113-math-2">例題</a> <a class="q-link" href="#q-ntu-114-math-2">例題</a> <a class="q-link" href="#q-dm-boolean-functions-06">例題</a></td></tr>
+                <tr><td>minterm／maxterm、Σm 與 ΠM 互換</td><td>常考</td><td>每項缺的變數乘上 (x + x′) 展開，或直接看它蓋到哪幾列 → Σm 和 ΠM 的編號互補</td><td><a class="q-link" href="#q-ntu-114-math-2">例題</a> <a class="q-link" href="#q-dm-boolean-functions-02">例題</a></td></tr>
+                <tr><td>函數完備集的判斷與證明、布林函數計數</td><td>常考</td><td>完備：用它做出 {·, ′} 或 {+, ′}；不完備：找一個全部運算都保持的性質（全 0 進 0 出）。計數：數自由的列，答案 2<sup>自由列數</sup></td><td><a class="q-link" href="#q-ncu-113-math-19">例題</a> <a class="q-link" href="#q-dm-boolean-functions-03">例題</a> <a class="q-link" href="#q-dm-boolean-functions-09">例題</a> <a class="q-link" href="#q-dm-boolean-functions-10">例題</a></td></tr>
+                <tr><td>K-map 化簡：prime／essential implicant、don't care、POS</td><td>常考</td><td>格雷碼排格子 → 由大到小找全部 PI → 只被一組蓋到的 1 決定 EPI → 補滿剩下的 1；POS 圈 0 再取補數</td><td><a class="q-link" href="#q-ntu-113-math-2">例題</a> <a class="q-link" href="#q-dm-boolean-functions-04">例題</a> <a class="q-link" href="#q-dm-boolean-functions-05">例題</a> <a class="q-link" href="#q-dm-boolean-functions-07">例題</a> <a class="q-link" href="#q-dm-boolean-functions-08">例題</a> <a class="q-link" href="#q-dm-boolean-functions-12">例題</a></td></tr>
+                <tr><td>對偶與自對偶</td><td>偶爾</td><td>對偶只換 + ↔ ·、0 ↔ 1；自對偶檢查「輸入全反、輸出也反」，成對的列只能決定一半</td><td><a class="q-link" href="#q-ncu-113-math-19">例題</a> <a class="q-link" href="#q-dm-boolean-functions-01">例題</a> <a class="q-link" href="#q-dm-boolean-functions-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 乘積項沒寫到的變數只有一種取法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒出現的變數 0、1 都可以：k 個 literal 的項蓋 2<sup>n−k</sup> 列，n 是整個式子的變數總數</span> <a class="q-link" href="#q-ntu-114-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 可滿足指派數就是各項的列數直接相加</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 項之間可能重疊（同一組指派讓兩項都成立），要用排容扣掉；有一個變數互補的兩項才保證不重疊</span> <a class="q-link" href="#q-ntu-113-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只用 AND、OR 就能組出任何函數；或反過來，AND、OR、NOT 不能描述某些運算子</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> {and, or, not} 完備（任何真值表都寫得出 SOP）；拿掉 NOT 的 {+, ·} 永遠「全 0 進 0 出」，做不出 x′</span> <a class="q-link" href="#q-ncu-113-math-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對偶就是把每個變數取補數，x + y 的對偶是 x′y′</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對偶只把 + ↔ ·、0 ↔ 1 互換，變數不動：x + y 的對偶是 xy；x′y′ 是補數 (x + y)′</span> <a class="q-link" href="#q-dm-boolean-functions-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 自對偶就是 f(x′) = f(x)，輸入取反輸出不變</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 自對偶是 f(x̄) = f(x)′，輸入全部取反、輸出也要取反；所以 f(0, …, 0) 和 f(1, …, 1) 一定不同</span> <a class="q-link" href="#q-dm-boolean-functions-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> K-map 的行列照二進位 00、01、10、11 排</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要照格雷碼 00、01、11、10，相鄰格才只差一個變數；最左最右、最上最下也相鄰</span> <a class="q-link" href="#q-dm-boolean-functions-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 3 格或 6 格相鄰的 1 也可以圈成一組</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 群組大小必須是 2 的冪，而且是長方形（可環繞）；2<sup>k</sup> 格才剛好消掉 k 個變數</span> <a class="q-link" href="#q-dm-boolean-functions-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> don't care 也要被群組蓋到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> X 只在能讓群組變大時借用，不必蓋；只蓋到 X 的群組不用選</span> <a class="q-link" href="#q-dm-boolean-functions-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到的 prime implicant 全部都要放進答案；最簡 SOP 只有一種</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 essential 一定要選，其他的挑最少的補滿；沒有 essential 的 cyclic 情況常有好幾個一樣好的答案</span> <a class="q-link" href="#q-dm-boolean-functions-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> POS 圈完 0 之後，把群組的乘積項直接乘起來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 圈 0 得到的是 F′ 的 SOP，要用 De Morgan 取補數：每個 literal 取反、乘積變和</span> <a class="q-link" href="#q-dm-boolean-functions-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 自對偶函數有 2<sup>2<sup>n</sup></sup> / 2 個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2<sup>n</sup> 列兩兩配對成 2<sup>n−1</sup> 對，每對只能決定一列，所以是 2<sup>2<sup>n−1</sup></sup> 個（n = 3 時 16 個，不是 128 個）</span> <a class="q-link" href="#q-dm-boolean-functions-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> NAND 完備，所以證明 {NOR} 完備要再從頭用真值表驗證</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要用 NOR 做出一組已知完備的運算（例如 {+, ′}）就好，而且 NOR 的構造就是 NAND 構造的對偶</span> <a class="q-link" href="#q-dm-boolean-functions-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="boolean-functions"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz-core.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz/discrete-math/boolean-functions.js?v=2a4db94e"></script>
+</body>
+</html>

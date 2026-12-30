@@ -8,11 +8,11 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 35 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 24 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 36 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 25 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 21 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 25 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 28 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 22 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -22,6 +22,7 @@
 | Complexity Analysis（複雜度分析） | 演算法五特性、空間複雜度、step count、逐行數迴圈、最好最差平均、成長等級與執行時間；動畫統計每行執行次數 |
 | Recursion（遞迴） | 內建 Fibonacci、河內塔、印前印後、Ackermann、兩次遞迴等範例，逐步長出遞迴樹並同步 push／pop 呼叫堆疊（顯示參數與目前進度），累計輸出、呼叫次數、目前與最大深度，Fibonacci 重算子問題時特別標出 |
 | Array Address & Special Matrices（陣列位址與特殊矩陣） | 一維到 n 維位址公式、反推 α 與 w、C 指標寫法、三角/對稱/三對角壓縮；動畫畫出邏輯格子與記憶體排列 |
+| String Pattern Matching (KMP)（字串比對） | 暴力比對最壞情況、π/f/next 三種定義對照、O(m) 計算與 O(n+m) 比對、nextval、週期與應用；動畫 failure function 與比對過程 |
 | Stack（堆疊） | push / pop / peek；中序轉後序（isp / icp 寫法） |
 | Circular Queue（環狀佇列） | 佇列畫成一個環：enqueue / dequeue / 放到滿，可切換「犧牲一格／多記 count」 |
 | Singly Linked List（單向鏈結串列） | insertSorted / insertFront / delete / search，看得到 prev、cur 怎麼移動、每條 link 怎麼改；reverse 用三個指標把箭頭逐一反過來 |
@@ -80,6 +81,7 @@
 | Dijkstra's Algorithm（Dijkstra 演算法） | 輸入加權邊（有向／無向），逐步取出 d 最小的頂點並 relax 出邊，表格列出每一步的 d／π 與 priority queue，最後畫出最短路徑樹；輸入負邊時說明為什麼不適用，也可照跑並和正確答案比較 |
 | Floyd-Warshall Algorithm（Floyd-Warshall 演算法） | 輸入有向加權邊（可含負邊），逐個中繼點 k 逐格檢查 d[i][k]+d[k][j]，標出第 k 列與第 k 行、更新的格子，每輪顯示 D⁽ᵏ⁾；可切換顯示 Π、查路徑、遞移閉包（布林版），負環時在對角線標紅 |
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
+| Bipartite Matching and Stable Matching（二分圖匹配與穩定匹配） | maximal/maximum/perfect、增廣路徑與 Berge、O(VE) 演算法、Hall、König、Hopcroft–Karp、Gale–Shapley 與正確性；動畫增廣路徑與 Gale–Shapley |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |
 | Approximation Algorithms（近似演算法） | 近似比、vertex cover 2-近似與緊例、度數 greedy 反例、LP rounding、set cover、metric TSP、一般 TSP 不可近似、PTAS；動畫 VC 與 TSP 對比最佳解 |
@@ -114,6 +116,7 @@
 | Trees and Spanning Trees（樹與生成樹） | 樹的等價定義、m 元樹節點數、生成樹計數、matrix-tree theorem、Cayley、Prüfer、MST 性質；動畫 Prüfer 與 Laplacian |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 | GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
+| Boolean Functions and Karnaugh Maps（布林函數與卡諾圖） | 布林恆等式與對偶、函數計數、Σm/ΠM、函數完備集、半加器全加器、K-map、PI/EPI、don't care、Quine–McCluskey；動畫 K-map 化簡 |
 | Discrete Probability（離散機率） | 等機率與計數、條件機率、獨立、貝氏、二項與幾何分布、期望值與指示變數、變異數、生日問題；動畫貝氏四格與指示變數 |
 | Languages, Grammars and Finite-State Machines（語言、文法與有限狀態機） | 語言與 Kleene star、文法與 Chomsky 階層、Mealy/Moore、DFA/NFA 與子集構造、regular expression、化簡、pumping lemma；動畫 DFA 執行與子集構造 |
 

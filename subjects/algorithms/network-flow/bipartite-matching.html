@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bipartite Matching and Stable Matching 二分圖匹配與穩定匹配 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="匹配定義、增廣路徑與 Berge 定理、O(VE) 演算法、Hall 與 König 定理、Gale–Shapley 穩定匹配。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2a4db94e">
+  <script src="../../../assets/js/theme.js?v=2a4db94e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="network-flow" data-chno="9" data-topic="algorithms/network-flow/bipartite-matching" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch9 Network Flow 網路流 › Bipartite Matching and Stable Matching 二分圖匹配與穩定匹配</nav>
+      <div class="topic-head">
+        <h1>Bipartite Matching and Stable Matching 二分圖匹配與穩定匹配<small>增廣路徑、König 與 Hall 定理、最大流歸約，以及 Gale–Shapley 穩定匹配</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Network Flow</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">augmenting path</span>
+          <span class="chip">König</span>
+          <span class="chip">Hall</span>
+          <span class="chip">Gale-Shapley</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要匹配</h2>
+        <div class="panel prose">
+          <p>公司有 5 個工人、5 個工作，每個工人只會做其中幾種，每個工作只需要一個人。最多能讓幾個人同時有事做？能不能每個人都分到工作？這類「兩群東西之間配對，每個東西最多配一次」的問題，畫成圖就是：工人一邊、工作一邊，「會做」就連一條邊，問題變成在這張 <span class="term">Bipartite Graph<small>（二分圖）</small></span> 上挑出最多條<b>兩兩不共用端點</b>的邊。二分圖本身的定義與判定見 <a href="../../discrete-math/graphs/graph-basics.html#bipartite">Graph Basics 圖的基本概念</a>。</p>
+          <p>暴力法要試所有邊的子集，E 條邊就有 2<sup>E</sup> 種，20 條邊就超過一百萬種。這一頁要講的是：只要反覆找一種叫「增廣路徑」的東西，就能在 O(VE) 時間內找到最大匹配，而且還能順便拿到一個「證明不可能更大」的憑證（König 定理的點覆蓋、Hall 定理的瓶頸集合）。</p>
+          <p>另一種配對問題不只問「配多少」，而是每個人對另一邊都有偏好排序，要求配出來之後<b>沒有兩個人會想私奔</b>，這是穩定匹配。它的經典解法 Gale–Shapley 只要 O(n²)，而且結果對提出的一方最有利。</p>
+          <p>這一頁的路線：先定義 matching 的各種名詞，接著是增廣路徑與 Berge 定理、增廣路徑演算法（附動畫）、用最大流解匹配、Hall 定理與 König 定理、更快的 Hopcroft–Karp，最後是穩定匹配與 Gale–Shapley 的證明（附動畫）。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：maximal、maximum 與 perfect</h2>
+        <div class="panel prose">
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 圖 G = (V, E) 的一個 <span class="term">Matching<small>（匹配）</small></span> M 是一些邊的集合，其中<b>任兩條邊都沒有共同端點</b>。M 裡的邊叫匹配邊；碰到匹配邊的點叫 matched（已配對），否則叫 <span class="term">Free Vertex<small>（自由點）</small></span>。</div>
+          <p>三個長得很像、考試最愛混在一起的名詞：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名詞</th><th>意思</th><th>怎麼判斷</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Maximal Matching<small>（極大匹配）</small></span></td><td>加不進任何一條邊（是「局部」最好）</td><td>每條不在 M 的邊，至少有一個端點已經 matched</td></tr>
+                <tr><td><span class="term">Maximum Matching<small>（最大匹配）</small></span></td><td>所有匹配中邊數最多的（是「全域」最好）</td><td>沒有增廣路徑（Berge 定理），或找到一樣大的點覆蓋（König）</td></tr>
+                <tr><td><span class="term">Perfect Matching<small>（完美匹配）</small></span></td><td>每個點都 matched，|M| = |V|/2</td><td>二分圖兩邊要一樣多，並滿足 Hall 條件</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>關係是：perfect ⇒ maximum ⇒ maximal，反方向都不成立。圖 1 (a) 選了 1–b 和 2–c 之後，剩下的邊 1–a、2–b、3–b 都至少有一端已經配對，加不進任何一條邊，所以是 maximal；但 (b) 換個選法能配出 3 對，(a) 不是 maximum。判斷 maximal 只要檢查「每條非匹配邊都碰到一個已配對的點」，判斷 maximum 則要和所有可能的匹配比較，需要下一節的工具。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bm-maximal-maximum"></div>
+            <figcaption><b>圖 1</b>：綠色是匹配邊。(a) {1–b, 2–c} 加不進任何邊，是 maximal，但只有 2 對，不是 maximum；(b) 換個選法三個點都配到，是 maximum 也是 perfect；(c) 1、2 都只連 a，最多 2 對，maximum 不一定是 perfect。</figcaption>
+          </figure>
+          <p>maximal 雖然不一定最大，但不會差太多：<b>任何 maximal matching 的大小 ≥ maximum 的一半</b>。理由是最大匹配 M* 的每條邊都至少碰到 maximal M 的一個端點（不然它能加進 M），而 M 的 |M| 條邊只有 2|M| 個端點，每個端點最多碰到 M* 的一條邊，所以 |M*| ≤ 2|M|。這正是點覆蓋 2-近似的核心（見 <a href="../approximation/vertex-cover-approx.html#vertex-cover">Vertex Cover and Approximation Algorithms 點覆蓋與近似演算法</a>）。</p>
+          <p>用貪婪法「看到能加的邊就加」只保證得到 maximal。要得到 maximum，需要能「反悔」的機制，也就是下一節的增廣路徑。</p>
+        </div>
+      </section>
+
+      <section id="augmenting-path">
+        <h2>增廣路徑與 Berge 定理</h2>
+        <div class="panel prose">
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 給一個匹配 M：<span class="term">Alternating Path<small>（交錯路徑）</small></span> 是非匹配邊與匹配邊輪流出現的路徑。如果交錯路徑的<b>兩端都是 free</b>，它叫 <span class="term">Augmenting Path<small>（增廣路徑）</small></span>。</div>
+          <p>增廣路徑一定是「非匹配、匹配、非匹配、……、非匹配」：起點 free，所以第一條邊不可能是匹配邊；終點也 free，最後一條也不是。長度一定是<b>奇數</b> 2k + 1，其中非匹配邊 k + 1 條、匹配邊 k 條。</p>
+          <p>把路徑上每條邊的身分<b>翻轉</b>（匹配的拿掉、非匹配的加進來），數學上寫成對稱差 M ⊕ P：</p>
+          <ul>
+            <li>中間的每個點原本配一條路徑上的匹配邊，翻轉後改配路徑上另一條邊，仍然只配一次。</li>
+            <li>兩端原本是 free，翻轉後各多一條匹配邊。</li>
+            <li>路徑外的邊不受影響，所以 M ⊕ P 仍是匹配，而且大小 = |M| − k + (k + 1) = <b>|M| + 1</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bm-augmenting-path"></div>
+            <figcaption><b>圖 2</b>：(a) 目前 M = {1–a, 3–b}，2 和 c 是 free。路徑 2–a–1–b–3–c 的藍邊是非匹配邊（3 條）、紅邊是匹配邊（2 條）；(b) 翻轉後紫色三條成為匹配，|M| 從 2 變成 3，1 和 3 只是換了伴。</figcaption>
+          </figure>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <span class="term">Berge's Theorem<small>（Berge 定理）</small></span>：M 是最大匹配 ⇔ G 上<b>沒有</b>關於 M 的增廣路徑。（對一般圖都成立，不只二分圖。）</div>
+          <p>(⇒) 有增廣路徑就能變大 1，所以最大匹配沒有增廣路徑。(⇐) 反過來，假設 M 不是最大，取一個更大的 M*。看 M ⊕ M*（只在其中一個裡的邊）：每個點最多碰到 M 一條、M* 一條，所以它的每個連通塊都是 M、M* 邊交錯的<b>路徑或偶數長的環</b>。環和偶數長的路徑兩種邊一樣多；因為 |M*| &gt; |M|，一定有某個塊是 M* 邊比 M 邊多一條的路徑，它的兩端在 M 中是 free，這就是 M 的增廣路徑。</p>
+          <p>所以演算法很單純：<b>不斷找增廣路徑並翻轉，找不到時就是最大匹配</b>。難的是怎麼有效率地找；在二分圖上很容易，一般圖要處理奇圈（Edmonds 的 blossom 演算法，超出考研範圍）。</p>
+        </div>
+      </section>
+
+      <section id="augmenting-algorithm">
+        <h2>增廣路徑演算法：每個左點做一次 DFS</h2>
+        <div class="panel prose">
+          <p>二分圖 G = (L ∪ R, E)。依序處理每個左點 u，從 u 出發做 DFS 找增廣路徑：</p>
+          <ol>
+            <li>看 u 的每個鄰居 v（這一輪還沒看過的）。標記 v 已看過。</li>
+            <li>如果 v 是 free：找到了，路徑在這裡結束。</li>
+            <li>如果 v 已經配給 u'：沿匹配邊走到 u'，遞迴問「u' 能不能改配別的右點？」能的話，u' 讓出 v，u 就配 v。</li>
+            <li>u 的鄰居都失敗：回傳 0，u 這輪找不到增廣路徑。</li>
+          </ol>
+          <p>遞迴成功返回時一路設定 matchL、matchR，就完成了整條路徑的翻轉。這個做法常被叫做 <span class="term">Hungarian Algorithm<small>（匈牙利演算法）</small></span>；嚴格來說「匈牙利法」原本指加權的指派問題演算法，不加權時退化成這個增廣路徑法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tryKuhn() 與 maxMatching()</summary>
+            <div class="code-block">
+              <div class="code-head">增廣路徑法（相鄰矩陣版）</div>
+              <pre class="code">int nl, nr;
+int adj[MAXN][MAXN];          /* adj[u][v] = 1：左點 u 和右點 v 之間有邊 */
+int matchL[MAXN];             /* matchL[u]：左點 u 配到的右點，-1 表示 free */
+int matchR[MAXN];             /* matchR[v]：右點 v 配到的左點，-1 表示 free */
+int visited[MAXN];            /* 這一輪 DFS 看過的右點 */
+
+int tryKuhn(int u) {
+  for (int v = 0; v &lt; nr; v++) {
+    if (!adj[u][v] || visited[v]) continue;
+    visited[v] = 1;
+    if (matchR[v] == -1 || tryKuhn(matchR[v])) {   /* v 是 free，或 v 的舊伴侶能改配別人 */
+      matchL[u] = v;                               /* 沿增廣路徑翻轉：u–v 變成匹配邊 */
+      matchR[v] = u;
+      return 1;
+    }
+  }
+  return 0;                                        /* 從 u 出發找不到增廣路徑 */
+}
+
+int maxMatching(void) {
+  int size = 0;
+  for (int u = 0; u &lt; nl; u++) matchL[u] = -1;
+  for (int v = 0; v &lt; nr; v++) matchR[v] = -1;
+  for (int u = 0; u &lt; nl; u++) {
+    for (int v = 0; v &lt; nr; v++) visited[v] = 0;  /* 每個左點重新開始一輪 DFS */
+    if (tryKuhn(u)) size++;                        /* 找到增廣路徑，匹配多 1 */
+  }
+  return size;
+}</pre>
+            </div>
+          </details>
+          <h3>為什麼 visited 只在每輪開始時清空</h3>
+          <p>同一輪 DFS 裡，右點 v 一旦試過（不管成功或失敗）就不再試：失敗表示「從 v 的伴侶出發換不出空位」，這件事在同一輪內不會改變。所以每輪每個右點最多被看一次、每條邊最多被看一次，一輪是 O(E)（相鄰串列）。換下一個左點時要清空，因為匹配已經改變，之前失敗的右點可能有新的路。</p>
+          <h3>完整走一遍</h3>
+          <p>圖：邊 1–a、1–b、2–a、3–b、3–c、4–c、4–d、5–a、5–b，左點依 1～5、右點依 a～d 的順序看。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>DFS 過程</th><th>增廣路徑</th><th>|M|</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1 看 a：free</td><td>1–a</td><td>1</td></tr>
+                <tr><td>2</td><td>2 看 a：已配 1 → 問 1；1 看 b：free</td><td>2–a–1–b</td><td>2</td></tr>
+                <tr><td>3</td><td>3 看 b：已配 1 → 1 看 a：已配 2 → 2 沒別的鄰居，失敗 → 1 也沒別的，失敗；3 看 c：free</td><td>3–c</td><td>3</td></tr>
+                <tr><td>4</td><td>4 看 c：已配 3 → 3 看 b → 1 看 a → 2 失敗 ……；4 看 d：free</td><td>4–d</td><td>4</td></tr>
+                <tr><td>5</td><td>5 看 a → 2 失敗；5 看 b → 1 看 a（已看過）失敗</td><td>找不到</td><td>4</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 5 輪失敗後演算法結束，最大匹配是 4：{1–b, 2–a, 3–c, 4–d}。5 沒配到的原因很具體：1、2、5 三個左點的鄰居只有 a、b 兩個（下面 Hall 定理那一節的觀點）。</p>
+          <h3>時間複雜度：O(VE)</h3>
+          <p>|L| 輪，每輪 DFS O(V + E)，總共 <b>O(V·E)</b>（更精確是 O(|L|·E)）。用相鄰矩陣時每輪要看 |L|·|R| 個格子，是 O(V³)。另外有一個好用的性質：<b>某一輪失敗的左點，之後也永遠找不到增廣路徑</b>，所以每個左點只要試一次，不用回頭重試。</p>
+        </div>
+        <div class="viz" data-viz="bm-augment"></div>
+        <div class="panel prose">
+          <p>動畫的顏色：綠色是目前的匹配邊；DFS 進行時藍色是目前路徑上的非匹配邊、青色是這一輪已經看過的右點；找到增廣路徑時紅色是要拿掉的匹配邊，翻轉後紫色是新加入的匹配邊。最後兩步是下面 König 定理的構造：青色是交錯可達的 Z，橘色是最小點覆蓋。</p>
+          <p>輸入格式是「左點-右點」，用空白隔開，左右各最多 6 個點、20 條邊。快捷例子：「長增廣路徑」是一條鏈，第 4 輪要整條翻轉；後面三個是考古題的圖。如果逐步追蹤會超過 40 步，動畫會自動改成每輪只顯示增廣路徑與翻轉結果。</p>
+        </div>
+      </section>
+
+      <section id="max-flow">
+        <h2>用最大流解二分圖最大匹配</h2>
+        <div class="panel prose">
+          <p>增廣路徑法其實就是最大流的特例。建一個流網路：加源點 s 連到每個左點、每個右點連到匯點 t，原本的邊改成 L→R 方向，<b>所有容量都是 1</b>。</p>
+          <ul>
+            <li><b>匹配 → 流</b>：大小 k 的匹配，每條匹配邊 u–v 送一單位 s→u→v→t，得到值 k 的流。</li>
+            <li><b>流 → 匹配</b>：容量是整數，由 <a href="../network-flow/maximum-flow.html#ford-fulkerson">整數性定理</a>，Ford–Fulkerson 找到的最大流每條邊都是 0 或 1。每個左點只有一條容量 1 的邊流進來，最多送出 1 單位；每個右點最多收 1 單位，所以流量 1 的 L→R 邊兩兩不共用端點，是匹配。</li>
+          </ul>
+          <p>於是<b>最大流的值 = 最大匹配的大小</b>。網路有 |L| + |R| + 2 個點、|E| + |L| + |R| 條邊。因為 |f*| ≤ min(|L|, |R|) ≤ V，Ford–Fulkerson 的 O(E·|f*|) 變成 <b>O(VE)</b>，和上一節一樣；殘餘網路上的增廣路徑「s→u→v←u'→v'→…→t」走反向邊的那幾段，正好就是沿匹配邊走回左點。建圖的圖解與更多歸約見 <a href="../network-flow/maximum-flow.html#applications">Maximum Flow 最大流的應用與歸約</a>。</p>
+          <p>常見錯誤：容量沒有設 1（左點可能送出 2 單位，變成一個人做兩份工作）、L–R 邊不加方向（流可能從右點繞回另一個左點）、以及以為要拿最小割當答案（最小割的容量也等於最大匹配，而且最小割正好對應一個最小點覆蓋，這就是 König 定理的另一種證明）。</p>
+        </div>
+      </section>
+
+      <section id="hall">
+        <h2>Hall 定理：什麼時候每個左點都配得到</h2>
+        <div class="panel prose">
+          <p>對左邊的一群點 S ⊆ L，記 N(S) 為它們所有鄰居的集合。如果 S 有 3 個點、N(S) 只有 2 個點，那 S 裡最多只有 2 個點配得到，這是最直接的上界。Hall 定理說：這個障礙是<b>唯一</b>的障礙。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <span class="term">Hall's Marriage Theorem<small>（Hall 婚配定理）</small></span>：二分圖 G = (L ∪ R, E) 有一個讓 L 每個點都配到的匹配（L-perfect matching）⇔ 對<b>每個</b> S ⊆ L，都有 |N(S)| ≥ |S|。</div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bm-hall"></div>
+            <figcaption><b>圖 3</b>：S = {1, 2, 3}（橘）的鄰居只有 a、b（藍），|N(S)| = 2 &lt; 3 = |S|，所以 1、2、3 至少有一個配不到，沒有 L-perfect matching。注意每個點的度數都 ≥ 1，只看單點是看不出來的。</figcaption>
+          </figure>
+          <h3>怎麼用</h3>
+          <ul>
+            <li><b>證明「沒有」</b>：找一個 S 使 |N(S)| &lt; |S|。這比窮舉所有匹配快得多，也是考題說「最多只能配 k 個」的標準理由。</li>
+            <li><b>估最大匹配</b>：更一般的版本（defect 版）是 最大匹配 = |L| − max<sub>S⊆L</sub>(|S| − |N(S)|)。圖 3 中 |S| − |N(S)| = 1，所以最大匹配 = 4 − 1 = 3。</li>
+            <li><b>證明「有」</b>：要檢查所有 2<sup>|L|</sup> 個 S，直接驗證不實際；通常改用結構性的論證，例如 k-正則二分圖。</li>
+          </ul>
+          <h3>經典推論：k-正則二分圖一定有完美匹配</h3>
+          <p>每個點度數都是 k ≥ 1 的二分圖：數邊 k|L| = |E| = k|R|，所以 |L| = |R|。任取 S ⊆ L，從 S 出去的邊有 k|S| 條，全都落在 N(S) 上；而 N(S) 的點總共只有 k|N(S)| 條邊，所以 k|S| ≤ k|N(S)|，即 |N(S)| ≥ |S|。由 Hall 定理有完美匹配。拿掉這組完美匹配後剩下 (k − 1)-正則，重複下去，邊可以拆成 k 組完美匹配，也就是二分圖的邊著色數等於最大度數（見 <a href="../../discrete-math/graphs/graph-coloring.html#edge-coloring">Graph Coloring 圖的著色：邊著色</a>）。</p>
+          <h3>證明（用下一節的 König 定理）</h3>
+          <p>必要性：有 L-perfect matching 時，S 的每個點配到不同的右點，都在 N(S) 裡，所以 |N(S)| ≥ |S|。充分性用反證：假設最大匹配 &lt; |L|，由 König 定理有點覆蓋 C 且 |C| &lt; |L|。令 S = L − C。S 的點不在 C 裡，它們的邊只能靠右端點覆蓋，所以 N(S) ⊆ R ∩ C，得到 |N(S)| ≤ |C| − |C ∩ L| &lt; |L| − |C ∩ L| = |S|，和 Hall 條件矛盾。</p>
+        </div>
+      </section>
+
+      <section id="konig">
+        <h2>König 定理：最大匹配 = 最小點覆蓋</h2>
+        <div class="panel prose">
+          <p><span class="term">Vertex Cover<small>（點覆蓋）</small></span> 是一個點集合 C，讓每條邊至少有一個端點在 C 裡。對<b>任何圖</b>都有：</p>
+          <pre class="formula">|M| ≤ |C|    （任何匹配 M、任何點覆蓋 C）</pre>
+          <p>理由：M 的每條邊至少有一個端點在 C 裡，替每條匹配邊挑一個這樣的端點；匹配邊兩兩不共用端點，挑出來的點全都不同，所以 C 至少有 |M| 個點。這給了一個「證明不可能更大」的方法：找到一個匹配和一個點覆蓋大小相同，兩個就同時是最佳的。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <span class="term">König's Theorem<small>（König 定理）</small></span>：在<b>二分圖</b>中，最大匹配的大小 = 最小點覆蓋的大小。一般圖不成立：三角形的最大匹配是 1，最小點覆蓋是 2。</div>
+          <h3>構造：從 free 左點走交錯路徑</h3>
+          <p>先用增廣路徑法求出最大匹配 M。令 Z = 從所有 free 左點出發，<b>左→右只走非匹配邊、右→左只走匹配邊</b>能走到的點（包含起點）。取</p>
+          <pre class="formula">C = (L − Z) ∪ (R ∩ Z)</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bm-konig"></div>
+            <figcaption><b>圖 4</b>：上一節例子的最大匹配（綠，|M| = 4）。從唯一的 free 左點 5 出發，Z = {5, a, b, 1, 2}（青色的左點加上 a、b）。C = L − Z = {3, 4} 加上 R ∩ Z = {a, b}（橘），共 4 個點，每條邊都被蓋到。</figcaption>
+          </figure>
+          <ul>
+            <li><b>C 蓋住每條邊 (u, v)</b>：u ∉ Z 時 u ∈ C。u ∈ Z 時：若 (u, v) 是非匹配邊，從 u 能走到 v，v ∈ Z ⊆ C；若是匹配邊，u 不是 free，它是從 v 沿匹配邊走過來的，所以 v ∈ Z。</li>
+            <li><b>|C| = |M|</b>：L − Z 的點都 matched（free 左點都在 Z 裡）；R ∩ Z 的點也都 matched（要是有 free 右點在 Z 裡，就找到一條增廣路徑，和 M 最大矛盾）。而且同一條匹配邊不會兩端都在 C：v ∈ R ∩ Z 時，它的伴侶也被走到、在 Z 裡、不在 L − Z。所以 C 的每個點對應到不同的匹配邊，|C| ≤ |M|，再加上 |M| ≤ |C| 得到相等。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：alternate() 與 konigCover()</summary>
+            <div class="code-block">
+              <div class="code-head">由最大匹配建出最小點覆蓋</div>
+              <pre class="code">int inZL[MAXN], inZR[MAXN];
+
+void alternate(int u) {
+  inZL[u] = 1;
+  for (int v = 0; v &lt; nr; v++)
+    if (adj[u][v] &amp;&amp; matchL[u] != v &amp;&amp; !inZR[v]) { /* 左 → 右只走非匹配邊 */
+      inZR[v] = 1;
+      if (matchR[v] != -1) alternate(matchR[v]);   /* 右 → 左只走匹配邊 */
+    }
+}
+
+int konigCover(int coverL[], int coverR[]) {
+  int c = 0;
+  for (int u = 0; u &lt; nl; u++) inZL[u] = 0;
+  for (int v = 0; v &lt; nr; v++) inZR[v] = 0;
+  for (int u = 0; u &lt; nl; u++)
+    if (matchL[u] == -1) alternate(u);             /* 從每個 free 左點出發 */
+  for (int u = 0; u &lt; nl; u++) { coverL[u] = !inZL[u]; c += coverL[u]; }  /* L 裡不在 Z 的 */
+  for (int v = 0; v &lt; nr; v++) { coverR[v] = inZR[v]; c += coverR[v]; }   /* R 裡在 Z 的 */
+  return c;                                        /* 一定等於最大匹配的大小 */
+}</pre>
+            </div>
+          </details>
+          <h3>和點覆蓋近似演算法的關係</h3>
+          <p>一般圖的最小點覆蓋是 NP-hard，但在二分圖上靠 König 定理變成多項式時間（求最大匹配就好）。一般圖只剩 |M| ≤ |C| 這半邊，它正是 APPROX-VERTEX-COVER 證明 2-近似的下界：挑出的邊是一個 maximal matching M，輸出 2|M| 個點，而最佳解 ≥ |M|。細節見 <a href="../approximation/vertex-cover-approx.html#vertex-cover">Vertex Cover and Approximation Algorithms 點覆蓋與近似演算法</a>。</p>
+          <h3>順便得到的等式</h3>
+          <ul>
+            <li><b>最大獨立集</b>：點覆蓋的補集是獨立集，所以二分圖的最大獨立集 = |V| − 最大匹配。</li>
+            <li><b>最小邊覆蓋</b>（用最少的邊碰到每個點，沒有孤立點時）= |V| − 最大匹配。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="hopcroft-karp">
+        <h2>Hopcroft–Karp 與複雜度比較</h2>
+        <div class="panel prose">
+          <p>增廣路徑法每輪只增廣一條路，最壞要 |L| 輪。<span class="term">Hopcroft–Karp Algorithm<small>（Hopcroft–Karp 演算法）</small></span> 的想法類似最大流的 Dinic：每個階段一次處理<b>一批</b>最短的增廣路徑。</p>
+          <ol>
+            <li>從所有 free 左點同時做 BFS，算出交錯路徑的層數，得到目前最短的增廣路徑長度。</li>
+            <li>沿著層數遞增的邊做 DFS，找出一組<b>點不相交</b>的最短增廣路徑（找到不能再找為止），全部一起翻轉。</li>
+            <li>重複，直到沒有增廣路徑。</li>
+          </ol>
+          <p>每個階段後最短增廣路徑的長度嚴格變長，可以證明只需要 O(√V) 個階段，每個階段 O(E)，總時間 <b>O(E√V)</b>。考研通常只考這個敘述與複雜度，不考細節。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>時間</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>暴力窮舉邊子集</td><td>O(2<sup>E</sup>·E)</td><td>只能用在很小的圖</td></tr>
+                <tr><td>增廣路徑法（每個左點一次 DFS）</td><td>O(VE)</td><td>最常寫的程式；相鄰矩陣版 O(V³)</td></tr>
+                <tr><td>最大流（Ford–Fulkerson，容量 1）</td><td>O(VE)</td><td>|f*| ≤ V，所以 O(E·|f*|) = O(VE)</td></tr>
+                <tr><td>Hopcroft–Karp</td><td>O(E√V)</td><td>每階段同時增廣一批最短路徑</td></tr>
+                <tr><td>一般圖（Edmonds blossom）</td><td>多項式（有 O(V³) 的實作）</td><td>要處理奇圈，考研只需知道一般圖也是多項式時間可解</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>數字的意義：V = 1000、E = 10<sup>5</sup> 時，O(VE) 是 10<sup>8</sup> 級，O(E√V) 約 3 × 10<sup>6</sup>，快了大約 √V ≈ 30 倍。</p>
+        </div>
+      </section>
+
+      <section id="stable-matching">
+        <h2>穩定匹配：問題定義與 blocking pair</h2>
+        <div class="panel prose">
+          <p>前面的匹配只在乎「配多少」。現在換一個情境：n 個提出方（例如申請者）和 n 個接受方（例如名額），每個人都把<b>另一邊所有人</b>排出一個嚴格的偏好順序。要找一個完美匹配，讓大家沒有理由「私下換伴」。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 對一個完美匹配 M，如果 m 和 w 在 M 中<b>沒有</b>配在一起，但 m 喜歡 w 勝過自己的伴侶、w 也喜歡 m 勝過自己的伴侶，(m, w) 就叫 <span class="term">Blocking Pair<small>（阻擋對）</small></span>。沒有 blocking pair 的完美匹配叫 <span class="term">Stable Matching<small>（穩定匹配）</small></span>。</div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bm-blocking-pair"></div>
+            <figcaption><b>圖 5</b>：同樣的偏好（旁邊是志願順序，› 左邊比較喜歡）。(a) A–b、B–a 時，A 和 a 都比較喜歡對方，紅色虛線 A–a 是 blocking pair，他們會私奔；(b) A–a、B–b：B 雖然想要 a，但 a 更喜歡現任 A，不構成 blocking pair，所以穩定。</figcaption>
+          </figure>
+          <p>判斷一個匹配穩不穩定：對每個提出方 m，看他比現任更喜歡的每個 w，問 w 是否也比較喜歡 m。只要有一組成立就不穩定。最多檢查 n² 組，O(n²)。</p>
+          <p>注意兩件事：穩定<b>不代表</b>每個人都配到第一志願（圖 5 (b) 的 B 就沒有），只代表沒有兩個人「雙方都想換」；另外，「單方面想換」不算 blocking pair。穩定匹配可能不只一個，下一節會看到 Gale–Shapley 會挑出哪一個。</p>
+        </div>
+      </section>
+
+      <section id="gale-shapley">
+        <h2>Gale–Shapley 演算法</h2>
+        <div class="panel prose">
+          <p><span class="term">Gale–Shapley Algorithm<small>（Gale–Shapley 演算法）</small></span>，又叫 <span class="term">Deferred Acceptance<small>（延遲接受）</small></span>：</p>
+          <pre class="formula">所有人都單身
+while 有單身的提出方 m:
+    w ← m 還沒提過的人裡，m 最喜歡的
+    if w 單身:            w 暫時接受 m
+    else if w 比較喜歡 m:  w 拋棄現任（他恢復單身），改和 m 暫定
+    else:                 w 拒絕 m
+return 所有暫定配對</pre>
+          <p>關鍵在「暫定」：接受方不會立刻定案，遇到更好的就換。提出方則從第一志願往下，被拒絕或被拋棄就找下一個。</p>
+          <h3>完整走一遍</h3>
+          <p>提出方 A: a › b › c、B: b › a › c、C: a › b › c；接受方 a: B › A › C、b: A › B › C、c: A › B › C。單身的提出方排在佇列裡依序處理。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>次</th><th>提出</th><th>接受方的判斷</th><th>暫定配對</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>A → a</td><td>a 單身，接受</td><td>A–a</td></tr>
+                <tr><td>2</td><td>B → b</td><td>b 單身，接受</td><td>A–a、B–b</td></tr>
+                <tr><td>3</td><td>C → a</td><td>a 現任 A（第 2）、C 排第 3，拒絕</td><td>A–a、B–b</td></tr>
+                <tr><td>4</td><td>C → b</td><td>b 現任 B（第 2）、C 排第 3，拒絕</td><td>A–a、B–b</td></tr>
+                <tr><td>5</td><td>C → c</td><td>c 單身，接受</td><td>A–a、B–b、C–c</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>5 次提出就結束，結果 {A–a, B–b, C–c}。A、B 都拿到第一志願；但 a 的第一志願是 B、b 的第一志願是 A，接受方都只拿到第二志願。如果反過來由 a、b、c 提出，會得到 {a–B, b–A, c–C}，換成接受方拿到第一志願。兩個都是穩定匹配，<b>誰提出就對誰有利</b>。</p>
+          <h3>O(n²) 的實作</h3>
+          <ul>
+            <li><b>nxt[m]</b>：m 下一個要提的志願編號，每次 O(1) 取出。</li>
+            <li><b>rnk[w][m]</b>：m 在 w 心中的名次。先花 O(n²) 建好，之後「w 比較喜歡誰」是 O(1) 的比較；沒有它就要在 w 的清單裡找，每次 O(n)，總時間變 O(n³)。</li>
+            <li>單身提出方放在佇列（或堆疊）裡，取出、放回都是 O(1)。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：galeShapley() 與 isStable()</summary>
+            <div class="code-block">
+              <div class="code-head">Gale–Shapley（提出方 0..n-1、接受方 0..n-1）</div>
+              <pre class="code">int n;
+int pref[MAXP][MAXP];         /* pref[m][k]：提出方 m 的第 k 志願 */
+int wpref[MAXP][MAXP];        /* wpref[w][k]：接受方 w 的第 k 志願 */
+int rnk[MAXP][MAXP];          /* rnk[w][m]：m 在 w 心中的名次，越小越喜歡 */
+int wife[MAXP], husband[MAXP], nxt[MAXP];
+
+int galeShapley(void) {
+  int freeQ[MAXP], head = 0, cnt = 0, proposals = 0;  /* 單身提出方的環狀佇列 */
+  for (int w = 0; w &lt; n; w++)
+    for (int k = 0; k &lt; n; k++) rnk[w][wpref[w][k]] = k;   /* 先建名次表，比較變 O(1) */
+  for (int m = 0; m &lt; n; m++) { wife[m] = -1; nxt[m] = 0; freeQ[cnt++] = m; }
+  for (int w = 0; w &lt; n; w++) husband[w] = -1;
+  while (cnt &gt; 0) {
+    int m = freeQ[head];                           /* 取出一個單身的提出方 */
+    head = (head + 1) % n; cnt--;
+    int w = pref[m][nxt[m]++];                   /* 向還沒提過的最高志願提出 */
+    proposals++;
+    if (husband[w] == -1) {                        /* w 單身：暫時接受 */
+      husband[w] = m; wife[m] = w;
+    } else if (rnk[w][m] &lt; rnk[w][husband[w]]) {   /* w 比較喜歡 m：換人 */
+      int old = husband[w];
+      wife[old] = -1;                              /* 被拋棄的人恢復單身 */
+      freeQ[(head + cnt++) % n] = old;
+      husband[w] = m; wife[m] = w;
+    } else {
+      freeQ[(head + cnt++) % n] = m;               /* 被拒絕，下次找下一個志願 */
+    }
+  }
+  return proposals;
+}
+
+int isStable(void) {
+  for (int m = 0; m &lt; n; m++)
+    for (int k = 0; pref[m][k] != wife[m]; k++) {  /* m 比現任更喜歡的每個 w */
+      int w = pref[m][k];
+      if (rnk[w][m] &lt; rnk[w][husband[w]]) return 0;  /* w 也比較喜歡 m：blocking pair */
+    }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="bm-gale-shapley"></div>
+        <div class="panel prose">
+          <p>動畫中提出方在左、接受方在右，旁邊是各自的志願順序。每一步是一次提出：藍色虛線是這次的提出，接受就變成實線，拒絕或被拋棄的是紅色虛線。暫定配對用分組色表示「第幾對」，同一種底色的提出方和接受方是一對（分組色依提出方編號固定，和狀態色無關），所以看得出誰換了伴。最後全部變綠並檢查 blocking pair。</p>
+          <p>輸入：提出方寫「A:abc」（A 最喜歡 a、再來 b、最後 c），接受方寫「a:BAC」，用大寫 A～E 和小寫 a～e，n 是 2～5。快捷例子：「偏好全相同」是所有提出方都搶同一個順序；「提出最多次」是 n = 5 時剛好提出 n(n − 1) + 1 = 21 次的例子。「切換提出方」讓小寫的一方提出，可以比較兩個方向的結果。</p>
+        </div>
+      </section>
+
+      <section id="gale-shapley-proof">
+        <h2>Gale–Shapley 的正確性：終止、穩定、提出方最佳</h2>
+        <div class="panel prose">
+          <p>先觀察兩個單調性，後面的證明都靠它們：</p>
+          <ul>
+            <li><b>提出方越來越差</b>：m 依志願順序往下提，每個人最多提一次，所以 m 的伴侶只會越換越差。</li>
+            <li><b>接受方越來越好</b>：w 第一次被提出後就一直有伴，而且只會換成她更喜歡的人。</li>
+          </ul>
+          <h3>1. 一定會終止：最多 n² 次提出</h3>
+          <p>每次迴圈都是「某個 m 向一個他沒提過的 w 提出」，(m, w) 這組最多出現一次，所以最多 n² 次，迴圈一定會停。更精確的上界是 n(n − 1) + 1：只要還有某個接受方 w* 沒被提過，有伴的接受方最多 n − 1 個，就還有單身的提出方，迴圈不會停；所以在 w* 第一次被提出之前，每個提出方都只向 w* 以外的 n − 1 人提過，最多 n(n − 1) 次，再加上最後那一次。n = 5 時最多 21 次，動畫的「提出最多次」就是這個情況。</p>
+          <h3>2. 結果是完美匹配</h3>
+          <p>反證：結束時某個 m 單身。演算法只在沒有單身提出方時才停，所以 m 一定已經向全部 n 個接受方都提過。被提過的接受方從此一直有伴，所以 n 個接受方都有伴；但只剩 n − 1 個提出方可以當她們的伴，矛盾。</p>
+          <h3>3. 結果是穩定的</h3>
+          <p>反證：假設最後的配對中 (m, w) 是 blocking pair：m 配 w'，但 m 喜歡 w 勝過 w'；w 配 m'，但 w 喜歡 m 勝過 m'。</p>
+          <ul>
+            <li>m 依志願往下提，比 w' 好的 w 一定在 w' 之前就提過了。</li>
+            <li>m 現在沒和 w 在一起，表示 w 當時拒絕了 m，或者後來把 m 拋棄了；兩種情況都是因為 w 有了一個她更喜歡的人。</li>
+            <li>接受方只會越換越好，所以 w 最後的伴侶 m' 至少和那個人一樣好，比 m 好。這和「w 喜歡 m 勝過 m'」矛盾。</li>
+          </ul>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話：<b>m 想要的 w 早就拒絕過他，而 w 只會越換越好，所以 w 不會回頭要 m</b>。這也證明了「穩定匹配一定存在」。</div>
+          <h3>4. 提出方最佳（proposer-optimal）、接受方最差</h3>
+          <p>如果存在某個穩定匹配讓 m 和 w 配在一起，就說 w 是 m 的 <b>valid partner</b>（可行伴侶）。定理：Gale–Shapley 讓<b>每個</b>提出方都拿到他所有 valid partner 中最好的一個，而且和佇列的處理順序無關。</p>
+          <p>證明：反設有提出方被他的 valid partner 拒絕，取整個執行過程中<b>第一次</b>這種拒絕：m 被 w 拒絕（或拋棄），因為 w 有了更喜歡的 m'。w 是 m 的 valid partner，所以有穩定匹配 M' 讓 m–w 配對，m' 在 M' 中配某個 w''。因為這是第一次「被 valid partner 拒絕」，m' 到此為止沒被任何 valid partner 拒絕過，他是依志願往下提到 w 的，所以 m' 喜歡 w 勝過 w''（w'' 是 m' 的 valid partner，排在 w 後面）。於是在 M' 中，m' 喜歡 w 勝過 w''、w 喜歡 m' 勝過 m，(m', w) 是 M' 的 blocking pair，和 M' 穩定矛盾。</p>
+          <p>對接受方則剛好相反：每個接受方拿到的是她所有 valid partner 中<b>最差</b>的一個（receiver-pessimal）。所以上一節例子換成 a、b、c 提出，結果就換成對 a、b、c 最好。</p>
+          <h3>應用與延伸</h3>
+          <ul>
+            <li>美國住院醫師分發（NRMP）、學生選學校這類「申請者 × 名額」的分發，用的就是延遲接受的想法；名額有多個時，讓接受方一次暫留多個人即可。</li>
+            <li>提出方誠實填志願就是最好的策略（說謊不會讓自己拿到更好的結果）；接受方則不一定。</li>
+            <li>一般圖版本（stable roommates，大家都在同一群裡互相配對）不一定存在穩定匹配，Gale–Shapley 不適用。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>給二分圖或分派情境，求最大匹配、判斷 perfect 與唯一性</td><td>很常考</td><td>先處理只有一個鄰居的點（被迫配對），再找增廣路徑；最後用鄰居不足的集合或點覆蓋證明不能更大</td><td><a class="q-link" href="#q-ntu-115-software-7">例題</a> <a class="q-link" href="#q-ccu-114-software-6">例題</a> <a class="q-link" href="#q-al-bipartite-matching-04">例題</a></td></tr>
+                <tr><td>matching 與 vertex cover：|M| ≤ |C| 的證明、König 定理</td><td>常考</td><td>匹配邊各挑一個在 C 的端點、互不相同；二分圖用交錯路徑的 Z 建出 C = (L − Z) ∪ (R ∩ Z)</td><td><a class="q-link" href="#q-nycu-112-software-21">例題</a> <a class="q-link" href="#q-al-bipartite-matching-06">例題</a></td></tr>
+                <tr><td>用最大流求最大匹配：建圖、整數性、複雜度</td><td>常考</td><td>加 s、t，容量全 1，邊 L→R；整數性保證流是 0/1；O(VE)，Hopcroft–Karp O(E√V)</td><td><a class="q-link" href="#q-ccu-114-software-6">例題</a> <a class="q-link" href="#q-al-maximum-flow-10">例題</a> <a class="q-link" href="#q-al-bipartite-matching-10">例題</a></td></tr>
+                <tr><td>Hall 定理：找鄰居不夠的集合、正則二分圖</td><td>偶爾</td><td>找 S 使 |N(S)| &lt; |S|，最大匹配 ≤ |L| − (|S| − |N(S)|)；正則圖數邊證 |N(S)| ≥ |S|</td><td><a class="q-link" href="#q-ccu-114-software-6">例題</a> <a class="q-link" href="#q-al-bipartite-matching-06">例題</a> <a class="q-link" href="#q-al-bipartite-matching-09">例題</a></td></tr>
+                <tr><td>maximal 與 maximum 的分辨</td><td>偶爾</td><td>maximal 只看「還能不能加邊」；maximum 要和其他匹配比；maximal ≥ maximum 的一半</td><td><a class="q-link" href="#q-ccu-114-software-6">例題</a> <a class="q-link" href="#q-al-bipartite-matching-01">例題</a></td></tr>
+                <tr><td>穩定匹配：找 blocking pair、追蹤 Gale–Shapley、證明穩定與提出方最佳</td><td>偶爾</td><td>對每個 m 看比現任好的 w；追蹤時記錄每個接受方的現任與名次；證明靠「提出方越來越差、接受方越來越好」</td><td><a class="q-link" href="#q-al-bipartite-matching-03">例題</a> <a class="q-link" href="#q-al-bipartite-matching-05">例題</a> <a class="q-link" href="#q-al-bipartite-matching-07">例題</a> <a class="q-link" href="#q-al-bipartite-matching-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> maximal matching 就是最大的匹配</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> maximal 只是「加不進邊」，maximum 才是邊數最多；題目寫 maximal cardinality 時要看清楚它想問哪一個</span> <a class="q-link" href="#q-ccu-114-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個左點都至少有一個鄰居，就一定能全部配到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Hall 條件要對<b>每個子集</b> S 檢查 |N(S)| ≥ |S|；好幾個點搶同一小群右點時就配不完</span> <a class="q-link" href="#q-al-bipartite-matching-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 任何圖的最大匹配都等於最小點覆蓋</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一般圖只有 |M| ≤ |C|（三角形 1 對 2）；相等是二分圖的 König 定理</span> <a class="q-link" href="#q-nycu-112-software-21">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到一組最大匹配，就是唯一的最大匹配</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最大匹配的<b>大小</b>唯一，匹配本身通常有很多組；要說唯一，必須每一步都是被迫的</span> <a class="q-link" href="#q-ntu-115-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 增廣路徑法中失敗的左點，之後匹配變了要回頭重試</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 失敗過的左點之後也找不到增廣路徑，每個左點只試一次；但每一輪開始時 visited 要清空</span> <a class="q-link" href="#q-al-bipartite-matching-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用最大流解匹配時，L–R 的邊容量可以設成無限大或不加方向</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 至少 s→L、R→t 要容量 1 才保證每個點只配一次；L–R 邊一律 L→R</span> <a class="q-link" href="#q-al-maximum-flow-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 穩定匹配就是每個人都配到最喜歡的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 穩定只要求沒有「雙方都想換」的一對；單方面想換不算 blocking pair</span> <a class="q-link" href="#q-al-bipartite-matching-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Gale–Shapley 中提出方的伴侶會越換越好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 提出方越換越差（依志願往下），接受方才是越換越好</span> <a class="q-link" href="#q-al-bipartite-matching-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Gale–Shapley 的結果對雙方都是最好的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對提出方最好、對接受方最差；換一邊提出可能得到不同的穩定匹配</span> <a class="q-link" href="#q-al-bipartite-matching-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Gale–Shapley 每次比較要在接受方的清單裡找名次，所以是 O(n³)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先建 rnk[w][m] 名次表，比較 O(1)，總共 O(n²)</span> <a class="q-link" href="#q-al-bipartite-matching-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="bipartite-matching"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz-core.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz/algorithms/bipartite-matching.js?v=2a4db94e"></script>
+</body>
+</html>

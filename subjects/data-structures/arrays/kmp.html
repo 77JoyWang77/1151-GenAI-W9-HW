@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>String Pattern Matching (KMP) 字串比對 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="暴力法 O(nm)、failure function 的 π／f／next 定義、O(n + m) 比對、nextval 與週期應用。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=2a4db94e">
+  <script src="../../../assets/js/theme.js?v=2a4db94e"></script>
+</head>
+<body data-subject="data-structures" data-chapter="arrays" data-chno="2" data-topic="data-structures/arrays/kmp" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch2 Arrays and Structures 陣列與結構 › String Pattern Matching (KMP) 字串比對</nav>
+      <div class="topic-head">
+        <h1>String Pattern Matching (KMP) 字串比對<small>文字指標不倒退：用 failure function 記住 pattern 自己的前後綴，O(n + m) 找出所有出現位置</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Arrays and Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">KMP</span>
+          <span class="chip">failure function</span>
+          <span class="chip">prefix function</span>
+          <span class="chip">nextval</span>
+          <span class="chip">字串比對</span>
+        </div>
+      </div>
+
+      <section id="brute-force">
+        <h2>問題與暴力比對</h2>
+        <div class="panel prose">
+          <p><span class="term">String Pattern Matching<small>（字串比對）</small></span>要回答的問題是：給一段長度 n 的<b>文字</b> T（text）和一段長度 m 的<b>樣式</b> P（pattern），P 在 T 的哪些位置出現？編輯器的「尋找」、grep、DNA 序列找片段、防毒軟體比對病毒特徵碼，都是這個問題。通常 m 比 n 小很多，例如在一本書（n 是幾十萬）裡找一個單字（m 不到 10）。</p>
+          <p>最直覺的做法是 <span class="term">Brute Force<small>（暴力法）</small></span>：把 P 依序對齊在 T 的第 0、1、2、……、n − m 格，每次對齊都從 P[0] 開始一個一個比，全部相同就找到一個，遇到不同就放棄這次對齊、把 P 往右移一格重來。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bruteForceAll()：暴力比對</summary>
+            <div class="code-block">
+              <div class="code-head">bruteForceAll()：暴力比對，找出全部位置</div>
+              <pre class="code">/* 暴力比對：找出 p 在 t 中所有出現的位置，回傳個數 */
+int bruteForceAll(const char *t, const char *p, int pos[]) {
+  int n = strlen(t), m = strlen(p), cnt = 0;
+  for (int s = 0; s + m &lt;= n; s++) {     /* s：pattern 對齊在 t 的第 s 格 */
+    int j = 0;
+    while (j &lt; m &amp;&amp; t[s + j] == p[j])    /* 從頭一個一個比 */
+      j++;
+    if (j == m)
+      pos[cnt++] = s;                    /* 整段相符 */
+  }                                      /* 失敗時 s 只加 1，t 的位置倒退回 s + 1 */
+  return cnt;
+}</pre>
+            </div>
+          </details>
+          <h3>最壞情況：O(nm)</h3>
+          <p>對齊的起點有 n − m + 1 個，每次最多比 m 次，所以最多 (n − m + 1)·m 次比較，也就是 O(nm)。這個上界真的會發生：T = aaaa…a（n 個 a）、P = aa…ab（m − 1 個 a 加一個 b）時，每一次對齊都要先比完 m − 1 個 a，到最後的 b 才失敗，每次都剛好 m 次。n = 1000、m = 500 時是 501 × 500 ≈ 25 萬次，比 n 本身多了 250 倍。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="kmp-brute"></div>
+            <figcaption><b>圖 1</b>：暴力法在 T = aaaaaab 中找 P = aab。每一列是一次對齊，青色是相符、紅色是失敗的那次比較。s = 0～3 都在第 3 個字元才失敗，下一次又從 P[0] 重比；剛剛比過的 a 其實早就知道了。</figcaption>
+          </figure>
+          <p>浪費出在哪裡？在 s = 0 時我們已經知道 T[1] = a，到 s = 1 又拿 P[0] 去比一次 T[1]。換句話說，暴力法在失敗時讓<b>文字的位置倒退</b>（從 s + j 退回 s + 1），把已經讀過的資訊丟掉了。平均情況下（字元隨機），暴力法通常一兩次比較就失敗，表現其實不差；麻煩的是像上面這種「大量部分相符」的輸入，而考試和實際應用（例如重複性很高的 DNA 序列）都很常遇到。</p>
+        </div>
+      </section>
+
+      <section id="idea">
+        <h2>KMP 的想法：文字指標不倒退</h2>
+        <div class="panel prose">
+          <p>KMP（三位提出者 Knuth、Morris、Pratt 名字的縮寫）的出發點是：<b>失敗時，已經相符的那一段文字其實就等於 P 的前 j 個字元</b>，內容完全知道，不必再看文字。所以只要事先分析 P 本身，就能算出「P 應該往右滑幾格」，並且滑過去之後有一段已經保證對齊，不用重比。</p>
+          <p>具體來說，假設 P[0..j−1] 已經和文字相符，P[j] 失敗了。把 P 往右滑，新的對齊位置要成立，P 的某個<b>前綴</b>必須等於剛剛相符的那段 P[0..j−1] 的<b>後綴</b>。為了不錯過任何可能的位置，要選滑最少的那個，也就是讓前綴<b>最長</b>：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 在 P[j] 失敗時，令 L = P[0..j−1] 最長「相等的真前綴和後綴」的長度。P 往右滑 j − L 格，前 L 個字元已經對齊，下一步直接比 P[L] 和<b>同一個</b>文字字元。文字的指標 i 永遠不倒退。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="kmp-shift"></div>
+            <figcaption><b>圖 2</b>：abab 已經相符，P[4] = c 失敗。abab 的最長相等前後綴是 ab（綠色），所以把 P 右移 2 格，讓前綴 ab 對齊剛剛的後綴 ab，接著直接比 T[4] 和 P[2]（藍色），T 的位置沒有退回去。</figcaption>
+          </figure>
+          <p>為什麼不會漏掉答案？如果滑得比 j − L 少，例如滑 d 格（d &lt; j − L），那新的對齊要成立，P[0..j−d−1] 就必須等於 P[d..j−1]，這是一組長度 j − d &gt; L 的相等前後綴，和「L 是最長」矛盾。所以滑 j − L 格之內的位置都不可能是答案，可以放心跳過。</p>
+          <p>「最長相等前後綴的長度」只和 P 有關，和文字無關，可以用 O(m) 時間<b>事先</b>對每個 j 算好存成一個陣列，這就是 <span class="term">Failure Function<small>（失敗函數）</small></span>。KMP 因此分成兩個階段：前處理算 failure function，再掃過文字一次做比對。</p>
+        </div>
+      </section>
+
+      <section id="failure-function">
+        <h2>Failure Function 失敗函數：三種常見定義</h2>
+        <div class="panel prose">
+          <p>先把名詞說清楚。字串 S 的<b>真前綴</b>是 S 開頭的一段，但不能是 S 本身（長度 0 到 |S| − 1）；<b>真後綴</b>同理。<b>相等前後綴</b>就是同時是 S 的真前綴、也是 S 的真後綴的字串。例如 ababa 的相等前後綴有 a 和 aba，最長的是 aba，長度 3。注意前綴和後綴<b>可以重疊</b>：aba 用了位置 0～2 和 2～4，中間的 a 被用了兩次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="kmp-border"></div>
+            <figcaption><b>圖 3</b>：ababa 長度 3 的前綴 aba 和後綴 aba 相同（青色，兩者在位置 2 重疊），所以 π = 3；長度 4 的前綴 abab 和後綴 baba 不同（紅色）。長度 5 是整個字串，不算真前綴。</figcaption>
+          </figure>
+          <p>失敗函數就是對 P 的每一個前綴 P[0..i] 記下「最長相等前後綴」的資訊。麻煩的是，不同學校、不同年份的考題用的<b>記法不一樣</b>，算出來的數字會差 1 或差一格。考研最常見的有三種（索引都從 0 起）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名稱</th><th>定義</th><th>沒有相等前後綴時</th><th>和 π 的關係</th><th>考題出處</th></tr></thead>
+              <tbody>
+                <tr><td><b>π[i]</b>（prefix function，本頁預設）</td><td>P[0..i] 最長相等前後綴的<b>長度</b></td><td>0</td><td>—</td><td>台大歷屆（0-based 或 1-based）</td></tr>
+                <tr><td><b>f(i)</b>（failure function，−1 版）</td><td>P[0..i] 最長相等前後綴的<b>最後一個位置</b></td><td>−1</td><td>f(i) = π[i] − 1</td><td>中正歷屆</td></tr>
+                <tr><td><b>next[j]</b></td><td>在 P[j] 失敗時下一個要比的 P 的位置，即 P[0..j−1] 的最長相等前後綴長度</td><td>next[0] = −1（文字往前一格）</td><td>next[j] = π[j − 1]，整列右移一格</td><td>程式題、追蹤題常用</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>以 P = ababaca 為例，三種表並排：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+              <tbody>
+                <tr><th>P[i]</th><td>a</td><td>b</td><td>a</td><td>b</td><td>a</td><td>c</td><td>a</td></tr>
+                <tr><th>π[i]</th><td>0</td><td>0</td><td>1</td><td>2</td><td>3</td><td>0</td><td>1</td></tr>
+                <tr><th>f(i)</th><td>−1</td><td>−1</td><td>0</td><td>1</td><td>2</td><td>−1</td><td>0</td></tr>
+                <tr><th>next[i]</th><td>−1</td><td>0</td><td>0</td><td>1</td><td>2</td><td>3</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>讀表的方法：π[4] = 3 代表 ababa 的最長相等前後綴長 3（aba）；f(4) = 2 代表同一個 aba 的最後一個字元在位置 2；next[5] = 3 代表比到 P[5] = c 失敗時，前面的 ababa 已經相符，保留 aba，下一步比 P[3]。π 和 f 描述的是「P[0..i] 這一段」，next 描述的是「在第 j 格失敗時」，所以 next 會晚一格。有些題目的 next 還用 1-based 索引（next[1] = 0，其餘是 0-based 的值加 1），看到題目時一定要<b>先看定義</b>：題目給的式子是「largest k &lt; j such that p₀…p<sub>k</sub> = p<sub>j−k</sub>…p<sub>j</sub>」就是 f（最後位置，−1 版）；寫「length of the longest prefix」就是 π。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 考試時先用最直觀的 π（長度）算整列，再換算成題目要的版本：<b>f = π − 1</b>，<b>next = π 右移一格、開頭補 −1</b>（1-based 的 next 再全部加 1）。只記一種算法，比記三種不容易出錯。</p></div>
+        </div>
+      </section>
+
+      <section id="compute">
+        <h2>在 O(m) 內算出 Failure Function</h2>
+        <div class="panel prose">
+          <p>直接照定義算，每個 i 要試所有長度、每個長度又要比一整段，是 O(m³)。KMP 的前處理利用<b>已經算好的前一格</b>，一格只要均攤 O(1)。</p>
+          <h3>兩個關鍵觀察</h3>
+          <ol>
+            <li><b>新答案一定是某個舊答案延伸一個字元</b>：如果 P[0..i] 有長度 L 的相等前後綴（L &gt; 0），把兩邊最後一個字元拿掉，P[0..i−1] 就有長度 L − 1 的相等前後綴。所以 π[i] ≤ π[i − 1] + 1，而且候選人只有「P[0..i−1] 的某個相等前後綴再接一個字元」。</li>
+            <li><b>次長的相等前後綴藏在最長的裡面</b>：P[0..i−1] 的最長相等前後綴長 k，第二長的是誰？它既是前綴也是後綴，而且比 k 短，所以它一定落在長度 k 的前綴裡、也落在長度 k 的後綴裡，也就是「P[0..k−1] 自己的相等前後綴」。所以次長的長度就是 <b>π[k − 1]</b>，再下一個是 π[π[k − 1] − 1]，依此類推，一路退到 0。</li>
+          </ol>
+          <p>於是演算法是：令 k = π[i − 1]。如果 P[k] = P[i]，長度 k 的前後綴可以延伸，π[i] = k + 1；否則退到次長的 k = π[k − 1] 再試，直到接得上或 k 退到 0。k = 0 時只剩「拿 P[0] 比 P[i]」，相同是 1，不同是 0。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="kmp-fallback"></div>
+            <figcaption><b>圖 4</b>：P = abacabab 算 π[7]。前一格 π[6] = 3（aba），想延伸成 abac，但 P[3] = c ≠ P[7] = b（紅色）。aba 自己的最長相等前後綴是 a，所以退到 k = π[2] = 1，比 P[1] = b = P[7]（綠色），得 π[7] = 2。</figcaption>
+          </figure>
+          <h3>例子：P = ababaca</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>進來時 k</th><th>比較過程</th><th>π[i]</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>—</td><td>只有一個字元，沒有真前綴</td><td>0</td></tr>
+                <tr><td>1</td><td>0</td><td>P[0] = a ≠ P[1] = b，k 已是 0</td><td>0</td></tr>
+                <tr><td>2</td><td>0</td><td>P[0] = a = P[2]</td><td>1</td></tr>
+                <tr><td>3</td><td>1</td><td>P[1] = b = P[3]</td><td>2</td></tr>
+                <tr><td>4</td><td>2</td><td>P[2] = a = P[4]</td><td>3</td></tr>
+                <tr><td>5</td><td>3</td><td>P[3] = b ≠ c → k = π[2] = 1；P[1] = b ≠ c → k = π[0] = 0；P[0] = a ≠ c</td><td>0</td></tr>
+                <tr><td>6</td><td>0</td><td>P[0] = a = P[6]</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>i = 5 是唯一需要回退的地方，連續退了兩次。7 格一共做了 8 次字元比較。</p>
+          <details class="code-fold">
+            <summary>看程式碼：computePi()／computeFailure()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="π 版（長度）"><div class="code-head">computePi()：π[i] = 最長相等前後綴的長度</div><pre class="code">/* pi[i] = p[0..i] 最長「相等真前綴與後綴」的長度 */
+void computePi(const char *p, int m, int pi[]) {
+  pi[0] = 0;                             /* 只有一個字元時沒有真前綴 */
+  int k = 0;                             /* k：前一格的答案 pi[i - 1] */
+  for (int i = 1; i &lt; m; i++) {
+    while (k &gt; 0 &amp;&amp; p[k] != p[i])
+      k = pi[k - 1];                     /* 接不上：退到次長的相等前後綴 */
+    if (p[k] == p[i])
+      k++;                               /* 接得上：長度加 1 */
+    pi[i] = k;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="f 版（−1）"><div class="code-head">computeFailure()：f[j] = 最長相等前後綴的最後一個位置</div><pre class="code">/* f[j] = p[0..j] 最長相等真前綴後綴的「最後一個位置」，沒有則為 -1 */
+void computeFailure(const char *p, int m, int f[]) {
+  f[0] = -1;
+  for (int j = 1; j &lt; m; j++) {
+    int i = f[j - 1];                    /* 前一格的答案 */
+    while (i &gt;= 0 &amp;&amp; p[i + 1] != p[j])
+      i = f[i];                          /* 接不上：退到次長的 */
+    if (p[i + 1] == p[j])
+      f[j] = i + 1;
+    else
+      f[j] = -1;                         /* 退到底還是不同 */
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>兩個版本的邏輯完全一樣，只是 f 版的變數 i 存的是「最後位置」，所以要比的是 p[i + 1]、退回時用 f[i]；π 版的 k 存長度，要比的是 p[k]、退回時用 pi[k − 1]。</p>
+          <h3>為什麼是 O(m)：均攤分析</h3>
+          <p>for 迴圈裡有 while，看起來可能是 O(m²)，其實總共只有 O(m)。用 k 當作「存款」來看（<a href="../../algorithms/amortized/amortized-analysis.html#three-methods">Amortized Analysis 攤銷分析</a>的位能法）：</p>
+          <ul>
+            <li>k 永遠 ≥ 0；</li>
+            <li>只有 <code>k++</code> 會讓 k 增加，每個 i 最多一次，總共最多增加 m − 1；</li>
+            <li>while 每執行一次，k 變成 π[k − 1] ≤ k − 1，至少減 1。</li>
+          </ul>
+          <p>減少的總量不可能超過增加的總量，所以 while 本體<b>全部加起來</b>最多執行 m − 1 次。字元比較次數 = 每個 i 最後那一次（m − 1 次）＋每次回退前那次失敗（≤ m − 1 次）≤ 2(m − 1)。上面 ababaca 的 8 次，就在上限 12 次之內。考題問「回退那一行總共執行幾次」時，就是在考這個：數每個 i 退了幾次加總，並且可以用「不超過 k 增加的總次數」來檢查答案。</p>
+          <p>下面的動畫逐格計算 failure function。上排是 P，下排是「目前想延伸的前綴」：比較的兩個字元是藍色，接得上變綠色、接不上變紅色；退回時下排的前綴會往右滑。按「定義」可以切換 π（長度）和 f（−1 版），程式碼和表格跟著換；最後一步會把 π、f、next、nextval 四種表一起列出來對照。快捷例子是中正、台大考過的字串。</p>
+        </div>
+        <div class="viz" data-viz="kmp-failure"></div>
+      </section>
+
+      <section id="matching">
+        <h2>比對過程與 O(n + m)</h2>
+        <div class="panel prose">
+          <p>比對階段和前處理幾乎是同一段程式，差別只在拿來比的對象從「P 自己」換成文字 T。用 k 表示「P 目前有幾個字元和文字相符」，文字指標 i 從 0 走到 n − 1：</p>
+          <ol>
+            <li>若 k &gt; 0 且 P[k] ≠ T[i]：pattern 往右滑，k = π[k − 1]，i 不動，再比一次。</li>
+            <li>若 P[k] = T[i]：k 加 1。</li>
+            <li>若 k = m：找到一次，位置是 i − m + 1。為了繼續找下一個（可能和這次<b>重疊</b>），令 k = π[m − 1]，而不是 k = 0。</li>
+          </ol>
+          <details class="code-fold">
+            <summary>看程式碼：kmpSearch()／kmpNext()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="π 版（找全部）"><div class="code-head">kmpSearch()：π 版，找出所有出現位置</div><pre class="code">/* KMP 比對（pi 版）：找出所有出現的位置，回傳個數 */
+int kmpSearch(const char *t, const char *p, const int pi[], int pos[]) {
+  int n = strlen(t), m = strlen(p), cnt = 0;
+  int k = 0;                             /* k：pattern 已經相符的長度 */
+  for (int i = 0; i &lt; n; i++) {          /* i 只往前走，不倒退 */
+    while (k &gt; 0 &amp;&amp; p[k] != t[i])
+      k = pi[k - 1];                     /* 失敗：pattern 往右滑，保留 pi[k-1] 個 */
+    if (p[k] == t[i])
+      k++;
+    if (k == m) {
+      pos[cnt++] = i - m + 1;            /* 找到一個 */
+      k = pi[k - 1];                     /* 繼續找下一個（允許重疊） */
+    }
+  }
+  return cnt;
+}</pre></div>
+              <div class="code-block" data-tab="next 版（找第一個）"><div class="code-head">kmpNext()：next 版，找第一次出現</div><pre class="code">/* KMP 比對（next 版）：回傳第一次出現的位置，找不到回傳 -1；nx 可以是 next 或 nextval */
+int kmpNext(const char *t, const char *p, const int nx[]) {
+  int n = strlen(t), m = strlen(p), i = 0, j = 0;
+  while (i &lt; n &amp;&amp; j &lt; m) {
+    if (j == -1 || t[i] == p[j]) {
+      i++;                               /* 相符（或 j 退到 -1）：兩邊都往前 */
+      j++;
+    } else
+      j = nx[j];                         /* 失敗：只動 j，i 不動 */
+  }
+  return j == m ? i - m : -1;
+}</pre></div>
+            </div>
+          </details>
+          <p>next 版把「滑動」寫成 j = next[j]，j 退到 −1 時代表連 P[0] 都對不上，i 和 j 一起前進（j 變回 0）。兩種寫法的比對順序完全相同，選一種熟練即可；考題給的是哪一種程式，就照那一種追蹤。</p>
+          <h3>例子：T = abababacaba，P = ababaca</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>T[i]</th><th>進來時 k</th><th>發生什麼</th><th>之後 k</th></tr></thead>
+              <tbody>
+                <tr><td>0～4</td><td>a b a b a</td><td>0 → 4</td><td>和 P[0..4] 逐一相符</td><td>5</td></tr>
+                <tr><td>5</td><td>b</td><td>5</td><td>P[5] = c ≠ b → k = π[4] = 3（保留 aba）；P[3] = b = b</td><td>4</td></tr>
+                <tr><td>6～8</td><td>a c a</td><td>4 → 6</td><td>和 P[4..6] 逐一相符，k = 7 = m，<b>在位置 2 找到</b>；k = π[6] = 1</td><td>1</td></tr>
+                <tr><td>9～10</td><td>b a</td><td>1 → 2</td><td>和 P[1..2] 相符，文字結束</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>i = 5 失敗時暴力法會把 P 退回位置 1 從頭比，KMP 則是直接把 P 滑 2 格，aba 不用再比。全部只做 12 次比較（11 個字元各一次，加上 1 次失敗），暴力法要 19 次。</p>
+          <h3>O(n + m) 的均攤分析</h3>
+          <p>和前處理一模一樣的論證：k ≥ 0，每讀一個文字字元 k 最多加 1（共 ≤ n），每次回退至少減 1，所以回退總共 ≤ n 次。<b>比較次數 = n＋回退次數 ≤ 2n</b>，比對是 O(n)；加上前處理 O(m)，KMP 總共 <b>O(n + m)</b>，最壞情況也一樣，不像暴力法會退化成 O(nm)。空間只多一個長度 m 的陣列。</p>
+          <p>回到前面暴力法的最壞例子 T = a<sup>n</sup>、P = a<sup>m−1</sup>b：KMP 先比 m − 1 次讓 k 到 m − 1，之後每個 i 都是「b 失敗一次、退到 m − 2、a 相符一次」恰好 2 次，總共 2n − m + 1 次，永遠不超過 2n。</p>
+          <p>下面的動畫可以輸入 text（≤ 24 字）與 pattern（≤ 12 字）。藍色是正在比較的兩個字元，失敗時看 pattern 怎麼依 π 滑動、上方的 i 怎麼留在原地；右下角統計比較次數，最後一步列出所有找到的位置，並和暴力法的次數比較。按「演算法」可以切換成暴力法，看它失敗時怎麼把文字位置退回去。步數超過 40 步時會請你縮短輸入。</p>
+        </div>
+        <div class="viz" data-viz="kmp-search"></div>
+      </section>
+
+      <section id="nextval">
+        <h2>改良版 next：nextval</h2>
+        <div class="panel prose">
+          <p>next 還有一個小浪費：P = aaaab 在 P[3] 失敗，代表文字字元 ≠ a。next[3] = 2，下一步拿 P[2] 來比，但 P[2] 也是 a，<b>必定</b>又失敗；接著 P[1]、P[0] 也一樣。這 3 次比較在事前就知道結果。</p>
+          <p>改良的想法：算表時就檢查「退過去要比的字元」是否和 P[j] 相同，相同的話直接沿用它的退法：</p>
+          <pre class="formula">nextval[0] = −1
+nextval[j] = nextval[next[j]]      若 P[next[j]] = P[j]（退過去一定又失敗）
+           = next[j]               否則</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>j</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead>
+              <tbody>
+                <tr><th>P[j]</th><td>a</td><td>a</td><td>a</td><td>a</td><td>b</td></tr>
+                <tr><th>next[j]</th><td>−1</td><td>0</td><td>1</td><td>2</td><td>3</td></tr>
+                <tr><th>nextval[j]</th><td>−1</td><td>−1</td><td>−1</td><td>−1</td><td>3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>從左到右算：j = 1 時 P[next[1]] = P[0] = a = P[1]，沿用 nextval[0] = −1；j = 2、3 同理一路是 −1；j = 4 時 P[3] = a ≠ b，保留 next[4] = 3。在 P[3] 失敗時，next 要再試 3 次才退到 −1，nextval 一步就跳到 −1。因為 nextval[next[j]] 在算 j 時已經算好，整張表一樣是 O(m)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：computeNext()／computeNextval()</summary>
+            <div class="code-block">
+              <div class="code-head">computeNext()、computeNextval()：由 π 換算 next，再改良成 nextval</div>
+              <pre class="code">/* next[j]：在 p[j] 比對失敗時，下一個要拿來比的 pattern 位置（-1 代表 t 往前一格） */
+void computeNext(const int pi[], int m, int next[]) {
+  next[0] = -1;
+  for (int j = 1; j &lt; m; j++)
+    next[j] = pi[j - 1];                 /* 前 j 個字元的最長相等前後綴長度 */
+}
+
+/* nextval：退過去要比的字元如果和 p[j] 一樣，一定又失敗，直接再退一次 */
+void computeNextval(const char *p, const int next[], int m, int nv[]) {
+  nv[0] = -1;
+  for (int j = 1; j &lt; m; j++) {
+    int k = next[j];
+    if (p[k] == p[j])
+      nv[j] = nv[k];                     /* 字元相同：沿用 k 的退法 */
+    else
+      nv[j] = k;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>nextval 只是省掉「必定失敗」的比較，比對結果、漸近複雜度 O(n + m) 都不變，只能搭配 next 版的比對程式使用（它不是「最長相等前後綴」，不能拿來算週期）。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用：全部位置、週期與回文</h2>
+        <div class="panel prose">
+          <h3>找出所有出現位置（包含重疊）</h3>
+          <p>kmpSearch 找到一次後令 k = π[m − 1]，保留「剛找到的 P 的最長相等前後綴」，所以重疊的出現也不會漏。例如在 aaaaaa 中找 aa，位置 0、1、2、3、4 共 5 處；若找到後把 k 歸零，就只會找到 0、2、4。題目要「不重疊」的次數時，才把 k 設成 0。</p>
+          <h3>最短週期與最短重複單位</h3>
+          <p>長度 m 的字串 s，如果所有 0 ≤ i &lt; m − p 都有 s[i] = s[i + p]，就說 p 是 s 的一個 <span class="term">Period<small>（週期）</small></span>。把 s 往右移 p 格，重疊的部分完全相同，也就是 s 有長度 m − p 的相等前後綴。所以「最長的相等前後綴」對應「最短的週期」：</p>
+          <pre class="formula">最短週期 p = m − π[m − 1]
+若 m 是 p 的倍數：s 是長度 p 的單位重複 m / p 次（最短重複單位）
+否則：s 不能寫成任何較短字串的重複</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="kmp-period"></div>
+            <figcaption><b>圖 5</b>：s = abcabcab 右移 3 格後，重疊的 5 格（青色）和原字串完全一樣，所以 π[7] = 5、最短週期 3；但 8 不是 3 的倍數，s 不是 abc 剛好重複幾次。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：shortestPeriod()</summary>
+            <div class="code-block">
+              <div class="code-head">shortestPeriod()：最短週期</div>
+              <pre class="code">/* 最短週期 p：s[i] = s[i + p] 對所有合法的 i 成立；m 是 p 的倍數時 s 由長度 p 的單位重複而成 */
+int shortestPeriod(int m, const int pi[]) {
+  return m - pi[m - 1];
+}</pre>
+            </div>
+          </details>
+          <p>例：abababab 的 π[7] = 6，週期 8 − 6 = 2，8 是 2 的倍數，所以它是 ab 重複 4 次；abcabcabca 的 π[9] = 7，週期 3，但 10 不是 3 的倍數，要在後面補 bc 才會變成 (abc)<sup>4</sup>。</p>
+          <h3>串接字串的技巧</h3>
+          <p>failure function 只能回答「同一個字串的前綴和後綴」，但把兩個字串用一個沒出現過的分隔符號 # 接起來，就能比較「A 的前綴」和「B 的後綴」，# 保證相等前後綴不會跨過中間：</p>
+          <ul>
+            <li><b>比對</b>：對 P#T 算 π，π 值等於 m 的位置就是 P 在 T 中出現的結尾，等於另一種寫法的 KMP。</li>
+            <li><b>最短回文</b>：要在字串 S 的<b>前面</b>補最少字元變成回文，等於找 S 最長的回文前綴，長度 L，答案是 n − L。對 S # reverse(S) 算 π，<b>最後一格</b>就是 L：reverse(S) 的後綴反過來是 S 的前綴，兩者相等就代表這段前綴是回文。例：S = cbaabcba，最後一格是 6（cbaabc），要補 8 − 6 = 2 個字元（ab）。只能看最後一格，不能取中間的最大值。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>和其他字串比對方法的比較</h2>
+        <div class="panel prose">
+          <p>KMP 不是唯一的線性時間比對法。考研常一起比較的還有兩種，這裡只說重點：</p>
+          <ul>
+            <li><span class="term">Boyer–Moore</span>：pattern 由<b>右往左</b>比，失敗時依「壞字元」（文字中對不上的字元在 P 裡最後出現在哪）和「好後綴」兩個規則決定往右跳多遠。字母表大、pattern 長時常常一次跳好幾格，平均可以比 n 次還少（次線性），是文字編輯器常用的做法；最壞情況要額外處理才能保證線性。</li>
+            <li><span class="term">Rabin–Karp</span>：把長度 m 的視窗算成一個雜湊值，用 <span class="term">Rolling Hash<small>（滾動雜湊）</small></span>讓視窗右移一格時 O(1) 更新，雜湊值相同時才逐字確認。雜湊的算法就是 <a href="../hashing/hash-functions.html#string-hashing">Hash Functions 的字串雜湊</a>裡的多項式雜湊。期望 O(n + m)，但碰撞很多時最壞 O(nm)；優點是很容易推廣到同時找多個 pattern、二維比對。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>前處理</th><th>比對（最壞）</th><th>特色</th></tr></thead>
+              <tbody>
+                <tr><td>暴力法</td><td>無</td><td>O(nm)</td><td>最簡單，隨機文字平均很快</td></tr>
+                <tr><td>KMP</td><td>O(m)</td><td>O(n)</td><td>文字指標不倒退，可以邊讀邊比（串流資料）</td></tr>
+                <tr><td>Boyer–Moore</td><td>O(m + |Σ|)</td><td>O(nm)（基本版）</td><td>由右往左比、大跳躍，實務上平均最快</td></tr>
+                <tr><td>Rabin–Karp</td><td>O(m)</td><td>O(nm)（期望 O(n + m)）</td><td>用雜湊，容易推廣到多個 pattern</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>KMP 的 failure function 其實就是一台字串比對用的有限狀態機省略了大部分轉移的版本；字串比對自動機、多個 pattern 同時比對（Aho–Corasick）、後綴樹與後綴陣列屬於 Advanced String Matching 進階字串比對（籌備中）。要在一個<b>固定的字典</b>裡查很多個字串時，則改用 <a href="../search-structures/trie.html#suffix-trie">Trie 字典樹</a>這類結構。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>手算 π（長度版）的某一格或整列</td><td>很常考</td><td>從 i = 1 逐格算，先試把前一格延伸一個字元；接不上就 k = π[k − 1] 一路退；最後檢查「不能等於整個字串」</td><td><a class="q-link" href="#q-ntu-110-software-17">例題</a> <a class="q-link" href="#q-ntu-115-software-8">例題</a> <a class="q-link" href="#q-ds-kmp-01">例題</a></td></tr>
+                <tr><td>手算 f（−1 版）、next、nextval</td><td>很常考</td><td>先看題目的定義式是長度、最後位置還是失敗時的下一格；用 π 算好整列再換算：f = π − 1、next 右移一格補 −1；nextval 由左往右比 P[next[j]] 與 P[j]</td><td><a class="q-link" href="#q-ccu-110-software-6">例題</a> <a class="q-link" href="#q-ccu-113-software-6">例題</a> <a class="q-link" href="#q-ccu-115-software-22">例題</a> <a class="q-link" href="#q-ds-kmp-03">例題</a> <a class="q-link" href="#q-ds-kmp-04">例題</a></td></tr>
+                <tr><td>回退次數、比較次數與 O(n + m) 的理由</td><td>常考</td><td>逐格記錄每個 i 退了幾次再加總；用「k 增加的總次數」當上界檢查；證明時寫出 k ≥ 0、每次至少減 1、總增加 ≤ m（或 n）</td><td><a class="q-link" href="#q-ntu-112-software-16">例題</a> <a class="q-link" href="#q-ds-kmp-06">例題</a> <a class="q-link" href="#q-ds-kmp-05">例題</a> <a class="q-link" href="#q-ds-kmp-07">例題</a> <a class="q-link" href="#q-ds-kmp-09">例題</a></td></tr>
+                <tr><td>應用：串接字串、回文、週期</td><td>偶爾</td><td>把問題改寫成「某個前綴等於某個後綴」；用 # 串接兩個字串後看<b>最後一格</b>的 π；週期 = m − π[m − 1]，再檢查 m 是否整除</td><td><a class="q-link" href="#q-ntu-111-software-11">例題</a> <a class="q-link" href="#q-ds-kmp-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 整個 P[0..i] 也算相等前後綴</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 必須是<b>真</b>前綴，π[i] ≤ i；abababa 的 π 是 5 不是 7</span> <a class="q-link" href="#q-ntu-110-software-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 接不上就直接填 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先退到次長的 k = π[k − 1] 再試，可能還接得上（wuwvwuu 的最後一格退到 0，但 aabaaa 退一次後得 2）</span> <a class="q-link" href="#q-ntu-115-software-8">例題</a> <a class="q-link" href="#q-ds-kmp-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只退一次就停</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 退完還是接不上要繼續退，直到接上或退到底；最後一格最常需要連退好幾次</span> <a class="q-link" href="#q-ccu-110-software-6">例題</a> <a class="q-link" href="#q-ccu-115-software-22">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每份考題的 failure function 定義都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 長度版 π、最後位置版 f（= π − 1）、next（π 右移一格）數字都不同，先看定義式再算</span> <a class="q-link" href="#q-ccu-113-software-6">例題</a> <a class="q-link" href="#q-ds-kmp-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> for 裡面有 while，所以是 O(m²) 或 O(nm)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 回退總次數不超過 k 增加的總次數，前處理 O(m)、比對 O(n)</span> <a class="q-link" href="#q-ntu-112-software-16">例題</a> <a class="q-link" href="#q-ds-kmp-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 比對失敗時文字指標要退回去</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是暴力法；KMP 只移動 pattern，i 永遠不倒退</span> <a class="q-link" href="#q-ds-kmp-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到一次後令 k = 0 繼續找</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 令 k = π[m − 1] 才不會漏掉重疊的出現</span> <a class="q-link" href="#q-ds-kmp-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 週期 p = m − π[m − 1]，所以 s 一定是長度 p 的單位重複</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要 m 是 p 的倍數；不是的話 s 不能寫成較短字串的重複</span> <a class="q-link" href="#q-ds-kmp-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> S#reverse(S) 取 π 的最大值就是最長回文前綴</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要看<b>最後一格</b>；中間的值可能是 S 的前綴出現在 reverse(S) 中間，不是回文</span> <a class="q-link" href="#q-ntu-111-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> nextval 是更好的 failure function，可以用來算週期</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> nextval 只是讓 next 版比對少做必定失敗的比較，不是最長相等前後綴</span> <a class="q-link" href="#q-ds-kmp-04">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="kmp"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz-core.js?v=2a4db94e"></script>
+  <script src="../../../assets/js/viz/data-structures/kmp.js?v=2a4db94e"></script>
+</body>
+</html>
