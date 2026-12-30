@@ -10830,6 +10830,179 @@
       "question": "<p>一個 rank 由 8 顆 x8 的 DRAM 晶片組成，共同提供 64-bit 的資料匯流排。每顆晶片有 8 個 bank，每個 bank 有 64K（2<sup>16</sup>）個 row、每個 row 有 1K（2<sup>10</sup>）個 column，每個 column 存 8 bits（x8）。系統是 byte-addressable。</p><p>(1) 每顆晶片的容量是多少 MiB？這個 rank 共多少 GiB？<br>(2) 這個 rank 需要幾位元的實體位址？依「row | bank | column | byte offset」的順序寫出各欄位的位元數。<br>(3) 對這個 rank 開一個 row 時，8 顆晶片的 row buffer 合起來有多少 bytes？<br>(4) 循序讀取一大段連續位址時，平均每幾個 bytes 會遇到一次 row buffer 不命中？</p>",
       "answer": "(1) 512 MiB、4 GiB　(2) 32 位：row 16、bank 3、column 10、offset 3　(3) 8 KiB　(4) 每 8 KiB 一次",
       "explanation": "<p><b>(1)</b> 一顆晶片 = 8 banks × 2<sup>16</sup> rows × 2<sup>10</sup> columns × 8 bits = 2<sup>3+16+10+3</sup> = 2<sup>32</sup> bits = 2<sup>29</sup> bytes = <b>512 MiB</b>。8 顆 = 2<sup>32</sup> bytes = <b>4 GiB</b>。</p><p><b>(2)</b> 8 顆晶片同時各出 8 bits，一次傳 8 bytes，所以低 3 位是匯流排內的 byte offset；column 2<sup>10</sup> → 10 位；bank 8 → 3 位；row 2<sup>16</sup> → 16 位。共 16 + 3 + 10 + 3 = <b>32 位</b>，對得上 4 GiB = 2<sup>32</sup> bytes。</p><p><b>(3)</b> 每顆晶片的一個 row = 2<sup>10</sup> × 8 bits = 1 KiB，8 顆一起開 → <b>8 KiB</b>（也就是 2<sup>10</sup> 個 column × 8 bytes）。</p><p><b>(4)</b> column 和 byte offset 在最低的 13 位，連續位址會先走完同一個 row 的 2<sup>13</sup> = 8 KiB，才換到下一個 bank 或 row。所以約每 <b>8 KiB</b> 才有一次不命中（換到另一個 bank 時是 empty 而不是 conflict），其餘都是 row buffer hit。這就是把 column 放在低位元的好處。</p>"
+    },
+    {
+      "id": "co-error-correction-01",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "資料 1101001 使用<b>偶同位</b>（even parity），在後面加一個 parity bit 存進記憶體。下列敘述何者正確？",
+      "choices": [
+        "(A) parity bit 應為 1",
+        "(B) 若第 2、5 位同時翻轉，讀出時檢查會失敗",
+        "(C) 檢查失敗時，和 RAID 5 一樣可以用 XOR 算回錯的那一位",
+        "(D) 任何奇數個位元同時翻轉都會被偵測到"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>1101001 有 4 個 1（偶數），偶同位的 parity bit = 0，(A) 錯。</p><p>(B) 錯：第 2、5 位同時翻轉，1 的個數變了兩次，奇偶性回到偶數，檢查通過，<b>偵測不到</b>。</p><p>(C) 錯：檢查失敗只代表「有奇數個 bit 錯」，每一個 bit（包括 parity bit 自己）都可能是錯的那個，沒有位置資訊。RAID 能用一份 parity 救回一顆碟，是因為碟會回報自己壞了，位置已知；記憶體的 bit 翻轉不會回報位置。</p><p>(D) 對：每翻轉一個 bit，奇偶性就變一次；翻轉奇數次，奇偶和原本相反，一定被發現。</p>"
+    },
+    {
+      "id": "co-error-correction-02",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(1) 10110 與 11011 的 Hamming distance = ______。<br>(2) 某編碼的最小距離 d<sub>min</sub> = 3。若只用來偵測，最多保證偵測 ______ 個錯；若用來更正，最多保證更正 ______ 個錯。<br>(3) 要同時更正 1 個錯並偵測 2 個錯，d<sub>min</sub> 至少要 ______。",
+      "answer": "(1) 3　(2) 2；1　(3) 4",
+      "explanation": "<p>(1) 10110 XOR 11011 = 01101，有 3 個 1，距離 3（第 2、3、5 位不同；已用程式驗算）。</p><p>(2) 偵測 s 個要 d<sub>min</sub> ≥ s + 1 → s ≤ 2；更正 t 個要 d<sub>min</sub> ≥ 2t + 1 → t ≤ 1。</p><p>(3) 同時更正 t、偵測 s（s ≥ t）要 d<sub>min</sub> ≥ s + t + 1 = 2 + 1 + 1 = 4。常見錯誤是以為距離 3 就能「更正 1、偵測 2」一起做到；距離 3 時錯 2 個的字可能離另一個碼字只差 1，會被當成單一錯改錯。</p>"
+    },
+    {
+      "id": "co-error-correction-03",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "用 Hamming code 保護 16 位元的資料：SEC 需要 ______ 個 check bit，碼字共 ______ 位；SEC/DED 需要 ______ 個 check bit。若資料改成 32 位元，SEC 需要 ______ 個。",
+      "answer": "5；21；6；6",
+      "explanation": "<p>找最小的 p 使 2<sup>p</sup> ≥ d + p + 1：</p><ul><li>d = 16：p = 4 時 16 &lt; 21，不夠；p = 5 時 32 ≥ 22，所以 p = 5，碼字 16 + 5 = 21 位。SEC/DED 再加整體同位元，6 個。</li><li>d = 32：p = 5 時 32 &lt; 38；p = 6 時 64 ≥ 39，所以 6 個。資料加倍，check bit 只多 1 個。</li></ul><p>如果誤用 2<sup>p</sup> ≥ d + 1，d = 16 會算出 p = 5 剛好一樣，但這個公式在 d = 5、12 等情況會少算，要記得把 check bit 自己也算進可能出錯的位置。（以上用程式驗算）</p>"
+    },
+    {
+      "id": "co-error-correction-04",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 位元資料 d1…d8 = 11001110，用 Hamming code（位置從 1 開始，check bit 放在 1、2、4、8，偶同位）編碼。<br>(1) 寫出 p1、p2、p4、p8 的值與 12 位碼字。<br>(2) 若改用 SEC/DED，在最後加整體同位元 P，P = ______。",
+      "answer": "(1) p1 = 0、p2 = 1、p4 = 1、p8 = 1，碼字 011110011110　(2) P = 0",
+      "explanation": "<p>資料依序放進位置 3, 5, 6, 7, 9, 10, 11, 12：d1…d8 = 1, 1, 0, 0, 1, 1, 1, 0。</p><ul><li>p1 負責 1, 3, 5, 7, 9, 11：其他位置 1, 1, 0, 1, 1，4 個 1 → p1 = 0。</li><li>p2 負責 2, 3, 6, 7, 10, 11：1, 0, 0, 1, 1，3 個 → p2 = 1。</li><li>p4 負責 4, 5, 6, 7, 12：1, 0, 0, 0，1 個 → p4 = 1。</li><li>p8 負責 8, 9, 10, 11, 12：1, 1, 1, 0，3 個 → p8 = 1。</li></ul><p>碼字（位置 1 → 12）= 0 1 1 1 1 0 0 1 1 1 1 0 = 011110011110。</p><p>(2) 碼字有 8 個 1，已是偶數，P = 0，SEC/DED 碼字 0111100111100。（用程式 hammingEncode 驗算）</p>"
+    },
+    {
+      "id": "co-error-correction-05",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 位資料、12 位碼字的 Hamming code（位置從 1 開始，check bit 在位置 1、2、4、8，偶同位，只有 SEC），從記憶體讀到 011110011010（由左到右為位置 1～12）。<br>(1) 求 syndrome。<br>(2) 哪一位錯了？更正後的資料 d1…d8 為何？",
+      "answer": "(1) syndrome = 1010₂ = 10　(2) 第 10 位錯；資料 11001110",
+      "explanation": "<p>重算每一組（含 check bit 自己）：</p><ul><li>p1 組 1, 3, 5, 7, 9, 11：0, 1, 1, 0, 1, 1，4 個 1，通過 → 0</li><li>p2 組 2, 3, 6, 7, 10, 11：1, 1, 0, 0, 0, 1，3 個，失敗 → 1</li><li>p4 組 4, 5, 6, 7, 12：1, 1, 0, 0, 0，2 個，通過 → 0</li><li>p8 組 8, 9, 10, 11, 12：1, 1, 0, 1, 0，3 個，失敗 → 1</li></ul><p>syndrome = (p8 p4 p2 p1) = 1010<sub>2</sub> = 10，第 10 位錯。翻回後碼字 011110011110，取出位置 3, 5, 6, 7, 9, 10, 11, 12 的資料 = 11001110。常見錯誤是把 syndrome 依 p1 p2 p4 p8 的順序寫成 0101 = 5。（用程式驗算）</p>"
+    },
+    {
+      "id": "co-error-correction-06",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(7,4) Hamming code 位置 1～7（p1、p2、p4 在位置 1、2、4，資料在 3、5、6、7），第 8 位是讓 8 個位元有偶數個 1 的整體同位元 P（SEC/DED）。對下列讀到的字，判斷「無錯」「單一錯（寫出錯的位置與更正後的字）」或「雙錯」：<br>(1) 01101110　(2) 01100111　(3) 01110100　(4) 01100110",
+      "answer": "(1) 第 5 位錯 → 01100110　(2) P（第 8 位）錯 → 01100110　(3) 雙錯　(4) 無錯",
+      "explanation": "<p>每個字先算前 7 位的 syndrome（p1 組 1,3,5,7；p2 組 2,3,6,7；p4 組 4,5,6,7），再算 8 位的整體奇偶。</p><ul><li>(1) 01101110：p1 組（1,3,5,7）= 0,1,1,1，奇 → 1；p2 組（2,3,6,7）= 1,1,1,1，偶 → 0；p4 組（4,5,6,7）= 0,1,1,1，奇 → 1。syndrome = 101<sub>2</sub> = 5；整體 5 個 1，奇數 → 單一錯在第 5 位，翻回得 01100110（資料 1011）。</li><li>(2) 01100111：前 7 位 0110011 三組都通過，syndrome = 0；整體 5 個 1，奇數 → syndrome 為 0 卻整體失敗，錯的是 <b>P 自己</b>，資料 1011 沒事，更正後 01100110。</li><li>(3) 01110100：p1 組 = 0,1,0,0，奇 → 1；p2 組 = 1,1,1,0，奇 → 1；p4 組 = 1,0,1,0，偶 → 0。syndrome = 011<sub>2</sub> = 3 ≠ 0，但整體 4 個 1 是偶數 → <b>雙錯</b>，不能更正。（實際上是 01100110 的第 4、7 位翻轉，4 XOR 7 = 3，如果照 syndrome 去翻第 3 位就改錯了。）</li><li>(4) 01100110：三組都通過、整體 4 個 1 → 無錯。</li></ul><p>四個結果都用程式 secdedDecode 驗算過。</p>"
+    },
+    {
+      "id": "co-error-correction-07",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 位元資料、12 位碼字的 Hamming code（check bit 在位置 1、2、4、8）。若資料位元 d3（位置 6）從 0 改成 1，重新編碼時哪些 check bit 會改變？",
+      "choices": [
+        "(A) p2、p4",
+        "(B) p1、p2",
+        "(C) p2、p4、p8",
+        "(D) 只有 p4"
+      ],
+      "answer": "(A)",
+      "explanation": "<p>位置 6 = 0110<sub>2</sub>，二進位中值 2 和 4 的那兩位是 1，所以位置 6 只屬於 p2 組和 p4 組。d3 翻轉會讓這兩組的 1 的個數各變一次奇偶，p2、p4 都要跟著翻；p1 組（位置 1,3,5,7,9,11）和 p8 組（8～12）不含位置 6，不變。</p><p>這也說明了 syndrome 為什麼等於錯誤位置：位置 6 錯時，失敗的正好是 p2、p4 兩組，拼起來 0110<sub>2</sub> = 6。</p>"
+    },
+    {
+      "id": "co-error-correction-08",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某伺服器的記憶體以 64 位元資料為單位做 SEC/DED。<br>(1) 需要幾個 check bit？記憶體模組的資料匯流排要多寬？額外成本佔資料的百分之幾？<br>(2) 若改成每個 byte（8 位元）各自做 SEC/DED，64 位元資料總共要幾個 check bit？是 (1) 的幾倍？<br>(3) 若改以 128 位元為單位做 SEC/DED，額外成本約百分之幾？說明這三種做法反映了什麼。",
+      "answer": "(1) 8 個；72 位元；12.5%　(2) 40 個，5 倍　(3) 9 ÷ 128 ≈ 7.0%；單位越寬比例越低",
+      "explanation": "<p>(1) SEC：2<sup>6</sup> = 64 &lt; 64 + 6 + 1 = 71，不夠；2<sup>7</sup> = 128 ≥ 64 + 7 + 1 = 72，所以 7 個，SEC/DED 再加 1 個整體同位元 = 8 個。匯流排 64 + 8 = 72 位元，就是 ECC DIMM 多一顆 x8 晶片的原因；成本 8 ÷ 64 = 12.5%。</p><p>(2) 8 位資料：2<sup>4</sup> = 16 ≥ 13，SEC 4 個，SEC/DED 5 個；8 個 byte 共 8 × 5 = 40 個，是 40 ÷ 8 = 5 倍，成本 62.5%。</p><p>(3) 128 位：2<sup>8</sup> = 256 ≥ 137、2<sup>7</sup> = 128 &lt; 136，SEC 8 個，SEC/DED 9 個，9 ÷ 128 ≈ 7.0%。</p><p>check bit 數約為 log<sub>2</sub>(資料寬度)，資料加倍只多 1 個，所以單位越寬越省。代價是：一個 word 裡只保證更正 1 個錯（範圍越大，同時錯兩個的機會越高），而且只寫部分 byte 時要 read-modify-write 重算整個 word 的 check bit。（數字用程式 checkBitsNeeded 驗算）</p>"
+    },
+    {
+      "id": "co-error-correction-09",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "證明：(1) Hamming code（check bit 在 2 的冪次位置、每個 check bit 負責位置編號二進位含該位的所有位置）的最小距離至少為 3。(2) 再加上一個讓整個碼字有偶數個 1 的整體同位元之後，最小距離至少為 4。",
+      "answer": "見詳解",
+      "explanation": "<p><b>關鍵性質</b>：一個字是合法碼字 ⇔ 所有「值為 1 的位置編號」XOR 起來等於 0。因為 p<sub>c</sub> 那一組有偶數個 1 ⇔ 這些位置編號在值 c 那一位上的 1 有偶數個 ⇔ XOR 結果在那一位是 0；所有 c 都成立就是整個 XOR 為 0。</p><p><b>線性</b>：兩個碼字 x、y 逐位 XOR 得到 z，z 中值為 1 的位置 = x、y 不同的位置；z 的「位置 XOR」= x 的位置 XOR ⊕ y 的位置 XOR = 0 ⊕ 0 = 0（同時是 1 的位置被抵消兩次），所以 z 也是碼字，而且 dist(x, y) = z 中 1 的個數。因此最小距離 = 非零碼字中 1 的最少個數。</p><p>(1) 只有 1 個 1、在位置 a 的字：位置 XOR = a ≠ 0（位置從 1 開始），不是碼字。剛好 2 個 1、在 a ≠ b：XOR = a ⊕ b ≠ 0，不是碼字。所以非零碼字至少有 3 個 1，最小距離 ≥ 3（例如位置 1、2、3 為 1 的字 1 ⊕ 2 ⊕ 3 = 0 是碼字，所以剛好是 3）。</p><p>(2) 加上整體同位元後每個碼字都有偶數個 1。原本 1 的個數 ≥ 3 的非零碼字，加上 P 後個數仍 ≥ 3 且為偶數，所以 ≥ 4；加 P 後的碼仍是線性的（P 是所有位元的 XOR），最小距離 = 最少的 1 的個數 ≥ 4。</p><p>(7,4) 碼 16 個碼字兩兩比較，用程式驗算最小距離為 3，加 P 後為 4。</p>"
+    },
+    {
+      "id": "co-error-correction-10",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "exam",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "(7,4) Hamming code（只有 SEC，沒有整體同位元），資料 1011 編碼成 0110011。存放期間第 2、5 位同時翻轉。<br>(1) 讀到的字與 syndrome 為何？<br>(2) SEC 解碼器會怎麼做？輸出的資料 d1d2d3d4 是什麼？和原本相比錯了幾個碼字位元？<br>(3) 若改用 SEC/DED（第 8 位為整體同位元 P），解碼器會得到什麼結論？",
+      "answer": "(1) 0010111，syndrome = 7　(2) 翻轉第 7 位，輸出 0010110，資料 1110，碼字錯 3 位　(3) syndrome = 7 ≠ 0 且整體偶數 → 判斷雙錯，回報無法更正",
+      "explanation": "<p>(1) 0110011 的第 2 位 1 → 0、第 5 位 0 → 1，讀到 0010111。p1 組（1,3,5,7）= 0,1,1,1 奇 → 1；p2 組（2,3,6,7）= 0,1,1,1 奇 → 1；p4 組（4,5,6,7）= 0,1,1,1 奇 → 1。syndrome = 111<sub>2</sub> = 7，也就是 2 XOR 5。</p><p>(2) SEC 解碼器一律把 syndrome 指的位置翻回來：第 7 位 1 → 0，得到 0010110。資料位元（位置 3,5,6,7）= 1,1,1,0 → <b>1110</b>，和原本的 1011 不同；碼字和原本 0110011 比較，第 2、5、7 位不同，錯了 3 位，而且解碼器以為已經修好。</p><p>(3) 原本的 SEC/DED 碼字 01100110，翻轉第 2、5 位後讀到 00101110。syndrome 仍是 7，整體有 4 個 1（偶數）→ 「syndrome ≠ 0、整體偶數」只可能是雙錯，解碼器不會去動第 7 位，而是回報錯誤（例如通知作業系統）。以上用程式 secCorrect、secdedDecode 驗算。</p>"
+    },
+    {
+      "id": "co-error-correction-11",
+      "topics": [
+        "error-correction"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）某編碼的最小距離 d<sub>min</sub> = 5。下列哪些用法是這個編碼<b>保證</b>做得到的？",
+      "choices": [
+        "(A) 只用來偵測時，偵測任何 4 個以內的錯",
+        "(B) 更正任何 2 個以內的錯",
+        "(C) 更正 1 個錯，同時偵測任何 3 個以內的錯",
+        "(D) 更正 2 個錯，同時偵測任何 3 個以內的錯",
+        "(E) 更正任何 3 個以內的錯"
+      ],
+      "answer": "(A)(B)(C)",
+      "explanation": "<p>規則：只偵測 s 個要 d<sub>min</sub> ≥ s + 1；更正 t 個要 d<sub>min</sub> ≥ 2t + 1；同時更正 t、偵測 s（s ≥ t）要 d<sub>min</sub> ≥ s + t + 1。</p><ul><li>(A) 偵測 4：4 + 1 = 5 ≤ 5，可以。</li><li>(B) 更正 2：2 × 2 + 1 = 5 ≤ 5，可以。</li><li>(C) 更正 1、偵測 3：3 + 1 + 1 = 5 ≤ 5，可以。</li><li>(D) 更正 2、偵測 3：3 + 2 + 1 = 6 &gt; 5，不行。錯 3 個的字可能離另一個碼字只差 2，會被「更正」成錯的碼字。</li><li>(E) 更正 3：2 × 3 + 1 = 7 &gt; 5，不行。</li></ul><p>對照：Hamming code 的 d<sub>min</sub> = 3 → 更正 1 或偵測 2；SEC/DED 的 4 → 更正 1 且偵測 2。</p>"
     }
   ]
 }

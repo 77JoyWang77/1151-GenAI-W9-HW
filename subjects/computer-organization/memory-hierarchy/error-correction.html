@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hamming Code 漢明碼 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="parity 偵錯、Hamming distance、Hamming code 編碼與 syndrome、SEC/DED 與 ECC 成本">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=59b5e9bb">
+  <script src="../../../assets/js/theme.js?v=59b5e9bb"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="memory-hierarchy" data-chno="5" data-topic="computer-organization/memory-hierarchy/error-correction" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch5 Memory Hierarchy 記憶體階層 › Hamming Code 漢明碼</nav>
+      <div class="topic-head">
+        <h1>Hamming Code 漢明碼<small>parity、Hamming distance、syndrome 與 SEC/DED：多幾個 bit 就能找出並修好錯誤</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Memory Hierarchy</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">parity</span>
+          <span class="chip">Hamming distance</span>
+          <span class="chip">syndrome</span>
+          <span class="chip">SEC/DED</span>
+          <span class="chip">ECC</span>
+        </div>
+      </div>
+
+      <section id="why-ecc">
+        <h2>為什麼記憶體需要錯誤更正</h2>
+        <div class="panel prose">
+          <p>DRAM 用電容上的一點點電荷存一個 bit（見 <a href="memory-technology.html#sram-dram">Memory Technology 記憶體技術：SRAM 與 DRAM</a>）。電荷少到某個程度，宇宙射線產生的高能粒子、封裝材料放出的 alpha 粒子、電壓雜訊，都可能讓某個 bit 從 0 變成 1。這種錯誤不是晶片壞掉，重新寫入就好了，叫做 <span class="term">Soft Error<small>（軟錯誤）</small></span>。一台伺服器有幾百 GB 的記憶體、24 小時不停地跑，單一 bit 出錯的機率雖然很小，乘上這麼多 bit 和這麼長的時間，就一定會遇到。</p>
+          <p>錯一個 bit 的後果可能很嚴重：存款金額、指標、指令碼裡的一個 bit 不同，程式就會算錯或當掉，而且<b>沒有人知道它錯了</b>。所以記憶體系統要能做到兩件事：</p>
+          <ul>
+            <li><span class="term">Error Detection<small>（錯誤偵測）</small></span>：發現「這筆資料有錯」，至少不要默默地用錯的資料。</li>
+            <li><span class="term">Error Correction<small>（錯誤更正）</small></span>：不只發現，還能找出錯在哪一個 bit，把它翻回來，程式照常執行。</li>
+          </ul>
+          <p>兩者都靠同一個想法：<b>redundancy（冗餘）</b>。除了資料本身，再多存幾個由資料算出來的 <span class="term">Check Bit<small>（檢查位元）</small></span>；讀出來時重算一次，和存著的 check bit 對不起來，就代表有錯。資料加上 check bit 合起來叫一個 <span class="term">Codeword<small>（碼字）</small></span>。能偵測、更正錯誤的編碼方式統稱 <span class="term">ECC<small>（Error-Correcting Code，錯誤更正碼）</small></span>。</p>
+          <p>這一頁依序回答三個問題：多一個 bit 能做到什麼（parity）、要做到「更正」需要什麼條件（Hamming distance）、怎麼用最少的 check bit 做到（Hamming code 與 SEC/DED），最後算 ECC 記憶體要付出多少成本。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 偵測只要知道「錯了」；更正還要知道「錯在哪」。後者需要更多的 check bit。</p></div>
+        </div>
+      </section>
+
+      <section id="parity">
+        <h2>Parity：只能偵測奇數個錯</h2>
+        <div class="panel prose">
+          <p>最簡單的做法是只加 1 個 check bit，叫 <span class="term">Parity Bit<small>（同位元）</small></span>：</p>
+          <ul>
+            <li><span class="term">Even Parity<small>（偶同位）</small></span>：parity bit 選成讓「資料加上 parity bit」裡的 1 的個數是<b>偶數</b>。也就是 parity bit = 所有資料位元的 XOR。</li>
+            <li><span class="term">Odd Parity<small>（奇同位）</small></span>：讓 1 的個數是奇數，parity bit = XOR 再取反。</li>
+          </ul>
+          <p>兩種能力完全一樣，只是約定不同。以下都用偶同位。讀出來時把所有位元（含 parity bit）XOR 起來：結果是 0 就通過，是 1 就代表有錯。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ecc-parity"></div>
+            <figcaption><b>圖 1</b>：資料 1101001 有 4 個 1，偶同位的 parity bit（橘框）= 0。(b) 第 3 位翻轉（紅框），變成 5 個 1，檢查失敗，偵測到；(c) 第 3、6 位同時翻轉，1 的個數又回到偶數，檢查通過，錯誤完全沒被發現。</figcaption>
+          </figure>
+          <p>為什麼會這樣？每翻轉一個 bit，1 的個數就加 1 或減 1，奇偶性就變一次。翻轉奇數次，奇偶性和原本相反，會被發現；翻轉偶數次，奇偶性回到原本，看起來就像沒錯。所以：</p>
+          <ul>
+            <li>parity 能偵測<b>任何奇數個</b>位元的錯誤（1、3、5…個），偶數個錯（2、4…個）偵測不到。</li>
+            <li>parity <b>不能更正</b>：檢查失敗時，每一個 bit 都可能是錯的那一個（包括 parity bit 自己），沒有任何線索指出是哪一個。</li>
+          </ul>
+          <p>RAID 也用同樣的 XOR parity，卻能把整顆壞掉的碟「算回來」，見 <a href="../../operating-systems/storage/raid.html#techniques">RAID：Striping、Mirroring 與 Parity</a>。差別在 RAID 的碟壞掉時，控制器<b>已經知道是哪一顆壞了</b>（碟會回報讀取失敗），缺的只是內容；記憶體的 bit 翻轉不會自己報告位置，所以 1 個 parity bit 在記憶體裡只能偵測。</p>
+          <details class="code-fold">
+            <summary>看程式碼：parityOf()（偶同位）</summary>
+            <div class="code-block"><div class="code-head">parityOf()：1 的個數是奇數時回傳 1</div>
+              <pre class="code">/* 偶同位：bits[0..n-1] 有奇數個 1 時回傳 1，偶數個回傳 0 */
+int parityOf(const int bits[], int n) {
+  int p = 0;
+  for (int i = 0; i &lt; n; i++)
+    p ^= bits[i];                           /* XOR 累加 = 1 的個數 mod 2 */
+  return p;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="hamming-distance">
+        <h2>Hamming Distance：偵錯與更錯的能力</h2>
+        <div class="panel prose">
+          <p>兩個等長位元字串的 <span class="term">Hamming Distance<small>（漢明距離）</small></span>是「對應位置不同的個數」，也就是兩者 XOR 之後 1 的個數。例如 10110 和 11011 在第 2、3、5 位不同，距離是 3：從一個變成另一個，至少要翻 3 個 bit。</p>
+          <p>一套編碼裡所有合法碼字兩兩之間距離的最小值，叫這套碼的 <span class="term">Minimum Distance<small>（最小距離）</small></span>，記成 d<sub>min</sub>。它決定了這套碼的能力：</p>
+          <pre class="formula">偵測 s 個錯：d_min ≥ s + 1
+更正 t 個錯：d_min ≥ 2t + 1
+更正 t 個、同時偵測 s 個錯（s ≥ t）：d_min ≥ s + t + 1</pre>
+          <p>直覺是這樣：把每個碼字想成一個點。</p>
+          <ul>
+            <li><b>偵測</b>：錯 s 個 bit 時，讀到的字和原本的碼字距離是 s。只要 s 小於 d<sub>min</sub>，它就不可能剛好變成另一個合法碼字，一定會被發現不是碼字。所以 d<sub>min</sub> ≥ s + 1。</li>
+            <li><b>更正</b>：解碼器把讀到的字改成「最近的碼字」。錯 t 個時，讀到的字離原本的碼字 t；要保證它離任何其他碼字都更遠（&gt; t），兩個碼字之間至少要隔 2t + 1。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ecc-distance"></div>
+            <figcaption><b>圖 2</b>：相鄰的方塊差 1 個 bit，同一種底色代表「會被解碼成同一個碼字」。(a) 距離 2 的碼，中間的 01 離兩邊一樣近；(b) 距離 3，錯 1 位仍離原碼字比較近，可以改回來；(c) 距離 4，錯 2 位剛好在正中間，不會被改錯，只會被偵測到。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>編碼</th><th>d<sub>min</sub></th><th>能力</th><th>check bit 的代價</th></tr></thead>
+              <tbody>
+                <tr><td>不加 check bit</td><td>1</td><td>什麼都偵測不到</td><td>0</td></tr>
+                <tr><td>Parity</td><td>2</td><td>偵測 1 個錯（實際上任何奇數個錯）</td><td>1 位</td></tr>
+                <tr><td>Hamming code（SEC）</td><td>3</td><td>更正 1 個錯；<b>或</b>只當偵測用時偵測 2 個錯</td><td>約 log<sub>2</sub> 資料位元數</td></tr>
+                <tr><td>Hamming + 整體 parity（SEC/DED）</td><td>4</td><td>更正 1 個錯，<b>同時</b>偵測 2 個錯</td><td>再多 1 位</td></tr>
+                <tr><td>每個 bit 存 3 份（多數決）</td><td>3</td><td>更正 1 個錯</td><td>資料量的 2 倍，太貴</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 d<sub>min</sub> = 3 時「更正 1 個」和「偵測 2 個」是<b>二選一</b>：同時要更正 1、偵測 2，要 s + t + 1 = 2 + 1 + 1 = 4。這就是 SEC/DED 要再多加一個 bit 的原因。</p>
+          <details class="code-fold">
+            <summary>看程式碼：hammingDistance()（兩個字串的距離）</summary>
+            <div class="code-block"><div class="code-head">hammingDistance()：對應位置不同的個數</div>
+              <pre class="code">/* 兩個字串的 Hamming distance：對應位置不同的個數 */
+int hammingDistance(const char *a, const char *b) {
+  int d = 0;
+  for (int i = 0; a[i] &amp;&amp; b[i]; i++)
+    if (a[i] != b[i])
+      d++;
+  return d;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="hamming-code">
+        <h2>Hamming Code 的構造與編碼</h2>
+        <div class="panel prose">
+          <p>多數決要 2 倍的 check bit 才能更正 1 個錯；<span class="term">Hamming Code<small>（漢明碼）</small></span>只要大約 log<sub>2</sub> n 個。它的巧思是：讓 check bit 檢查失敗的<b>組合</b>，直接拼出錯誤位置的編號。</p>
+          <h3>規則</h3>
+          <ol>
+            <li>碼字的位置從 <b>1</b> 開始編號（不是 0）。</li>
+            <li>位置是 2 的冪次（1、2、4、8、16…）的放 check bit，叫它 p1、p2、p4、p8…（用位置命名）；其他位置依序放資料位元 d1、d2、d3…。</li>
+            <li>check bit p<sub>c</sub> 負責「<b>位置編號的二進位中，值 c 的那一位是 1</b>」的所有位置，並設成讓這一組有偶數個 1（偶同位）。</li>
+          </ol>
+          <p>以 4 個資料位元的 (7,4) 碼為例（7 是碼字長度、4 是資料位元數）：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ecc-coverage"></div>
+            <figcaption><b>圖 3</b>：(7,4) Hamming code 每個 check bit 負責的位置，底色代表組別（黃 = p1 組、粉紅 = p2 組、綠 = p4 組）。p1 看二進位最低位是 1 的位置 1, 3, 5, 7；p2 看第二位：2, 3, 6, 7；p4 看第三位：4, 5, 6, 7。每個資料位元都至少被 2 組看到，而且每個位置被看到的組合都不同。</figcaption>
+          </figure>
+          <p>關鍵在最後一句：位置 5 = 101<sub>2</sub>，只被 p1、p4 兩組看到；位置 6 = 110<sub>2</sub>，只被 p2、p4 看到。<b>每個位置被哪幾組檢查，剛好就是它編號的二進位</b>。所以哪幾組檢查失敗，拼起來就是錯誤的位置。check bit 自己的位置是 2 的冪次，二進位只有一個 1，只屬於自己那一組，所以 check bit 之間不會互相牽扯，可以各自算出來。</p>
+          <h3>要幾個 check bit</h3>
+          <p>p 個 check bit 的檢查結果有 2<sup>p</sup> 種組合。要能分辨的情況有：「沒有錯」1 種，加上「錯在第 1、2、…、d + p 個位置」共 d + p 種（check bit 自己也可能錯）。所以：</p>
+          <pre class="formula">2^p ≥ d + p + 1        （d = 資料位元數，p = check bit 數）
+SEC/DED：再加 1 個整體同位元 → p + 1 個</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>資料位元 d</th><th>SEC 的 p</th><th>驗證</th><th>SEC/DED</th><th>SEC/DED 額外成本</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>3</td><td>2<sup>3</sup> = 8 ≥ 4 + 3 + 1 = 8</td><td>4</td><td>4 ÷ 4 = 100%</td></tr>
+                <tr><td>8</td><td>4</td><td>2<sup>4</sup> = 16 ≥ 13；2<sup>3</sup> = 8 &lt; 12</td><td>5</td><td>5 ÷ 8 = 62.5%</td></tr>
+                <tr><td>16</td><td>5</td><td>2<sup>5</sup> = 32 ≥ 22；2<sup>4</sup> = 16 &lt; 21</td><td>6</td><td>6 ÷ 16 = 37.5%</td></tr>
+                <tr><td>32</td><td>6</td><td>2<sup>6</sup> = 64 ≥ 39；2<sup>5</sup> = 32 &lt; 38</td><td>7</td><td>7 ÷ 32 ≈ 21.9%</td></tr>
+                <tr><td>64</td><td>7</td><td>2<sup>7</sup> = 128 ≥ 72；2<sup>6</sup> = 64 &lt; 71</td><td>8</td><td>8 ÷ 64 = 12.5%</td></tr>
+                <tr><td>128</td><td>8</td><td>2<sup>8</sup> = 256 ≥ 137；2<sup>7</sup> = 128 &lt; 136</td><td>9</td><td>9 ÷ 128 ≈ 7.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>資料越寬，check bit 只多一點點，比例就越低：資料從 8 位加倍到 16 位，check bit 只多 1 個。這就是記憶體以 64 位元為單位做 ECC 的原因（見下面的 <a href="#ecc-memory">ECC 記憶體</a>）。常見的錯誤是寫成 2<sup>p</sup> ≥ d + 1，忘了 check bit 自己也會錯。例如 d = 5：用 d + 1 會算出 2<sup>3</sup> = 8 ≥ 6、p = 3；但 3 個 check bit 只有 8 種組合，要分辨「沒錯」加上 5 + 3 = 8 個可能出錯的位置，共 9 種，不夠，正確是 p = 4。</p>
+          <h3>編碼例子：8 位資料 11001110</h3>
+          <p>d = 8 → p = 4，碼字 12 位。資料依序放進位置 3, 5, 6, 7, 9, 10, 11, 12，再算 check bit：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>check bit</th><th>負責的位置</th><th>其他位置的值</th><th>1 的個數</th><th>check bit</th></tr></thead>
+              <tbody>
+                <tr><td>p1</td><td>1, 3, 5, 7, 9, 11</td><td>1, 1, 0, 1, 1</td><td>4（偶）</td><td>0</td></tr>
+                <tr><td>p2</td><td>2, 3, 6, 7, 10, 11</td><td>1, 0, 0, 1, 1</td><td>3（奇）</td><td>1</td></tr>
+                <tr><td>p4</td><td>4, 5, 6, 7, 12</td><td>1, 0, 0, 0</td><td>1（奇）</td><td>1</td></tr>
+                <tr><td>p8</td><td>8, 9, 10, 11, 12</td><td>1, 1, 1, 0</td><td>3（奇）</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="formula">位置：  1  2  3  4  5  6  7  8  9 10 11 12
+名稱： p1 p2 d1 p4 d2 d3 d4 p8 d5 d6 d7 d8
+碼字：  0  1  1  1  1  0  0  1  1  1  1  0   → 011110011110</pre>
+          <details class="code-fold">
+            <summary>看程式碼：checkBitsNeeded() / hammingEncode()（編碼）</summary>
+            <div class="code-block"><div class="code-head">checkBitsNeeded() / hammingEncode()：先放資料，再一組一組算 check bit</div>
+              <pre class="code">/* d 個資料位元要幾個 check bit：最小的 p 使 2^p &gt;= d + p + 1 */
+int checkBitsNeeded(int d) {
+  int p = 0;
+  while ((1 &lt;&lt; p) &lt; d + p + 1)
+    p++;
+  return p;
+}
+
+/* 編碼：code[1..n] 是碼字（code[0] 不用），回傳 n = d + p */
+int hammingEncode(const int data[], int d, int code[]) {
+  int n = d + checkBitsNeeded(d), k = 0;
+  for (int pos = 1; pos &lt;= n; pos++)        /* 資料依序放進非 2 的冪次位置 */
+    code[pos] = (pos &amp; (pos - 1)) == 0 ? 0 : data[k++];
+  for (int c = 1; c &lt;= n; c &lt;&lt;= 1) {        /* check bit 放在 1, 2, 4, 8… */
+    int par = 0;
+    for (int pos = c + 1; pos &lt;= n; pos++)
+      if (pos &amp; c)                          /* 位置的二進位含 c 這一位 */
+        par ^= code[pos];
+    code[c] = par;                          /* 讓這一組變成偶數個 1 */
+  }
+  return n;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="syndrome">
+        <h2>解碼：syndrome 直接指出錯誤位置</h2>
+        <div class="panel prose">
+          <p>讀出碼字後，<b>重算每一組</b>（這次包含 check bit 自己）。通過的組記 0、失敗的組記 1，依 p8 p4 p2 p1 的順序排起來，得到的二進位數叫 <span class="term">Syndrome<small>（症狀值）</small></span>：</p>
+          <ul>
+            <li>syndrome = 0：每一組都通過，判斷沒有錯。</li>
+            <li>syndrome = k ≠ 0：判斷第 k 位錯了，把它翻回來。</li>
+          </ul>
+          <p>為什麼 syndrome 剛好是位置？假設只有第 k 位翻轉。哪些組會失敗？正好是「負責位置 k」的那些組，也就是 k 的二進位中是 1 的那幾位。失敗的組拼起來，就是 k 的二進位。另一個看法：一個正確碼字裡，所有「值是 1 的位置編號」XOR 起來等於 0（每一組都有偶數個 1，每一位元都抵消）；第 k 位翻轉，等於多 XOR 了一個 k，結果就是 k。</p>
+          <h3>例子：上面的碼字第 10 位翻轉</h3>
+          <p>寫入 011110011110，第 10 位從 1 變成 0，讀出 011110011<b>0</b>10。解碼器重算四組：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>重算</th><th>位置</th><th>讀到的值</th><th>1 的個數</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>p1 組</td><td>1, 3, 5, 7, 9, 11</td><td>0, 1, 1, 0, 1, 1</td><td>4（偶）</td><td>通過 → 0</td></tr>
+                <tr><td>p2 組</td><td>2, 3, 6, 7, 10, 11</td><td>1, 1, 0, 0, 0, 1</td><td>3（奇）</td><td>失敗 → 1</td></tr>
+                <tr><td>p4 組</td><td>4, 5, 6, 7, 12</td><td>1, 1, 0, 0, 0</td><td>2（偶）</td><td>通過 → 0</td></tr>
+                <tr><td>p8 組</td><td>8, 9, 10, 11, 12</td><td>1, 1, 0, 1, 0</td><td>3（奇）</td><td>失敗 → 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>syndrome = (p8 p4 p2 p1) = 1010<sub>2</sub> = <b>10</b>，正好是翻轉的位置。把第 10 位翻回 1，得到原本的 011110011110，資料 11001110 完全救回來。</p>
+          <h3>check bit 自己錯也沒問題</h3>
+          <p>如果翻轉的是 p4（位置 4），只有 p4 那一組失敗，syndrome = 0100<sub>2</sub> = 4，一樣指到位置 4。所以錯誤出在資料或 check bit 都能更正，能不能修只看錯了幾個 bit，不看錯在哪。</p>
+          <h3>兩個錯時，SEC 會改錯</h3>
+          <p>Hamming code 的 d<sub>min</sub> = 3，只保證<b>單一</b>錯誤更正，所以叫 <span class="term">SEC<small>（Single Error Correction，單一錯誤更正）</small></span>。如果同時錯了兩位 a、b，syndrome = a XOR b，是一個不相干的位置：</p>
+          <ul>
+            <li>例：(7,4) 碼字 0110011（資料 1011）第 2、5 位翻轉，讀到 0010111，syndrome = 2 XOR 5 = 7。解碼器把第 7 位也翻掉，結果<b>錯了 3 位</b>，資料變成 1110，而且沒有人知道。</li>
+            <li>a XOR b 也可能超過碼字長度（例如 12 位的碼，5 XOR 10 = 15），這時至少知道出了問題，但無法更正。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：hammingSyndrome() / secCorrect()（SEC 解碼）</summary>
+            <div class="code-block"><div class="code-head">hammingSyndrome() / secCorrect()：重算每一組，syndrome 就是錯誤位置</div>
+              <pre class="code">/* syndrome：重算每一組（含 check bit 自己），奇數個 1 的組把 c 加進來 */
+int hammingSyndrome(const int code[], int n) {
+  int s = 0;
+  for (int c = 1; c &lt;= n; c &lt;&lt;= 1) {
+    int par = 0;
+    for (int pos = c; pos &lt;= n; pos++)
+      if (pos &amp; c)
+        par ^= code[pos];
+    if (par)                                /* 這一組檢查失敗 */
+      s |= c;
+  }
+  return s;                                 /* 0 = 每一組都通過 */
+}
+
+/* 只有 SEC：syndrome 不是 0 就把那一位翻回來（兩個錯時會改錯位置） */
+int secCorrect(int code[], int n) {
+  int s = hammingSyndrome(code, n);
+  if (s != 0 &amp;&amp; s &lt;= n)                     /* s &gt; n：指到不存在的位置 */
+    code[s] ^= 1;
+  return s;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="sec-ded">
+        <h2>SEC/DED：多一個整體同位元</h2>
+        <div class="panel prose">
+          <p>要避免雙錯被改錯，在 Hamming 碼字後面再加一個 <b>整體同位元 P</b>（overall parity），讓整個碼字（全部位置加上 P）有偶數個 1。最小距離從 3 變成 4，可以更正 1 個錯、同時偵測 2 個錯，叫 <span class="term">SEC/DED<small>（Single Error Correction, Double Error Detection，單錯更正、雙錯偵測）</small></span>。</p>
+          <p>為什麼距離會變成 4？Hamming 碼的碼字之間至少差 3 位。差剛好 3 位的兩個碼字，1 的個數奇偶性一定不同，所以它們的 P 也不同，加上 P 之後差 4 位；原本差 4 位以上的不受影響。</p>
+          <p>解碼時有兩個獨立的線索：syndrome（錯在哪）和整體檢查（錯了奇數還是偶數個）。組合起來有四種情況：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>syndrome</th><th>整體檢查</th><th>判斷</th><th>處理</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>偶數（通過）</td><td>沒有錯</td><td>直接使用</td></tr>
+                <tr><td>k ≠ 0</td><td>奇數（失敗）</td><td>單一錯，在位置 k</td><td>翻轉第 k 位</td></tr>
+                <tr><td>0</td><td>奇數（失敗）</td><td>單一錯，錯的是 <b>P 自己</b></td><td>翻轉 P（資料沒事）</td></tr>
+                <tr><td>k ≠ 0</td><td>偶數（通過）</td><td><b>兩個錯</b></td><td>不能更正，回報錯誤</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>道理很簡單：錯一個 bit，整體的奇偶一定會變；錯兩個 bit，整體的奇偶變回原樣，但 syndrome 不會是 0（兩個不同位置 XOR 不為 0）。所以「syndrome 有東西、整體卻通過」只可能是雙錯。</p>
+          <h3>例子：(7,4) 加上 P，P 放在第 8 位</h3>
+          <p>資料 1011 的 Hamming 碼字是 0110011，裡面有 4 個 1，P = 0，SEC/DED 碼字是 01100110。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>讀到</th><th>syndrome</th><th>整體 1 的個數</th><th>判斷</th></tr></thead>
+              <tbody>
+                <tr><td>01100110</td><td>0</td><td>4（偶）</td><td>無錯，資料 1011</td></tr>
+                <tr><td>01101110</td><td>101<sub>2</sub> = 5</td><td>5（奇）</td><td>第 5 位錯，翻回後 01100110</td></tr>
+                <tr><td>01100111</td><td>0</td><td>5（奇）</td><td>P 自己錯，資料仍是 1011</td></tr>
+                <tr><td>00101110</td><td>111<sub>2</sub> = 7</td><td>4（偶）</td><td>雙錯（實際是第 2、5 位），不更正</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列就是上一節 SEC 改錯的例子：多了 P 之後，解碼器知道是雙錯，不會去動第 7 位。有的題目把 P 寫成位置 0，或把三個 check bit 叫 p1、p2、p3（依序對應位置 1、2、4），判斷方法完全一樣，看清楚題目的編號就好。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：syndrome 說「在哪」，整體同位元說「奇數還是偶數個」。有位置、奇數 → 修；沒位置、奇數 → P 錯；有位置、偶數 → 雙錯。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：addOverallParity() / secdedDecode()（SEC/DED）</summary>
+            <div class="code-block"><div class="code-head">addOverallParity() / secdedDecode()：用 syndrome 和整體檢查分成四種情況</div>
+              <pre class="code">/* SEC/DED：整體同位元 P 放在 code[n + 1]，讓 code[1..n+1] 共有偶數個 1 */
+void addOverallParity(int code[], int n) {
+  code[n + 1] = parityOf(code + 1, n);
+}
+
+/* SEC/DED 解碼：*where 回傳被更正的位置（n + 1 代表 P 自己錯） */
+int secdedDecode(int code[], int n, int *where) {
+  int s = hammingSyndrome(code, n);
+  int all = parityOf(code + 1, n + 1);      /* 含 P 的整體檢查，1 = 奇數個 1 */
+  *where = 0;
+  if (s == 0 &amp;&amp; all == 0)
+    return NO_ERROR;                        /* 全部通過：沒有錯 */
+  if (all == 1) {                           /* 奇數個錯：當成單一錯 */
+    *where = s == 0 ? n + 1 : s;            /* s = 0：錯的是 P 本身 */
+    code[*where] ^= 1;
+    return SINGLE_FIXED;
+  }
+  return DOUBLE_ERROR;                      /* s != 0 但整體偶數：兩個錯，不能修 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入資料（4～11 位）和錯誤位置（0～2 個，用空白分開，P 代表整體同位元）。每個 check bit 的那一組用一種底色畫成一列，看得到它負責哪些位置；解碼時逐組重算，syndrome 一位一位拼出來。切到「模式：SEC」再試雙錯，可以看到解碼器改錯位置。</p>
+        </div>
+        <div class="viz" data-viz="ecc-hamming"></div>
+      </section>
+
+      <section id="ecc-memory">
+        <h2>ECC 記憶體的成本與應用</h2>
+        <div class="panel prose">
+          <p>伺服器用的 <span class="term">ECC Memory<small>（ECC 記憶體）</small></span>以 64 位元資料為單位做 SEC/DED：2<sup>7</sup> = 128 ≥ 64 + 7 + 1，SEC 要 7 位，再加整體同位元共 <b>8 位</b>。所以 ECC DIMM 的資料寬度是 72 位元，比一般 DIMM 多一顆晶片（DIMM 由多顆晶片並排組成 64 位元寬，見 <a href="memory-technology.html#dram-organization">Memory Technology 記憶體技術：DRAM 的組織</a>）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ecc-dimm"></div>
+            <figcaption><b>圖 4</b>：一個 rank 用 x8 晶片時，8 顆資料晶片（黃）湊成 64 位元，ECC DIMM 再多 1 顆（粉紅）存 8 個 check bit。底色代表晶片存的是資料還是 check bit。</figcaption>
+          </figure>
+          <h3>成本</h3>
+          <ul>
+            <li><b>容量與價格</b>：8 ÷ 64 = 12.5% 的額外晶片。如果改成每個 byte 各做一次 SEC/DED，每 8 位要 5 位，64 位元總共 40 位 check bit（62.5%），是 5 倍的代價。所以 ECC 一定以寬的 word 為單位做。</li>
+            <li><b>時間</b>：寫入時要算 check bit、讀出時要算 syndrome，都是幾層 XOR 電路，記憶體控制器做得很快，延遲只多一點點，對整體效能的影響通常很小，確切比例依系統與工作負載而定。</li>
+            <li><b>部分寫入</b>：check bit 是以整個 64 位元算的，只寫其中 1 個 byte 時，要先讀出整個 word、改掉那個 byte、重算 check bit 再寫回（read-modify-write），這種寫入比較慢。</li>
+          </ul>
+          <h3>不同的地方用不同強度的碼</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>用在哪</th><th>常見的碼</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>DRAM 主記憶體、cache</td><td>Hamming 為基礎的 SEC/DED</td><td>錯誤大多是零星的單一 bit；要快，電路要簡單</td></tr>
+                <tr><td>伺服器高可靠度記憶體</td><td>以整顆晶片為單位的更強 ECC（例如 Chipkill）</td><td>容忍一整顆晶片壞掉</td></tr>
+                <tr><td>NAND Flash／SSD</td><td>BCH、LDPC 等可更正多個 bit 的碼</td><td>Flash 的 bit 錯誤率高，每個 page 常有好幾個 bit 錯</td></tr>
+                <tr><td>磁碟陣列 RAID</td><td>XOR parity（RAID 5）或兩份 parity（RAID 6）</td><td>知道是哪顆碟壞，只要把內容算回來</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>早期的 RAID 2 曾經把 Hamming code 用在多顆碟上，但碟本身就會回報壞掉的位置，不需要 Hamming code 找位置，所以後來都改用一份 parity，見 <a href="../../operating-systems/storage/raid.html#levels">RAID：RAID 0～6</a>。Flash 為什麼錯誤率高、抹寫次數有限，見 <a href="memory-technology.html#flash-disk">Memory Technology 記憶體技術：Flash 與磁碟</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 64 位元資料 → SEC 7 位、SEC/DED 8 位 → 72 位元寬，多 12.5%。這組數字最常考。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>由讀到的碼字算 syndrome、找錯誤位置並更正</td><td>常考</td><td>先寫出每個 check bit 負責的位置（編號二進位含那一位）；逐組數 1 的個數，失敗記 1；依 p8 p4 p2 p1 拼成 syndrome，就是錯的位置，翻回來再取出資料位元</td><td><a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-05">例題</a></td></tr>
+                <tr><td>SEC/DED 判斷：無錯／單一錯／P 錯／雙錯</td><td>常考</td><td>先算 syndrome，再算含 P 的整體奇偶；照四種組合判斷，注意「syndrome = 0、整體奇數」是 P 錯，「syndrome ≠ 0、整體偶數」是雙錯</td><td><a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-06">例題</a> <a class="q-link" href="#q-co-error-correction-10">例題</a></td></tr>
+                <tr><td>Hamming distance 與偵錯、更錯能力</td><td>偶爾</td><td>距離 = XOR 後 1 的個數；偵測 s 要 d<sub>min</sub> ≥ s + 1，更正 t 要 2t + 1，兩者同時要 s + t + 1；加整體 parity 讓距離 3 → 4</td><td><a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-02">例題</a> <a class="q-link" href="#q-co-error-correction-11">例題</a> <a class="q-link" href="#q-co-error-correction-09">例題</a></td></tr>
+                <tr><td>check bit 個數與 ECC 記憶體成本</td><td>偶爾</td><td>找最小的 p 使 2<sup>p</sup> ≥ d + p + 1，SEC/DED 再加 1；成本 = check bit ÷ 資料位元；64 位元 → 8 位、72 位寬、12.5%</td><td><a class="q-link" href="#q-ncu-114-hardware-2">例題</a> <a class="q-link" href="#q-co-error-correction-03">例題</a> <a class="q-link" href="#q-co-error-correction-08">例題</a></td></tr>
+                <tr><td>ECC 記憶體觀念（冗餘、DRAM 用的碼、效能影響）</td><td>偶爾</td><td>ECC 靠冗餘位元；DRAM 用 Hamming 為基礎的 SEC/DED，多 bit 更正的 BCH／LDPC 用在 Flash；編解碼只增加少量延遲</td><td><a class="q-link" href="#q-ncu-114-hardware-2">例題</a></td></tr>
+                <tr><td>編碼：算出每個 check bit</td><td>偶爾</td><td>資料依序填進非 2 的冪次位置；每個 p<sub>c</sub> 數自己那組其他位置的 1，奇數填 1、偶數填 0</td><td><a class="q-link" href="#q-co-error-correction-04">例題</a> <a class="q-link" href="#q-co-error-correction-07">例題</a></td></tr>
+                <tr><td>Parity 的偵錯能力</td><td>偶爾</td><td>翻轉一次奇偶就變一次：奇數個錯偵測得到、偶數個錯偵測不到；不知道錯在哪，不能更正</td><td><a class="q-link" href="#q-co-error-correction-01">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> parity 能偵測任何錯誤</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只能偵測奇數個錯；偶數個錯會讓奇偶性回到原樣，完全看不出來</span> <a class="q-link" href="#q-co-error-correction-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 用一份 parity 能救回一顆碟，記憶體的 1 個 parity bit 也能更正 1 個 bit</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RAID 知道哪顆碟壞了，只缺內容；記憶體不知道哪個 bit 錯，parity 只能偵測</span> <a class="q-link" href="#q-co-error-correction-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最小距離 3 的碼可以同時更正 1 個錯、偵測 2 個錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者同時需要 d<sub>min</sub> ≥ s + t + 1 = 4；距離 3 只能二選一，所以 SEC/DED 要再加整體 parity</span> <a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> check bit 數用 2<sup>p</sup> ≥ d + 1 算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> check bit 自己也會錯，要分辨的位置有 d + p 個再加上「沒錯」：2<sup>p</sup> ≥ d + p + 1</span> <a class="q-link" href="#q-co-error-correction-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 錯在 check bit 上就沒辦法更正</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> syndrome 一樣會指到那個 check bit 的位置（2 的冪次），照樣翻回來；SEC/DED 中 syndrome = 0、整體奇數代表 P 自己錯</span> <a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有 SEC 的 Hamming code 遇到兩個錯，至少會被偵測出來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> syndrome = 兩個位置的 XOR，通常指到第三個位置，解碼器會把它也翻掉，變成三個錯而且沒人知道</span> <a class="q-link" href="#q-co-error-correction-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SEC/DED 中 syndrome ≠ 0 就照 syndrome 更正</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先看整體奇偶：整體是偶數代表雙錯，不能更正</span> <a class="q-link" href="#q-nycu-113-hardware-20">例題</a> <a class="q-link" href="#q-co-error-correction-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DRAM 的 ECC 用 LDPC、BCH 這類能修多個 bit 的碼</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> DRAM 主要用 Hamming 為基礎的 SEC/DED（64 + 8 位）；多 bit 更正的強碼主要用在 Flash</span> <a class="q-link" href="#q-ncu-114-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 64 位元資料的 SEC 要 6 個 check bit（2<sup>6</sup> = 64）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2<sup>6</sup> = 64 &lt; 64 + 6 + 1 = 71，要 7 個；SEC/DED 是 8 個，合計 72 位</span> <a class="q-link" href="#q-co-error-correction-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="error-correction"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz-core.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz/computer-organization/error-correction.js?v=59b5e9bb"></script>
+</body>
+</html>

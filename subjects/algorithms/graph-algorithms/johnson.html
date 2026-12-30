@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Johnson's Algorithm Johnson 演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="Johnson：重新賦權 w+h(u)−h(v)、加新點跑 Bellman-Ford、V 次 Dijkstra、和 Floyd 比較">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=59b5e9bb">
+  <script src="../../../assets/js/theme.js?v=59b5e9bb"></script>
+</head>
+<body data-subject="algorithms" data-chapter="graph-algorithms" data-chno="8" data-topic="algorithms/graph-algorithms/johnson" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch8 Graph Algorithms 圖論演算法 › Johnson's Algorithm Johnson 演算法</nav>
+      <div class="topic-head">
+        <h1>Johnson's Algorithm Johnson 演算法<small>允許負邊的所有點對最短路徑：一次 Bellman-Ford 求 h、重新賦權成非負，再跑 V 次 Dijkstra</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Graph Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">all-pairs shortest paths</span>
+          <span class="chip">reweighting</span>
+          <span class="chip">Bellman-Ford</span>
+          <span class="chip">Dijkstra</span>
+          <span class="chip">sparse graph</span>
+        </div>
+      </div>
+
+      <section id="apsp">
+        <h2>所有點對最短路徑：三種現成做法各有缺點</h2>
+        <div class="panel prose">
+          <p><span class="term">All-Pairs Shortest Paths<small>（所有點對最短路徑）</small></span>要算出每一對頂點 (u, v) 之間的最短距離 δ(u, v)，輸出是一張 V × V 的表。在學 Johnson 之前，手上已經有三種做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>時間</th><th>允許負邊？</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td><a href="floyd-warshall.html">Floyd-Warshall</a></td><td>Θ(V³)</td><td>可以</td><td>不管圖多稀疏都是 V³</td></tr>
+                <tr><td>V 次 <a href="dijkstra.html">Dijkstra</a>（binary heap）</td><td>O(V(V + E) log V)</td><td><b>不行</b></td><td>有負邊就可能算錯</td></tr>
+                <tr><td>V 次 <a href="bellman-ford.html">Bellman-Ford</a></td><td>O(V²E)</td><td>可以</td><td>太慢，稠密圖到 O(V⁴)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>看一個<b>稀疏圖</b>：V = 1000、E = 5000。Floyd-Warshall 要 10<sup>9</sup> 次運算；V 次 Dijkstra 大約 V · E · log V ≈ 1000 × 5000 × 10 = 5 × 10<sup>7</sup>，快了 20 倍；V 次 Bellman-Ford 是 V²E = 5 × 10<sup>9</sup>，比 Floyd-Warshall 還慢 5 倍。稀疏圖上 Dijkstra 明顯最划算，問題只在於它<b>不能處理負邊</b>（原因見 <a href="dijkstra.html#negative-edges">Dijkstra 頁的負邊反例</a>）。</p>
+          <p><span class="term">Johnson's Algorithm<small>（Johnson 演算法）</small></span>的想法就是補上這個缺口：先花一次 Bellman-Ford 的時間，把所有邊權改成非負、而且<b>不改變誰是最短路徑</b>，然後就能放心跑 V 次 Dijkstra。Bellman-Ford 的 O(VE) 只付一次，被 V 次 Dijkstra 攤掉。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> Johnson = 一次 Bellman-Ford（求 h、順便抓負環）＋ 重新賦權 ＋ V 次 Dijkstra ＋ 換回原距離。允許負邊、能偵測負環，稀疏圖上比 Floyd-Warshall 快。</p></div>
+        </div>
+      </section>
+
+      <section id="reweighting">
+        <h2>重新賦權：ŵ(u, v) = w(u, v) + h(u) − h(v)</h2>
+        <div class="panel prose">
+          <h3>直覺的做法為什麼不行</h3>
+          <p>最直覺的想法是「每條邊都加上同一個常數，讓最小的邊變成 0」。這會改變最短路徑：一條路徑有 k 條邊就多加 k 次，邊數多的路徑被懲罰得比較重。例如 a→b→c 兩條邊權重 1、−3（共 −2），直達 a→c 權重 −1，原本走兩條邊比較短；每條邊加 3 之後變成 4 + 0 = 4 對 2，最短路徑換成直達了（<a href="dijkstra.html#properties">Dijkstra 頁的邊權變換表</a>也整理了這件事）。</p>
+          <h3>依頂點調整：伸縮和讓 h 相消</h3>
+          <p><span class="term">Reweighting<small>（重新賦權）</small></span>改成替<b>每個頂點</b>選一個數 h(v)（也叫 <span class="term">Potential<small>（位能）</small></span>），每條邊改成</p>
+          <pre class="formula">ŵ(u, v) = w(u, v) + h(u) − h(v)</pre>
+          <p>任取一條路徑 p = ⟨v<sub>0</sub>, v<sub>1</sub>, …, v<sub>k</sub>⟩，把新權重加起來，中間每個頂點的 h 都是「進來時減一次、出去時加一次」，一正一負抵消（telescoping sum，伸縮和），只剩頭尾：</p>
+          <pre class="formula">ŵ(p) = Σ [ w(v<sub>i−1</sub>, v<sub>i</sub>) + h(v<sub>i−1</sub>) − h(v<sub>i</sub>) ]
+     = w(p) + h(v<sub>0</sub>) − h(v<sub>k</sub>)</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="johnson-telescoping"></div>
+            <figcaption><b>圖 1</b>：路徑 A→C→B→D 的原權重和是 −2，重新賦權後是 1。差值 3 只和頭尾有關：h(A) − h(D) = −1 − (−4) = 3，中間的 h(C)、h(B) 一加一減抵消了。</figcaption>
+          </figure>
+          <p>這個等式帶來三個結論，而且<b>對任何 h 都成立</b>：</p>
+          <ol>
+            <li><b>最短路徑不變</b>：同一對 u、v 之間的<b>每一條</b>路徑都加了同一個常數 h(u) − h(v)，大小順序不變，w 下最短的那條在 ŵ 下也最短。</li>
+            <li><b>距離可以換回來</b>：d<sub>ŵ</sub>(u, v) = δ(u, v) + h(u) − h(v)，所以 <b>δ(u, v) = d<sub>ŵ</sub>(u, v) − h(u) + h(v)</b>。</li>
+            <li><b>環的權重不變</b>：環的頭尾是同一個點，h 完全相消，ŵ(c) = w(c)。負環在兩邊同時存在或同時不存在。</li>
+          </ol>
+          <p>剩下的問題是：h 要怎麼挑，才能讓<b>每一條邊</b>都 ŵ ≥ 0？隨便挑不行，例如 h ≡ 0 時 ŵ = w，負邊還是負的。</p>
+        </div>
+      </section>
+
+      <section id="find-h">
+        <h2>怎麼找 h：加新點 s，跑一次 Bellman-Ford</h2>
+        <div class="panel prose">
+          <p>要讓 ŵ(u, v) = w(u, v) + h(u) − h(v) ≥ 0，等於要求每條邊都滿足</p>
+          <pre class="formula">h(v) ≤ h(u) + w(u, v)</pre>
+          <p>這正是最短距離的<a href="bellman-ford.html#relaxation">三角不等式</a>：δ(s, v) ≤ δ(s, u) + w(u, v)。所以只要找一個點 s，取 h(v) = δ(s, v) 就行了。但原圖不一定有一個點走得到所有頂點，於是 Johnson 自己造一個：</p>
+          <ol>
+            <li><b>加新點 s</b>：從 s 到每個頂點各連一條權重 0 的邊，得到圖 G′（V + 1 個點、E + V 條邊）。</li>
+            <li><b>從 s 跑 Bellman-Ford</b>：得到 h(v) = δ(s, v)。如果檢查出負環，直接回報、結束。</li>
+            <li><b>算 ŵ</b>：對每條原本的邊算 w(u, v) + h(u) − h(v)，然後把 s 和它的邊拿掉。</li>
+          </ol>
+          <h3>為什麼新點這樣接是安全的</h3>
+          <ul>
+            <li><b>每個點都走得到</b>：s→v 這條邊保證 h(v) 是有限值（最大是 0），ŵ 一定算得出來。</li>
+            <li><b>不產生新環、不產生捷徑</b>：s 只有出邊、沒有入邊，任何環都不會經過 s，原圖兩點之間的路徑也不可能繞進 s。</li>
+            <li><b>h(v) ≤ 0</b>：s→v 本身是一條長 0 的路徑。圖裡沒有負邊時，h 全是 0，ŵ = w，Johnson 什麼都不改（本來就能直接跑 Dijkstra）。有負邊時 h 通常是負的，不是「讓 h 非負」。</li>
+            <li><b>抓得到圖上任何負環</b>：s 連到每個點，任何負環都從 s 走得到。這比從某個原頂點跑 Bellman-Ford 更強：那樣只能抓到那個起點走得到的負環。這和 <a href="bellman-ford.html#difference-constraints">差分約束</a>加虛擬源點是同一招。</li>
+            <li><b>ŵ = 0 的邊</b>：三角不等式等號成立的邊，也就是 s 的最短路徑樹上的邊。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="johnson-reweight-before-after"></div>
+            <figcaption><b>圖 2</b>：(a) 原圖有兩條負邊（紅字）；加入新點 s（紫色，虛線是 0 權重邊）後，Bellman-Ford 求出每個點旁的 h。(b) 拿掉 s，每條邊換成 ŵ：全部 ≥ 0，綠色是 ŵ = 0 的邊，正好是 s 的最短路徑樹。</figcaption>
+          </figure>
+          <h3>例子：圖 2 的 h 怎麼算</h3>
+          <p>邊（u→v: 權重）：A→B: 4、A→C: 2、B→D: −3、C→B: −1、C→E: 5、D→E: 2、E→A: 1。三個環 A→C→E→A = 8、A→B→D→E→A = 4、A→C→B→D→E→A = 1，都是正的，沒有負環。Bellman-Ford 每一輪先處理 s 的 5 條邊，再照上面的順序處理原本的 7 條邊：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>每輪結束時 h</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+              <tbody>
+                <tr><th>初始</th><td>∞</td><td>∞</td><td>∞</td><td>∞</td><td>∞</td></tr>
+                <tr><th>第 1 輪</th><td>0</td><td>−1</td><td>0</td><td>−3</td><td>−1</td></tr>
+                <tr><th>第 2 輪</th><td><b>−1</b></td><td>−1</td><td>0</td><td><b>−4</b></td><td><b>−2</b></td></tr>
+                <tr><th>第 3 輪</th><td>−1</td><td>−1</td><td>0</td><td>−4</td><td>−2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>第 1 輪</b>：s 的 5 條邊先把每個點設成 0（初始 h(s) = 0）；接著 B→D 得 D = 0 − 3 = −3、C→B 得 B = 0 − 1 = −1、D→E 得 E = −3 + 2 = −1。B 是在 B→D 之後才變小的，所以 D 這一輪還沒用到它。</li>
+            <li><b>第 2 輪</b>：B→D 用新的 B 得 D = −1 − 3 = −4，接著 D→E 得 E = −2、E→A 得 A = −2 + 1 = −1。</li>
+            <li><b>第 3 輪</b>：沒有任何更新，之後也不會再變，負環檢查通過。</li>
+          </ul>
+          <p>每條邊的 ŵ：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>邊</th><th>A→B</th><th>A→C</th><th>B→D</th><th>C→B</th><th>C→E</th><th>D→E</th><th>E→A</th></tr></thead>
+              <tbody>
+                <tr><th>w</th><td>4</td><td>2</td><td>−3</td><td>−1</td><td>5</td><td>2</td><td>1</td></tr>
+                <tr><th>w + h(u) − h(v)</th><td>4 − 1 + 1</td><td>2 − 1 − 0</td><td>−3 − 1 + 4</td><td>−1 + 0 + 1</td><td>5 + 0 + 2</td><td>2 − 4 + 2</td><td>1 − 2 + 1</td></tr>
+                <tr><th>ŵ</th><td>4</td><td>1</td><td>0</td><td>0</td><td>7</td><td>0</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩條負邊都變成 0，沒有任何邊是負的。注意 ŵ 和 w 的大小關係不固定：A→C 從 2 變 1、C→E 從 5 變 7，邊權個別改變了，但每條 u ⇝ v 路徑改變的量都一樣。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bellmanFordH() 與 reweight()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="bellmanFordH()"><div class="code-head">bellmanFordH()：加新點 s、求 h，回傳 0 表示有負環</div><pre class="code">int bellmanFordH(void) {
+  Edge g[MAXE + MAXV];
+  int s = n, mg = 0;
+  for (int v = 0; v &lt; n; v++)
+    g[mg++] = (Edge){s, v, 0};            /* 新點 s 連到每個點，權重 0 */
+  for (int j = 0; j &lt; m; j++)
+    g[mg++] = e[j];                       /* 再接上原本的邊 */
+  for (int v = 0; v &lt;= n; v++) h[v] = INF;
+  h[s] = 0;
+  for (int i = 1; i &lt;= n; i++)            /* 共 n+1 個點，最多 n 輪 */
+    for (int j = 0; j &lt; mg; j++)
+      if (h[g[j].u] != INF &amp;&amp; h[g[j].u] + g[j].w &lt; h[g[j].v])
+        h[g[j].v] = h[g[j].u] + g[j].w;
+  for (int j = 0; j &lt; mg; j++)            /* 還能變小：有負環 */
+    if (h[g[j].u] + g[j].w &lt; h[g[j].v]) return 0;
+  return 1;
+}</pre></div>
+              <div class="code-block" data-tab="reweight()"><div class="code-head">reweight()：算出每條邊的 ŵ</div><pre class="code">void reweight(void) {
+  for (int j = 0; j &lt; m; j++)
+    wh[j] = e[j].w + h[e[j].u] - h[e[j].v];   /* 三角不等式保證 &gt;= 0 */
+}</pre></div>
+            </div>
+          </details>
+          <p>程式裡 s 的編號是 n（原頂點是 0～n − 1），G′ 有 n + 1 個點，所以 Bellman-Ford 跑 n 輪。s 走得到每個點，檢查負環時 h 都已經是有限值，不必再判斷 INF。</p>
+        </div>
+      </section>
+
+      <section id="algorithm">
+        <h2>完整流程：V 次 Dijkstra，再換回原距離</h2>
+        <div class="panel prose">
+          <p>有了非負的 ŵ，剩下就是對每個頂點 u 跑一次 Dijkstra 得到 d<sub>ŵ</sub>(u, ·)，再用 δ(u, v) = d<sub>ŵ</sub>(u, v) − h(u) + h(v) 換回原圖的距離。整個 Johnson：</p>
+          <ol>
+            <li>建 G′（加 s 和 V 條 0 權重邊），從 s 跑 Bellman-Ford 求 h；有負環就回報並停止。</li>
+            <li>對每條邊算 ŵ(u, v) = w(u, v) + h(u) − h(v)。</li>
+            <li>對每個頂點 u：在 ŵ 上從 u 跑 Dijkstra 得到 d<sub>ŵ</sub>(u, v)，再令 D[u][v] = d<sub>ŵ</sub>(u, v) − h(u) + h(v)。</li>
+          </ol>
+          <h3>例子：從 A 出發</h3>
+          <p>延續圖 2，在 ŵ 上從 A 跑 Dijkstra：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>取出</th><th>d<sub>ŵ</sub>(A)</th><th>d<sub>ŵ</sub>(B)</th><th>d<sub>ŵ</sub>(C)</th><th>d<sub>ŵ</sub>(D)</th><th>d<sub>ŵ</sub>(E)</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><th>初始</th><td>0</td><td>∞</td><td>∞</td><td>∞</td><td>∞</td><td></td></tr>
+                <tr><th>A</th><td><b>0</b></td><td>4</td><td>1</td><td>∞</td><td>∞</td><td>A→B 4、A→C 1</td></tr>
+                <tr><th>C</th><td>0</td><td>1</td><td><b>1</b></td><td>∞</td><td>8</td><td>C→B：1 + 0 = 1 &lt; 4；C→E：1 + 7</td></tr>
+                <tr><th>B</th><td>0</td><td><b>1</b></td><td>1</td><td>1</td><td>8</td><td>B→D：1 + 0</td></tr>
+                <tr><th>D</th><td>0</td><td>1</td><td>1</td><td><b>1</b></td><td>1</td><td>D→E：1 + 0 = 1 &lt; 8</td></tr>
+                <tr><th>E</th><td>0</td><td>1</td><td>1</td><td>1</td><td><b>1</b></td><td>E→A 的終點已定案</td></tr>
+                <tr><th>換回 δ(A, v)</th><td>0</td><td>1</td><td>2</td><td>−2</td><td>0</td><td>d<sub>ŵ</sub> − h(A) + h(v) = d<sub>ŵ</sub> + 1 + h(v)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>驗算：A→C→B 原權重 2 − 1 = 1，A→C→B→D = 1 − 3 = −2，A→C→B→D→E = −2 + 2 = 0，和表格一致。d<sub>ŵ</sub> 全部是 1，換回去卻各不相同，所以<b>最後一步不能省</b>。對每個起點都做一次，得到完整的距離表（列是起點）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>δ(u, v)</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead>
+              <tbody>
+                <tr><th>A</th><td>0</td><td>1</td><td>2</td><td>−2</td><td>0</td></tr>
+                <tr><th>B</th><td>0</td><td>0</td><td>2</td><td>−3</td><td>−1</td></tr>
+                <tr><th>C</th><td>−1</td><td>−1</td><td>0</td><td>−4</td><td>−2</td></tr>
+                <tr><th>D</th><td>3</td><td>4</td><td>5</td><td>0</td><td>2</td></tr>
+                <tr><th>E</th><td>1</td><td>2</td><td>3</td><td>−1</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這張表和用 Floyd-Warshall 算出來的完全相同（程式裡有對答案）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dijkstra()（lazy 刪除的 binary heap）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="dijkstra()"><div class="code-head">dijkstra()：在 ŵ 上求 dh[]</div><pre class="code">void dijkstra(int src) {
+  for (int v = 0; v &lt; n; v++) {
+    dh[v] = INF;
+    done[v] = 0;
+  }
+  dh[src] = 0;
+  hn = 0;
+  push(0, src);
+  while (hn &gt; 0) {
+    int u = pop().v;
+    if (done[u]) continue;                /* 舊的紀錄：u 早就定案了，跳過 */
+    done[u] = 1;
+    for (int j = head[u]; j != -1; j = nxt[j]) {
+      int v = e[j].v;
+      if (!done[v] &amp;&amp; dh[u] + wh[j] &lt; dh[v]) {   /* ŵ &gt;= 0，Dijkstra 才是對的 */
+        dh[v] = dh[u] + wh[j];
+        push(dh[v], v);
+      }
+    }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="push() / pop()"><div class="code-head">push() / pop()：存 (key, v) 的 min-heap</div><pre class="code">typedef struct { int key, v; } Item;
+Item heap[MAXE + 2];
+int hn;
+
+void push(int key, int v) {               /* 放到最後，往上浮：O(log E) */
+  int i = ++hn;
+  while (i &gt; 1 &amp;&amp; heap[i / 2].key &gt; key) {
+    heap[i] = heap[i / 2];
+    i /= 2;
+  }
+  heap[i] = (Item){key, v};
+}
+
+Item pop(void) {                          /* 取根，最後一個補上來往下沉 */
+  Item top = heap[1], last = heap[hn--];
+  int i = 1;
+  for (;;) {
+    int c = 2 * i;
+    if (c &gt; hn) break;
+    if (c + 1 &lt;= hn &amp;&amp; heap[c + 1].key &lt; heap[c].key) c++;
+    if (heap[c].key &gt;= last.key) break;
+    heap[i] = heap[c];
+    i = c;
+  }
+  heap[i] = last;
+  return top;
+}</pre></div>
+            </div>
+          </details>
+          <p>這裡的 Dijkstra 沒有 decrease-key：d<sub>ŵ</sub> 變小時直接把新的 (d<sub>ŵ</sub>, v) 再放進 heap，舊的紀錄留著，取出時發現 v 已經定案就跳過（lazy deletion）。heap 裡最多 E + 1 筆，每次操作 O(log E) = O(log V)，總共 O((V + E) log V)，和 decrease-key 版同級。decrease-key 版的寫法見 <a href="dijkstra.html#complexity">Dijkstra 頁</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：johnson() 串起整個流程</summary>
+            <div class="code-block"><div class="code-head">johnson()：回傳 0 表示有負環</div><pre class="code">int johnson(void) {
+  if (!bellmanFordH()) return 0;          /* 有負環：最短路徑沒有定義 */
+  reweight();
+  for (int v = 0; v &lt; n; v++) head[v] = -1;
+  for (int j = 0; j &lt; m; j++) {
+    nxt[j] = head[e[j].u];
+    head[e[j].u] = j;
+  }
+  for (int u = 0; u &lt; n; u++) {           /* 每個點當起點各跑一次 */
+    dijkstra(u);
+    for (int v = 0; v &lt; n; v++)           /* 換回原權重：d = dh - h(u) + h(v) */
+      D[u][v] = (dh[v] == INF) ? INF : dh[v] - h[u] + h[v];
+  }
+  return 1;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入有向加權邊（格式「起點&gt;終點:權重」，可以有負邊，最多 6 個頂點、10 條邊；s 保留給新點）和 Dijkstra 的起點。動畫依序做：加入新點 s 與 0 權重邊（紫色）→ Bellman-Ford 每一輪一步，右邊表格記錄 h，橘色是這一輪變小的值 → 每條邊一步算出 ŵ，表格並列 w、h(u)、h(v)、ŵ → 在 ŵ 上從選定的起點跑 Dijkstra，每取出一個點一步，綠色是已定案 → 把 d<sub>ŵ</sub> 換回原距離 → 最後列出所有起點的距離表。有負環時，動畫會在 Bellman-Ford 的檢查那一步停下並標出負環。</p>
+          <p>快捷例子：「範例」是本頁的圖；「中正 112」是考古題的圖；「有負環」看 Johnson 在哪裡停下；「全部非負」看 h 全部是 0、ŵ = w。</p>
+        </div>
+        <div class="viz" data-viz="jo-run"></div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度：什麼時候比 Floyd-Warshall 快</h2>
+        <div class="panel prose">
+          <figure class="fig">
+            <div class="fig-draw" data-fig="johnson-pipeline"></div>
+            <figcaption><b>圖 3</b>：Johnson 的五個步驟與各自的時間。Bellman-Ford（藍）只跑一次；成本最大的是 V 次 Dijkstra（橘），所以總時間由 Dijkstra 用哪一種 priority queue 決定。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>時間</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>建 G′</td><td>O(V)</td><td>加 V 條邊</td></tr>
+                <tr><td>Bellman-Ford</td><td>O(VE)</td><td>V + 1 個點、E + V 條邊，(V)(E + V) = O(VE)（E ≥ V 時）</td></tr>
+                <tr><td>重新賦權</td><td>O(E)</td><td>每條邊算一次</td></tr>
+                <tr><td>V 次 Dijkstra</td><td>binary heap：V · O((V + E) log V)<br>Fibonacci heap：V · O(V log V + E)</td><td>主要成本</td></tr>
+                <tr><td>換回距離</td><td>O(V²)</td><td>每對 (u, v) 一次</td></tr>
+                <tr><td><b>總計</b></td><td><b>O(VE log V)</b>（binary heap，E ≥ V）<br><b>O(V² log V + VE)</b>（Fibonacci heap）</td><td>Bellman-Ford 的 O(VE) 被吸收</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>和 Floyd-Warshall 比：看 V³ 和 V² log V + VE</h3>
+          <ul>
+            <li><b>稀疏圖</b>（E = O(V)）：Johnson 是 O(V² log V)，遠小於 V³。V = 1000、E = 5000 時，binary heap 版約 5 × 10<sup>7</sup>，Floyd-Warshall 要 10<sup>9</sup>，差 20 倍。</li>
+            <li><b>稠密圖</b>（E = Θ(V²)）：Fibonacci heap 版是 V² log V + V³ = Θ(V³)，和 Floyd-Warshall <b>同級</b>，不會比較快；binary heap 版是 V³ log V，反而更慢。Floyd-Warshall 只有三層迴圈、常數小，稠密圖選它。</li>
+            <li>一般原則：E = o(V²)（邊數明顯少於 V²）時 Johnson 理論上較快；E = Θ(V²) 時兩者同級，實務上選 Floyd-Warshall。和其他做法的完整比較見 <a href="floyd-warshall.html#complexity">Floyd-Warshall 頁的複雜度表</a>。</li>
+          </ul>
+          <h3>能不能做到 O(VE)？</h3>
+          <p>不能保證。輸出本身就有 V² 個距離，E &lt; V 時 O(VE) 連寫出答案的時間都不夠；含負邊的一般圖，目前最好的是 Johnson 的 O(V² log V + VE)，多出來的 V² log V 是 V 次 Dijkstra 取出最小值的成本。</p>
+          <p>空間方面，除了輸出的 V × V 表，Johnson 只需要 h、ŵ、heap 這些 O(V + E) 的陣列；Floyd-Warshall 計算時本身就要一張 V × V 的矩陣。</p>
+        </div>
+      </section>
+
+      <section id="when-to-use">
+        <h2>什麼時候不用 Johnson</h2>
+        <div class="panel prose">
+          <p>Johnson 的好處來自「一次 Bellman-Ford 換 V 次 Dijkstra」，所以只有在 <b>all-pairs、有負邊、圖稀疏</b>三個條件同時成立時才划算。其他情況：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>選什麼</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>單一起點、有負邊</td><td>Bellman-Ford，O(VE)</td><td>Johnson 的 reweighting 本身就要先跑一次 Bellman-Ford，後面再加 Dijkstra，只會更慢</td></tr>
+                <tr><td>單一起點、DAG（可有負邊）</td><td>拓撲排序後 relax，Θ(V + E)</td><td>見 <a href="topological-sort.html#dag-dp">DAG 上的最短路徑</a>；算出 h 的同一套方法已經直接得到答案，reweighting 多餘</td></tr>
+                <tr><td>所有點對、邊權都非負</td><td>V 次 Dijkstra</td><td>Johnson 的 h 會全是 0，Bellman-Ford 白跑</td></tr>
+                <tr><td>所有點對、有負邊、稠密圖</td><td>Floyd-Warshall，Θ(V³)</td><td>Johnson 也是 Θ(V³)，常數比較大</td></tr>
+                <tr><td>所有點對、有負邊、稀疏圖</td><td><b>Johnson</b></td><td>O(V² log V + VE) ≪ V³</td></tr>
+                <tr><td>有負環</td><td>沒有最短路徑</td><td>Johnson 會在 Bellman-Ford 那一步回報；Floyd-Warshall 看對角線 d<sub>ii</sub> &lt; 0（見 <a href="floyd-warshall.html#negative-cycle">負環偵測</a>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>選擇題常把一堆演算法放在一起問「哪些能求有負邊（沒有負環）的圖的最短路徑」：能用的是 Bellman-Ford（單源）、Floyd-Warshall 和 Johnson（所有點對）。Johnson 裡雖然有 Dijkstra，但 Dijkstra 是跑在重新賦權後的非負邊上，所以整體允許負邊。Kruskal、Prim 是最小生成樹，Ford-Fulkerson 是最大流，都不是最短路徑演算法。資料結構科的版本整理在 <a href="../../data-structures/graph/shortest-path.html#choose">Shortest Path 頁的「三種演算法怎麼選」</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>把圖重新賦權：求 h 與 ŵ，換回距離</td><td>很常考</td><td>加 s 連每點權重 0；Bellman-Ford（或觀察負的路往下拉）求 h(v) = δ(s, v) ≤ 0；ŵ = w + h(u) − h(v) 列表檢查全部 ≥ 0；δ = d<sub>ŵ</sub> − h(u) + h(v)</td><td><a class="q-link" href="#q-ccu-112-software-11">例題</a> <a class="q-link" href="#q-ccu-111-software-19">例題</a> <a class="q-link" href="#q-al-johnson-05">例題</a> <a class="q-link" href="#q-al-johnson-06">例題</a></td></tr>
+                <tr><td>Johnson 和 Floyd-Warshall 哪個快</td><td>常考</td><td>比較 V² log V + VE 和 V³：稀疏圖 Johnson 快；稠密圖 E = Θ(V²) 兩者都是 Θ(V³)，Johnson 不會比較快</td><td><a class="q-link" href="#q-ccu-114-software-6">例題</a> <a class="q-link" href="#q-ccu-111-software-19">例題</a> <a class="q-link" href="#q-al-johnson-09">例題</a></td></tr>
+                <tr><td>哪些演算法能處理負邊、APSP 的複雜度</td><td>常考</td><td>負邊沒負環：Bellman-Ford、Floyd-Warshall、Johnson 可以，Dijkstra 不行；APSP 不能保證 O(VE)，Johnson 是 O(VE + V² log V)</td><td><a class="q-link" href="#q-ccu-113-software-23">例題</a> <a class="q-link" href="#q-ncu-115-software-8">例題</a> <a class="q-link" href="#q-al-johnson-02">例題</a></td></tr>
+                <tr><td>有負邊時 Dijkstra 能不能用（Johnson 的動機）</td><td>常考</td><td>Dijkstra 假設取出的點不會再變近，負邊會打破；不保證對，就算某張圖碰巧算對也不能用</td><td><a class="q-link" href="#q-ccu-112-software-11">例題</a> <a class="q-link" href="#q-ccu-111-software-19">例題</a></td></tr>
+                <tr><td>單源或 DAG 用 reweighting 划不划算</td><td>偶爾</td><td>reweighting 要先跑一次 Bellman-Ford，單源只會更慢；DAG 直接拓撲排序 relax，Θ(V + E)</td><td><a class="q-link" href="#q-ccu-110-software-11">例題</a></td></tr>
+                <tr><td>負環偵測</td><td>偶爾</td><td>Bellman-Ford 檢查、Floyd-Warshall 看對角線；Johnson 的 s 連到每點，抓得到全圖任何負環</td><td><a class="q-link" href="#q-ncu-115-software-8">例題</a> <a class="q-link" href="#q-al-johnson-12">例題</a> <a class="q-link" href="#q-al-johnson-10">例題</a></td></tr>
+                <tr><td>證明 reweighting 保持最短路徑、ŵ ≥ 0</td><td>偶爾</td><td>伸縮和 ŵ(p) = w(p) + h(v<sub>0</sub>) − h(v<sub>k</sub>)，對任何 h 成立；ŵ ≥ 0 靠三角不等式；環權重不變</td><td><a class="q-link" href="#q-al-johnson-07">例題</a> <a class="q-link" href="#q-al-johnson-01">例題</a> <a class="q-link" href="#q-al-johnson-08">例題</a> <a class="q-link" href="#q-al-johnson-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每條邊加同一個常數讓它變非負，就能跑 Dijkstra</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 邊數多的路徑被多加，最短路徑會變；要用依頂點的 w + h(u) − h(v)</span> <a class="q-link" href="#q-al-johnson-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個起點都要先跑一次 Bellman-Ford</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> h 和起點無關，Bellman-Ford 只跑一次（在加了 s 的圖上），之後跑 V 次 Dijkstra</span> <a class="q-link" href="#q-al-johnson-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> s 的邊權取 0 是為了讓 h ≥ 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> h(v) ≤ 0，有負邊時通常是負的；取 0 是為了讓每點都走得到又不產生捷徑</span> <a class="q-link" href="#q-al-johnson-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Dijkstra 算出的 d<sub>ŵ</sub> 就是答案，或換回時寫成 d<sub>ŵ</sub> + h(u) − h(v)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> δ(u, v) = d<sub>ŵ</sub>(u, v) − h(u) + h(v)，方向和算 ŵ 相反</span> <a class="q-link" href="#q-al-johnson-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 隨便挑一組 h 都能讓 ŵ ≥ 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 任何 h 都保持最短路徑，但只有滿足 h(v) ≤ h(u) + w(u, v) 的 h（例如 δ(s, ·)）才保證非負</span> <a class="q-link" href="#q-al-johnson-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 稠密圖上 Johnson 也比 Floyd-Warshall 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> E = Θ(V²) 時 Johnson 是 Θ(V³)，和 Floyd-Warshall 同級；優勢只在稀疏圖</span> <a class="q-link" href="#q-ccu-114-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 單一起點、有負邊時，先 reweight 再跑 Dijkstra 比 Bellman-Ford 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> reweighting 本身就要跑一次 Bellman-Ford，只會更慢；DAG 直接拓撲排序 Θ(V + E)</span> <a class="q-link" href="#q-ccu-110-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 某張有負邊的圖跑 Dijkstra 碰巧算對，所以可以用</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有負邊就不保證正確，要先 reweight 或改用 Bellman-Ford</span> <a class="q-link" href="#q-ccu-111-software-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Johnson 裡用了 Dijkstra，所以不能處理負邊</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Dijkstra 跑在重新賦權後的非負邊上，整個 Johnson 允許負邊</span> <a class="q-link" href="#q-ccu-113-software-23">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 所有點對最短路徑可以在 O(VE) 內解完</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 輸出就有 V² 個數；一般圖最好是 Johnson 的 O(VE + V² log V)</span> <a class="q-link" href="#q-ncu-115-software-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 從某個頂點跑 Bellman-Ford 沒報負環，全圖就沒有負環</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只代表那個起點走不到負環；Johnson 的 s 連到每點，才檢查得到全圖</span> <a class="q-link" href="#q-al-johnson-12">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="johnson"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz-core.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz/algorithms/johnson.js?v=59b5e9bb"></script>
+</body>
+</html>

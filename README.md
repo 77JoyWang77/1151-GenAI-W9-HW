@@ -9,11 +9,11 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 37 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 26 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 23 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 27 個 | Cormen 等《Introduction to Algorithms》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 24 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 26 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 23 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 24 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -82,6 +82,7 @@
 | Bellman-Ford Algorithm（Bellman-Ford 演算法） | 輸入有向加權邊（可含負邊），照輸入的邊順序逐輪 relax，表格列出每輪的 d／π；第 V 輪檢查負環並把整個負環標紅；可切換逐邊／逐輪，比較好、壞邊順序的收斂輪數 |
 | Dijkstra's Algorithm（Dijkstra 演算法） | 輸入加權邊（有向／無向），逐步取出 d 最小的頂點並 relax 出邊，表格列出每一步的 d／π 與 priority queue，最後畫出最短路徑樹；輸入負邊時說明為什麼不適用，也可照跑並和正確答案比較 |
 | Floyd-Warshall Algorithm（Floyd-Warshall 演算法） | 輸入有向加權邊（可含負邊），逐個中繼點 k 逐格檢查 d[i][k]+d[k][j]，標出第 k 列與第 k 行、更新的格子，每輪顯示 D⁽ᵏ⁾；可切換顯示 Π、查路徑、遞移閉包（布林版），負環時在對角線標紅 |
+| Johnson's Algorithm（Johnson 演算法） | APSP 三種做法比較、reweighting 與伸縮和、加新點跑 Bellman-Ford 求 h、再跑 V 次 Dijkstra、複雜度與何時使用；動畫完整流程與負環偵測 |
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
 | Bipartite Matching and Stable Matching（二分圖匹配與穩定匹配） | maximal/maximum/perfect、增廣路徑與 Berge、O(VE) 演算法、Hall、König、Hopcroft–Karp、Gale–Shapley 與正確性；動畫增廣路徑與 Gale–Shapley |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
@@ -149,6 +150,7 @@
 | Singular Value Decomposition（奇異值分解） | 兩個動畫：輸入 2×2／2×3／3×2 整數矩陣，逐步算 AᵀA、特徵值與 V、Σ、U＝Av/σ 並補齊 U，驗算 Σσuvᵀ＝A 並讀出四大子空間（整數特徵值時精確到根式）；2×2 時畫出單位圓經 Vᵀ 旋轉、Σ 拉伸、U 旋轉變成橢圓，標出 σ₁、σ₂ |
 | Quadratic Forms and Positive Definite Matrices（二次型與正定矩陣） | 兩個動畫：輸入 2×2／3×3 矩陣（可用分數），依序用 leading minors、pivot（LDLᵀ）、所有 principal minors、特徵值正負、Cholesky 判斷正定性並填出對照表；輸入 ax₁²+bx₁x₂+cx₂²，平分交叉項成矩陣，畫出主軸與 xᵀAx=1（橢圓／雙曲線／平行線） |
 | Systems of Linear Differential Equations（線性微分方程組） | x′ = Ax 解耦、eᴬᵗ 與性質、重根 e^{λt}(I+tN)、複數根振盪、companion matrix、相平面與穩定性、離散對照；動畫求解並畫軌跡 |
+| Numerical Linear Algebra（數值線性代數） | 浮點誤差、範數、條件數與病態、Jacobi 與 Gauss–Seidel、收斂條件 ρ(T) < 1、SOR、power method、inverse power、QR 敘述；動畫迭代求解與 power method |
 
 ### 計算機組織已完成的主題
 
@@ -174,6 +176,7 @@
 | Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
 | Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |
+| Hamming Code（漢明碼） | parity、Hamming distance 三規則、check bit 位置與數量、syndrome 解碼、SEC/DED、ECC 記憶體成本；動畫編碼、翻轉位元與解碼 |
 | Cache Coherence（快取一致性） | 輸入 2～4 顆核心的讀寫序列，切換 MSI／MESI／MOESI／Dragon（write-update），逐步畫出各快取的狀態、bus 交易、被作廢的快取與資料來源（記憶體或哪個快取），累計 bus 交易、作廢、寫回次數，並累積成整段狀態表 |
 | Flynn's Taxonomy and Multithreading（Flynn 分類與硬體多執行緒） | 輸入 2～4 個執行緒的指令流與發射寬度，切換 superscalar／fine-grained（跳過停頓或固定輪流）／coarse-grained（可設切換成本）／SMT，逐 cycle 填 issue slot 網格並以顏色區分執行緒，標出垂直與水平浪費，最後對照四種做法的 cycle 數、使用率與 IPC |
 | Multiprocessors and GPUs（多處理器與 GPU） | 兩個動畫：多核心對共享變數的交錯執行（可窮舉所有交錯結果、加鎖比較）；MSI／MESI snooping 快取一致性逐步模擬，顯示各快取狀態、bus 交易、作廢與 false sharing |

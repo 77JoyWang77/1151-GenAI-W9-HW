@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Numerical Linear Algebra 數值線性代數 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="範數與條件數、病態矩陣；Jacobi、Gauss–Seidel、SOR 迭代的收斂條件；power method 求最大特徵值。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=59b5e9bb">
+  <script src="../../../assets/js/theme.js?v=59b5e9bb"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="numerical" data-chno="7" data-topic="linear-algebra/numerical/iterative-methods" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch7 Numerical Linear Algebra 數值線性代數 › Numerical Linear Algebra 數值線性代數</nav>
+      <div class="topic-head">
+        <h1>Numerical Linear Algebra 數值線性代數<small>範數、條件數、Jacobi／Gauss–Seidel 迭代與 power method</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Numerical Linear Algebra</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">condition number</span>
+          <span class="chip">norm</span>
+          <span class="chip">Jacobi</span>
+          <span class="chip">Gauss–Seidel</span>
+          <span class="chip">power method</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要數值線性代數</h2>
+        <div class="panel prose">
+          <p>前面各章解 Ax = b、求特徵值，都假設可以<b>精確</b>計算：分數就是分數，√2 就是 √2。但電腦裡的實數是 <span class="term">Floating Point<small>（浮點數）</small></span>，只有固定的位數，每做一次運算都可能產生一點 <span class="term">Round-off Error<small>（捨入誤差）</small></span>。最簡單的例子：用 double 計算 0.1 + 0.2，結果和 0.3 差了約 5.55 × 10<sup>−17</sup>，<code>0.1 + 0.2 == 0.3</code> 是假的（浮點格式本身見 <a href="../../computer-organization/arithmetic/ieee-754.html#consequences">IEEE 754 浮點數</a>）。double 的相對精度 <span class="term">Machine Epsilon<small>（機器精度）</small></span> 約 2.2 × 10<sup>−16</sup>，也就是大約 16 位有效數字。</p>
+          <p><span class="term">Numerical Linear Algebra<small>（數值線性代數）</small></span>處理的就是「用有限精度、有限時間把線性代數算出來」時遇到的兩類問題：</p>
+          <ul>
+            <li><b>誤差會不會被放大？</b>同樣 16 位精度，有的方程組解出來還有 15 位可信，有的只剩 2 位。差別在矩陣本身的 <span class="term">Condition Number<small>（條件數）</small></span>，要先有「向量、矩陣有多大」的量法，也就是 <span class="term">Norm<small>（範數）</small></span>。</li>
+            <li><b>算得完嗎？</b>高斯消去、LU 分解是 <span class="term">Direct Method<small>（直接法）</small></span>，要約 2n<sup>3</sup>/3 次浮點運算（見 <a href="../linear-systems/lu-decomposition.html#cost">LU 分解的運算量</a>）。n = 10<sup>6</sup> 時是 10<sup>17</sup> 級，而且消去過程會把原本大部分是 0 的矩陣填滿。這時改用 <span class="term">Iterative Method<small>（迭代法）</small></span>：從一個猜測出發，每一步只做矩陣乘向量，一步一步修正。</li>
+          </ul>
+          <p>特徵值也一樣：5 次以上的多項式沒有公式解，所以電腦不是解 det(A − λI) = 0，而是用 <span class="term">Power Method<small>（冪次法）</small></span>、QR 演算法這類迭代法逼近特徵值。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 本頁兩條主線：<b>範數 → 條件數</b>（誤差會放大多少），<b>Jacobi、Gauss–Seidel、power method</b>（用迭代逼近答案、什麼時候會收斂）。考研大多考觀念判斷與小矩陣手算。</p></div>
+        </div>
+      </section>
+
+      <section id="norms">
+        <h2>向量範數與矩陣範數</h2>
+        <div class="panel prose">
+          <h3>向量範數</h3>
+          <p>範數 ‖x‖ 是「向量有多大」的量法，要滿足三條規則：‖x‖ ≥ 0 且只有 x = 0 時等於 0；‖cx‖ = |c|‖x‖；三角不等式 ‖x + y‖ ≤ ‖x‖ + ‖y‖。常用的三種：</p>
+          <pre class="formula">‖x‖₁ = |x₁| + |x₂| + ⋯ + |xₙ|          （絕對值和）
+‖x‖₂ = √(x₁² + x₂² + ⋯ + xₙ²)          （長度，歐氏範數）
+‖x‖∞ = max |xᵢ|                         （最大的分量）</pre>
+          <p>例：x = (3, −4, 1)，‖x‖<sub>1</sub> = 3 + 4 + 1 = 8、‖x‖<sub>2</sub> = √26 ≈ 5.0990、‖x‖<sub>∞</sub> = 4。三個數字不同，但都在描述同一個向量的大小；永遠有 ‖x‖<sub>∞</sub> ≤ ‖x‖<sub>2</sub> ≤ ‖x‖<sub>1</sub>，n 維空間中彼此最多差 n 倍，所以「收斂到 0」用哪一個範數判斷結果都一樣。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="iter-norm-balls"></div>
+            <figcaption><b>圖 1</b>：ℝ² 中 ‖x‖ = 1 的點；三種顏色代表三種範數（分組色）。1-norm 是菱形、2-norm 是圓、∞-norm 是正方形，菱形 ⊂ 圓 ⊂ 正方形，對應 ‖x‖<sub>∞</sub> ≤ ‖x‖<sub>2</sub> ≤ ‖x‖<sub>1</sub>。</figcaption>
+          </figure>
+          <h3>矩陣範數：A 最多把向量放大幾倍</h3>
+          <p>數值分析最常用的是由向量範數 <b>誘導</b>出來的 <span class="term">Induced Norm<small>（誘導範數）</small></span>：</p>
+          <pre class="formula">‖A‖ = max_{x ≠ 0} ‖Ax‖ / ‖x‖       （A 對向量的最大放大倍率）</pre>
+          <p>依定義馬上得到兩個最常用的不等式：<b>‖Ax‖ ≤ ‖A‖‖x‖</b>、<b>‖AB‖ ≤ ‖A‖‖B‖</b>，而且 ‖I‖ = 1。三種向量範數各自誘導出一種矩陣範數，另外再加上不是誘導範數的 Frobenius norm：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>範數</th><th>怎麼算</th><th>A = [1 −2; 3 4]</th><th>備註</th></tr></thead>
+              <tbody>
+                <tr><td>‖A‖<sub>1</sub></td><td>每一<b>行</b>（column）絕對值和，取最大</td><td>max(1 + 3, 2 + 4) = 6</td><td>由 ‖x‖<sub>1</sub> 誘導</td></tr>
+                <tr><td>‖A‖<sub>∞</sub></td><td>每一<b>列</b>（row）絕對值和，取最大</td><td>max(1 + 2, 3 + 4) = 7</td><td>由 ‖x‖<sub>∞</sub> 誘導</td></tr>
+                <tr><td>‖A‖<sub>2</sub></td><td>最大奇異值 σ<sub>1</sub></td><td>≈ 5.1167</td><td>手算要解 A<sup>T</sup>A 的特徵值，見 <a href="../eigenvalues/svd.html#norms">奇異值與範數</a></td></tr>
+                <tr><td><span class="term">Frobenius Norm<small>（F-norm）</small></span> ‖A‖<sub>F</sub></td><td>√(所有元素平方和)</td><td>√(1 + 4 + 9 + 16) = √30 ≈ 5.4772</td><td><b>不是</b>誘導範數：‖I‖<sub>F</sub> = √n ≠ 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>為什麼 1-norm 是「行和」？Ax = x<sub>1</sub>a<sub>1</sub> + ⋯ + x<sub>n</sub>a<sub>n</sub> 是各行的組合，‖Ax‖<sub>1</sub> ≤ Σ|x<sub>j</sub>|‖a<sub>j</sub>‖<sub>1</sub> ≤ (max<sub>j</sub>‖a<sub>j</sub>‖<sub>1</sub>)‖x‖<sub>1</sub>，取 x = e<sub>j</sub>（最大那一行）就達到等號。∞-norm 則是每個分量 |(Ax)<sub>i</sub>| ≤ Σ<sub>j</sub>|a<sub>ij</sub>|·max|x<sub>j</sub>|，取 x 的分量是 ±1、符號配合最大那一列就達到等號，所以是「列和」。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>譜半徑不超過任何誘導範數</b>：<span class="term">Spectral Radius<small>（譜半徑）</small></span> ρ(A) = max|λ<sub>i</sub>|。取特徵向量 v，|λ|‖v‖ = ‖Av‖ ≤ ‖A‖‖v‖，所以 <b>ρ(A) ≤ ‖A‖</b>。上例 A 的特徵值是 (5 ± i√15)/2，|λ| = √10 ≈ 3.1623，確實小於 6、7、5.1167。這個不等式是後面證明迭代法收斂的關鍵。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：向量範數與矩陣範數</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="向量範數"><div class="code-head">vecNorm1() / vecNorm2() / vecNormInf()</div><pre class="code">double vecNorm1(const double x[]) {     /* Σ|x_i| */
+  double s = 0;
+  for (int i = 0; i &lt; n; i++) s += fabs(x[i]);
+  return s;
+}
+
+double vecNorm2(const double x[]) {     /* √(Σ x_i²) */
+  double s = 0;
+  for (int i = 0; i &lt; n; i++) s += x[i] * x[i];
+  return sqrt(s);
+}
+
+double vecNormInf(const double x[]) {   /* max |x_i| */
+  double m = 0;
+  for (int i = 0; i &lt; n; i++) if (fabs(x[i]) &gt; m) m = fabs(x[i]);
+  return m;
+}</pre></div>
+              <div class="code-block" data-tab="矩陣範數"><div class="code-head">matNorm1()：行和 / matNormInf()：列和 / matNormF()</div><pre class="code">double matNorm1(double A[MAXN][MAXN]) {     /* 每一行（column）的絕對值和，取最大 */
+  double m = 0;
+  for (int j = 0; j &lt; n; j++) {
+    double s = 0;
+    for (int i = 0; i &lt; n; i++) s += fabs(A[i][j]);
+    if (s &gt; m) m = s;
+  }
+  return m;
+}
+
+double matNormInf(double A[MAXN][MAXN]) {   /* 每一列（row）的絕對值和，取最大 */
+  double m = 0;
+  for (int i = 0; i &lt; n; i++) {
+    double s = 0;
+    for (int j = 0; j &lt; n; j++) s += fabs(A[i][j]);
+    if (s &gt; m) m = s;
+  }
+  return m;
+}
+
+double matNormF(double A[MAXN][MAXN]) {     /* √(Σ a_ij²)，不是誘導範數 */
+  double s = 0;
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) s += A[i][j] * A[i][j];
+  return sqrt(s);
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="condition-number">
+        <h2>條件數與病態矩陣</h2>
+        <div class="panel prose">
+          <h3>一個小誤差，答案全變</h3>
+          <p>看這兩個幾乎一樣的方程組，只有 b 的第二個分量差了 0.0001：</p>
+          <pre class="formula">x₁ + x₂ = 2            x₁ + x₂ = 2
+x₁ + 1.0001x₂ = 2.0001   ⇒ x = (1, 1)
+                         x₁ + 1.0001x₂ = 2.0002   ⇒ x = (0, 2)</pre>
+          <p>b 只改了約 0.005%，解卻從 (1, 1) 跳到 (0, 2)，x 的相對誤差是 100%（以 ∞-norm 計）。原因從圖形看最清楚：兩條直線幾乎平行，交點對直線的位置非常敏感。這種「輸入一點點誤差，輸出大幅改變」的矩陣叫 <span class="term">Ill-conditioned<small>（病態）</small></span>；反之叫 <span class="term">Well-conditioned<small>（良態）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="iter-ill-conditioned"></div>
+            <figcaption><b>圖 2</b>：兩個面板都把第二條線（青）往上平移同樣的距離變成紅色虛線，代表 b 的小誤差。良態時交點（綠 → 紅）只移動一點；兩條線幾乎平行時，交點沿著線跑得很遠。</figcaption>
+          </figure>
+          <h3>條件數：誤差最多放大幾倍</h3>
+          <p>設 Ax = b，b 有誤差 δb，解變成 x + δx：A(x + δx) = b + δb ⇒ Aδx = δb ⇒ δx = A<sup>−1</sup>δb。用範數的兩個不等式：</p>
+          <pre class="formula">‖δx‖ ≤ ‖A⁻¹‖·‖δb‖              （δx = A⁻¹δb）
+‖b‖ ≤ ‖A‖·‖x‖  ⇒  1/‖x‖ ≤ ‖A‖/‖b‖   （b = Ax）
+兩式相乘：  ‖δx‖/‖x‖ ≤ ‖A‖‖A⁻¹‖ · ‖δb‖/‖b‖ = κ(A) · ‖δb‖/‖b‖</pre>
+          <p><b>κ(A) = ‖A‖‖A<sup>−1</sup>‖</b> 就是條件數：b 的相對誤差，最多被放大 κ 倍變成 x 的相對誤差。上面的例子：A<sup>−1</sup> = [10001 −10000; −10000 10000]，‖A‖<sub>∞</sub> = 2.0001、‖A<sup>−1</sup>‖<sub>∞</sub> = 20001，κ<sub>∞</sub>(A) ≈ 40004。b 的相對誤差 0.0001/2.0002 ≈ 5 × 10<sup>−5</sup>，乘上 40004 是 2，實際的 100% 確實在這個上界之內。A 本身有誤差 δA 時也有類似的界，同樣由 κ(A) 控制。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>理由與意義</th></tr></thead>
+              <tbody>
+                <tr><td>κ(A) ≥ 1</td><td>1 = ‖I‖ = ‖AA<sup>−1</sup>‖ ≤ ‖A‖‖A<sup>−1</sup>‖；最好的情況是誤差不放大</td></tr>
+                <tr><td>κ(cA) = κ(A)（c ≠ 0）</td><td>‖cA‖‖(cA)<sup>−1</sup>‖ = |c|‖A‖ · ‖A<sup>−1</sup>‖/|c|；整個矩陣縮放不改變敏感度</td></tr>
+                <tr><td>κ<sub>2</sub>(A) = σ<sub>1</sub>/σ<sub>n</sub></td><td>‖A‖<sub>2</sub> = σ<sub>1</sub>、‖A<sup>−1</sup>‖<sub>2</sub> = 1/σ<sub>n</sub>（見 <a href="../eigenvalues/svd.html#norms">SVD</a>）；對稱矩陣就是 |λ|<sub>max</sub>/|λ|<sub>min</sub></td></tr>
+                <tr><td>正交矩陣 κ<sub>2</sub>(Q) = 1</td><td>Q 不改變長度，所以 QR、SVD 這類用正交矩陣的方法數值上最穩定</td></tr>
+                <tr><td>κ(A<sup>T</sup>A) = κ<sub>2</sub>(A)<sup>2</sup></td><td>正規方程會把條件數平方，這是 <a href="../orthogonality/least-squares.html#qr-and-more">最小平方法</a> 改用 QR 的原因</td></tr>
+                <tr><td>A 奇異時 κ = ∞</td><td>κ 很大代表 A「接近奇異」</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 經驗法則：κ(A) ≈ 10<sup>p</sup>，解大約會損失 p 位有效數字。double 有 16 位，κ = 10<sup>6</sup> 時解最壞只剩約 10 位可信；κ ≥ 10<sup>16</sup> 就完全不可信。</p></div>
+          <p>兩個常見誤會：</p>
+          <ul>
+            <li><b>det 小不代表病態</b>：0.001·I（2×2）的 det = 10<sup>−6</sup>，但 κ = 1，是完美的良態矩陣；det 會隨縮放改變，κ 不會。</li>
+            <li><b>殘差小不代表誤差小</b>：算出近似解 x̂ 後，<span class="term">Residual<small>（殘差）</small></span> r = b − Ax̂ 很容易算，但真正的誤差 e = x − x̂ 滿足 Ae = r，同樣的推導得到 ‖e‖/‖x‖ ≤ κ(A)·‖r‖/‖b‖。κ 大時，殘差很小的解仍可能錯很多。前面的例子中 x̂ = (0, 2) 代回原方程組，殘差只有 (0, −0.0001)，卻離真解 (1, 1) 很遠。</li>
+          </ul>
+          <h3>問題病態 vs. 演算法不穩定</h3>
+          <p>條件數是<b>問題本身</b>的性質，換什麼演算法都救不回來。另一種誤差來自<b>演算法</b>：例如高斯消去時遇到很小的 pivot，乘數變得很大，把捨入誤差放大，即使矩陣本身良態也會算錯。解法是 <span class="term">Partial Pivoting<small>（部分樞軸選取）</small></span>：每一步挑同一行中絕對值最大的元素當 pivot，讓乘數 |l<sub>ik</sub>| ≤ 1。完整例子（[0.0001 1; 1 1] 只用 3 位有效數字，不換列時 x<sub>1</sub> 算成 0）見 <a href="../linear-systems/lu-decomposition.html#pa-lu">PA = LU：換列與 partial pivoting</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：κ∞(A)（2×2）</summary>
+            <div class="code-block">
+              <div class="code-head">cond2x2Inf()：用 A⁻¹ = adj(A)/det 算 ‖A‖∞‖A⁻¹‖∞</div>
+              <pre class="code">double cond2x2Inf(double A[MAXN][MAXN]) {   /* κ∞(A) = ‖A‖∞ · ‖A⁻¹‖∞ */
+  double det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+  double B[MAXN][MAXN] = { { A[1][1] / det, -A[0][1] / det },
+                           { -A[1][0] / det, A[0][0] / det } };   /* A⁻¹ = adj(A) / det */
+  return matNormInf(A) * matNormInf(B);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="splitting">
+        <h2>迭代法的共同架構：x = Tx + c</h2>
+        <div class="panel prose">
+          <p>迭代法的想法：把 Ax = b 改寫成「x = 某個式子(x)」的形式，然後從猜測 x<sup>(0)</sup> 開始反覆代入。做法是把 A 拆成兩部分 A = M − N（<span class="term">Splitting<small>（分裂）</small></span>），M 要容易反解（對角或三角）：</p>
+          <pre class="formula">Ax = b  ⇔  Mx = Nx + b  ⇔  x = M⁻¹N x + M⁻¹b
+迭代：  x⁽ᵏ⁺¹⁾ = T x⁽ᵏ⁾ + c，   T = M⁻¹N（迭代矩陣），c = M⁻¹b</pre>
+          <p>真解 x* 滿足 x* = Tx* + c，兩式相減，誤差 e<sup>(k)</sup> = x<sup>(k)</sup> − x* 滿足</p>
+          <pre class="formula">e⁽ᵏ⁺¹⁾ = T e⁽ᵏ⁾   ⇒   e⁽ᵏ⁾ = Tᵏ e⁽⁰⁾</pre>
+          <p>所以收不收斂完全由 T<sup>k</sup> 會不會趨近 0 決定，和 b 無關。若 T 可對角化，T = PΛP<sup>−1</sup>，T<sup>k</sup> = PΛ<sup>k</sup>P<sup>−1</sup>（見 <a href="../eigenvalues/diagonalization.html#powers">用對角化算 Aᵏ</a>），每個特徵值變成 λ<sub>i</sub><sup>k</sup>，全部 → 0 若且唯若每個 |λ<sub>i</sub>| &lt; 1。不可對角化時結論一樣（用 Jordan 形式證明）：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>收斂定理</b>：x<sup>(k+1)</sup> = Tx<sup>(k)</sup> + c 對<b>任何</b>初始值 x<sup>(0)</sup> 都收斂 ⇔ <b>ρ(T) &lt; 1</b>。充分條件：某個誘導範數 ‖T‖ &lt; 1（因為 ρ(T) ≤ ‖T‖）。ρ(T) 也決定速度：誤差大約每步乘上 ρ(T)，要縮小到原來的 10<sup>−d</sup> 約需 d / (−log<sub>10</sub>ρ) 次。</p></div>
+          <p>Jacobi 和 Gauss–Seidel 只是 M 的選法不同。把 A 拆成嚴格下三角 L、對角 D、嚴格上三角 U（注意這裡的 L、U 只是 A 的下半、上半，和 LU 分解的 L、U 不同）：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="iter-splitting"></div>
+            <figcaption><b>圖 3</b>：A = L + D + U，三種顏色代表元素屬於哪一部分（分組色）。Jacobi 取 M = D（只留對角線），Gauss–Seidel 取 M = D + L（對角線加下三角）。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="jacobi">
+        <h2>Jacobi 法</h2>
+        <div class="panel prose">
+          <p><span class="term">Jacobi Method<small>（Jacobi 迭代法）</small></span>最直接：第 i 條方程式解出 x<sub>i</sub>，右邊的其他未知數一律代入<b>上一輪</b>的值。</p>
+          <pre class="formula">xᵢ⁽ᵏ⁺¹⁾ = ( bᵢ − Σ_{j≠i} aᵢⱼ xⱼ⁽ᵏ⁾ ) / aᵢᵢ          i = 1, …, n
+矩陣形式：Dx⁽ᵏ⁺¹⁾ = b − (L + U)x⁽ᵏ⁾  ⇒  T_J = −D⁻¹(L + U)，c = D⁻¹b</pre>
+          <p>前提是對角線 a<sub>ii</sub> 都不是 0；如果有 0，先把方程式換個順序。T<sub>J</sub> 的第 i 列就是 −a<sub>ij</sub>/a<sub>ii</sub>（j ≠ i），對角線是 0，從 A 直接寫得出來。</p>
+          <h3>例子：3x<sub>1</sub> + x<sub>2</sub> = 4、x<sub>1</sub> + 2x<sub>2</sub> = 3（真解 (1, 1)）</h3>
+          <p>改寫成 x<sub>1</sub> = (4 − x<sub>2</sub>)/3、x<sub>2</sub> = (3 − x<sub>1</sub>)/2，從 x<sup>(0)</sup> = (0, 0) 開始：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>x<sub>1</sub> = (4 − x<sub>2</sub><sup>(k−1)</sup>)/3</th><th>x<sub>2</sub> = (3 − x<sub>1</sub><sup>(k−1)</sup>)/2</th><th>‖b − Ax<sup>(k)</sup>‖<sub>2</sub></th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>0</td><td>0</td><td>5.0000</td></tr>
+                <tr><td>1</td><td>(4 − 0)/3 = 1.333333</td><td>(3 − 0)/2 = 1.500000</td><td>2.0069</td></tr>
+                <tr><td>2</td><td>(4 − 1.5)/3 = 0.833333</td><td>(3 − 1.333333)/2 = 0.833333</td><td>0.8333</td></tr>
+                <tr><td>3</td><td>1.055556</td><td>1.083333</td><td>0.3345</td></tr>
+                <tr><td>4</td><td>0.972222</td><td>0.972222</td><td>0.1389</td></tr>
+                <tr><td>7</td><td>1.001543</td><td>1.002315</td><td>0.0093</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>x 在真解 (1, 1) 兩側來回逼近。T<sub>J</sub> = [0 −1/3; −1/2 0]，特徵值 ±√(1/6)，ρ(T<sub>J</sub>) ≈ 0.4082：殘差每一步大約乘上 0.41（2.0069 → 0.8333 → 0.3345 → 0.1389），和定理預測的一致。要讓殘差小於 10<sup>−4</sup> 需要 13 次。（表格數字由 <code>code/</code> 裡的程式產生）</p>
+          <h3>成本與特色</h3>
+          <ul>
+            <li><b>每次迭代的成本 = 非零元素個數</b>：每個 x<sub>i</sub> 只要用到第 i 列的非零元素。<span class="term">Sparse Matrix<small>（稀疏矩陣）</small></span>每列只有常數個非零元素時，一次迭代是 O(n)，而稠密矩陣是 O(n<sup>2</sup>)。</li>
+            <li><b>n 個分量互不依賴</b>：都只用舊值，可以完全平行計算；代價是要存兩份向量（舊的 x<sup>(k)</sup> 和新的 x<sup>(k+1)</sup>）。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：jacobiStep()：一次 Jacobi 迭代</summary>
+            <div class="code-block">
+              <div class="code-head">jacobiStep()：全部用舊值，寫進另一個陣列</div>
+              <pre class="code">void jacobiStep(double A[MAXN][MAXN], const double b[], const double x[], double xnew[]) {
+  for (int i = 0; i &lt; n; i++) {
+    double s = b[i];
+    for (int j = 0; j &lt; n; j++)
+      if (j != i) s -= A[i][j] * x[j];          /* 全部用舊的 x^(k) */
+    xnew[i] = s / A[i][i];                      /* 寫進另一個陣列，舊值整輪都不變 */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="gauss-seidel">
+        <h2>Gauss–Seidel 法</h2>
+        <div class="panel prose">
+          <p>Jacobi 算 x<sub>2</sub> 時，x<sub>1</sub> 的新值其實已經算好了，卻還在用舊值。<span class="term">Gauss–Seidel Method<small>（Gauss–Seidel 迭代法）</small></span>的改進就是：<b>新值一算出來馬上用</b>。</p>
+          <pre class="formula">xᵢ⁽ᵏ⁺¹⁾ = ( bᵢ − Σ_{j&lt;i} aᵢⱼ xⱼ⁽ᵏ⁺¹⁾ − Σ_{j&gt;i} aᵢⱼ xⱼ⁽ᵏ⁾ ) / aᵢᵢ
+                     └ 這一輪的新值 ┘   └ 上一輪的舊值 ┘
+矩陣形式：(D + L)x⁽ᵏ⁺¹⁾ = b − Ux⁽ᵏ⁾  ⇒  T_GS = −(D + L)⁻¹U，c = (D + L)⁻¹b</pre>
+          <p>程式上反而更簡單：只要一個陣列，算好 x<sub>i</sub> 就直接覆蓋，後面的分量自然讀到新值。代價是分量要依序計算，不容易平行化。矩陣形式中的 (D + L)<sup>−1</sup> 不用真的求：(D + L) 是下三角，「解 (D + L)x = …」就是逐個分量往下算，正好是上面的公式。</p>
+          <h3>同一個例子比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>Gauss–Seidel：x<sub>1</sub> = (4 − x<sub>2</sub><sup>(k−1)</sup>)/3</th><th>x<sub>2</sub> = (3 − x<sub>1</sub><sup>(k)</sup>)/2（新的 x<sub>1</sub>）</th><th>‖r‖<sub>2</sub>（GS）</th><th>‖r‖<sub>2</sub>（Jacobi）</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1.333333</td><td>(3 − 1.333333)/2 = 0.833333</td><td>0.8333</td><td>2.0069</td></tr>
+                <tr><td>2</td><td>(4 − 0.833333)/3 = 1.055556</td><td>(3 − 1.055556)/2 = 0.972222</td><td>0.1389</td><td>0.8333</td></tr>
+                <tr><td>3</td><td>1.009259</td><td>0.995370</td><td>0.0231</td><td>0.3345</td></tr>
+                <tr><td>4</td><td>1.001543</td><td>0.999228</td><td>0.0039</td><td>0.1389</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>T<sub>GS</sub> = [0 −1/3; 0 1/6]，ρ(T<sub>GS</sub>) = 1/6 ≈ 0.1667，剛好是 ρ(T<sub>J</sub>)<sup>2</sup> = 1/6。殘差每步乘上約 1/6，Gauss–Seidel 的第 k 步大約等於 Jacobi 的第 2k 步（表中 GS 第 2 步 0.1389 = Jacobi 第 4 步），達到 10<sup>−4</sup> 只要 7 次，Jacobi 要 13 次。</p>
+          <p>對 2×2 矩陣 [a b; c d] 一般有 ρ(T<sub>J</sub>) = √|bc/(ad)|、ρ(T<sub>GS</sub>) = |bc/(ad)|，可以直接拿來判斷收斂（T<sub>GS</sub> 的第一行是 0，特徵值是 0 和 bc/(ad)）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gaussSeidelStep() 與 solveIter()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="一次迭代"><div class="code-head">gaussSeidelStep()：新值直接覆蓋</div><pre class="code">void gaussSeidelStep(double A[MAXN][MAXN], const double b[], double x[]) {
+  for (int i = 0; i &lt; n; i++) {
+    double s = b[i];
+    for (int j = 0; j &lt; n; j++)
+      if (j != i) s -= A[i][j] * x[j];          /* j &lt; i 的 x[j] 已經是這一輪的新值 */
+    x[i] = s / A[i][i];                         /* 直接覆蓋：算完馬上給下一個分量用 */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="迭代到收斂"><div class="code-head">solveIter()：殘差 &lt; tol 就停、太大就判定發散</div><pre class="code">double residual(double A[MAXN][MAXN], const double b[], const double x[]) {   /* ‖b − Ax‖₂ */
+  double Ax[MAXN], r[MAXN];
+  matVec(A, x, Ax);
+  for (int i = 0; i &lt; n; i++) r[i] = b[i] - Ax[i];
+  return vecNorm2(r);
+}
+
+int solveIter(double A[MAXN][MAXN], const double b[], double x[], int method, double tol, int maxIter) {
+  double xnew[MAXN];
+  for (int k = 1; k &lt;= maxIter; k++) {
+    if (method == JACOBI) {
+      jacobiStep(A, b, x, xnew);
+      for (int i = 0; i &lt; n; i++) x[i] = xnew[i];
+    } else {
+      gaussSeidelStep(A, b, x);
+    }
+    double r = residual(A, b, x);
+    if (r &lt; tol) return k;                      /* 殘差夠小就停 */
+    if (!(r &lt; 1e8)) return -k;                  /* 越來越大（或 NaN）：發散 */
+  }
+  return 0;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="iter-solve"></div>
+      </section>
+
+      <section id="convergence">
+        <h2>收斂條件與收斂速度</h2>
+        <div class="panel prose">
+          <p>判斷 Jacobi、Gauss–Seidel 會不會收斂，最根本的是算 ρ(T) &lt; 1，但特徵值不好算。考試與實務最常用的是下面幾個<b>看 A 就能判斷</b>的充分條件：</p>
+          <h3>1. 嚴格對角優勢 ⇒ 兩者都收斂</h3>
+          <p>A 是 <span class="term">Strictly Diagonally Dominant<small>（嚴格對角優勢）</small></span>：每一列的對角元素絕對值大於同一列其他元素絕對值的和。</p>
+          <pre class="formula">|aᵢᵢ| &gt; Σ_{j≠i} |aᵢⱼ|      對每一列 i = 1, …, n</pre>
+          <p>證明（Jacobi）：T<sub>J</sub> 第 i 列的絕對值和是 Σ<sub>j≠i</sub>|a<sub>ij</sub>|/|a<sub>ii</sub>| &lt; 1，所以 ‖T<sub>J</sub>‖<sub>∞</sub> &lt; 1 ⇒ ρ(T<sub>J</sub>) &lt; 1。Gauss–Seidel 的證明類似（可以證明 ‖T<sub>GS</sub>‖<sub>∞</sub> ≤ ‖T<sub>J</sub>‖<sub>∞</sub> &lt; 1）。順帶一提，嚴格對角優勢矩陣一定可逆，而且做高斯消去不用換列。</p>
+          <ul>
+            <li><b>不是嚴格對角優勢 ≠ 發散</b>：它只是充分條件。[2 3; 1 4] 第 1 列 2 &lt; 3，但 ρ(T<sub>J</sub>) = √(3/8) ≈ 0.61，照樣收斂。</li>
+            <li><b>「≥」不夠</b>：弱對角優勢（允許等號）不保證收斂，例如 [1 1; 1 1] 每列都相等，矩陣奇異，ρ(T<sub>J</sub>) = 1。</li>
+            <li><b>可以先換列</b>：[1 2; 3 1] 不是對角優勢，Jacobi、Gauss–Seidel 都發散（ρ(T<sub>J</sub>) = √6 ≈ 2.45）；把兩條方程式對調成 [3 1; 1 2]，就是嚴格對角優勢，兩者都收斂。動畫的「不是對角優勢」例子可以看到發散。</li>
+          </ul>
+          <h3>2. 對稱正定 ⇒ Gauss–Seidel 收斂</h3>
+          <p>A 對稱且 <a href="../eigenvalues/positive-definite.html#definiteness">正定</a> 時，Gauss–Seidel 對任何初始值都收斂；但 <b>Jacobi 不一定</b>。例如 A = [1 0.8 0.8; 0.8 1 0.8; 0.8 0.8 1]，特徵值 2.6、0.2、0.2 全正，是正定的；T<sub>J</sub> = −(A − I) 的特徵值卻有 −1.6，ρ(T<sub>J</sub>) = 1.6 &gt; 1，Jacobi 發散，Gauss–Seidel 約 27 次收斂（程式驗證）。</p>
+          <h3>3. Gauss–Seidel 通常比較快，但不是一定</h3>
+          <p>對三對角矩陣（以及更一般的一類矩陣），有精確關係 <b>ρ(T<sub>GS</sub>) = ρ(T<sub>J</sub>)<sup>2</sup></b>：兩者同時收斂或同時發散，收斂時 Gauss–Seidel 的迭代次數約是 Jacobi 的一半。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="iter-convergence"></div>
+            <figcaption><b>圖 4</b>：三對角系統 [4 −1 0; −1 4 −1; 0 −1 4]x = (2, 4, 10)、x<sup>(0)</sup> = 0 的殘差（對數刻度）；兩種顏色代表兩種方法（分組色）。ρ(T<sub>J</sub>) ≈ 0.3536、ρ(T<sub>GS</sub>) = 0.125 = 0.3536<sup>2</sup>，對數圖上兩條線都接近直線，GS 的斜率約是 Jacobi 的兩倍。</figcaption>
+          </figure>
+          <p>但一般矩陣兩者的收斂性<b>沒有必然關係</b>。A = [1 2 −2; 1 1 1; 2 2 1]：T<sub>J</sub> 的特徵多項式是 λ<sup>3</sup>，ρ(T<sub>J</sub>) = 0，Jacobi 3 步就得到精確解；T<sub>GS</sub> 的特徵值卻是 0、2、2，Gauss–Seidel 發散（動畫的「Jacobi 收斂、GS 發散」）。也有反過來 Gauss–Seidel 收斂、Jacobi 發散的例子（上面的正定矩陣）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>A 的性質</th><th>Jacobi</th><th>Gauss–Seidel</th></tr></thead>
+              <tbody>
+                <tr><td>嚴格對角優勢</td><td>收斂</td><td>收斂</td></tr>
+                <tr><td>對稱正定</td><td>不一定</td><td>收斂</td></tr>
+                <tr><td>三對角</td><td colspan="2">ρ(T<sub>GS</sub>) = ρ(T<sub>J</sub>)<sup>2</sup>：一起收斂或一起發散，GS 快約一倍</td></tr>
+                <tr><td>一般矩陣</td><td colspan="2">要算 ρ(T)，兩者互不保證</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：isStrictlyDiagDominant()</summary>
+            <div class="code-block">
+              <div class="code-head">isStrictlyDiagDominant()：每一列 |aᵢᵢ| &gt; 其他元素絕對值和</div>
+              <pre class="code">int isStrictlyDiagDominant(double A[MAXN][MAXN]) {   /* 每一列 |a_ii| &gt; Σ_{j≠i} |a_ij| */
+  for (int i = 0; i &lt; n; i++) {
+    double s = 0;
+    for (int j = 0; j &lt; n; j++) if (j != i) s += fabs(A[i][j]);
+    if (fabs(A[i][i]) &lt;= s) return 0;
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="sor">
+        <h2>SOR：在 Gauss–Seidel 上再多走一點</h2>
+        <div class="panel prose">
+          <p><span class="term">SOR<small>（Successive Over-Relaxation，逐次超鬆弛法）</small></span>把 Gauss–Seidel 算出的新值和舊值做加權：</p>
+          <pre class="formula">xᵢ⁽ᵏ⁺¹⁾ = (1 − ω) xᵢ⁽ᵏ⁾ + ω · (Gauss–Seidel 算出的值)</pre>
+          <ul>
+            <li>ω = 1 就是 Gauss–Seidel；ω &gt; 1 是 over-relaxation（往修正方向多走一點），ω &lt; 1 是 under-relaxation。</li>
+            <li><b>收斂的必要條件是 0 &lt; ω &lt; 2</b>（可以證明 ρ(T<sub>ω</sub>) ≥ |ω − 1|）；A 對稱正定時，0 &lt; ω &lt; 2 也是充分條件。</li>
+            <li>三對角這類矩陣的最佳值 ω* = 2 / (1 + √(1 − ρ(T<sub>J</sub>)<sup>2</sup>))。圖 4 的例子 ω* ≈ 1.033：ω = 1.03 要 6 次（GS 7 次），ω 太大反而變慢，ω = 1.3 要 11 次。差距在 ρ(T<sub>J</sub>) 接近 1 的大型問題才明顯，可以從上千次降到幾十次。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：sorStep()</summary>
+            <div class="code-block">
+              <div class="code-head">sorStep()：omega = 1 時和 gaussSeidelStep() 相同</div>
+              <pre class="code">void sorStep(double A[MAXN][MAXN], const double b[], double x[], double omega) {
+  for (int i = 0; i &lt; n; i++) {
+    double s = b[i];
+    for (int j = 0; j &lt; n; j++)
+      if (j != i) s -= A[i][j] * x[j];
+    x[i] = (1 - omega) * x[i] + omega * s / A[i][i];   /* omega = 1 就是 Gauss–Seidel */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="direct-vs-iterative">
+        <h2>直接法與迭代法的比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>直接法（高斯消去、LU）</th><th>迭代法（Jacobi、Gauss–Seidel、SOR）</th></tr></thead>
+              <tbody>
+                <tr><td>結果</td><td>有限步得到解（只差捨入誤差）</td><td>得到近似解，誤差隨迭代次數變小</td></tr>
+                <tr><td>成本</td><td>分解約 2n<sup>3</sup>/3 次浮點運算；之後每個 b 做前代＋回代約 n<sup>2</sup></td><td>每次迭代 ∝ 非零元素數（稠密 n<sup>2</sup>、每列 k 個非零就是 kn），乘上迭代次數</td></tr>
+                <tr><td>記憶體</td><td>消去會產生 fill-in，稀疏矩陣也可能被填滿</td><td>只存 A 的非零元素和幾個向量</td></tr>
+                <tr><td>適用</td><td>中小型稠密矩陣、需要很多個 b</td><td>大型稀疏矩陣（偏微分方程離散化、網路、圖）</td></tr>
+                <tr><td>條件</td><td>A 可逆就能做（配合 pivoting）</td><td>要 ρ(T) &lt; 1，常用對角優勢或正定保證</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>舉個數字：n = 10<sup>6</sup>、每列 5 個非零元素。LU 分解約 2n<sup>3</sup>/3 ≈ 6.7 × 10<sup>17</sup> 次運算；Jacobi 每次約 2 × 5 × 10<sup>6</sup> = 10<sup>7</sup> 次，就算要 1000 次迭代也只有 10<sup>10</sup>，少了 7 個數量級。</p>
+          <p>對稱、對角優勢的矩陣是「什麼方法都能用」的好例子：LU（可以不換列，也可以 full pivoting）、正規方程 A<sup>T</sup>Ax = A<sup>T</sup>b（A 可逆時解相同，但條件數變平方）、Jacobi 與 Gauss–Seidel（嚴格對角優勢保證收斂）。</p>
+        </div>
+      </section>
+
+      <section id="power-method">
+        <h2>Power Method：求絕對值最大的特徵值</h2>
+        <div class="panel prose">
+          <p>很多應用只需要<b>最大</b>的特徵值與特徵向量，例如網頁排名（PageRank 是一個巨大矩陣的主特徵向量）、主成分分析的第一主成分。Power method 只用矩陣乘向量就能求出它：</p>
+          <pre class="formula">從 x₀ ≠ 0 開始，重複：
+  y = A xₖ
+  s = y 中絕對值最大的分量         （λ₁ 的估計）
+  xₖ₊₁ = y / s                     （正規化：最大分量變成 1，避免數字越乘越大）</pre>
+          <h3>為什麼會收斂</h3>
+          <p>設 A 可對角化，特徵值 |λ<sub>1</sub>| &gt; |λ<sub>2</sub>| ≥ ⋯ ≥ |λ<sub>n</sub>|，特徵向量 v<sub>1</sub>, …, v<sub>n</sub>（定義見 <a href="../eigenvalues/eigenvalues-eigenvectors.html#definition">特徵值與特徵向量</a>）。把 x<sub>0</sub> 寫成 c<sub>1</sub>v<sub>1</sub> + ⋯ + c<sub>n</sub>v<sub>n</sub>：</p>
+          <pre class="formula">Aᵏx₀ = c₁λ₁ᵏv₁ + c₂λ₂ᵏv₂ + ⋯ + cₙλₙᵏvₙ
+     = λ₁ᵏ ( c₁v₁ + c₂(λ₂/λ₁)ᵏv₂ + ⋯ + cₙ(λₙ/λ₁)ᵏvₙ )</pre>
+          <p>|λ<sub>i</sub>/λ<sub>1</sub>| &lt; 1，括號裡除了 c<sub>1</sub>v<sub>1</sub> 以外的項都趨近 0，所以 A<sup>k</sup>x<sub>0</sub> 的<b>方向</b>趨近 v<sub>1</sub>。正規化只改長度、不改方向，所以 x<sub>k</sub> → v<sub>1</sub>（縮放到最大分量 = 1），s → λ<sub>1</sub>。需要兩個條件：</p>
+          <ul>
+            <li><b>|λ<sub>1</sub>| &gt; |λ<sub>2</sub>|</b>：有唯一最大的特徵值。[0 1; 1 0] 的特徵值是 ±1，x 會在 (1, 0)、(0, 1) 之間跳來跳去，永遠不收斂（動畫的「|λ₁| = |λ₂|」）。</li>
+            <li><b>c<sub>1</sub> ≠ 0</b>：x<sub>0</sub> 在 v<sub>1</sub> 方向要有分量。實務上隨機取 x<sub>0</sub>，加上捨入誤差，幾乎不會剛好等於 0。</li>
+          </ul>
+          <p><b>收斂速度由 |λ<sub>2</sub>/λ<sub>1</sub>| 決定</b>：誤差大約每步乘上這個比值。比值 0.1 時每步多 1 位正確數字；比值 0.99 時要約 230 步才多 1 位。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="iter-power-geometry"></div>
+            <figcaption><b>圖 5</b>：A = [2 1; 1 2]，x<sub>0</sub> = (1, 0) 每乘一次 A，方向就往主特徵向量 v<sub>1</sub> = (1, 1)（綠色虛線）轉近一點；圖中把每個 x<sub>k</sub> 都畫成單位長度，只看方向。</figcaption>
+          </figure>
+          <h3>例子：A = [2 1; 1 2]，x<sub>0</sub> = (1, 0)</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>y = Ax<sub>k−1</sub></th><th>s（估計）</th><th>x<sub>k</sub> = y / s</th><th>Rayleigh 商</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>(2, 1)</td><td>2</td><td>(1, 0.5)</td><td>2.800000</td></tr>
+                <tr><td>2</td><td>(2.5, 2)</td><td>2.5</td><td>(1, 0.8)</td><td>2.975610</td></tr>
+                <tr><td>3</td><td>(2.8, 2.6)</td><td>2.8</td><td>(1, 0.928571)</td><td>2.997260</td></tr>
+                <tr><td>6</td><td>—</td><td>2.991803</td><td>(1, 0.997260)</td><td>2.999996</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>λ = 3、1，|λ<sub>2</sub>/λ<sub>1</sub>| = 1/3：s 的誤差 1、0.5、0.2 每步縮小到約 1/3（前幾步還沒完全進入漸近速度）。最後一欄是 <span class="term">Rayleigh Quotient<small>（Rayleigh 商）</small></span> R(x) = x<sup>T</sup>Ax / x<sup>T</sup>x，它也是 λ 的估計，而且 <b>A 對稱時誤差是 (λ<sub>2</sub>/λ<sub>1</sub>)<sup>2k</sup> 等級</b>，比 s 準得多（第 3 步 s 還差 0.2，Rayleigh 商只差 0.0027）。Rayleigh 商的上下界 λ<sub>min</sub> ≤ R(x) ≤ λ<sub>max</sub> 見 <a href="../eigenvalues/symmetric-matrices.html#rayleigh">Rayleigh 商：xᵀAx 的最大與最小</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：powerMethod() 與 rayleigh()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="power method"><div class="code-head">powerMethod()：除以最大分量正規化</div><pre class="code">double powerMethod(double A[MAXN][MAXN], double x[], int maxIter, double tol, int *iters) {
+  double y[MAXN], lambda = 0;
+  for (int k = 1; k &lt;= maxIter; k++) {
+    matVec(A, x, y);                            /* y = A x_k */
+    int p = 0;
+    for (int i = 1; i &lt; n; i++) if (fabs(y[i]) &gt; fabs(y[p])) p = i;
+    double s = y[p];                            /* 絕對值最大的分量（帶正負號）就是 λ₁ 的估計 */
+    if (s == 0) { *iters = k; return 0; }       /* A x = 0：x₀ 剛好落在零空間 */
+    for (int i = 0; i &lt; n; i++) x[i] = y[i] / s;   /* 正規化：最大的分量變成 1，避免溢位 */
+    *iters = k;
+    if (fabs(s - lambda) &lt; tol) return s;       /* 估計值不再變動就停 */
+    lambda = s;
+  }
+  return lambda;
+}</pre></div>
+              <div class="code-block" data-tab="Rayleigh 商"><div class="code-head">rayleigh()：xᵀAx / xᵀx</div><pre class="code">double rayleigh(double A[MAXN][MAXN], const double x[]) {   /* xᵀAx / xᵀx */
+  double Ax[MAXN], num = 0, den = 0;
+  matVec(A, x, Ax);
+  for (int i = 0; i &lt; n; i++) { num += x[i] * Ax[i]; den += x[i] * x[i]; }
+  return num / den;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式用「s 不再變動」當停止條件。要注意 [0 1; 1 0] 這種情況 s 一直是 1，程式會以為收斂了，但 x 其實在跳動，所以實務上也會檢查 x<sub>k</sub> 本身有沒有穩定。</p>
+        </div>
+        <div class="viz" data-viz="iter-power"></div>
+      </section>
+
+      <section id="inverse-power-qr">
+        <h2>Inverse Power Method 與 QR 演算法</h2>
+        <div class="panel prose">
+          <h3>Inverse Power Method：求最小的、或最接近 μ 的特徵值</h3>
+          <p>A 可逆時，A<sup>−1</sup> 的特徵值是 1/λ<sub>i</sub>，特徵向量相同。對 A<sup>−1</sup> 做 power method，最大的 1/|λ| 對應<b>絕對值最小</b>的特徵值 λ<sub>n</sub>，這就是 <span class="term">Inverse Power Method<small>（反冪次法）</small></span>。實作時不求 A<sup>−1</sup>，而是每一步解 Ay = x<sub>k</sub>：先做一次 <a href="../linear-systems/lu-decomposition.html#solving">LU 分解</a>，之後每步只要 n<sup>2</sup> 的前代＋回代。</p>
+          <p>再加上平移：(A − μI)<sup>−1</sup> 的特徵值是 1/(λ<sub>i</sub> − μ)，最大的對應<b>最接近 μ</b> 的特徵值，這是 <span class="term">Shifted Inverse Power Method<small>（平移反冪次法）</small></span>。收斂比值是 |λ<sub>最近</sub> − μ| / |λ<sub>次近</sub> − μ|，μ 猜得越準收斂越快；已經知道特徵值的近似值、要求對應的特徵向量時特別好用。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>迭代的矩陣</th><th>收斂到</th><th>速度由什麼決定</th></tr></thead>
+              <tbody>
+                <tr><td>Power method</td><td>A</td><td>|λ| 最大的</td><td>|λ<sub>2</sub>/λ<sub>1</sub>|</td></tr>
+                <tr><td>Inverse power</td><td>A<sup>−1</sup></td><td>|λ| 最小的</td><td>|λ<sub>n</sub>/λ<sub>n−1</sub>|</td></tr>
+                <tr><td>Shifted inverse power</td><td>(A − μI)<sup>−1</sup></td><td>最接近 μ 的</td><td>|λ<sub>最近</sub> − μ| / |λ<sub>次近</sub> − μ|</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>QR 演算法：一次求出全部特徵值</h3>
+          <p>實際的數值軟體求特徵值用的是 <span class="term">QR Algorithm<small>（QR 演算法）</small></span>：</p>
+          <pre class="formula">A₀ = A
+重複：Aₖ = QₖRₖ（QR 分解），  Aₖ₊₁ = RₖQₖ</pre>
+          <p>因為 A<sub>k+1</sub> = R<sub>k</sub>Q<sub>k</sub> = Q<sub>k</sub><sup>T</sup>(Q<sub>k</sub>R<sub>k</sub>)Q<sub>k</sub> = Q<sub>k</sub><sup>T</sup>A<sub>k</sub>Q<sub>k</sub>，每個 A<sub>k</sub> 都和 A 相似、特徵值相同。在適當條件下（例如特徵值的絕對值都不同），A<sub>k</sub> 會趨近上三角矩陣，對角線就是特徵值；A 對稱時趨近對角矩陣。QR 分解本身見 <a href="../orthogonality/gram-schmidt.html#qr">QR 分解：把 Gram–Schmidt 寫成矩陣</a>。考研只要知道這個流程與「相似所以特徵值不變」即可，實務上還會先化成 Hessenberg 形式、加上平移來加速。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>直接法與迭代法的運算量</td><td>偶爾</td><td>LU 分解 ∝ n<sup>3</sup>、前代或回代 ∝ n<sup>2</sup>；迭代法每次 ∝ 非零元素數（每列 k 個非零 ⇒ kn）</td><td><a class="q-link" href="#q-ncu-110-math-36">例題</a></td></tr>
+                <tr><td>判斷能不能用 Jacobi／Gauss–Seidel、是否收斂</td><td>偶爾</td><td>先檢查嚴格對角優勢（逐列 |a<sub>ii</sub>| &gt; 其他絕對值和）；對稱正定 ⇒ GS 收斂；都不符合就算 ρ(T)；不是對角優勢可以試著換列</td><td><a class="q-link" href="#q-ncu-110-math-37">例題</a> <a class="q-link" href="#q-la-iterative-methods-03">例題</a> <a class="q-link" href="#q-la-iterative-methods-10">例題</a></td></tr>
+                <tr><td>手算 Jacobi／Gauss–Seidel 幾步</td><td>偶爾</td><td>每條方程式解出對角線的未知數；Jacobi 右邊全用舊值，GS 用已經算好的新值；最後和真解比較誤差</td><td><a class="q-link" href="#q-la-iterative-methods-05">例題</a> <a class="q-link" href="#q-la-iterative-methods-02">例題</a></td></tr>
+                <tr><td>求迭代矩陣 T 與 ρ(T)</td><td>偶爾</td><td>A = L + D + U；T<sub>J</sub> = −D<sup>−1</sup>(L + U)、T<sub>GS</sub> = −(D + L)<sup>−1</sup>U；2×2 直接用 ρ<sub>J</sub> = √|bc/(ad)|、ρ<sub>GS</sub> = ρ<sub>J</sub><sup>2</sup></td><td><a class="q-link" href="#q-la-iterative-methods-07">例題</a> <a class="q-link" href="#q-la-iterative-methods-11">例題</a></td></tr>
+                <tr><td>矩陣範數、ρ(A) ≤ ‖A‖ 的證明</td><td>偶爾</td><td>‖A‖<sub>1</sub> 行和最大、‖A‖<sub>∞</sub> 列和最大、‖A‖<sub>2</sub> = σ<sub>1</sub>、‖A‖<sub>F</sub> 平方和開根號；證明取特徵向量 |λ|‖v‖ = ‖Av‖ ≤ ‖A‖‖v‖</td><td><a class="q-link" href="#q-la-iterative-methods-01">例題</a> <a class="q-link" href="#q-la-iterative-methods-09">例題</a></td></tr>
+                <tr><td>條件數與誤差界</td><td>偶爾</td><td>求 A<sup>−1</sup>，κ = ‖A‖‖A<sup>−1</sup>‖；‖δx‖/‖x‖ ≤ κ‖δb‖/‖b‖；log<sub>10</sub>κ ≈ 損失的位數；病態看 κ 不看 det</td><td><a class="q-link" href="#q-la-iterative-methods-04">例題</a> <a class="q-link" href="#q-la-iterative-methods-06">例題</a> <a class="q-link" href="#q-la-iterative-methods-12">例題</a></td></tr>
+                <tr><td>Power method 手算與收斂性</td><td>偶爾</td><td>y = Ax<sub>k</sub>、除以最大分量；收斂到 |λ| 最大的，比值 |λ<sub>2</sub>/λ<sub>1</sub>|；inverse 找最小、shifted 找最接近 μ 的</td><td><a class="q-link" href="#q-la-iterative-methods-08">例題</a> <a class="q-link" href="#q-la-iterative-methods-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 不是嚴格對角優勢，Jacobi 就會發散</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對角優勢只是充分條件；真正的判準是 ρ(T) &lt; 1，例如 [2 3; 1 4] 不是對角優勢，ρ(T<sub>J</sub>) ≈ 0.61 照樣收斂</span> <a class="q-link" href="#q-la-iterative-methods-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「對角優勢」就保證收斂，等號也可以</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要<b>嚴格</b>（&gt;）；只有 ≥ 時矩陣可能奇異、ρ(T) 可能等於 1，選擇題要注意題目寫的是哪一種</span> <a class="q-link" href="#q-ncu-110-math-37">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Gauss–Seidel 用了比較新的值，所以一定比 Jacobi 快、Jacobi 收斂它就收斂</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有特定矩陣類（嚴格對角優勢、三對角時 ρ<sub>GS</sub> = ρ<sub>J</sub><sup>2</sup>）才成立；一般矩陣兩者互不保證</span> <a class="q-link" href="#q-la-iterative-methods-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 手算 Gauss–Seidel 時，算 x<sub>3</sub> 還代入上一輪的 x<sub>2</sub></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那就變成 Jacobi 了；GS 算第 i 個分量時，前 i − 1 個都要用這一輪剛算好的新值</span> <a class="q-link" href="#q-la-iterative-methods-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Jacobi 每次迭代要 O(n<sup>2</sup>)，大矩陣不如直接解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次迭代的成本和非零元素個數成正比；每列只有常數個非零時是 O(n)，遠小於 LU 的 Θ(n<sup>3</sup>)</span> <a class="q-link" href="#q-ncu-110-math-36">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ‖T‖<sub>∞</sub> ≥ 1，所以迭代發散</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ‖T‖ &lt; 1 是充分條件，‖T‖ ≥ 1 什麼都不能說；[2 3; 1 4] 的 ‖T<sub>J</sub>‖<sub>∞</sub> = 1.5，但 ρ(T<sub>J</sub>) ≈ 0.61 &lt; 1</span> <a class="q-link" href="#q-la-iterative-methods-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ‖A‖<sub>1</sub> 是每一列的絕對值和取最大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 1-norm 是<b>行</b>（column）和、∞-norm 才是<b>列</b>（row）和；‖A‖<sub>F</sub> 不是誘導範數</span> <a class="q-link" href="#q-la-iterative-methods-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> det A 很小，所以 A 是病態矩陣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 病態要看 κ(A) = ‖A‖‖A<sup>−1</sup>‖；0.001·I 的 det 很小但 κ = 1，κ 也不受整體縮放影響</span> <a class="q-link" href="#q-la-iterative-methods-12">例題</a> <a class="q-link" href="#q-la-iterative-methods-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 殘差 ‖b − Ax̂‖ 很小，所以 x̂ 很準</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相對誤差 ≤ κ(A) × 相對殘差；κ 大時殘差小的解仍可能錯很多</span> <a class="q-link" href="#q-la-iterative-methods-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Power method 對任何非零 x<sub>0</sub> 都收斂到最大特徵值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 |λ<sub>1</sub>| &gt; |λ<sub>2</sub>|，且 x<sub>0</sub> 在 v<sub>1</sub> 方向有分量（c<sub>1</sub> ≠ 0）；速度由 |λ<sub>2</sub>/λ<sub>1</sub>| 決定</span> <a class="q-link" href="#q-la-iterative-methods-13">例題</a> <a class="q-link" href="#q-la-iterative-methods-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="iterative-methods"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz-core.js?v=59b5e9bb"></script>
+  <script src="../../../assets/js/viz/linear-algebra/iterative-methods.js?v=59b5e9bb"></script>
+</body>
+</html>
