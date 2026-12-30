@@ -8,10 +8,10 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 36 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 37 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 25 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 21 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 25 個 | Silberschatz《Operating System Concepts》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 22 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 26 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 22 個 | Leon《Linear Algebra with Applications》 |
 
@@ -22,6 +22,7 @@
 | Complexity Analysis（複雜度分析） | 演算法五特性、空間複雜度、step count、逐行數迴圈、最好最差平均、成長等級與執行時間；動畫統計每行執行次數 |
 | Recursion（遞迴） | 內建 Fibonacci、河內塔、印前印後、Ackermann、兩次遞迴等範例，逐步長出遞迴樹並同步 push／pop 呼叫堆疊（顯示參數與目前進度），累計輸出、呼叫次數、目前與最大深度，Fibonacci 重算子問題時特別標出 |
 | Array Address & Special Matrices（陣列位址與特殊矩陣） | 一維到 n 維位址公式、反推 α 與 w、C 指標寫法、三角/對稱/三對角壓縮；動畫畫出邏輯格子與記憶體排列 |
+| Sparse Matrices and Polynomials（稀疏矩陣與多項式） | 多項式兩種表示與加乘、Horner 與點值、三元組、空間門檻、簡單/快速轉置、稀疏矩陣乘法、十字鏈結、CSR；動畫快速轉置與多項式加法 |
 | String Pattern Matching (KMP)（字串比對） | 暴力比對最壞情況、π/f/next 三種定義對照、O(m) 計算與 O(n+m) 比對、nextval、週期與應用；動畫 failure function 與比對過程 |
 | Stack（堆疊） | push / pop / peek；中序轉後序（isp / icp 寫法） |
 | Circular Queue（環狀佇列） | 佇列畫成一個環：enqueue / dequeue / 放到滿，可切換「犧牲一格／多記 count」 |
@@ -165,6 +166,7 @@
 | Pipelining（管線化） | 輸入 2～6 行 MIPS 指令，逐個時脈畫管線時序圖，切換有／無 forwarding，算出總週期、stall 數與 CPI |
 | Data Hazards and Forwarding（資料危障與轉送） | 輸入 2～7 行 MIPS 指令，逐週期看各階段的指令、forwarding unit 比對 rd 算出 ForwardA/B、hazard detection unit 何時插 bubble；另一個動畫逐步重排指令避開 load-use stall |
 | Control Hazards and Branch Prediction（控制危障與分支預測） | 兩個動畫：切換分支決定階段與 stall／predict-not-taken／predict-taken／delayed branch，逐週期看哪些指令被 flush；輸入 T/N 序列或迴圈次數，逐步看 1-bit、2-bit 預測器的狀態轉移與正確率 |
+| Exceptions（例外處理） | exception vs interrupt、EPC/Cause 與 handler 入口、vectored、datapath 加的控制訊號、precise exception、各級偵測、flush；動畫管線例外時序圖 |
 | Instruction-Level Parallelism（指令層級平行） | 兩個動畫：把 MIPS 迴圈排進雙發射的 ALU/branch 與 load/store 槽，先原樣排、再 loop unrolling＋register renaming 後重排，比較 IPC；Tomasulo＋ROB 逐 cycle 畫出 Issue／Execute／Write／Commit 狀態表並和依序執行比較 |
 | Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
@@ -202,6 +204,7 @@
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
 | Protection and Access Matrix（保護與存取矩陣） | least privilege、domain 與切換、access matrix 的 copy/owner/control、ACL vs capability、撤銷、DAC/MAC/RBAC；動畫在矩陣上下指令 |
 | Security（安全） | 威脅分類、buffer overflow 與 canary/NX/ASLR、病毒與蠕蟲、網路攻擊、加密與數位簽章、CA、認證；動畫模擬 stack 溢位與 RSA |
+| Computer Networks（計算機網路） | （考古題衍生補充頁）TCP/IP 分層與封裝、DNS、ARP 與 spoofing、DHCP、NAT、子網路、IPv4 分段與 IPv6；動畫 ARP 解析與 DNS 查詢 |
 
 ## 這個專案的重點：CLAUDE.md
 

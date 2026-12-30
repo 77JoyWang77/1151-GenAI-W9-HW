@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Computer Networks 計算機網路 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="硬體卷的網路題：各層協定、DNS／ARP／NAT／DHCP 的轉換、ARP spoofing、IPv6 分段、BGP 與 SDN。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b82a005a">
+  <script src="../../../assets/js/theme.js?v=b82a005a"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="others" data-chno="13" data-topic="operating-systems/others/computer-networks" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch13 Others 其他 › Computer Networks 計算機網路</nav>
+      <div class="topic-head">
+        <h1>Computer Networks 計算機網路<small>考古題出過的網路觀念：分層、DNS、ARP、NAT、DHCP、IPv6 分段、BGP 與 SDN</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch13 Others</span>
+          <span class="chip" data-difficulty="1">難度</span>
+          <span class="chip">TCP/IP</span>
+          <span class="chip">DNS</span>
+          <span class="chip">ARP</span>
+          <span class="chip">NAT</span>
+          <span class="chip">IPv6</span>
+        </div>
+      </div>
+
+      <section id="scope">
+        <h2>這一頁在講什麼</h2>
+        <div class="panel prose">
+          <p>計算機網路本身是一門獨立的課，但硬體卷（作業系統＋計算機組織）偶爾會放一題網路的多選題。這些題目都是<b>觀念辨識</b>：給你幾個協定的敘述，判斷哪些對。這一頁只整理這類題目實際考過的觀念，每個講清楚「它在哪一層、解決什麼問題、怎麼運作」，不是完整的網路課。</p>
+          <p>考過的觀念可以分成五組：</p>
+          <ol>
+            <li><b>分層</b>：HTTP、FTP、SMTP、POP3 屬於哪一層；HTTPS 和 TLS 的關係。</li>
+            <li><b>位址與轉換</b>：DNS、ARP、NAT、DHCP 各自把什麼轉成什麼（最常考，也最常被混在一起出）。</li>
+            <li><b>ARP 的運作與攻擊</b>：request 為什麼是廣播、ARP spoofing 怎麼騙。</li>
+            <li><b>IP 層</b>：IPv6 為什麼不讓路由器分段。</li>
+            <li><b>路由與網路架構</b>：BGP 和 OSPF 管的範圍、SDN 是集中還是分散、網際網路標準由誰制定。</li>
+          </ol>
+          <p>和作業系統重疊的部分在別頁：socket、port 號碼、TCP 與 UDP 的差別在 <a href="../processes/ipc.html#sockets-rpc">Socket 與 RPC</a>；DoS、竊聽、偽造、中間人攻擊在 <a href="../protection-security/security.html#network-threats">系統與網路威脅</a>；TLS、IPSec、憑證在 <a href="../protection-security/security.html#key-distribution">金鑰分配、憑證與安全協定</a>。這裡只在需要時簡短帶過。</p>
+        </div>
+      </section>
+
+      <section id="layers">
+        <h2>分層：TCP/IP 五層與各層的協定</h2>
+        <div class="panel prose">
+          <p>網路要處理的事情很多：訊號怎麼在線上跑、封包怎麼交給隔壁那台、怎麼跨過很多台路由器找到目的地、資料掉了怎麼重送、網頁長什麼格式。全部寫在一起會亂成一團，所以把它切成好幾<b>層</b>，每一層只用下一層提供的服務、只對上一層提供服務。這樣換掉某一層（例如網路線換成 Wi-Fi）時，上面的層完全不用改。</p>
+          <p>考試最常用的是 <span class="term">TCP/IP Model<small>（TCP/IP 模型）</small></span>的五層；<span class="term">OSI Model<small>（開放系統互連模型）</small></span>有七層，多了 session 層和 presentation 層，在 TCP/IP 裡這兩層的工作被併進應用層。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-layers"></div>
+            <figcaption><b>圖 1</b>：TCP/IP 五層，顏色只用來區分不同層。每層的資料單位名稱不同：應用層叫 message，傳輸層叫 segment，網路層叫 datagram（packet），鏈結層叫 frame。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層</th><th>負責的事</th><th>位址</th><th>代表協定</th></tr></thead>
+              <tbody>
+                <tr><td>Application 應用層</td><td>應用程式之間對話的格式</td><td>網域名稱（www.ncu.edu.tw）</td><td>HTTP、FTP、SMTP、POP3、IMAP、DNS、DHCP</td></tr>
+                <tr><td>Transport 傳輸層</td><td>process 到 process：多工、可靠傳輸、流量控制</td><td>port 號碼</td><td>TCP、UDP</td></tr>
+                <tr><td>Network 網路層</td><td>主機到主機：跨越多台路由器、選路</td><td>IP 位址</td><td>IPv4、IPv6、ICMP；路由協定 OSPF、BGP</td></tr>
+                <tr><td>Link 資料鏈結層</td><td>同一段網路上，相鄰兩台之間</td><td>MAC 位址</td><td>Ethernet、Wi-Fi；ARP 在第 2、3 層之間</td></tr>
+                <tr><td>Physical 實體層</td><td>把 bit 變成電、光、無線電訊號</td><td>無</td><td>網路線、光纖、無線電</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>封裝：每一層加上自己的 header</h3>
+          <p>送出資料時，由上往下每一層都在前面加上自己的 header，這叫 <span class="term">Encapsulation<small>（封裝）</small></span>：HTTP 的資料交給 TCP，TCP 加上 TCP header（裡面有 port）變成 segment；交給 IP，加上 IP header（裡面有 IP 位址）變成 datagram；交給 Ethernet，加上 Ethernet header（裡面有 MAC 位址）和尾端的檢查碼變成 frame。收到時由下往上，每層拆掉自己的 header，把內容交給上一層。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-encap"></div>
+            <figcaption><b>圖 2</b>：一個 HTTP 請求往下送時，每層在前面多一個 header（顏色和圖 1 的層對應）。路由器只拆到 IP header 看目的 IP，switch 只看 Ethernet header 的 MAC。</figcaption>
+          </figure>
+          <h3>應用層協定：考題常列的那幾個</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>協定</th><th>做什麼</th><th>傳輸層</th><th>常用 port</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">HTTP<small>（超文字傳輸協定）</small></span></td><td>瀏覽器向網站要網頁、送表單</td><td>TCP</td><td>80</td></tr>
+                <tr><td>HTTPS</td><td>HTTP 放在 TLS 上跑：內容加密、驗證網站身分</td><td>TCP</td><td>443</td></tr>
+                <tr><td><span class="term">FTP<small>（檔案傳輸協定）</small></span></td><td>上傳、下載檔案；控制和資料用兩條連線</td><td>TCP</td><td>21（控制）</td></tr>
+                <tr><td><span class="term">SMTP<small>（簡單郵件傳輸協定）</small></span></td><td><b>寄信</b>：把信推（push）到郵件伺服器、伺服器之間轉送</td><td>TCP</td><td>25</td></tr>
+                <tr><td><span class="term">POP3<small>（郵局協定第 3 版）</small></span>／IMAP</td><td><b>收信</b>：從自己的郵件伺服器把信拉（pull）回來；IMAP 讓信留在伺服器上、多裝置同步</td><td>TCP</td><td>110／143</td></tr>
+                <tr><td>DNS</td><td>查網域名稱對應的 IP（後面詳細講）</td><td>主要 UDP</td><td>53</td></tr>
+                <tr><td>DHCP</td><td>新主機要一個 IP（後面詳細講）</td><td>UDP</td><td>67／68</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>HTTP、FTP、SMTP、POP3 <b>全部</b>都是網際網路上使用的應用層協定 <a class="q-link" href="#q-ccu-113-hardware-1-15">例題</a>。DNS、DHCP 主要用 UDP，但它們仍是應用層協定：「用哪個傳輸層協定」和「自己屬於哪一層」是兩回事 <a class="q-link" href="#q-os-computer-networks-02">例題</a>。</p>
+          <h3>HTTP 本身不加密</h3>
+          <p>HTTP 的訊息是明文，路上的人都看得到。要加密時，在 HTTP 和 TCP 之間插入一層 <span class="term">TLS<small>（傳輸層安全協定）</small></span>：TLS 先用伺服器的憑證驗證身分、交換金鑰，之後 HTTP 的內容都經過 TLS 加密再交給 TCP。這個組合叫 <b>HTTPS</b>。所以說「HTTP 採用 TLS 加密訊息」並不精確：加密的是 TLS，HTTP 規格本身沒有加密 <a class="q-link" href="#q-ncu-111-hardware-18">例題</a>。TLS 怎麼用憑證防中間人，見 <a href="../protection-security/security.html#key-distribution">金鑰分配、憑證與安全協定</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記法：<b>S</b>MTP 的 S 想成 <b>S</b>end（寄），<b>P</b>OP3 想成 <b>P</b>ull（收）。HTTP<b>S</b> 的 S 是 Secure，安全來自底下的 TLS，不是 HTTP 自己。</p></div>
+        </div>
+      </section>
+
+      <section id="addresses">
+        <h2>位址與轉換：DNS、ARP、NAT、DHCP 各換什麼</h2>
+        <div class="panel prose">
+          <p>一台電腦在網路上同時有好幾種「位址」，用在不同層：人記得住的<b>網域名稱</b>（www.ncu.edu.tw）、網路層用來跨網路找主機的 <b>IP 位址</b>（32 bit，寫成 192.168.1.10）、鏈結層用來把 frame 交給隔壁那台的 <span class="term">MAC Address<small>（媒體存取控制位址，硬體位址）</small></span>（48 bit，寫成 AA:BB:CC:DD:EE:FF，燒在網路卡上），以及傳輸層用來區分同一台機器上不同程式的 port。</p>
+          <p>從名稱到真正把 frame 送出去，中間要經過好幾次「轉換」。考題最愛把這幾個協定的工作對調來出：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-translate"></div>
+            <figcaption><b>圖 3</b>：四個協定的「輸入 → 輸出」，左邊的顏色只用來區分協定。DNS 和 ARP 往下一層翻譯；NAT 的兩端都是 IP，而且是雙向的（出去換成公有、回來換回私有）；DHCP 是從「沒有 IP」到「有 IP」。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>協定</th><th>轉換</th><th>什麼時候用</th><th>範圍</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">DNS<small>（Domain Name System，網域名稱系統）</small></span></td><td>名稱 → IP</td><td>使用者打網址，程式要先知道 IP</td><td>全世界，分散式階層資料庫</td></tr>
+                <tr><td><span class="term">ARP<small>（Address Resolution Protocol，位址解析協定）</small></span></td><td>IP → MAC</td><td>要把 IP 封包交給同一個區網的某一台</td><td>只在一個區網內</td></tr>
+                <tr><td><span class="term">NAT<small>（Network Address Translation，網路位址轉譯）</small></span></td><td>私有 IP:port ↔ 公有 IP:port</td><td>內網很多台共用一個公有 IP 上網</td><td>內網和外網的交界（路由器）</td></tr>
+                <tr><td><span class="term">DHCP<small>（Dynamic Host Configuration Protocol，動態主機設定協定）</small></span></td><td>無 → IP（＋mask、gateway、DNS server）</td><td>主機加入網路時自動拿設定</td><td>一個區網（可經 relay 跨網段）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以「NAT 把 IP 轉成硬體位址」、「DNS 用來找本地裝置的硬體位址」都是錯的，這兩件事都是 ARP 的工作；「DHCP 讓主機加入網路時動態取得 IP」則是對的 <a class="q-link" href="#q-ncu-110-hardware-15">例題</a> <a class="q-link" href="#q-os-computer-networks-01">例題</a>。</p>
+          <h3>子網路遮罩：怎麼判斷「同一個區網」</h3>
+          <p>IP 位址分成兩段：前面的<b>網路部分</b>代表在哪個子網路，後面的<b>主機部分</b>代表網路裡的哪一台。<span class="term">Subnet Mask<small>（子網路遮罩）</small></span>標出網路部分有多長，寫成 255.255.255.0 或 /24（前 24 bit 是 1）。</p>
+          <ul>
+            <li><b>網路位址</b> = IP AND mask（主機部分清成 0）；<b>廣播位址</b> = IP OR (NOT mask)（主機部分全設 1）。</li>
+            <li>主機部分有 h bit 時，可以分給主機的位址有 2<sup>h</sup> − 2 個：全 0 是網路本身、全 1 是廣播，都不能給主機。</li>
+            <li>兩個 IP 和 mask 做 AND 結果相同，才在同一個子網路，可以直接用 ARP 找對方；不同就要交給<b>預設閘道</b>（default gateway，通常是區網出口的路由器）。</li>
+          </ul>
+          <p>例：172.16.5.77/26。mask 是 255.255.255.192；77 = 01001101，AND 11000000 = 01000000 = 64，網路位址 172.16.5.64；主機部分 6 bit 全 1 是 127，廣播位址 172.16.5.127；可用 2<sup>6</sup> − 2 = 62 個位址。172.16.5.130 AND 192 = 128，不是 64，所以不同子網路 <a class="q-link" href="#q-os-computer-networks-04">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mask、網路位址、廣播位址與下一跳</summary>
+            <div class="code-block">
+              <div class="code-head">prefixToMask()、networkOf()、broadcastOf()、sameSubnet()、nextHop()</div>
+              <pre class="code">/* /24 → 255.255.255.0：前 prefix 個 bit 是 1 */
+unsigned prefixToMask(int prefix) {
+  if (prefix == 0) return 0;
+  return 0xFFFFFFFFu &lt;&lt; (32 - prefix);
+}
+
+unsigned networkOf(unsigned ip, unsigned mask)   { return ip &amp; mask; }   /* host 部分清成 0 */
+unsigned broadcastOf(unsigned ip, unsigned mask) { return ip | ~mask; }  /* host 部分全設 1 */
+
+/* 目的端在同一個子網路嗎？兩邊和 mask 做 AND，網路部分相同才是 */
+int sameSubnet(unsigned a, unsigned b, unsigned mask) {
+  return (a &amp; mask) == (b &amp; mask);
+}
+
+/* 決定要 ARP 誰：同網段問目的端本人，否則問預設閘道 */
+unsigned nextHop(unsigned dst, unsigned self, unsigned mask, unsigned gateway) {
+  if (sameSubnet(dst, self, mask)) return dst;
+  return gateway;                                /* 封包交給路由器轉出去 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="arp">
+        <h2>ARP：IP 位址怎麼換成 MAC 位址</h2>
+        <div class="panel prose">
+          <p>IP 封包要真正送出去，必須包進一個 Ethernet frame，而 frame 的 header 要填<b>目的 MAC</b>。主機通常只知道目的 IP，所以送出之前要先知道「這個 IP 對應的 MAC 是多少」，ARP 就是在問這件事。</p>
+          <h3>一步一步</h3>
+          <ol>
+            <li><b>決定下一跳</b>：目的 IP 和自己同網段，下一跳就是目的端本人；不同網段，下一跳是預設閘道。ARP 問的是<b>下一跳</b>的 MAC，不是最終目的地的：外部主機根本收不到這個區網的廣播。</li>
+            <li><b>查 ARP 快取</b>：主機會記住最近問過的 IP → MAC 對應，命中就直接用。項目過一段時間（例如幾分鐘）會過期，避免對方換網卡後還用舊的 MAC。</li>
+            <li><b>沒命中就廣播 ARP request</b>：「誰是 192.168.1.20？請告訴 192.168.1.10（MAC AA:…:10）」。因為不知道對方的 MAC，目的 MAC 只能填 <b>FF:FF:FF:FF:FF:FF</b>，區網上每一台都會收到。</li>
+            <li><b>只有本人回 ARP reply</b>：IP 相符的那台回「192.168.1.20 的 MAC 是 BB:…:20」。request 裡已經有詢問者的 MAC，所以 reply 是 <b>unicast</b>，直接送回去。</li>
+            <li><b>寫進快取，送出真正的封包</b>：frame 的目的 MAC 填剛問到的 MAC；IP header 的目的位址仍然是最終目的地。</li>
+          </ol>
+          <p>所以「ARP request 是廣播封包」是對的 <a class="q-link" href="#q-ncu-111-hardware-18">例題</a>；但 reply 不是廣播 <a class="q-link" href="#q-os-computer-networks-07">例題</a>。一台主機連續送封包給同網段的 B 和外部的主機時，會分別問 B 和 gateway 的 MAC，各問一次，之後都命中快取 <a class="q-link" href="#q-os-computer-networks-05">例題</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> IP 位址決定「最後要送到誰」，一路上不變（沒有 NAT 時）；MAC 位址決定「這一段交給誰」，每經過一台路由器就換一次。</p></div>
+          <h3>ARP Spoofing：IP 對到錯的 MAC</h3>
+          <p>ARP 沒有任何驗證：主機收到 ARP reply 就照單全收，即使自己根本沒問過，也會用它覆蓋快取裡的舊項目。攻擊者 M 只要在區網上送出偽造的 reply「192.168.1.1（gateway）的 MAC 是 66:66:66:66:66:66（M 自己）」，受害者的快取就被改掉，這叫 <span class="term">ARP Spoofing<small>（ARP 偽造，也叫 ARP cache poisoning）</small></span>。之後受害者要送到外部的封包，全部交給 M；M 偷看或竄改後再轉給真正的 gateway，受害者完全察覺不到，這就是一種中間人攻擊 <a class="q-link" href="#q-ncu-111-hardware-18">例題</a>。</p>
+          <p>防法：重要的對應（例如 gateway）設成靜態 ARP 項目；交換器開 Dynamic ARP Inspection，比對 DHCP 發出去的 IP 與 MAC 對應，不符就丟掉；在上層加密（TLS），封包被導走也看不懂內容。其他偽造與中間人攻擊見 <a href="../protection-security/security.html#network-threats">系統與網路威脅</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：查快取、廣播 request、更新快取</summary>
+            <div class="code-block">
+              <div class="code-head">arpLookup()、arpUpdate()、broadcastRequest()、resolveMac()</div>
+              <pre class="code">const char *arpLookup(unsigned ip) {
+  for (int i = 0; i &lt; ARP_SIZE; i++)
+    if (arpCache[i].valid &amp;&amp; arpCache[i].ip == ip) return arpCache[i].mac;  /* 命中 */
+  return NULL;
+}
+
+/* 收到 ARP reply：不驗證是誰送的，直接寫進快取（ARP spoofing 就是利用這點） */
+void arpUpdate(unsigned ip, const char *mac) {
+  int slot = -1;
+  for (int i = 0; i &lt; ARP_SIZE; i++)
+    if (arpCache[i].valid &amp;&amp; arpCache[i].ip == ip) { slot = i; break; }     /* 已有：覆蓋 */
+  for (int i = 0; slot &lt; 0 &amp;&amp; i &lt; ARP_SIZE; i++)
+    if (!arpCache[i].valid) slot = i;                                       /* 找空位 */
+  if (slot &lt; 0) slot = 0;                        /* 滿了：簡化成蓋掉第 0 筆 */
+  arpCache[slot].ip = ip;
+  strcpy(arpCache[slot].mac, mac);
+  arpCache[slot].valid = 1;
+}
+
+/* ARP request 的目的 MAC 是 FF:FF:FF:FF:FF:FF，區網上每台都會收到 */
+void broadcastRequest(unsigned target) {
+  requests++;
+  for (int i = 0; i &lt; NHOST; i++)
+    if (lan[i].ip == target)                     /* 只有 IP 相符的那台回覆 */
+      arpUpdate(lan[i].ip, lan[i].mac);          /* reply 是 unicast，直接回給詢問者 */
+}
+
+/* 要送 IP 封包到 dst：先找出下一跳的 MAC，快取沒有就廣播 ARP request */
+const char *resolveMac(unsigned dst) {
+  unsigned hop = nextHop(dst, MY_IP, MASK, GATEWAY);
+  const char *mac = arpLookup(hop);
+  if (mac != NULL) return mac;                   /* 快取命中，不用問 */
+  broadcastRequest(hop);
+  return arpLookup(hop);                         /* 沒人回就是 NULL：送不出去 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫模擬一個 192.168.1.0/24 的區網：A 是自己，B 是同網段的另一台，R 是預設閘道，M 是攻擊者，顏色只用來區分這四台主機。輸入目的 IP 後按「送封包」，看 A 怎麼判斷下一跳、查快取、廣播 request、收 reply。快取會一直保留，第二次送同一個位址就會命中；按「M 偽造 reply」再送往外部位址，看封包被導到哪裡。</p>
+        </div>
+        <div class="viz" data-viz="cn-arp"></div>
+      </section>
+
+      <section id="dns">
+        <h2>DNS：分散式、階層式的名稱資料庫</h2>
+        <div class="panel prose">
+          <p>網際網路上的名稱有幾億個，而且隨時在新增、修改。如果全部放在一台伺服器上：那台一掛，全世界都查不到名稱（單點故障）；全世界的查詢都打到它，流量撐不住；離它遠的人每次查都很慢；每個組織改自己的名稱都要去找它改，也維護不了。</p>
+          <p>DNS 的做法是把名稱空間切成一棵樹，每個節點是一個 zone，由各自的伺服器負責，<b>每台只管自己那一段</b>：</p>
+          <ul>
+            <li><b>Root server</b>：只知道每個 <span class="term">Top-Level Domain<small>（頂級網域，TLD）</small></span>（com、org、tw……）歸哪些伺服器管。</li>
+            <li><b>TLD server</b>：例如 tw 的伺服器，知道 edu.tw、com.tw 歸誰管。</li>
+            <li><b>Authoritative server</b>：各組織自己的伺服器，例如 ncu.edu.tw 的伺服器，存著 www.ncu.edu.tw 真正的 IP。</li>
+          </ul>
+          <p>所以 DNS 是一個<b>分散式、階層式的資料庫</b> <a class="q-link" href="#q-ncu-112-hardware-13">例題</a>。它不負責找硬體位址：DNS 給出的是 IP，要找區網裝置的 MAC 是 ARP 的事 <a class="q-link" href="#q-ncu-110-hardware-15">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-dns-tree"></div>
+            <figcaption><b>圖 4</b>：DNS 名稱空間的一小部分，顏色代表伺服器的角色（root、TLD／中間層、authoritative）。查 www.ncu.edu.tw 要從 root 一路往下走青色的路徑。</figcaption>
+          </figure>
+          <h3>一次查詢怎麼走：recursive 與 iterative</h3>
+          <ol>
+            <li>你的電腦把「www.ncu.edu.tw 的 IP？」丟給 <b>local DNS server</b>（學校或 ISP 提供，DHCP 會告訴你它的位址），要它直接給最後答案，這是 <span class="term">Recursive Query<small>（遞迴式查詢）</small></span>。</li>
+            <li>local DNS server 先查快取；沒有就問 root server。root 不知道答案，只回 <b>referral</b>：「tw 歸這幾台管，去問它們」。</li>
+            <li>再問 tw server，得到「edu.tw 去問誰」；再問 edu.tw server，得到「ncu.edu.tw 去問誰」。</li>
+            <li>問 ncu.edu.tw 的 authoritative server，得到答案，存進快取（保存時間由紀錄的 TTL 決定），回給你的電腦。</li>
+          </ol>
+          <p>第 2～4 步每一次都是 local DNS server 自己去問、對方只回下一步，這叫 <span class="term">Iterative Query<small>（反覆式查詢）</small></span>。root 和 TLD 伺服器一般只接受 iterative，因為如果它們要替每個查詢一路問到底，負擔太重。</p>
+          <p>快取讓這套系統撐得住：熱門名稱大多在 local DNS server 就答掉了，連 TLD 伺服器的位址（referral）也會快取，所以 root 很少真的被問到。例如快取裡已經有 ncu.edu.tw 伺服器的位址時，查同一個 zone 的其他名稱只要問 1 台 <a class="q-link" href="#q-os-computer-networks-08">例題</a>。平常可以用 <code>nslookup</code> 或 <code>dig</code> 指令查詢名稱和 IP 的對應。</p>
+          <details class="code-fold">
+            <summary>看程式碼：local DNS server 的反覆式查詢</summary>
+            <div class="code-block">
+              <div class="code-head">parentOf()、askServer()、resolveIterative()</div>
+              <pre class="code">/* 去掉最左邊一個 label："www.ncu.edu.tw" → "ncu.edu.tw"，只剩一個 label 時回傳 "." */
+const char *parentOf(const char *name) {
+  const char *dot = strchr(name, '.');
+  return dot ? dot + 1 : ".";
+}
+
+/* 負責 zone 的伺服器怎麼回答 name：
+   name 直接屬於這個 zone → 查自己的資料回答；否則回 referral，叫你去問下一層 */
+Reply askServer(const char *zone, const char *name) {
+  Reply r = { 0, 0, 0, "" };
+  if (strcmp(parentOf(name), zone) == 0) {       /* 我就是 authoritative server */
+    r.isAnswer = 1;
+    for (int i = 0; i &lt; NREC; i++)
+      if (strcmp(zoneData[i].name, name) == 0) { r.found = 1; r.ip = zoneData[i].ip; }
+    return r;                                    /* found = 0 就是 NXDOMAIN（沒有這個名稱） */
+  }
+  const char *p = name;                          /* 找出「zone 往下多一個 label」的子 zone */
+  while (strcmp(parentOf(p), zone) != 0) p = parentOf(p);
+  strcpy(r.nextZone, p);
+  return r;
+}
+
+/* 反覆式（iterative）查詢：local DNS server 從 root 開始，一層一層往下問；
+   回傳問了幾台伺服器，找不到名稱回傳 -1 */
+int resolveIterative(const char *name, unsigned *ip) {
+  char zone[NAME_LEN] = ".";                     /* 從 root 開始 */
+  int queries = 0;
+  if (dnsCacheLookup(name, ip)) return 0;        /* 快取命中：一台都不用問 */
+  for (;;) {
+    Reply r = askServer(zone, name);             /* 問負責 zone 的伺服器 */
+    queries++;
+    if (r.isAnswer) {
+      if (!r.found) return -1;                   /* NXDOMAIN */
+      *ip = r.ip;
+      dnsCacheStore(name, r.ip);                 /* 記起來，下次直接回答 */
+      return queries;
+    }
+    strcpy(zone, r.nextZone);                    /* referral：往下一層問 */
+  }
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫輸入一個網域名稱，看 local DNS server 從 root 一層一層問下去；顏色代表伺服器的角色。名稱的 IP 都是示意用的位址，只有 www.ncu.edu.tw、www.cs.ncu.edu.tw、www.example.com、example.com 有資料，其他名稱會走完 referral 後得到「查無此名稱」。</p>
+        </div>
+        <div class="viz" data-viz="cn-dns"></div>
+      </section>
+
+      <section id="dhcp-nat">
+        <h2>DHCP 與 NAT</h2>
+        <div class="panel prose">
+          <h3>DHCP：加入網路時自動拿到 IP</h3>
+          <p>筆電連上校園 Wi-Fi 時，沒有人幫它手動設 IP。它用 DHCP 向網路上的 DHCP server 要一組設定，過程四步，取字首叫 <b>DORA</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>誰送給誰</th><th>內容</th><th>為什麼這樣送</th></tr></thead>
+              <tbody>
+                <tr><td>Discover</td><td>新主機 → 廣播</td><td>「有沒有 DHCP server？」</td><td>自己還沒有 IP（來源填 0.0.0.0），也不知道 server 在哪，只能廣播到 255.255.255.255</td></tr>
+                <tr><td>Offer</td><td>server → 新主機</td><td>「可以給你 192.168.1.10，租期 1 天」</td><td>可能有好幾台 server 各自提出</td></tr>
+                <tr><td>Request</td><td>新主機 → 廣播</td><td>「我要 192.168.1.10 那一份」</td><td>廣播讓其他 server 也知道它們的 offer 沒被選</td></tr>
+                <tr><td>ACK</td><td>server → 新主機</td><td>確認，附上 mask、gateway、DNS server 位址</td><td>主機從這時開始使用這個 IP</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>位址是<b>租</b>的：租期到之前主機要續租，不用的位址可以收回再分給別人，所以少量位址可以服務進進出出的大量裝置 <a class="q-link" href="#q-ncu-110-hardware-15">例題</a>。</p>
+          <h3>NAT：一個公有 IP 給整個內網用</h3>
+          <p>IPv4 只有約 43 億個位址，不夠每台裝置一個。家裡或公司內部使用<b>私有位址</b>（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16，在網際網路上不能路由），出口的路由器做 NAT：</p>
+          <ul>
+            <li>內網主機 192.168.1.10:5000 送封包出去時，路由器把來源改成自己的公有 IP 和一個新的 port（例如 198.51.100.1:40001），並在 NAT 表記下這組對應。</li>
+            <li>回來的封包目的是 198.51.100.1:40001，路由器查表換回 192.168.1.10:5000，再交給內網。</li>
+            <li>外部主機<b>主動</b>連進來時，表裡沒有對應，封包會被丟掉；要讓外面連進內網的伺服器，得另外設定 port forwarding <a class="q-link" href="#q-os-computer-networks-07">例題</a>。</li>
+          </ul>
+          <p>NAT 改的是 IP header（和 TCP／UDP 的 port），兩端都是網路層位址，和 MAC 無關 <a class="q-link" href="#q-ncu-110-hardware-15">例題</a>。</p>
+        </div>
+      </section>
+
+      <section id="ipv6-fragmentation">
+        <h2>IPv4 分段與 IPv6 的改變</h2>
+        <div class="panel prose">
+          <p>每種鏈路一次能傳的 frame 大小有上限，叫 <span class="term">MTU<small>（Maximum Transmission Unit，最大傳輸單位）</small></span>，Ethernet 是 1500 byte。封包要經過的路徑上，各段的 MTU 可能不同。</p>
+          <h3>IPv4：路由器自己切</h3>
+          <p>IPv4 的路由器遇到比下一段 MTU 大的 datagram，會把它 <span class="term">Fragmentation<small>（分段）</small></span>成幾片，每片都加上自己的 IP header，到了<b>目的端</b>才重組。header 裡有三個欄位幫忙重組：identification（哪些片段屬於同一個 datagram）、MF 旗標（more fragments，後面還有沒有）、fragment offset（這片資料在原資料中的位置，<b>以 8 byte 為單位</b>，所以除了最後一片，每片資料長度都要是 8 的倍數）。</p>
+          <p>例：4000 byte 的 datagram（header 20 byte，資料 3980 byte）經過 MTU 1500 的鏈路。每片最多放 1500 − 20 = 1480 byte 資料（1480 是 8 的倍數）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>片段</th><th>資料 byte</th><th>總長度</th><th>offset（÷8）</th><th>MF</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>0～1479</td><td>1500</td><td>0</td><td>1</td></tr>
+                <tr><td>2</td><td>1480～2959</td><td>1500</td><td>185</td><td>1</td></tr>
+                <tr><td>3</td><td>2960～3979</td><td>1040</td><td>370</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三片總長 4040 byte，比原本多 40 byte，就是多出來的兩個 header。如果 MTU − 20 不是 8 的倍數，每片資料量要往下取到 8 的倍數 <a class="q-link" href="#q-os-computer-networks-06">例題</a> <a class="q-link" href="#q-os-computer-networks-09">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：IPv4 分段</summary>
+            <div class="code-block">
+              <div class="code-head">fragment()：每片長度、offset、MF</div>
+              <pre class="code">typedef struct { int len, offset, mf; } Frag;
+
+/* 資料切成每片最多 (mtu − hdr) byte，除了最後一片都要是 8 的倍數；
+   offset 以 8 byte 為單位，mf = 1 表示後面還有片段 */
+int fragment(int total, int mtu, int hdr, Frag out[]) {
+  int data = total - hdr;                        /* 真正要切的是資料部分 */
+  int per = (mtu - hdr) / 8 * 8;                 /* 每片資料量，往下取 8 的倍數 */
+  int n = 0, off = 0;
+  while (data &gt; 0) {
+    int len = data &gt; per ? per : data;
+    out[n].len = len + hdr;                      /* 每一片都要自己的 IP header */
+    out[n].offset = off / 8;
+    out[n].mf = data &gt; len;
+    n++;
+    off += len;
+    data -= len;
+  }
+  return n;
+}</pre>
+            </div>
+          </details>
+          <h3>IPv6：路由器不再分段</h3>
+          <p>分段讓路由器變慢（要切、要複製 header），任何一片掉了整個 datagram 都要重送，目的端還要保留緩衝區等著重組。<span class="term">IPv6<small>（第 6 版網際網路協定）</small></span>把這件事從路由器身上拿掉：</p>
+          <ul>
+            <li>路由器遇到太大的封包，直接<b>丟掉</b>，回傳 ICMPv6 “Packet Too Big” 給來源，裡面附上下一段的 MTU。</li>
+            <li>來源用 <b>path MTU discovery</b> 找出整條路徑上最小的 MTU，之後送夠小的封包；真的要分段，由<b>來源主機</b>用 fragment extension header 自己切。</li>
+            <li>IPv6 也拿掉了 header checksum（鏈結層和傳輸層都有檢查），路由器每一跳要做的事更少。</li>
+          </ul>
+          <p>所以「IPv6 不允許路由器分段」是對的 <a class="q-link" href="#q-ncu-110-hardware-15">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-frag"></div>
+            <figcaption><b>圖 5</b>：同樣是 4000 byte 的封包遇到 MTU 1500 的下一段。上：IPv4 路由器切成三片，目的端重組；下：IPv6 路由器丟掉封包並回報，由來源自己處理。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="routing-sdn">
+        <h2>路由：AS、OSPF 與 BGP，以及 SDN</h2>
+        <div class="panel prose">
+          <p>網際網路不是一張平的網路，而是由很多 <span class="term">Autonomous System<small>（自治系統，AS）</small></span>拼起來的：一個 AS 是同一個組織管理的一群路由器，例如一家 ISP、一所大學的網路。路由分成兩個層次：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Intra-AS（AS 內部）</th><th>Inter-AS（AS 之間）</th></tr></thead>
+              <tbody>
+                <tr><td>協定</td><td>OSPF、RIP</td><td><span class="term">BGP<small>（Border Gateway Protocol，邊界閘道協定）</small></span></td></tr>
+                <tr><td>目標</td><td>在自己網路裡找最短（成本最低）的路</td><td>交換「哪些網路可以經過我到達」，依<b>政策</b>選路（商業關係、不想讓誰經過）</td></tr>
+                <tr><td>誰決定</td><td>各 AS 自己選要用哪個</td><td>全網際網路統一用 BGP，大家才講得通</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以「BGP 是 intra-AS 路由協定」是錯的，BGP 是 inter-AS <a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-os-computer-networks-03">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-as-routing"></div>
+            <figcaption><b>圖 6</b>：三個 AS，顏色代表路由器屬於哪一個 AS。同一個 AS 內的實線用 OSPF 或 RIP 算路；跨 AS 的虛線兩端由邊界路由器用 BGP 交換可到達的網路。</figcaption>
+          </figure>
+          <h3>SDN：把「決定怎麼走」集中起來</h3>
+          <p>傳統網路裡，每台路由器同時做兩件事：<b>control plane</b>（跑路由協定、算出轉送表）和 <b>data plane</b>（封包進來，照轉送表送出去）。control plane 分散在每一台裡，要改整個網路的行為得一台一台設定。</p>
+          <p><span class="term">Software-Defined Networking<small>（軟體定義網路，SDN）</small></span>把 control plane 從交換器裡抽出來，交給一個<b>邏輯上集中</b>的 controller：controller 看得到整個網路，算好路徑後把 flow table 下到各台交換器；交換器只剩 data plane，照表轉送。這樣網管可以用程式統一控制整個網路。所以 SDN 的架構是<b>集中式</b>的，說它 decentralized 是錯的 <a class="q-link" href="#q-ncu-112-hardware-13">例題</a>。（「邏輯上集中」是指像一個大腦在做決定，實作上 controller 可以由好幾台機器組成，以免單點故障。）</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cn-sdn"></div>
+            <figcaption><b>圖 7</b>：SDN 的 controller 透過虛線把 flow table 下到交換器（control plane 集中）；交換器之間的實線只負責轉送封包（data plane）。</figcaption>
+          </figure>
+          <h3>順便一提：標準與 Web 3.0</h3>
+          <ul>
+            <li>網際網路的協定標準（TCP、IP、HTTP、DNS……）由 <span class="term">IETF<small>（Internet Engineering Task Force，網際網路工程任務組）</small></span>制定，以 <b>RFC</b>（Request for Comments）文件公開發布，例如 IPv4 是 RFC 791 <a class="q-link" href="#q-ncu-112-hardware-13">例題</a>。</li>
+            <li>Web 3.0 這個詞有兩種用法：近年多指以 blockchain 為基礎、資料與身分不再集中在大平台的「去中心化網路」（Web3）；早期也有人用它稱呼讓機器讀得懂網頁內容的 Semantic Web（語意網）。考題的敘述是「更去中心化的網際網路」，指的是前者 <a class="q-link" href="#q-ncu-112-hardware-13">例題</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DNS、ARP、NAT、DHCP 分辨</td><td>很常考</td><td>先寫出「誰 → 誰」：DNS 名稱 → IP、ARP IP → MAC、NAT IP ↔ IP、DHCP 無 → IP；選項把兩個協定的工作對調就是錯的</td><td><a class="q-link" href="#q-ncu-110-hardware-15">例題</a> <a class="q-link" href="#q-os-computer-networks-01">例題</a></td></tr>
+                <tr><td>協定屬於哪一層</td><td>常考</td><td>HTTP、FTP、SMTP、POP3、DNS、DHCP 是應用層；TCP、UDP 傳輸層；IP、ICMP 網路層；HTTPS = HTTP ＋ TLS，加密來自 TLS</td><td><a class="q-link" href="#q-ccu-113-hardware-1-15">例題</a> <a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-os-computer-networks-02">例題</a></td></tr>
+                <tr><td>ARP 運作、下一跳與 spoofing</td><td>常考</td><td>先用 mask 判斷同網段 → 問目的端或 gateway；request 廣播、reply unicast；沒有驗證 → 偽造 reply 把 IP 對到攻擊者的 MAC</td><td><a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-os-computer-networks-04">例題</a> <a class="q-link" href="#q-os-computer-networks-05">例題</a> <a class="q-link" href="#q-os-computer-networks-07">例題</a></td></tr>
+                <tr><td>DNS 的架構與查詢</td><td>常考</td><td>分散式、階層式：root → TLD → authoritative；主機對 local 是 recursive、local 對各層是 iterative；數查詢次數 = zone 層數，快取命中的層不用問</td><td><a class="q-link" href="#q-ncu-112-hardware-13">例題</a> <a class="q-link" href="#q-os-computer-networks-08">例題</a></td></tr>
+                <tr><td>IPv4 分段與 IPv6</td><td>偶爾</td><td>資料 = 總長 − header；每片資料取 ≤ MTU − header 的 8 的倍數；offset = 位置 ÷ 8；IPv6 路由器不分段，回 Packet Too Big</td><td><a class="q-link" href="#q-ncu-110-hardware-15">例題</a> <a class="q-link" href="#q-os-computer-networks-06">例題</a> <a class="q-link" href="#q-os-computer-networks-09">例題</a></td></tr>
+                <tr><td>路由、SDN 與網路名詞</td><td>偶爾</td><td>OSPF／RIP 是 intra-AS、BGP 是 inter-AS；SDN 控制集中、交換器只轉送；IETF 發布 RFC；Web 3.0 去中心化</td><td><a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-ncu-112-hardware-13">例題</a> <a class="q-link" href="#q-os-computer-networks-03">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> NAT 把 IP 位址轉成硬體位址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> NAT 是私有 IP:port ↔ 公有 IP:port，兩端都是 IP；IP → MAC 是 ARP</span> <a class="q-link" href="#q-ncu-110-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DNS 用來找本地裝置的硬體位址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> DNS 是名稱 → IP；找區網裝置的 MAC 是 ARP</span> <a class="q-link" href="#q-ncu-110-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> IPv6 路由器和 IPv4 一樣，封包太大就自己切</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> IPv6 路由器不分段，丟掉並回 ICMPv6 Packet Too Big，由來源主機處理</span> <a class="q-link" href="#q-ncu-110-hardware-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> HTTP 本身採用 TLS 加密訊息</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> HTTP 是明文；HTTPS 才是把 HTTP 放在 TLS 上，加密是 TLS 做的</span> <a class="q-link" href="#q-ncu-111-hardware-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> BGP 是 AS 內部的路由協定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> BGP 是 inter-AS；AS 內部用 OSPF、RIP</span> <a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-os-computer-networks-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ARP request 和 reply 都是廣播</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 request 是廣播（不知道對方 MAC）；reply 是 unicast，直接回給詢問者</span> <a class="q-link" href="#q-ncu-111-hardware-18">例題</a> <a class="q-link" href="#q-os-computer-networks-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 送往外部 IP 時，ARP 問的是那個外部 IP 的 MAC</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不同網段要交給 gateway，ARP 問的是 gateway 的 MAC；frame 的目的 MAC 是 gateway，IP 目的位址才是外部主機</span> <a class="q-link" href="#q-os-computer-networks-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SDN 是分散式架構</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SDN 把 control plane 交給邏輯上集中的 controller；傳統路由器各自算路由才是分散式</span> <a class="q-link" href="#q-ncu-112-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DNS 是一台存放全世界名稱的大型伺服器</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> DNS 是分散式、階層式資料庫：root、TLD、authoritative 各管一段</span> <a class="q-link" href="#q-ncu-112-hardware-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SMTP 用來從伺服器收信，所以 POP3 不是網際網路的協定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> SMTP 寄信、POP3／IMAP 收信，HTTP、FTP、SMTP、POP3 都是應用層協定</span> <a class="q-link" href="#q-ccu-113-hardware-1-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DNS 跑在 UDP 上，所以它是傳輸層協定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用哪個傳輸層協定和屬於哪一層是兩回事，DNS 是應用層</span> <a class="q-link" href="#q-os-computer-networks-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> /26 的子網路有 64 個位址可以給主機</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2<sup>6</sup> = 64 要扣掉網路位址（全 0）和廣播位址（全 1），只有 62 個</span> <a class="q-link" href="#q-os-computer-networks-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fragment offset 寫資料的 byte 位置，每片塞滿 MTU − header</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> offset 以 8 byte 為單位；所以除最後一片外，每片資料要是 8 的倍數，不夠就往下取</span> <a class="q-link" href="#q-os-computer-networks-06">例題</a> <a class="q-link" href="#q-os-computer-networks-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="computer-networks"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz-core.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz/operating-systems/computer-networks.js?v=b82a005a"></script>
+</body>
+</html>

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exceptions 例外處理 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="exception 與 interrupt、EPC 與 Cause、datapath 的例外控制訊號、管線 flush 與精確例外">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b82a005a">
+  <script src="../../../assets/js/theme.js?v=b82a005a"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="processor" data-chno="4" data-topic="computer-organization/processor/exceptions" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch4 The Processor 處理器 › Exceptions 例外處理</nav>
+      <div class="topic-head">
+        <h1>Exceptions 例外處理<small>指令出錯或外部事件來了，硬體怎麼停下來、記錄、交給 OS，管線裡又該清掉誰</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 The Processor</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">EPC</span>
+          <span class="chip">Cause</span>
+          <span class="chip">precise exception</span>
+          <span class="chip">flush</span>
+          <span class="chip">interrupt</span>
+        </div>
+      </div>
+
+      <section id="why-exceptions">
+        <h2>為什麼需要例外處理</h2>
+        <div class="panel prose">
+          <p>到目前為止，處理器的下一條指令只有兩種來源：PC + 4，或分支、跳躍算出來的目標。但實際執行時，總會遇到「這條指令沒辦法照常做完」的情況：</p>
+          <ul>
+            <li><code>add</code> 的結果超出 32 位元有號數的範圍（溢位的判斷見 <a href="../arithmetic/twos-complement-overflow.html#mips-overflow">Two's Complement and Overflow 二補數與溢位</a>）。</li>
+            <li>抓到的 32 位元根本不是合法的指令。</li>
+            <li>要讀的頁不在記憶體裡，必須等 OS 從磁碟搬進來（見 <a href="../memory-hierarchy/virtual-memory.html#tlb-miss">Virtual Memory 虛擬記憶體</a>）。</li>
+            <li>程式想請 OS 幫忙讀檔、印字（system call）。</li>
+            <li>和程式完全無關的外部事件：鍵盤被按、磁碟讀完、timer 到期。</li>
+          </ul>
+          <p>這些事情處理器自己解決不了，需要 OS 的程式介入。所以硬體要提供一套機制：<b>暫停目前的程式、記下停在哪裡和為什麼、跳到 OS 的處理程式</b>，處理完再決定回去繼續或終止。這套機制叫 <span class="term">Exception Handling<small>（例外處理）</small></span>。</p>
+          <p>它和 <a href="control-hazards.html#resolve-stage">Control Hazards 控制危障</a>很像：兩者都是「下一條指令不是 PC + 4」，管線裡已經抓進來的指令可能要 flush。不同的是分支的目標寫在指令裡，例外則是意外發生，而且要保證被打斷的程式之後還能正確地接著執行。這一頁照下面的順序講：</p>
+          <ol>
+            <li>名詞：exception、interrupt、trap，同步與非同步。</li>
+            <li>MIPS 的做法：EPC、Cause、固定的 handler 入口，以及 vectored interrupt。</li>
+            <li>單週期、多週期 datapath 要多哪些硬體與控制訊號。</li>
+            <li>管線中的例外：flush、precise exception、哪一級偵測哪種例外、多個例外同時發生。</li>
+            <li>imprecise exception，以及和 OS 的關係。</li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="terms">
+        <h2>Exception 與 Interrupt：名詞與分類</h2>
+        <div class="panel prose">
+          <p>計算機組織考題最常用的分法是看事件的<b>來源</b>：</p>
+          <ul>
+            <li><span class="term">Exception<small>（例外）</small></span>：由處理器內部、正在執行的某條指令引起，例如溢位、未定義指令、page fault、system call。</li>
+            <li><span class="term">Interrupt<small>（中斷）</small></span>：由處理器外部引起，例如 I/O 裝置要求服務、timer 到期。</li>
+          </ul>
+          <p>另一個角度是<b>和指令的時間關係</b>：exception 是某條指令造成的，同樣的程式、同樣的輸入再跑一次，會在同一條指令再發生，所以是 <span class="term">Synchronous<small>（同步）</small></span>的；interrupt 什麼時候來和 CPU 正在執行哪條指令無關，是 <span class="term">Asynchronous<small>（非同步）</small></span>的，處理器通常讓目前的指令做完，在兩條指令之間處理。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="exceptions-taxonomy"></div>
+            <figcaption><b>圖 1</b>：依來源分成兩類。左邊由某條指令造成（內部、同步），右邊來自處理器外部（非同步）；硬體故障兩邊都可能。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>事件</th><th>來源</th><th>MIPS 的稱呼</th><th>同步／非同步</th></tr></thead>
+              <tbody>
+                <tr><td>I/O 裝置要求服務</td><td>外部</td><td>interrupt</td><td>非同步</td></tr>
+                <tr><td>user 程式呼叫 OS（syscall）</td><td>內部</td><td>exception</td><td>同步（故意的）</td></tr>
+                <tr><td>算術溢位</td><td>內部</td><td>exception</td><td>同步</td></tr>
+                <tr><td>未定義指令</td><td>內部</td><td>exception</td><td>同步</td></tr>
+                <tr><td>page fault、TLB miss</td><td>內部</td><td>exception</td><td>同步</td></tr>
+                <tr><td>硬體故障</td><td>內部或外部</td><td>exception 或 interrupt</td><td>依情況</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>用語各家不同</b>，題目若有定義就照題目：MIPS 的文件把內部的叫 exception、外部的叫 interrupt；Intel x86 兩種都叫 interrupt；作業系統的書常把 system call 用的指令叫 <span class="term">Trap<small>（陷阱，軟體中斷）</small></span>，並依「處理完回到哪裡」把例外再分成 fault（重做出錯的指令，例如 page fault）、trap（回到下一條，例如 syscall）、abort（回不去）。這些 OS 角度的分類和中斷向量表在 <a href="../../operating-systems/overview/os-basics.html#interrupt-kinds">OS Basics 作業系統基本概念</a>已經講過，這一頁專心看<b>硬體</b>怎麼做。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷同步或非同步只要問一句：「這件事是不是這條指令造成的？」是就同步（例外、trap），不是就非同步（中斷）。</div>
+        </div>
+      </section>
+
+      <section id="mips-handling">
+        <h2>MIPS 怎麼處理：EPC、Cause 與固定入口</h2>
+        <div class="panel prose">
+          <p>例外發生時，硬體要在 OS 接手之前做好三件事。MIPS 為此在協同處理器 0（CP0）裡放了幾個專用暫存器：</p>
+          <ol>
+            <li><b>記下出錯的位置</b>：把出錯指令的位址存進 <span class="term">EPC<small>（Exception Program Counter，例外程式計數器）</small></span>，處理完才知道要回到哪裡。</li>
+            <li><b>記下原因</b>：把原因編號寫進 <span class="term">Cause Register<small>（原因暫存器）</small></span>的 ExcCode 欄位（第 2～6 位元）。</li>
+            <li><b>跳到 OS</b>：PC 改成固定的位址 0x80000180，所有例外都從這裡進入 OS 的 <span class="term">Exception Handler<small>（例外處理程式）</small></span>，同時切到 kernel mode（mode bit 的作用見 <a href="../../operating-systems/overview/os-basics.html#dual-mode">雙重模式</a>）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="exceptions-mips-flow"></div>
+            <figcaption><b>圖 2</b>：0x68 的 sub 溢位時，硬體同時寫 EPC、Cause、PC（橘），handler 讀 Cause 判斷原因，再決定重新執行（綠）或終止程式（紅）。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>CP0 暫存器</th><th>編號</th><th>內容</th></tr></thead>
+              <tbody>
+                <tr><td>EPC</td><td>$14</td><td>出錯指令的位址（管線實作中常存 PC + 4，見下方）</td></tr>
+                <tr><td>Cause</td><td>$13</td><td>ExcCode：0 = 外部中斷、2／3 = 讀／寫時 TLB 找不到（TLBL／TLBS）、8 = syscall、10 = 未定義指令（RI）、12 = 溢位（Ov）</td></tr>
+                <tr><td>Status</td><td>$12</td><td>中斷遮罩、是否允許中斷、目前是 user 還是 kernel mode</td></tr>
+                <tr><td>BadVAddr</td><td>$8</td><td>page fault、位址錯誤時，出問題的那個記憶體位址</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>handler 用 <code>mfc0</code>（move from coprocessor 0）把 Cause、EPC 讀進一般暫存器。它可以直接使用 <code>$k0</code>、<code>$k1</code>：<a href="../instructions/procedure-calls.html#register-convention">暫存器使用慣例</a>規定這兩個保留給 OS，user 程式不會用，所以不必先存起來。原因判斷完：</p>
+          <ul>
+            <li><b>可以修正的</b>（page fault）：OS 把頁讀進記憶體，用 <code>eret</code> 回到出錯的那條<b>重新執行</b>，程式完全感覺不到被打斷過。</li>
+            <li><b>不能修正的</b>（溢位、未定義指令）：回報錯誤並終止程式；或交給程式自己註冊的錯誤處理。</li>
+            <li><b>system call</b>：做完服務後回到 syscall 的<b>下一條</b>，不重做。</li>
+          </ul>
+          <p><b>EPC 到底存 PC 還是 PC + 4？</b>觀念上 EPC 指向出錯的指令。但在管線裡，IF 抓指令時就算好 PC + 4 放進管線暫存器、跟著指令往後傳，偵測到例外時手上現成的是 PC + 4，所以常見的管線設計直接把 PC + 4 存進 EPC，由 handler 減 4。例如 0x68 的 sub 溢位，EPC = 0x6C，handler 算 0x6C − 4 = 0x68 才是出錯的指令。計算題要照題目說的硬體設定。</p>
+          <details class="code-fold">
+            <summary>看程式碼：handler 的骨架（MIPS 組語）</summary>
+            <div class="code-block">
+              <div class="code-head">handler：讀 Cause 分流、修正後 eret 回去</div>
+              <pre class="code">handler:                        # 0x80000180：所有例外都從這裡進來
+  mfc0  $k0, $13                # $k0 = Cause（協同處理器 0 的第 13 號暫存器）
+  andi  $k0, $k0, 0x7C          # 只留 ExcCode × 4（第 2～6 位元）
+  addi  $k0, $k0, -48           # ExcCode 12（Ov）× 4 = 48
+  beq   $k0, $zero, ovf         # 是溢位：去 ovf
+  # ……其他原因（page fault、syscall）依序比較、處理
+resume:                         # 可以修正的例外（page fault）處理完之後
+  mfc0  $k1, $14                # $k1 = EPC（本頁的管線存的是 PC + 4）
+  addi  $k1, $k1, -4            # 減 4：回到出錯的那條重新執行（syscall 不減，回下一條）
+  mtc0  $k1, $14
+  eret                          # PC ← EPC，回到 user mode
+ovf:                            # 溢位不能「修好再重做」：回報錯誤、終止程式</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：takeException()、excCode()（硬體做的事）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="takeException"><div class="code-head">takeException()：寫 EPC、Cause、PC</div><pre class="code">void takeException(CP0 *cp0, unsigned pcPlus4, ExcType t, int store) {
+  cp0-&gt;EPC = pcPlus4;                       /* 管線裡跟著指令走的是 PC + 4，handler 要再減 4 */
+  cp0-&gt;Cause = excCode(t, store) &lt;&lt; 2;      /* 記錄原因，ExcCode 放在第 2～6 位元 */
+  cp0-&gt;PC = HANDLER;                        /* 下一個週期從 handler 的第一條開始抓 */
+}</pre></div>
+              <div class="code-block" data-tab="excCode"><div class="code-head">excCode()：原因對應的 ExcCode</div><pre class="code">unsigned excCode(ExcType t, int store) {
+  switch (t) {
+  case IF_PF:  return 2;                    /* TLBL：抓指令時 TLB 找不到 */
+  case MEM_PF: return store ? 3 : 2;        /* TLBS（store）／TLBL（load） */
+  case UNDEF:  return 10;                   /* RI：保留（未定義）指令 */
+  case OVF:    return 12;                   /* Ov：算術溢位 */
+  default:     return 0;
+  }
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="vectored">
+        <h2>單一入口與 Vectored Interrupt</h2>
+        <div class="panel prose">
+          <p>知道原因有兩種做法。MIPS 用的是<b>單一入口</b>：不管什麼原因都跳到 0x80000180，由 handler 讀 Cause 再分流。另一種是 <span class="term">Vectored Interrupt<small>（向量式中斷）</small></span>：每種原因有自己的入口位址，跳到哪裡本身就代表原因，handler 不必先讀 Cause。例如入口位址 = 基底 + ExcCode × 0x20，每個入口留 32 bytes（8 條指令），放得下「處理簡單情況，或再跳到完整的處理程式」。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>單一入口＋Cause（MIPS）</th><th>Vectored interrupt</th></tr></thead>
+              <tbody>
+                <tr><td>handler 位址</td><td>固定一個（0x80000180）</td><td>依原因不同：基底 + 原因 × 間距</td></tr>
+                <tr><td>怎麼知道原因</td><td>handler 讀 Cause，再比較、跳躍</td><td>跳到的位址就代表原因</td></tr>
+                <tr><td>硬體</td><td>簡單：PC 只多一個常數輸入</td><td>要依原因算出位址（或查表）</td></tr>
+                <tr><td>反應速度</td><td>多幾條指令判斷原因</td><td>直接進到對應的處理程式，較快</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：基底 0x80000000、間距 0x20 時，溢位（ExcCode 12）的入口是 0x80000000 + 12 × 0x20 = 0x80000180，未定義指令（ExcCode 10）是 0x80000140。x86 的 interrupt vector table 也是同樣的想法，只是表裡存的是各個 handler 的位址，不是 handler 本身（見 <a href="../../operating-systems/overview/os-basics.html#interrupt-handling">中斷處理流程與 Interrupt Vector</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：handlerAddress()（單一入口／vectored）</summary>
+            <div class="code-block">
+              <div class="code-head">handlerAddress()：兩種做法的 handler 位址</div>
+              <pre class="code">unsigned handlerAddress(int vectored, unsigned code) {
+  if (!vectored) return HANDLER;
+  return 0x80000000u + code * 0x20u;        /* 例：每個入口相隔 32 bytes（8 條指令） */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="datapath-support">
+        <h2>單週期與多週期 datapath 要加什麼</h2>
+        <div class="panel prose">
+          <p>以支援兩種例外（未定義指令、溢位）為例，datapath 要多出：</p>
+          <ul>
+            <li><b>EPC 暫存器</b>，寫入訊號 <b>EPCWrite</b>。</li>
+            <li><b>Cause 暫存器</b>，寫入訊號 <b>CauseWrite</b>；它的輸入由一個 2 對 1 多路選擇器決定，選擇訊號叫 <b>IntCause</b>：0 = 未定義指令、1 = 溢位（實際的 MIPS 寫的是 ExcCode 10、12，教學用的簡化 datapath 常寫成 0、1）。</li>
+            <li><b>PC 的來源多一個輸入</b>：常數 handler 位址 0x80000180。</li>
+            <li>控制單元要能偵測：opcode 不認得（未定義指令）、ALU 的 Overflow 輸出為 1（溢位）。</li>
+          </ul>
+          <p><b>單週期</b>：整個週期 PC 都指著目前這條指令，所以 EPC 可以直接存 PC；PC 的多路選擇器加一個常數輸入，偵測到例外時選它，並把 RegWrite、MemWrite 關掉，不讓出錯的指令寫回（控制訊號的意義見 <a href="single-cycle-datapath.html#main-control">主控制單元</a>）。</p>
+          <p><b>多週期</b>（和單週期、管線的差別見 <a href="single-cycle-datapath.html#compare">單一週期、多週期與管線</a>）：第 0 步抓指令時就已經做了 PC ← PC + 4，等到發現例外時 PC 已經指向下一條。因此例外狀態要讓 ALU 算 <b>PC − 4</b> 再寫進 EPC：ALU 的 A 輸入選 PC（ALUSrcA = 0）、B 輸入選常數 4（ALUSrcB = 01）、ALUOp 設成減法。PC 來源多路選擇器原本有 0（ALU 結果）、1（ALUOut）、2（jump 位址）三個輸入，新增第 4 個輸入接常數，所以 <b>PCSource = 11（3）</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="exceptions-multicycle-hw"></div>
+            <figcaption><b>圖 3</b>：多週期 datapath 新增的部分（橘）：ALU 算 PC − 4 寫進 EPC、IntCause 選擇要寫進 Cause 的值、PC 來源多一個常數輸入（紫）。</figcaption>
+          </figure>
+          <p>控制單元是有限狀態機，要多<b>兩個狀態</b>：解碼（第 1 步）發現 opcode 不認得，就進「未定義指令狀態」；R-type 執行那一步 ALU 回報 Overflow = 1，就不進寫回的那一步，改進「溢位狀態」。兩個狀態只差 IntCause，做完都回到第 0 步，這時 PC 已經是 handler 位址，就從 handler 開始抓。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="exceptions-multicycle-fsm"></div>
+            <figcaption><b>圖 4</b>：控制狀態機多出的兩個例外狀態（橘），紅色的轉移是偵測到例外時才走；溢位時不經過 R-type 寫回，所以錯的結果不會寫進暫存器。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>控制訊號</th><th>未定義指令狀態</th><th>溢位狀態</th><th>作用</th></tr></thead>
+              <tbody>
+                <tr><td>IntCause</td><td>0</td><td>1</td><td>選要寫進 Cause 的原因</td></tr>
+                <tr><td>CauseWrite</td><td>1</td><td>1</td><td>寫入 Cause</td></tr>
+                <tr><td>ALUSrcA</td><td>0</td><td>0</td><td>ALU 的 A 輸入選 PC</td></tr>
+                <tr><td>ALUSrcB</td><td>01</td><td>01</td><td>B 輸入選常數 4</td></tr>
+                <tr><td>ALUOp</td><td>01（減）</td><td>01（減）</td><td>ALU 算 PC − 4</td></tr>
+                <tr><td>EPCWrite</td><td>1</td><td>1</td><td>PC − 4 寫進 EPC</td></tr>
+                <tr><td>PCWrite</td><td>1</td><td>1</td><td>更新 PC</td></tr>
+                <tr><td>PCSource</td><td>11</td><td>11</td><td>PC ← 常數 handler 位址</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>沒列出的寫入訊號（RegWrite、MemWrite、IRWrite）都是 0：例外狀態不能再改任何暫存器或記憶體。</p>
+          <details class="code-fold">
+            <summary>看程式碼：multicycleExceptionState()（例外狀態的控制訊號）</summary>
+            <div class="code-block">
+              <div class="code-head">multicycleExceptionState()：未定義指令／溢位狀態</div>
+              <pre class="code">McCtrl multicycleExceptionState(ExcType t) {
+  McCtrl c = { 0, 0, 0, 0, 0, 0, 0, 0 };
+  c.IntCause = (t == OVF) ? 1 : 0;          /* 選要寫進 Cause 的值：0 = 未定義指令、1 = 溢位 */
+  c.CauseWrite = 1;
+  c.ALUSrcA = 0;                            /* ALU 第一個輸入選 PC */
+  c.ALUSrcB = 1;                            /* 第二個輸入選常數 4 */
+  c.ALUOp = 1;                              /* 做減法：PC 在第 1 步已經 +4，減回來才是出錯指令 */
+  c.EPCWrite = 1;
+  c.PCWrite = 1;
+  c.PCSource = 3;                           /* PC 多路選擇器的第 4 個輸入：常數 handler 位址 */
+  return c;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="pipeline-flush">
+        <h2>管線中的例外：flush 與 Precise Exception</h2>
+        <div class="panel prose">
+          <p>管線同時有五條指令在不同階段，例外發生時要決定每一條的命運。OS 希望看到的是 <span class="term">Precise Exception<small>（精確例外）</small></span>：</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 精確例外：出錯指令<b>之前</b>的指令都已完成；出錯指令和它<b>之後</b>的指令都沒有改變任何狀態（暫存器、記憶體）。這樣 OS 處理完，才能從出錯的那條重新開始，結果和沒被打斷一樣。</div>
+          <p>來看例子。程式從 0x60 開始，假設沒有因資料危障而 stall（<a href="pipelining.html#five-stages">五個階段</a>的意思見管線化頁）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>週期 1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead>
+              <tbody>
+                <tr><td>I1 0x60 lw $t0, 0($a0)</td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td><td></td></tr>
+                <tr><td>I2 0x64 add $t1, $a1, $a2</td><td></td><td>IF</td><td>ID</td><td>EX</td><td>MEM</td><td>WB</td><td></td></tr>
+                <tr><td>I3 0x68 sub $t2, $t1, $a3</td><td></td><td></td><td>IF</td><td>ID</td><td><b>EX 溢位</b></td><td>bubble</td><td>bubble</td></tr>
+                <tr><td>I4 0x6C sw $t2, 4($a0)</td><td></td><td></td><td></td><td>IF</td><td>ID（flush）</td><td>bubble</td><td>bubble</td></tr>
+                <tr><td>I5 0x70 or $t3, $a1, $a2</td><td></td><td></td><td></td><td></td><td>IF（flush）</td><td>bubble</td><td>bubble</td></tr>
+                <tr><td>H1 0x80000180</td><td></td><td></td><td></td><td></td><td></td><td>IF</td><td>ID</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 5 週期 I3 在 EX 算出溢位，硬體在這個週期：</p>
+          <ol>
+            <li><b>flush I3 本身</b>：它要到 WB 才寫 $t2，現在把它的控制訊號清成 0，變成 bubble，錯的結果就不會寫進暫存器。</li>
+            <li><b>flush 它後面的 I4、I5</b>：它們在程式中排在 I3 之後，不能讓它們改到狀態。</li>
+            <li><b>I1、I2 照常做完</b>：它們在 I3 之前，第 5、6 週期正常寫回。</li>
+            <li><b>寫入 EPC、Cause，PC 改成 0x80000180</b>：EPC = 0x68 + 4 = 0x6C，Cause 記 ExcCode 12；第 6 週期 IF 抓 handler 的第一條。</li>
+          </ol>
+          <p>結果正好符合精確例外：I1、I2 完成，I3、I4、I5 都沒做。flush 的機制和<a href="control-hazards.html#resolve-stage">分支猜錯</a>相同，只是多清了一級：分支在 ID 決定只要清 IF/ID，溢位在 EX 偵測要清 IF/ID、ID/EX、EX/MEM 三個管線暫存器。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="exceptions-pipeline-hw"></div>
+            <figcaption><b>圖 5</b>：管線 datapath 為例外新增的硬體：三條 flush 訊號（紅）把 IF、ID、EX 三級的指令清成 bubble；PC 的多路選擇器多一個 0x80000180 的輸入（紫）；EPC、Cause 記錄位置與原因（橘）。</figcaption>
+          </figure>
+          <p>新增的控制訊號：<b>IF.Flush</b>（把 IF/ID 裡的指令換成 nop）、<b>ID.Flush</b>、<b>EX.Flush</b>（用多路選擇器把 ID/EX、EX/MEM 裡的控制訊號換成 0），加上 EPC、Cause 的寫入訊號與 PC 來源的選擇。</p>
+          <p><b>為什麼管線比單週期難？</b>單週期一次只有一條指令，出錯就是它。管線同時有好幾條：要分清楚誰在前、誰在後，後面的要清掉、前面的要做完，而且同一個週期可能有好幾條指令都出錯，下一節專門處理。</p>
+        </div>
+      </section>
+
+      <section id="detect-stage">
+        <h2>哪一級偵測哪種例外、多個例外同時發生</h2>
+        <div class="panel prose">
+          <p>每種例外要等到需要的資訊出現才偵測得到，所以在不同的級：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>例外</th><th>偵測的級</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>抓指令時的 page fault、TLB miss、位址未對齊</td><td>IF</td><td>用 PC 存取指令記憶體時發現</td></tr>
+                <tr><td>未定義指令</td><td>ID</td><td>解碼才知道 opcode 合不合法</td></tr>
+                <tr><td>算術溢位</td><td>EX</td><td>ALU 算完才知道</td></tr>
+                <tr><td>lw／sw 的 page fault、位址未對齊</td><td>MEM</td><td>存取資料記憶體時發現</td></tr>
+                <tr><td>I/O 中斷、硬體故障</td><td>任何一級</td><td>和指令無關，可以挑方便的地方處理</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意 page fault 可能在<b>兩個地方</b>：抓指令本身也要存取記憶體。</p>
+          <h3>同一個週期有多個例外：處理最早的指令</h3>
+          <p>五級管線同時有五條指令，可能一起出錯。例如第 4 週期 I2 在 EX 溢位、I3 在 ID 發現未定義指令。規則是<b>處理程式順序最早的那一條</b>（也就是走得最遠、在最後面那一級的指令）：處理 I2 本來就要 flush I2 之後的所有指令，I3 的例外跟著被清掉；以後重新執行到 I3 時，會再發生一次，那時再處理。反過來先處理 I3 的話，I2 會繼續往下走，把溢位的錯誤結果寫回，就不精確了。</p>
+          <h3>晚的指令反而先出錯</h3>
+          <p>比較麻煩的是時間順序和程式順序相反：I1 是 lw，第 4 週期在 MEM 才發現資料 page fault；I2 卻在第 2 週期的 IF 就發現指令 page fault。<b>後面的指令在比較早的級，所以可能先被發現出錯</b>。</p>
+          <ul>
+            <li><b>偵測到就處理</b>：第 2 週期先處理 I2（EPC = 0x68），第 3 週期開始抓 handler；第 4 週期 I1 又出錯，而 I1 比 I2 早，只好再處理一次：把剛抓進來的 handler 指令也 flush，EPC 改寫成 0x64。最後雖然處理的是正確的 I1，但白做一次，第一次的 EPC、Cause 也被蓋掉；handler 若已經開始執行，就救不回來。</li>
+            <li><b>先記錄、到固定的級才處理</b>：偵測到時只在這條指令的管線暫存器設一個「有例外」記號、關掉它之後的寫入，讓它繼續往下走；等它走到 MEM（這條指令寫回暫存器之前的最後一級）才真正處理。指令依程式順序進入 MEM，所以處理的一定是最早的那條，只處理一次。代價是 EX 就知道的溢位要晚一個週期才處理、多 flush 一條。</li>
+          </ul>
+          <p>下面的動畫兩種都可以切換比較。這個「依程式順序處理」的想法，正是亂序執行處理器用 reorder buffer 做精確例外的原理。</p>
+          <details class="code-fold">
+            <summary>看程式碼：simulate()（逐週期偵測、flush、抓 handler）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="simulate"><div class="code-head">simulate()：兩種處理時機的管線模擬</div><pre class="code">int simulate(Mode m, const Exc *e, int ne, Trace *tr, CP0 *cp0) {
+  ExcType pending[N + 1] = { NONE };
+  int fetchProg = 1;                        /* IF 還在照順序抓程式的指令 */
+  memset(tr, 0, sizeof *tr);
+  for (int c = 1; c &lt;= MAXC; c++) {
+    if (fetchProg &amp;&amp; c &lt;= N) tr-&gt;fetched[c] = 1;      /* 第 c 條在第 c 週期進入 IF */
+    int take = 0;
+    ExcType tt = NONE;
+    for (int k = 1; k &lt;= N; k++) {                    /* 由最早的指令往後找 */
+      int s = c - k + 1;
+      if (!tr-&gt;fetched[k] || tr-&gt;flushAt[k] || s &lt; 1 || s &gt; 5) continue;
+      for (int i = 0; i &lt; ne; i++)
+        if (e[i].k == k &amp;&amp; DETECT_STAGE[e[i].t] == s &amp;&amp; pending[k] == NONE)
+          pending[k] = e[i].t;                        /* 偵測到：先記在管線暫存器裡 */
+      if (pending[k] == NONE) continue;
+      if (!take &amp;&amp; (m == TAKE_AT_DETECT || s == 4)) { take = k; tt = pending[k]; }  /* 最早的優先 */
+    }
+    if (take) {
+      for (int k = take; k &lt;= N; k++)                 /* 出錯的指令和它後面的全部 flush */
+        if (tr-&gt;fetched[k] &amp;&amp; !tr-&gt;flushAt[k]) tr-&gt;flushAt[k] = c;
+      for (int h = 0; h &lt; tr-&gt;nh; h++)                /* 已經抓進來的 handler 指令也要丟掉 */
+        if (!tr-&gt;hFlush[h] &amp;&amp; c - tr-&gt;hFetch[h] &lt; 5) tr-&gt;hFlush[h] = c;
+      takeException(cp0, prog[take].pc + 4, tt, prog[take].store);
+      Taken *t = &amp;tr-&gt;taken[tr-&gt;ntaken++];
+      t-&gt;cycle = c; t-&gt;k = take; t-&gt;t = tt; t-&gt;epc = cp0-&gt;EPC; t-&gt;cause = cp0-&gt;Cause;
+      fetchProg = 0;
+      tr-&gt;nh = 0;                                     /* handler 從頭重新抓 */
+    } else if (!fetchProg &amp;&amp; tr-&gt;nh &lt; 2) {
+      tr-&gt;hFetch[tr-&gt;nh] = c; tr-&gt;hFlush[tr-&gt;nh] = 0; tr-&gt;nh++;
+    }
+    if (!fetchProg &amp;&amp; tr-&gt;nh == 2 &amp;&amp; c &gt;= tr-&gt;hFetch[1]) {
+      int busy = 0;                                   /* 前面的指令都寫回了才停止模擬 */
+      for (int k = 1; k &lt;= N; k++)
+        if (tr-&gt;fetched[k] &amp;&amp; !tr-&gt;flushAt[k] &amp;&amp; k + 4 &gt; c) busy = 1;
+      if (!busy) { tr-&gt;lastCycle = c; break; }
+    }
+    if (tr-&gt;ntaken == 4) { tr-&gt;lastCycle = c; break; }
+  }
+  if (!tr-&gt;lastCycle) tr-&gt;lastCycle = MAXC;
+  return tr-&gt;ntaken;
+}</pre></div>
+              <div class="code-block" data-tab="canHappen"><div class="code-head">canHappen()：哪些指令會發生哪種例外</div><pre class="code">int canHappen(int k, ExcType t) {
+  if (t == OVF) return prog[k].arith;       /* 只有 add、sub 這類會檢查溢位 */
+  if (t == MEM_PF) return prog[k].mem;      /* 只有 lw、sw 會存取資料記憶體 */
+  return t == IF_PF || t == UNDEF;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="exception-pipeline"></div>
+        <div class="panel prose">
+          <h3>動畫怎麼操作</h3>
+          <p>輸入「指令編號＋偵測的級」，例如 <code>3EX</code> 是 I3 在 EX 溢位；輸入兩個（如 <code>1MEM 2IF</code>）可以看多個例外。只有 I2、I3（add、sub）會溢位，只有 I1、I4（lw、sw）在 MEM 會 page fault。每條指令有自己的底色，橘框是偵測到例外、紅框是在那個週期被 flush、虛線格是 bubble、紫色是 handler 的指令；下方顯示 EPC、Cause 和下一個要抓的 PC。建議依序按「I3 溢位」「同一週期兩個例外」「晚的指令先出錯」，最後一個再切換處理時機比較。</p>
+        </div>
+      </section>
+
+      <section id="imprecise-os">
+        <h2>Imprecise Exception 與 OS 的分工</h2>
+        <div class="panel prose">
+          <p>做不到精確例外的叫 <span class="term">Imprecise Exception<small>（不精確例外）</small></span>：例外發生時，可能已經有後面的指令改了暫存器，或前面的指令還沒做完，OS 只能大概知道是哪裡出錯。早期一些長管線、亂序執行的處理器（特別是浮點運算單元）為了速度接受這種情況。但 page fault 一定要能精確地重新執行，否則虛擬記憶體做不出來，所以現代處理器幾乎都支援精確例外；亂序執行的處理器用 reorder buffer 讓指令依序 commit，例外等到那條指令 commit 時才處理（見 <a href="instruction-level-parallelism.html#speculation">推測執行與精確例外</a>）。</p>
+          <p>硬體只負責「停下來、記錄、跳過去」，之後的工作都是 OS 的：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>事件</th><th>硬體做的事</th><th>OS 做的事</th><th>詳見</th></tr></thead>
+              <tbody>
+                <tr><td>system call</td><td>syscall 指令觸發例外、切到 kernel mode</td><td>依編號執行服務，回到下一條</td><td><a href="../../operating-systems/overview/os-basics.html#system-call">System Call</a></td></tr>
+                <tr><td>page fault</td><td>flush、EPC 指向出錯的 lw／sw 或抓指令的位置</td><td>找 frame、從磁碟讀頁、更新頁表，再重新執行那條指令</td><td><a href="../../operating-systems/virtual-memory/demand-paging.html#restart">重新執行指令</a></td></tr>
+                <tr><td>I/O 中斷</td><td>在指令之間接受、存 EPC、跳 handler</td><td>回應裝置、喚醒等待的行程</td><td><a href="../../operating-systems/io-systems/io-systems.html#interrupts">Interrupt</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>中斷也是 I/O 的基礎設施：裝置做完一件事用中斷通知 CPU，DMA 搬完一整塊資料也通常用中斷告知。但沒有中斷不代表不能做 I/O，CPU 可以改用輪詢（polling）一直去讀裝置的狀態，只是浪費 CPU 時間（比較見 <a href="../../operating-systems/io-systems/io-systems.html#dma">DMA</a>）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>exception／interrupt、同步／非同步的分類</td><td>很常考</td><td>問「是不是這條指令造成的」：是 → exception、同步；外部裝置、timer → interrupt、非同步；注意題目用的是 MIPS 還是 x86 的用語</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-01">例題</a> <a class="q-link" href="#q-co-exceptions-08">例題</a></td></tr>
+                <tr><td>EPC、Cause 存什麼，handler 怎麼回去</td><td>常考</td><td>EPC = 出錯指令（管線常存 PC + 4，handler 減 4）；Cause 記原因；PC ← 固定入口；page fault 重做、syscall 回下一條、溢位終止</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-03">例題</a></td></tr>
+                <tr><td>precise exception 與 flush 哪幾條</td><td>很常考</td><td>出錯指令與它之後的全部 flush，之前的做完；溢位在 EX 要清 IF、ID、EX 三級</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-04">例題</a> <a class="q-link" href="#q-co-exceptions-09">例題</a></td></tr>
+                <tr><td>偵測的級、多個例外的優先順序</td><td>常考</td><td>IF：抓指令 page fault；ID：未定義；EX：溢位；MEM：資料 page fault。同時發生先處理程式順序最早的；晚的指令可能先被發現</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-02">例題</a> <a class="q-link" href="#q-co-exceptions-06">例題</a> <a class="q-link" href="#q-co-exceptions-07">例題</a></td></tr>
+                <tr><td>datapath 加例外支援的控制訊號</td><td>偶爾</td><td>EPC、Cause 暫存器＋EPCWrite、CauseWrite、IntCause；PC 來源多一個常數；多週期 EPC 要用 ALU 算 PC − 4；管線多 IF／ID／EX.Flush</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-05">例題</a></td></tr>
+                <tr><td>單一入口與 vectored、imprecise 與亂序</td><td>偶爾</td><td>vectored 跳到的位址就代表原因；imprecise 是後面的指令先改了狀態，ROB 依序 commit 可以恢復精確</td><td><a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-08">例題</a></td></tr>
+                <tr><td>中斷與 I/O、DMA</td><td>偶爾</td><td>中斷用來通知完成，沒有中斷仍可輪詢；DMA controller 是 bus master；DMA 和 cache 的主要問題是一致性</td><td><a class="q-link" href="#q-nycu-111-hardware-13">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 外部中斷（I/O 請求）和 CPU 時脈同步，是 synchronous 事件</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它和正在執行的指令無關、隨時可能來，是 asynchronous；同步指的是「由某條指令造成」</span> <a class="q-link" href="#q-ncu-115-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> syscall 會讓 CPU 跳到 OS，所以算 interrupt</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它是程式故意執行的指令，屬於同步的 exception（trap）；MIPS 只把外部來的叫 interrupt</span> <a class="q-link" href="#q-co-exceptions-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> EPC 存 handler 的位址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> handler 位址寫進 PC；EPC 存出錯指令的位址（管線設計常存 PC + 4，要減 4）</span> <a class="q-link" href="#q-ncu-115-hardware-5">例題</a> <a class="q-link" href="#q-co-exceptions-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要 flush 出錯指令後面的，出錯的指令自己照常寫回</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 出錯的指令本身也要 flush，否則溢位的結果、page fault 的 sw 會改到狀態</span> <a class="q-link" href="#q-co-exceptions-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> page fault 一定在 MEM 發生</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 抓指令也要存取記憶體，IF 也可能 page fault</span> <a class="q-link" href="#q-co-exceptions-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多個例外時，先處理最先被偵測到的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要處理程式順序最早的指令；晚的指令在較早的級，可能先被發現</span> <a class="q-link" href="#q-co-exceptions-06">例題</a> <a class="q-link" href="#q-co-exceptions-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 管線處理例外比單週期容易</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 管線同時有好幾條指令，要分前後、可能同時多個例外，比單週期難</span> <a class="q-link" href="#q-ncu-115-hardware-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多週期的 EPC 直接存 PC 就是出錯的指令</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 0 步已經 PC ← PC + 4，要讓 ALU 算 PC − 4 再寫進 EPC</span> <a class="q-link" href="#q-co-exceptions-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> vectored interrupt 的 handler 也要先讀 Cause 才知道原因</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每種原因有自己的入口，跳到哪裡就代表原因；讀 Cause 分流是單一入口的做法</span> <a class="q-link" href="#q-co-exceptions-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 機器不能處理中斷，就不能用 DMA 做 I/O</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 中斷只是通知完成的方式，CPU 也可以輪詢 DMA controller 的狀態</span> <a class="q-link" href="#q-nycu-111-hardware-13">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="exceptions"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz-core.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz/computer-organization/exceptions.js?v=b82a005a"></script>
+</body>
+</html>

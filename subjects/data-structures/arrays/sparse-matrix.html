@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sparse Matrices and Polynomials 稀疏矩陣與多項式 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="多項式的兩種表示與加法、乘法、Horner 求值；稀疏矩陣三元組、快速轉置、乘法、空間門檻、十字鏈結串列與 CSR。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b82a005a">
+  <script src="../../../assets/js/theme.js?v=b82a005a"></script>
+</head>
+<body data-subject="data-structures" data-chapter="arrays" data-chno="2" data-topic="data-structures/arrays/sparse-matrix" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch2 Arrays and Structures 陣列與結構 › Sparse Matrices and Polynomials 稀疏矩陣與多項式</nav>
+      <div class="topic-head">
+        <h1>Sparse Matrices and Polynomials 稀疏矩陣與多項式<small>只存非零：多項式加法、三元組、快速轉置與稀疏矩陣乘法</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Arrays and Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">三元組</span>
+          <span class="chip">快速轉置</span>
+          <span class="chip">多項式加法</span>
+          <span class="chip">稀疏矩陣乘法</span>
+          <span class="chip">CSR</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要稀疏表示：0 太多的時候</h2>
+        <div class="panel prose">
+          <p>陣列最大的優點是「下標就是位置」：多項式用 <code>coef[i]</code> 存 x<sup>i</sup> 的係數、矩陣用 <code>a[i][j]</code> 存第 i 列第 j 行，取值都是 O(1)。可是很多實際資料<b>大部分是 0</b>：</p>
+          <ul>
+            <li>多項式 x<sup>1000</sup> + 1 只有 2 項，用係數陣列卻要 1001 格，其中 999 格是 0。</li>
+            <li>1000 × 1000 的矩陣只有 3000 個非零元素（例如每個路口只連到 3 條路），二維陣列要 1,000,000 格，99.7% 是 0。</li>
+          </ul>
+          <p>這種「0 佔絕大多數」的資料叫做 <span class="term">Sparse<small>（稀疏）</small></span>。浪費的不只是空間：矩陣轉置、相加、相乘如果照二維陣列的寫法，迴圈會把每一個 0 都走過一次，時間也跟著浪費。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 稀疏表示的共同想法：<b>只記錄非零的部分，並把「它在哪裡」一起存下來</b>。多項式存 &lt;係數, 次方&gt;，矩陣存 &lt;列, 行, 值&gt;。代價是失去「下標就是位置」，演算法要改成在這些紀錄上直接操作。</p></div>
+          <p>這一頁先講多項式（加法、乘法、求值），再講稀疏矩陣（三元組、轉置、乘法、空間門檻），最後介紹鏈結表示與 CSR。0 的位置有規律的矩陣（三角、對稱、三對角）不需要記位置，用公式壓縮就好，請看 <a href="array-address.html#triangular">Array Address &amp; Special Matrices 陣列位址與特殊矩陣</a>。</p>
+        </div>
+      </section>
+
+      <section id="poly-repr">
+        <h2>多項式的兩種陣列表示</h2>
+        <div class="panel prose">
+          <p>一個多項式 A(x) = a<sub>n</sub>x<sup>n</sup> + … + a<sub>1</sub>x + a<sub>0</sub>，存法有兩種：</p>
+          <h3>做法一：依次方存係數</h3>
+          <p>開一個陣列 <code>coef[0..n]</code>，<code>coef[i]</code> 就是 x<sup>i</sup> 的係數。次數 n 的多項式要 n + 1 格，不管中間有多少個 0。好處是「找 x<sup>i</sup> 的係數」O(1)；兩個多項式相加只要把對應格子相加，次數 n 時 O(n)。</p>
+          <h3>做法二：只存非零項 &lt;coef, expon&gt;</h3>
+          <p>每個非零項存成一個 <code>Term</code>（係數、次方），全部依<b>次方由大到小</b>排在陣列裡。t 個非零項只要 2t 個整數，空間和次數無關。這是考題說「稀疏多項式」時的預設存法。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sm-poly-reps"></div>
+            <figcaption><b>圖 1</b>：同一個 A(x) = 5x⁷ + 3x⁴ − 2x + 6 的兩種存法。(a) 8 格裡有 4 格是 0（灰色）；(b) 4 個非零項依次方由大到小排。這個例子兩種一樣大，但 x¹⁰⁰⁰ + 1 就差了 250 倍。</figcaption>
+          </figure>
+          <p>什麼時候做法二比較省？做法一用 n + 1 個整數，做法二用 2t 個，所以 <b>2t &lt; n + 1</b>，也就是非零項不到「次數的一半」時就划算。例如次數 100 的多項式，非零項少於 51 個就用做法二。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Term：一個非零項</summary>
+            <div class="code-block">
+              <div class="code-head">Term：一個非零項</div>
+              <pre class="code">typedef struct {
+  int coef;                      /* 係數（不為 0） */
+  int expon;                     /* 次方；陣列中由大到小排 */
+} Term;</pre>
+            </div>
+          </details>
+          <p>多個多項式也可以共用一個大陣列 <code>terms[]</code>：每個多項式記住自己的起點 start 和終點 finish，新算出來的多項式接在目前用到的位置（avail）後面。這樣不用事先決定每個多項式能有幾項，但刪掉的多項式留下的空洞不會自動回收；要能隨時增刪，就改用鏈結串列（見 <a href="#linked">鏈結表示</a>）。</p>
+        </div>
+      </section>
+
+      <section id="poly-add">
+        <h2>多項式加法：兩個指標合併</h2>
+        <div class="panel prose">
+          <p>用做法二存的 A（m 項）和 B（n 項）相加，關鍵是兩邊都<b>已經依次方由大到小排好</b>。用 i 指 A 目前的項、j 指 B 目前的項，每一輪比較次方：</p>
+          <ol>
+            <li><b>a[i].expon &gt; b[j].expon</b>：B 剩下的項次方都 ≤ b[j].expon，不可能再出現 x<sup>a[i].expon</sup>，所以 a[i] 可以直接放進結果 d，i 往後。</li>
+            <li><b>a[i].expon &lt; b[j].expon</b>：同理，把 b[j] 放進 d，j 往後。</li>
+            <li><b>次方相同</b>：係數相加；和不是 0 才放進 d（<b>相消成 0 的項不存</b>，否則 d 就不再是「只存非零項」），i、j 都往後。</li>
+          </ol>
+          <p>其中一邊用完後，另一邊剩下的項次方都比較小，照順序接到 d 後面。這和 Merge Sort 的合併步驟是同一個模式（見 <a href="../sorting/merge-sort.html">Merge Sort 合併排序</a>）。</p>
+          <h3>例子</h3>
+          <p>A(x) = 5x⁷ + 3x⁴ − 2x + 6，B(x) = 4x⁹ + x⁷ − 3x⁴ + 7x：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>a[i]</th><th>b[j]</th><th>比較</th><th>動作</th><th>d</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>(5, 7)</td><td>(4, 9)</td><td>7 &lt; 9</td><td>放 b[0]</td><td>4x⁹</td></tr>
+                <tr><td>2</td><td>(5, 7)</td><td>(1, 7)</td><td>相同</td><td>5 + 1 = 6，放 (6, 7)</td><td>4x⁹ + 6x⁷</td></tr>
+                <tr><td>3</td><td>(3, 4)</td><td>(−3, 4)</td><td>相同</td><td>3 − 3 = 0，<b>不存</b></td><td>不變</td></tr>
+                <tr><td>4</td><td>(−2, 1)</td><td>(7, 1)</td><td>相同</td><td>−2 + 7 = 5，放 (5, 1)</td><td>… + 5x</td></tr>
+                <tr><td>—</td><td>(6, 0)</td><td>用完</td><td></td><td>A 剩下的接上</td><td>4x⁹ + 6x⁷ + 5x + 6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>時間複雜度</h3>
+          <p>每一輪至少用掉 A 或 B 的一項，所以主迴圈最多 m + n 輪，剩餘的複製也只會把每項碰一次：<b>O(m + n)</b>，和兩個多項式的「次數」無關，只看非零項數。上面的例子 m + n = 8，但只跑了 4 輪比較（因為有 3 對次方相同，一輪用掉兩項），再加 1 次複製。如果改用做法一，相加是 O(max(次數))：x<sup>1000</sup> + 1 加上 x<sup>999</sup> 要走 1001 格，做法二只要 3 步。</p>
+          <details class="code-fold">
+            <summary>看程式碼：padd()：多項式加法</summary>
+            <div class="code-block">
+              <div class="code-head">padd()：多項式加法</div>
+              <pre class="code">/* d = a + b，回傳 d 的項數；a 有 na 項、b 有 nb 項 */
+int padd(const Term a[], int na, const Term b[], int nb, Term d[]) {
+  int i = 0, j = 0, k = 0;
+  while (i &lt; na &amp;&amp; j &lt; nb) {
+    if (a[i].expon &gt; b[j].expon) {           /* a 的次方大：搬 a[i] */
+      d[k++] = a[i++];
+    } else if (a[i].expon &lt; b[j].expon) {    /* b 的次方大：搬 b[j] */
+      d[k++] = b[j++];
+    } else {                                 /* 次方相同：係數相加 */
+      int sum = a[i].coef + b[j].coef;
+      if (sum != 0) {                        /* 相消成 0 就不存 */
+        d[k].coef = sum;
+        d[k].expon = a[i].expon;
+        k++;
+      }
+      i++;
+      j++;
+    }
+  }
+  while (i &lt; na) d[k++] = a[i++];            /* 其中一邊用完，另一邊直接接上 */
+  while (j &lt; nb) d[k++] = b[j++];
+  return k;
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入兩個多項式（格式像 <code>5x^7+3x^4-2x+6</code>），看 i、j 怎麼前進，次方相同時怎麼相加或相消。</p>
+        </div>
+        <div class="viz" data-viz="sm-poly-add"></div>
+      </section>
+
+      <section id="poly-mult">
+        <h2>多項式乘法：逐項相乘再合併</h2>
+        <div class="panel prose">
+          <p>A（m 項）乘 B（n 項）：A 的每一項 a<sub>i</sub>x<sup>e<sub>i</sub></sup> 乘上整個 B，得到 n 項的 temp（係數相乘、次方相加）；因為 B 的次方由大到小，<b>temp 的次方也由大到小</b>，可以直接用 padd 加進結果。重複 m 次就是 A × B。</p>
+          <p>例子：(2x³ + x)(3x² − 1)。2x³ 乘 B 得 6x⁵ − 2x³；x 乘 B 得 3x³ − x；兩者相加時 x³ 合併成 −2 + 3 = 1，結果 6x⁵ + x³ − x，只有 3 項，不是 2 × 2 = 4 項。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pmult()：多項式乘法</summary>
+            <div class="code-block">
+              <div class="code-head">pmult()：多項式乘法</div>
+              <pre class="code">/* d = a × b：a 的每一項乘上整個 b，再用 padd 加進結果；回傳 d 的項數 */
+int pmult(const Term a[], int na, const Term b[], int nb, Term d[]) {
+  Term temp[MAX_POLY], sum[MAX_POLY];
+  int nd = 0;
+  for (int i = 0; i &lt; na; i++) {
+    for (int j = 0; j &lt; nb; j++) {           /* temp = a[i] × b，次方仍由大到小 */
+      temp[j].coef = a[i].coef * b[j].coef;
+      temp[j].expon = a[i].expon + b[j].expon;
+    }
+    nd = padd(d, nd, temp, nb, sum);         /* sum = d + temp */
+    memcpy(d, sum, nd * sizeof(Term));
+  }
+  return nd;
+}</pre>
+            </div>
+          </details>
+          <h3>項數與時間</h3>
+          <ul>
+            <li><b>結果最多 m·n 項</b>：每一對 (a<sub>i</sub>, b<sub>j</sub>) 貢獻一項，次方都不同時就不會合併。例如 A = 1 + x² + x⁴、B = 1 + x，乘積 1 + x + x² + x³ + x⁴ + x⁵ 剛好 6 = 3 × 2 項。</li>
+            <li><b>pmult 的時間</b>：第 i 次 padd 把「目前結果（最多 (i − 1)·n 項）」和 temp（n 項）合併，花 O(i·n)。全部加起來 n(1 + 2 + … + m) = O(m²n)。所以<b>項數少的放外層</b>：m &lt; n 時 O(m²n) 比 O(mn²) 小。</li>
+            <li>另一種做法是把 m·n 個乘積全部算出來，依次方排序後合併同類項，O(mn log(mn))。次數不大時，也可以直接開一個大小為 deg A + deg B + 1 的係數陣列累加，O(mn + deg A + deg B)。</li>
+          </ul>
+          <p>用係數陣列相乘就是生成函數的乘法（取 x<sup>k</sup> 的係數 = 所有次方和為 k 的係數乘積之和），可以和 <a href="../../discrete-math/advanced-counting/generating-functions.html#operations">Generating Functions 生成函數</a> 對照。</p>
+        </div>
+      </section>
+
+      <section id="poly-eval">
+        <h2>多項式求值：Horner 法與點值表示</h2>
+        <div class="panel prose">
+          <p>給係數 a<sub>0</sub>, a<sub>1</sub>, …, a<sub>k−1</sub>（次數 &lt; k），要算 A(x)。直接算每個 x<sup>i</sup> 再相加要大約 k²/2 次乘法；<span class="term">Horner's Rule<small>（Horner 法則）</small></span>把式子從裡面往外括：</p>
+          <pre class="formula">A(x) = (…((a<sub>k−1</sub>·x + a<sub>k−2</sub>)·x + a<sub>k−3</sub>)·x + …)·x + a<sub>0</sub></pre>
+          <p>從最高次的係數開始，每一步「乘 x 再加下一個係數」，k 個係數只要 k 次乘加，<b>Θ(k)</b>。在模 p 的世界裡（係數和 x 都在 ℤ<sub>p</sub> = {0, 1, …, p − 1}），每一步順便 mod p，數字就不會變大。字串雜湊的多項式雜湊也是同一招（見 <a href="../hashing/hash-functions.html#string-hashing">Hash Functions 雜湊函數</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：hornerMod() 與 evalAll()</summary>
+            <div class="code-block">
+              <div class="code-head">hornerMod()：Horner 法求 A(x) mod p；evalAll()：在 p 個點求值</div>
+              <pre class="code">/* Horner 法：a[0..k-1] 是係數（a[i] 是 x^i 的係數），回傳 A(x) mod p */
+long hornerMod(const long a[], int k, long x, long p) {
+  long v = 0;
+  for (int i = k - 1; i &gt;= 0; i--)
+    v = (v * x + a[i]) % p;                  /* 每一步：乘 x 再加下一個係數 */
+  return v;
+}
+
+/* 在 x = 0, 1, ..., p-1 各求一次值：p 個點、每點 Θ(k)，共 Θ(kp) */
+void evalAll(const long a[], int k, long p, long b[]) {
+  for (long j = 0; j &lt; p; j++)
+    b[j] = hornerMod(a, k, j, p);
+}</pre>
+            </div>
+          </details>
+          <h3>點值表示：在很多點求值</h3>
+          <p>把 A 在 x = 0, 1, …, p − 1 各算一次，得到向量 b = ⟨A(0), A(1), …, A(p − 1)⟩。每個點 Θ(k)，p 個點共 <b>Θ(kp)</b>。這個 b 叫做 A 的 <span class="term">Point-value Representation<small>（點值表示）</small></span>：它和係數向量 a 一樣能完整描述 A，關鍵是下面這條定理。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 在一個<b>體</b>（field，例如 p 為質數時的 ℤ<sub>p</sub>、實數）上，<b>次數 d 的非零多項式最多有 d 個根</b>。</p></div>
+          <p>由它可以推出幾個常考的結論（k 是係數個數，次數 ≤ k − 1，而且 p &gt; k）：</p>
+          <ul>
+            <li><b>相異的 a 對應到相異的 b（一對一）</b>：若 a ≠ a′ 卻 b = b′，差多項式 A − A′ 不是 0、次數 ≤ k − 1，卻在 p 個點都是 0，根太多，矛盾。</li>
+            <li><b>兩個相異多項式最多在 k − 1 個點相同</b>：A(j) = A′(j) 表示 j 是 A − A′ 的根，而根最多 k − 1 個。</li>
+            <li><b>任取 k 個點的值就能還原 a</b>：用 Lagrange 插值可以造出唯一一個次數 &lt; k 的多項式通過這 k 個點；唯一性同樣來自「差多項式根太多」。</li>
+            <li><b>不是映成</b>：a 只有 p<sup>k</sup> 種，b 有 p<sup>p</sup> 種，k &lt; p 時大部分的 b 對不到任何 a。</li>
+            <li><b>線性</b>：c·a + a′ 對應到 c·b + b′（mod p），因為求值對係數是線性的。</li>
+          </ul>
+          <p>程式以 p = 5、k = 3 窮舉全部 125 個係數向量，得到 125 個不同的點值向量，任兩個最多在 2 = k − 1 個點相同，和定理一致。注意「體」這個條件不能拿掉：在 ℤ<sub>8</sub>（8 不是質數）裡，x² − 1 在 1、3、5、7 四個點都是 0，次數 2 的多項式卻有 4 個根。這個性質就是 Reed–Solomon 錯誤更正碼的基礎：把訊息當係數，送出點值，壞掉少數幾個點仍然能還原。</p>
+        </div>
+      </section>
+
+      <section id="triple">
+        <h2>稀疏矩陣的三元組表示</h2>
+        <div class="panel prose">
+          <p>矩陣的每個非零元素存成一個 <span class="term">Triple<small>（三元組）</small></span> &lt;row, col, value&gt;，全部放在一個陣列 <code>a[]</code> 裡：</p>
+          <ul>
+            <li><b>a[0] 是資訊列</b>：a[0].row = 列數、a[0].col = 行數、a[0].value = 非零個數 t。少了它就不知道矩陣原本多大（最後幾列、幾行全是 0 時尤其看不出來）。</li>
+            <li><b>a[1..t] 依 row-major 排序</b>：先依列號由小到大，同一列再依行號由小到大。很多演算法（轉置、相加、相乘）都靠這個順序才能用「合併」的方式一次掃完。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sm-triple"></div>
+            <figcaption><b>圖 2</b>：左邊 5 × 6 矩陣只有 8 個非零元素；右邊是它的三元組，a[0]（橘色）記錄 5 列、6 行、8 個非零，a[1..8] 依列、再依行排好。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：Triple：一個非零元素</summary>
+            <div class="code-block">
+              <div class="code-head">Triple：一個非零元素</div>
+              <pre class="code">typedef struct {
+  int row, col, value;
+} Triple;
+/* a[0].row = 列數、a[0].col = 行數、a[0].value = 非零個數；
+   a[1..t] 依 (row, col) 由小到大排（row-major） */</pre>
+            </div>
+          </details>
+          <p>代價是失去隨機存取：要讀 A[i][j]，得在三元組裡找 (i, j)。因為已經排序，可以先二分搜尋找到第 i 列的範圍，再在那一列裡找 j，O(log t)；沒排序的話要 O(t)。寫入一個原本是 0 的元素更麻煩：要插進正確位置，後面的三元組全部往後搬，O(t)。所以三元組適合「建好之後主要拿來運算」的矩陣。</p>
+        </div>
+      </section>
+
+      <section id="space">
+        <h2>空間比較：什麼時候三元組比較省</h2>
+        <div class="panel prose">
+          <p>m × n 的矩陣有 t 個非零元素。先假設列號、行號、值都用同一種 4 bytes 的 int：</p>
+          <ul>
+            <li>二維陣列：mn 個 int。</li>
+            <li>三元組：(t + 1) 列 × 3 個 int = 3(t + 1) 個 int（多的 1 列是資訊列）。</li>
+          </ul>
+          <pre class="formula">三元組比較省 ⇔ 3(t + 1) &lt; mn ⇔ 大約 t &lt; mn / 3</pre>
+          <p>也就是<b>非零元素少於三分之一</b>才划算。100 × 100 的矩陣，3(t + 1) &lt; 10000，t 最多 3332 個；圖 2 的 5 × 6 矩陣 3 × 9 = 27 &lt; 30，只省了 3 格。很多題目會忽略資訊列，寫成 3t &lt; mn，作答時說清楚有沒有算 a[0] 就好。</p>
+          <h3>元素大小不同時</h3>
+          <p>如果值和下標的大小不一樣，就要用 bytes 算。設下標（列號、行號）各佔 s bytes、值佔 w bytes：</p>
+          <pre class="formula">二維陣列：m·n·w bytes
+三元組：  (t + 1)(2s + w) bytes
+三元組比較省 ⇔ (t + 1)(2s + w) &lt; m·n·w</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>200 × 300 矩陣</th><th>二維陣列</th><th>每個三元組</th><th>三元組比較省的條件</th><th>佔全部元素的比例</th></tr></thead>
+              <tbody>
+                <tr><td>下標 int（4 B）、值 int（4 B）</td><td>240,000 B</td><td>12 B</td><td>t ≤ 19,998</td><td>約 33%</td></tr>
+                <tr><td>下標 short（2 B）、值 double（8 B）</td><td>480,000 B</td><td>12 B</td><td>t ≤ 39,998</td><td>約 67%</td></tr>
+                <tr><td>下標 int（4 B）、值 char（1 B）</td><td>60,000 B</td><td>9 B</td><td>t ≤ 6,665</td><td>約 11%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結論：<b>值越大、下標越小，三元組越划算</b>，因為二維陣列每一格都要付一個「值」的大小，三元組只對非零元素付錢，但每個要多付兩個下標。值只有 1 byte 時，下標反而比值還大，非零超過約 11% 就不划算了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tripleSaves()：比較兩種存法的 bytes</summary>
+            <div class="code-block">
+              <div class="code-head">tripleSaves()：比較兩種存法的 bytes</div>
+              <pre class="code">/* 三元組比二維陣列省嗎？idx：列號、行號各佔幾 bytes；val：值佔幾 bytes */
+int tripleSaves(long m, long n, long t, long idx, long val) {
+  long dense = m * n * val;
+  long triple = (t + 1) * (2 * idx + val);   /* t 個元素再加第 0 列的資訊列 */
+  return triple &lt; dense;
+}</pre>
+            </div>
+          </details>
+          <p>同樣的算法也用在圖的相鄰矩陣 vs 相鄰串列（見 <a href="../graph/graph-representation.html#memory">Graph Representation 圖的表示法</a>的記憶體計算）。</p>
+        </div>
+      </section>
+
+      <section id="transpose">
+        <h2>簡單轉置：每一行掃一遍</h2>
+        <div class="panel prose">
+          <p>轉置 A<sup>T</sup> 是把每個 (i, j, v) 變成 (j, i, v)，列數、行數對調。如果只是把每個三元組的 row、col 對調，結果<b>不再是 row-major 排序</b>：圖 2 的 a[1] = (0, 2, 7) 變成 (2, 0, 7)，a[3] = (1, 0, 4) 變成 (0, 1, 4)，後者應該排在前面。轉置後還得排序，否則後面的演算法都不能用。</p>
+          <p>觀察：b 要依列號排，而 <b>b 的列號就是 a 的行號</b>。所以依行號 c = 0, 1, …, n − 1，每次把 a 從頭掃一遍，把行號等於 c 的元素依序放進 b。因為 a 是 row-major，同一行的元素被找到的順序就是列號由小到大，b 的同一列裡自動依行號排好。</p>
+          <details class="code-fold">
+            <summary>看程式碼：transpose()：簡單轉置</summary>
+            <div class="code-block">
+              <div class="code-head">transpose()：簡單轉置</div>
+              <pre class="code">/* 簡單轉置：對每一行 c 掃一遍所有非零元素，O(cols · terms) */
+void transpose(const Triple a[], Triple b[]) {
+  int n = a[0].value;
+  b[0].row = a[0].col;                       /* 列數、行數對調 */
+  b[0].col = a[0].row;
+  b[0].value = n;
+  if (n &gt; 0) {
+    int k = 1;                               /* b 的下一個空位 */
+    for (int c = 0; c &lt; a[0].col; c++)       /* 依 a 的行號 c 由小到大 */
+      for (int i = 1; i &lt;= n; i++)
+        if (a[i].col == c) {                 /* 找到第 c 行的元素 */
+          b[k].row = c;
+          b[k].col = a[i].row;
+          b[k].value = a[i].value;
+          k++;
+        }
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>時間複雜度</h3>
+          <p>外層跑 cols 次，內層每次掃 t 個元素：<b>O(cols · terms)</b>。圖 2 的例子是 6 × 8 = 48 次比較，其中 40 次都是「不是這一行」白看了。</p>
+          <p>稀疏的時候這很划算，但 t 接近 rows·cols 時變成 O(rows · cols²)，比二維陣列直接轉置的 O(rows · cols) 還慢 cols 倍：用了稀疏表示卻比不用還差。這就是下一節快速轉置要解決的問題。</p>
+        </div>
+      </section>
+
+      <section id="fast-transpose">
+        <h2>快速轉置：先數個數，再算起點</h2>
+        <div class="panel prose">
+          <p>簡單轉置慢在「每一行都要從頭找」。如果事先知道 <b>b 的每一列從第幾格開始</b>，掃 a 一遍就能把每個元素直接放到正確位置。這就是 <span class="term">Fast Transpose<small>（快速轉置）</small></span>，分三步：</p>
+          <ol>
+            <li><b>數個數</b>：掃一遍 a，rowTerms[c] = A 第 c 行的非零個數（= b 第 c 列的個數）。</li>
+            <li><b>算起點</b>：startingPos[0] = 1（b[0] 是資訊列），之後 startingPos[c] = startingPos[c − 1] + rowTerms[c − 1]，就是前綴和。</li>
+            <li><b>放元素</b>：再掃一遍 a，對每個 (r, c, v)：j = startingPos[c]，放成 b[j] = (c, r, v)，然後 startingPos[c] 加 1，讓同一列的下一個元素放在後面一格。</li>
+          </ol>
+          <p>用圖 2 的矩陣走一遍：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>c</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>
+              <tbody>
+                <tr><td>rowTerms[c]</td><td>1</td><td>1</td><td>2</td><td>2</td><td>0</td><td>2</td></tr>
+                <tr><td>startingPos[c]</td><td>1</td><td>2</td><td>3</td><td>5</td><td>7</td><td>7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 4 行一個非零都沒有，startingPos[4] = startingPos[5] = 7，這一列在 b 裡不佔位置。放元素時：a[1] = (0, 2, 7) 放到 b[3]；a[2] = (0, 5, −2) 放到 b[7]；a[3] = (1, 0, 4) 放到 b[1]……位置是跳著填的，但每一格都恰好填一次，最後 b 已經依 (row, col) 排好。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sm-fast-pos"></div>
+            <figcaption><b>圖 3</b>：rowTerms 與 startingPos，以及轉置結果 b。同一種底色代表同一組：A 的第 c 行、在 b 裡變成第 c 列，從 startingPos[c] 開始連續存放；灰色的第 4 行沒有元素。</figcaption>
+          </figure>
+          <p>為什麼同一列裡也排好了？b 的第 c 列內要依 b 的行號（= a 的列號）排；第三步依 a 的順序處理，a 的列號不遞減，所以同一個 c 的元素是依列號由小到大放進去的。這也表示<b>a 一定要先依列號排好</b>，否則 b 的同一列裡會亂掉。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fastTranspose()：快速轉置</summary>
+            <div class="code-block">
+              <div class="code-head">fastTranspose()：快速轉置</div>
+              <pre class="code">/* 快速轉置：先數每一行有幾個，再算每一行在 b 的起點，O(cols + terms) */
+void fastTranspose(const Triple a[], Triple b[]) {
+  int rowTerms[MAX_DIM], startingPos[MAX_DIM];
+  int numCols = a[0].col, n = a[0].value;
+  b[0].row = numCols;
+  b[0].col = a[0].row;
+  b[0].value = n;
+  if (n &gt; 0) {
+    for (int c = 0; c &lt; numCols; c++) rowTerms[c] = 0;
+    for (int i = 1; i &lt;= n; i++) rowTerms[a[i].col]++;   /* a 第 c 行有幾個 = b 第 c 列有幾個 */
+    startingPos[0] = 1;                                  /* b[0] 是資訊列，從 1 開始放 */
+    for (int c = 1; c &lt; numCols; c++)
+      startingPos[c] = startingPos[c - 1] + rowTerms[c - 1];
+    for (int i = 1; i &lt;= n; i++) {
+      int j = startingPos[a[i].col]++;                   /* 放進該列目前的空位，空位往後移 */
+      b[j].row = a[i].col;
+      b[j].col = a[i].row;
+      b[j].value = a[i].value;
+    }
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>時間與空間</h3>
+          <p>四個迴圈分別是 cols、terms、cols − 1、terms 次：<b>O(cols + terms)</b>。圖 2 的例子約 6 + 8 + 5 + 8 = 27 步，簡單轉置要 48 次比較；矩陣變大差距更明顯：1000 × 1000、t = 3000 時，簡單轉置 3,000,000 次，快速轉置約 8000 步。即使 t = rows·cols（完全不稀疏），也只是 O(rows · cols)，和二維陣列轉置同級。</p>
+          <p>代價是多兩個大小為 cols 的陣列 rowTerms、startingPos，<b>額外空間 O(cols)</b>（兩個可以合併成一個：先把個數存進去，再原地改成前綴和）。這是典型的「用空間換時間」。</p>
+          <p>下面的動畫可以輸入矩陣（≤ 6 × 6、非零 ≤ 12 個，列之間用 / 隔開），按「快速轉置」看三個步驟；按「簡單轉置」比較每一行掃一遍要掃幾次。</p>
+        </div>
+        <div class="viz" data-viz="sm-transpose"></div>
+      </section>
+
+      <section id="multiply">
+        <h2>稀疏矩陣乘法：先把 B 轉置</h2>
+        <div class="panel prose">
+          <p>D = A × B（A 是 m × n、B 是 n × p），D[r][c] = Σ<sub>k</sub> A[r][k] · B[k][c]：A 的第 r <b>列</b>和 B 的第 c <b>行</b>做內積。A 的三元組依列排，第 r 列的元素連在一起；但 B 的第 c 行散在各處，每次都要找一遍。</p>
+          <p>解法：<b>先把 B 轉置</b>（用快速轉置，O(p + t<sub>B</sub>)）。B 的第 c 行就變成 B<sup>T</sup> 的第 c 列，元素連在一起而且依 k 排好。接著對每一對 (r, c)，A 的第 r 列和 B<sup>T</sup> 的第 c 列都依 k 由小到大，用兩個指標對齊 k 做內積（和多項式加法一樣的合併）：k 相同才相乘，不同就把小的那邊往後移。內積不是 0 才存成 d 的一個三元組，(r, c) 依序產生，d 自動是 row-major。</p>
+          <h3>例子</h3>
+          <p>A = [1 0 2; 0 0 3; 4 0 0]、B = [0 5; 6 0; 0 −1]（依列列出）。B<sup>T</sup> 的第 0 列只有 (0, 1, 6)，而 A 的第 1 行全是 0，所以 D 的第 0 行對不上任何 k，全部是 0；(r, c) = (0, 1)：A 第 0 列有 k = 0、2，B<sup>T</sup> 第 1 列有 k = 0、2，內積 1·5 + 2·(−1) = 3。最後 D = [0 3; 0 −3; 0 20]，只有 3 個非零。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rowStart() 與 mmult()：稀疏矩陣乘法</summary>
+            <div class="code-block">
+              <div class="code-head">rowStart()：每列的起點；mmult()：d = a × b</div>
+              <pre class="code">/* rs[r] = 第 r 列第一個元素的位置，rs[rows] = terms + 1；O(rows + terms) */
+void rowStart(const Triple a[], int rs[]) {
+  int rows = a[0].row, n = a[0].value, i = 1;
+  for (int r = 0; r &lt;= rows; r++) {
+    while (i &lt;= n &amp;&amp; a[i].row &lt; r) i++;
+    rs[r] = i;
+  }
+}
+
+int mmult(const Triple a[], const Triple b[], Triple d[]) {
+  Triple bt[MAX_TERMS];
+  int ra[MAX_DIM + 1], rb[MAX_DIM + 1];
+  if (a[0].col != b[0].row) return -1;       /* 維度不合，不能相乘 */
+  fastTranspose(b, bt);
+  rowStart(a, ra);
+  rowStart(bt, rb);
+  int k = 0;                                 /* d 目前有幾個非零 */
+  for (int r = 0; r &lt; a[0].row; r++)
+    for (int c = 0; c &lt; b[0].col; c++) {
+      int i = ra[r], j = rb[c], sum = 0;
+      while (i &lt; ra[r + 1] &amp;&amp; j &lt; rb[c + 1]) {
+        if (a[i].col &lt; bt[j].col) i++;
+        else if (a[i].col &gt; bt[j].col) j++;
+        else sum += a[i++].value * bt[j++].value;   /* 行號相同才相乘 */
+      }
+      if (sum != 0) {
+        if (++k &gt;= MAX_TERMS) return -1;     /* 結果太多，放不下 */
+        d[k].row = r;
+        d[k].col = c;
+        d[k].value = sum;
+      }
+    }
+  d[0].row = a[0].row;
+  d[0].col = b[0].col;
+  d[0].value = k;
+  return k;
+}</pre>
+            </div>
+          </details>
+          <h3>時間複雜度</h3>
+          <p>設 A 第 r 列有 t<sub>r</sub> 個非零、B<sup>T</sup> 第 c 列有 s<sub>c</sub> 個。(r, c) 這一對的合併最多 t<sub>r</sub> + s<sub>c</sub> 步，全部加起來：</p>
+          <pre class="formula">Σ_r Σ_c (t_r + s_c) = p · t_A + m · t_B
+總時間 O(p·t_A + m·t_B + m·p)       （m·p：每一對 (r, c) 至少看一次）</pre>
+          <p>二維陣列的乘法是 O(m·n·p)。A、B 都很稀疏時（t<sub>A</sub> ≪ m·n、t<sub>B</sub> ≪ n·p）快很多；但兩個都是稠密矩陣時，t<sub>A</sub> = mn、t<sub>B</sub> = np，代進去也是 O(mnp)，同級但常數更大，這時就該用一般的二維陣列（矩陣乘法本身的性質見 <a href="../../linear-algebra/linear-systems/matrix-algebra.html#multiplication">Matrix Algebra 矩陣代數</a>）。</p>
+        </div>
+      </section>
+
+      <section id="linked">
+        <h2>鏈結表示：Orthogonal List 十字鏈結串列</h2>
+        <div class="panel prose">
+          <p>三元組陣列適合「建好就不改」：一旦要常常插入、刪除非零元素（例如矩陣相加後某些元素變 0、或在運算中長出新的非零），每次都要搬動後面的元素，O(t)。這時改用鏈結串列。</p>
+          <h3>多項式的鏈結表示</h3>
+          <p>每個非零項是一個節點（coef, expon, link），依次方由大到小串起來；加法一樣用兩個指標合併，只是「放進 d」變成「接一個新節點到 d 的尾端」，O(m + n) 不變，而且不用事先決定陣列大小。實作上常用<b>有 header 的環狀串列</b>，搭配 available space list 讓不用的多項式整條 O(1) 回收（見 <a href="../lists/doubly-linked-list.html#free-list">Available Space List</a>）；串列的基本操作見 <a href="../lists/singly-linked-list.html#insert">Singly Linked List 單向鏈結串列</a>。</p>
+          <h3>稀疏矩陣：Orthogonal List</h3>
+          <p>矩陣有「列」和「行」兩個方向，所以每個非零元素節點有兩個指標：</p>
+          <ul>
+            <li><b>right</b>：同一列的下一個非零元素（依行號排）。</li>
+            <li><b>down</b>：同一行的下一個非零元素（依列號排）。</li>
+          </ul>
+          <p>每一列有一個 <b>row header</b>，從它沿 right 走就能走完這一列；每一行有一個 <b>column header</b>，沿 down 走完這一行。每條串列通常做成環狀，最後一個節點指回自己的 header，這樣從任何節點都能回到 header。這種「每個節點同時屬於一條橫的和一條直的串列」叫做 <span class="term">Orthogonal List<small>（十字鏈結串列）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sm-orthogonal"></div>
+            <figcaption><b>圖 4</b>：3 × 4 矩陣的十字鏈結串列，節點標「列,行: 值」。R0～R2 是 row header、C0～C3 是 column header；第 1 組（黃）是 right 指標、第 2 組（粉紅）是 down 指標。第 2 列沒有 (2, 1)、(2, 2)，所以 R2 → (2,0) → (2,3)。</figcaption>
+          </figure>
+          <ul>
+            <li><b>空間</b>：每個非零節點存 row、col、value、right、down 五個欄位，再加 rows + cols 個 header。比三元組多了兩個指標，但插入、刪除只要改指標。</li>
+            <li><b>節省 header 的技巧</b>：第 i 列的 header 和第 i 行的 header 可以共用同一個節點（一個 header 同時有 right 和 down），header 數量從 rows + cols 降成 max(rows, cols)；再用一個總 header 記錄列數、行數、非零個數，並把所有 header 串起來。</li>
+            <li><b>操作</b>：讀一列只要沿 right 走，讀一行沿 down 走，都和非零個數成正比；轉置只要把每個節點的 row/col、right/down 對調。</li>
+          </ul>
+          <p>有向圖的十字鏈結串列是同一個結構：每條弧一個節點，同時串在「起點的出邊串列」和「終點的入邊串列」上，見 <a href="../graph/graph-representation.html#directed">Graph Representation 圖的表示法</a>。</p>
+        </div>
+      </section>
+
+      <section id="csr">
+        <h2>CSR：把列的起點存成一個陣列</h2>
+        <div class="panel prose">
+          <p>三元組 row-major 排好之後，同一列的 row 欄位一直重複。<span class="term">CSR<small>（Compressed Sparse Row，壓縮稀疏列）</small></span> 把它壓掉：只存每列的起點。三個陣列：</p>
+          <ul>
+            <li><code>val[0..t−1]</code>：非零值，依 row-major。</li>
+            <li><code>colIdx[0..t−1]</code>：每個值的行號。</li>
+            <li><code>rowPtr[0..m]</code>：第 r 列的元素在 [rowPtr[r], rowPtr[r + 1]) 這一段，rowPtr[m] = t。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sm-csr"></div>
+            <figcaption><b>圖 5</b>：圖 2 矩陣的 CSR。同一種底色代表同一組（同一列）；rowPtr 相鄰兩格相減就是該列的非零個數，例如第 3 列有 6 − 4 = 2 個。</figcaption>
+          </figure>
+          <p>空間是 2t + m + 1 個整數，比三元組的 3t 少（t 比 m 大時）。rowPtr 就是「每列個數的前綴和」，和快速轉置的 startingPos 是同一個想法：<b>快速轉置算出的 startingPos，正是 A<sup>T</sup> 的 rowPtr</b>（差在 b 從 1 開始編號）。CSR 讀一整列、做矩陣乘向量都很快，是科學計算和機器學習函式庫最常見的稀疏格式；圖的 Sequential 表示（見 <a href="../graph/graph-representation.html#sequential">Graph Representation 圖的表示法</a>）其實就是相鄰矩陣的 CSR。對應的「以行為主」版本叫 CSC（Compressed Sparse Column）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：toCSR()：三元組轉成 CSR</summary>
+            <div class="code-block">
+              <div class="code-head">toCSR()：三元組轉成 CSR</div>
+              <pre class="code">/* 三元組（row-major）轉成 CSR：第 r 列的元素在 rowPtr[r] .. rowPtr[r+1]-1 */
+void toCSR(const Triple a[], int rowPtr[], int colIdx[], int val[]) {
+  int rows = a[0].row, n = a[0].value;
+  for (int r = 0; r &lt;= rows; r++) rowPtr[r] = 0;
+  for (int i = 1; i &lt;= n; i++) rowPtr[a[i].row + 1]++;       /* 先數每列幾個 */
+  for (int r = 0; r &lt; rows; r++) rowPtr[r + 1] += rowPtr[r];  /* 前綴和 */
+  for (int i = 1; i &lt;= n; i++) {
+    colIdx[i - 1] = a[i].col;
+    val[i - 1] = a[i].value;
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="summary">
+        <h2>表示法與複雜度整理</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>二維陣列／係數陣列</th><th>三元組／非零項陣列</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>多項式空間</td><td>deg + 1</td><td>2t</td><td>2t &lt; deg + 1 時非零項陣列較省</td></tr>
+                <tr><td>多項式加法</td><td>O(max deg)</td><td>O(m + n)</td><td>兩指標合併，相消的項不存</td></tr>
+                <tr><td>多項式乘法</td><td>O(deg A · deg B)</td><td>O(m²n)（逐項 padd）</td><td>結果最多 mn 項；項數少的放外層</td></tr>
+                <tr><td>求值 A(x)</td><td>Θ(k)（Horner）</td><td>—</td><td>在 p 個點求值 Θ(kp)</td></tr>
+                <tr><td>矩陣空間</td><td>mn</td><td>3(t + 1)</td><td>t &lt; mn/3 才省；元素大小不同時用 bytes 算</td></tr>
+                <tr><td>讀 A[i][j]</td><td>O(1)</td><td>O(log t)（二分）</td><td>三元組要搜尋</td></tr>
+                <tr><td>轉置</td><td>O(rows · cols)</td><td>簡單 O(cols · t)；快速 O(cols + t)</td><td>快速轉置多用 O(cols) 空間</td></tr>
+                <tr><td>乘法</td><td>O(mnp)</td><td>O(p·t<sub>A</sub> + m·t<sub>B</sub> + mp)</td><td>先把 B 轉置，再兩指標做內積</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：<b>只存非零、依序排好、用合併代替搜尋</b>。加法、乘法、轉置的快慢，都取決於能不能保持排序、一次掃完。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>多項式求值、點值表示的性質（一對一、最多 k − 1 處相同、插值還原）</td><td>偶爾</td><td>Horner 每點 Θ(k)；把「兩個多項式在某點相等」改寫成「差多項式的根」，用「體上次數 d 的非零多項式最多 d 個根」；數 p<sup>k</sup> 與 p<sup>p</sup> 判斷映成</td><td><a class="q-link" href="#q-nycu-113-software-7-17">例題</a> <a class="q-link" href="#q-nycu-113-software-7-18">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-10">例題</a></td></tr>
+                <tr><td>三元組表示：寫出 a[ ]、資訊列、轉置後的 b[0]</td><td>偶爾</td><td>a[0] = (列, 行, 非零數)；其餘依列、再依行排；轉置時 a[0] 的列行對調</td><td><a class="q-link" href="#q-ds-sparse-matrix-01">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-03">例題</a></td></tr>
+                <tr><td>快速轉置追蹤：rowTerms、startingPos、元素放到哪一格</td><td>偶爾</td><td>數每一行的個數 → 前綴和（從 1 開始）→ 依 a 的順序放，放完該行起點加 1；空行的起點和下一行相同</td><td><a class="q-link" href="#q-ds-sparse-matrix-04">例題</a></td></tr>
+                <tr><td>空間門檻：何時三元組比二維陣列省</td><td>偶爾</td><td>寫出 (t + 1)(2s + w) &lt; mnw；同型別時化成 3(t + 1) &lt; mn；注意題目算不算資訊列</td><td><a class="q-link" href="#q-ds-sparse-matrix-06">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-02">例題</a></td></tr>
+                <tr><td>多項式加法、乘法的追蹤與複雜度</td><td>偶爾</td><td>兩指標依次方合併，相消不存；加法 O(m + n)、乘法結果最多 mn 項、逐項 padd O(m²n)</td><td><a class="q-link" href="#q-ds-sparse-matrix-05">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-09">例題</a></td></tr>
+                <tr><td>轉置、乘法的複雜度比較</td><td>偶爾</td><td>簡單 O(cols·t)、快速 O(cols + t)；t = rows·cols 時簡單轉置退化；乘法先轉置 B、O(p·t<sub>A</sub> + m·t<sub>B</sub>)</td><td><a class="q-link" href="#q-ds-sparse-matrix-07">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 轉置只要把每個三元組的 row、col 對調</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對調後不再依列排序；要用簡單轉置（依行掃）或快速轉置（先算起點）</span> <a class="q-link" href="#q-ds-sparse-matrix-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> startingPos[0] = 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> b[0] 是資訊列，startingPos[0] = 1；空的行起點和下一行相同</span> <a class="q-link" href="#q-ds-sparse-matrix-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 快速轉置在任何情況都比簡單轉置好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 時間較好，但多用 O(cols) 的空間；而且 a 必須先依列號排好</span> <a class="q-link" href="#q-ds-sparse-matrix-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三元組一定比二維陣列省</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 同型別時 t 要小於約 mn/3；值越小、下標越大，門檻越低</span> <a class="q-link" href="#q-ds-sparse-matrix-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多項式相加時，係數和為 0 也照樣存一項</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 相消成 0 的項不存，結果項數可能比 m、n 都少</span> <a class="q-link" href="#q-ds-sparse-matrix-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> m 項乘 n 項一定得到 mn 項</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> mn 是上限；次方相同的乘積會合併，甚至相消</span> <a class="q-link" href="#q-ds-sparse-matrix-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩個相異多項式可能在每一點的值都相同</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 在體（p 為質數的 ℤ<sub>p</sub>）上，次數 ≤ k − 1 的相異多項式最多在 k − 1 個點相同；ℤ<sub>8</sub> 這種非體就不成立</span> <a class="q-link" href="#q-nycu-113-software-7-18">例題</a> <a class="q-link" href="#q-ds-sparse-matrix-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 係數向量到點值向量是一對一，所以也是映成</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> a 有 p<sup>k</sup> 種、b 有 p<sup>p</sup> 種，k &lt; p 時不是映成</span> <a class="q-link" href="#q-nycu-113-software-7-17">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="sparse-matrix"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz-core.js?v=b82a005a"></script>
+  <script src="../../../assets/js/viz/data-structures/sparse-matrix.js?v=b82a005a"></script>
+</body>
+</html>
