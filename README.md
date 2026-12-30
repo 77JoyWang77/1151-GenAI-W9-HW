@@ -8,12 +8,12 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 39 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 28 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 40 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 29 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 26 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 27 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 24 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 25 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -57,6 +57,7 @@
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
 | B+ Tree（B+ 樹） | 資料只在葉子、葉子串鏈、copy up vs push up、借與合併、fan-out 與 I/O 計算；動畫 insert/delete/range query |
 | Trie（字典樹） | 陣列/鏈結子節點、insert/search/delete、節點數計算、compressed trie、DST、Patricia；動畫字串與二進位 key 兩種 |
+| Splay Tree（伸展樹） | zig/zig-zig/zig-zag、為何 zig-zig 先轉祖父、search/insert/delete、top-down 簡述、位能與 access lemma 均攤 O(log n)、和 AVL/紅黑樹比較；動畫可切 rotate-to-root 對照 |
 | C Programming for Data Structures（C 語言與資料結構程式基礎） | 兩個動畫：從 6 段內建 C 程式（指標走訪陣列、swap 傳值與傳址、malloc 建串列後正確 free 或只 free 頭造成 leak、字串反轉、const 指標）逐行執行，畫出 stack frame 的變數格、陣列、指標箭頭與 heap 區塊（free 後變灰、dangling 標紅）；位元運算小工具逐位顯示 8／16 位元的 & | ^ ~ << >> 與 x&-x、x&(x−1)，附 %d／%o／%X |
 
 ### 演算法已完成的主題
@@ -88,6 +89,7 @@
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
 | Bipartite Matching and Stable Matching（二分圖匹配與穩定匹配） | maximal/maximum/perfect、增廣路徑與 Berge、O(VE) 演算法、Hall、König、Hopcroft–Karp、Gale–Shapley 與正確性；動畫增廣路徑與 Gale–Shapley |
 | Modular Exponentiation and RSA（模指數與 RSA） | 輸入大小是位元數、Euclid 步數、extended Euclid 求反元素、repeated squaring 兩種寫法、RSA 成本與安全、Miller–Rabin；動畫 ext-Euclid、平方乘、RSA |
+| Advanced String Matching（進階字串比對） | 字串比對自動機定義與建表（定義法、π 加速）、Θ(n) 比對、反推 pattern、Rabin–Karp、Boyer–Moore 與 Horspool、suffix 結構；動畫建表與 Rabin–Karp |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |
 | Approximation Algorithms（近似演算法） | 近似比、vertex cover 2-近似與緊例、度數 greedy 反例、LP rounding、set cover、metric TSP、一般 TSP 不可近似、PTAS；動畫 VC 與 TSP 對比最佳解 |
@@ -154,6 +156,7 @@
 | Quadratic Forms and Positive Definite Matrices（二次型與正定矩陣） | 兩個動畫：輸入 2×2／3×3 矩陣（可用分數），依序用 leading minors、pivot（LDLᵀ）、所有 principal minors、特徵值正負、Cholesky 判斷正定性並填出對照表；輸入 ax₁²+bx₁x₂+cx₂²，平分交叉項成矩陣，畫出主軸與 xᵀAx=1（橢圓／雙曲線／平行線） |
 | Systems of Linear Differential Equations（線性微分方程組） | x′ = Ax 解耦、eᴬᵗ 與性質、重根 e^{λt}(I+tN)、複數根振盪、companion matrix、相平面與穩定性、離散對照；動畫求解並畫軌跡 |
 | Numerical Linear Algebra（數值線性代數） | 浮點誤差、範數、條件數與病態、Jacobi 與 Gauss–Seidel、收斂條件 ρ(T) < 1、SOR、power method、inverse power、QR 敘述；動畫迭代求解與 power method |
+| Jordan Canonical Form（Jordan 標準式） | Jordan block、定理、由 rank(A−λI)^k 推 block 個數、最小多項式、小維度所有結構、求鏈與 P、J^m 與 e^{Jt}、相似判斷；動畫求結構與求鏈 |
 
 ### 計算機組織已完成的主題
 

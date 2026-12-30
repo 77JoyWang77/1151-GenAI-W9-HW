@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Splay Tree 伸展樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="伸展樹：zig、zig-zig、zig-zag 三種旋轉，search／insert／delete，位能法證明均攤 O(log n)。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=86ebeb9d">
+  <script src="../../../assets/js/theme.js?v=86ebeb9d"></script>
+</head>
+<body data-subject="data-structures" data-chapter="search-structures" data-chno="10" data-topic="data-structures/search-structures/splay-tree" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch10 Search Structures 搜尋結構 › Splay Tree 伸展樹</nav>
+      <div class="topic-head">
+        <h1>Splay Tree 伸展樹<small>不存平衡資訊，每次存取都把節點轉到根：zig、zig-zig、zig-zag 與均攤 O(log n)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch10 Search Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">splay</span>
+          <span class="chip">zig-zig</span>
+          <span class="chip">zig-zag</span>
+          <span class="chip">amortized</span>
+          <span class="chip">self-adjusting</span>
+        </div>
+      </div>
+
+      <section id="why-splay">
+        <h2>為什麼需要 Splay Tree</h2>
+        <div class="panel prose">
+          <p><a href="../tree/binary-search-tree.html">Binary Search Tree 二元搜尋樹</a>的每個操作都是 <code>O(h)</code>，資料照順序插入時 h = n，整棵樹退化成鏈。<a href="avl-tree.html">AVL Tree AVL 樹</a>和<a href="red-black-tree.html">Red-Black Tree 紅黑樹</a>的解法是：每個節點多存一點<b>平衡資訊</b>（高度、平衡因子或顏色），每次插入、刪除後檢查規則、必要時旋轉，保證樹高一直是 <code>O(log n)</code>。</p>
+          <p><span class="term">Splay Tree<small>（伸展樹）</small></span>換了一個想法：<b>不存任何平衡資訊，也不管樹現在平不平衡</b>，只做一件事，每次存取一個節點（search、insert、delete 都算）之後，就用一連串旋轉把它<b>轉到根</b>。這個動作叫 <span class="term">Splay<small>（伸展）</small></span>。它屬於 <span class="term">Self-Adjusting Data Structure<small>（自我調整資料結構）</small></span>：樹的形狀跟著存取的模式自己改變。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>Splay Tree</b> = 一棵普通的 BST ＋「每次存取完，把存取到的節點 splay 到根」。節點只有 key 和左右（父）指標，沒有額外欄位。</p></div>
+          <p>這樣做有兩個好處：</p>
+          <ul>
+            <li><b>常用的資料會留在根附近</b>。剛存取過的 key 就在根，馬上再存取一次只要 <code>O(1)</code>；最近常用的那一小群 key 也會一直待在樹的上層。實際程式的存取常常有這種 <span class="term">Locality<small>（區域性）</small></span>，例如快取、編譯器的符號表。</li>
+            <li><b>不用維護平衡資訊</b>。程式比 AVL、紅黑樹短很多，插入刪除都不用分一堆情況檢查高度或顏色。</li>
+          </ul>
+          <p>代價是<b>單次操作沒有保證</b>：樹可能暫時長成一條鏈，某一次存取要走 Θ(n)。不過 splay 會在走過這條長路徑時順便把它「摺短」，所以<b>任何連續 m 個操作的總時間是 <code>O(m log n)</code></b>，平均每個操作 <code>O(log n)</code>。這是均攤（amortized）的保證，不是每一次的保證，本頁後半段會說明為什麼。</p>
+          <p>這一頁的順序是：splay 的三種情況 → 為什麼 zig-zig 要先轉祖父 → search、insert、delete → top-down splay 簡介 → 均攤分析 → 和 AVL、紅黑樹的比較。</p>
+        </div>
+      </section>
+
+      <section id="splay-cases">
+        <h2>Splay 操作：zig、zig-zig、zig-zag</h2>
+        <div class="panel prose">
+          <p>Splay 用的旋轉和 AVL、紅黑樹完全一樣：x 是左子就對父節點右旋、是右子就左旋，只改常數個指標，中序順序不變（詳細圖解見<a href="red-black-tree.html#rotation">紅黑樹頁的「旋轉：只改指標、不破壞 BST」</a>）。本頁把「讓 x 往上升一層的那次旋轉」統一叫做 <code>rotate(x)</code>。</p>
+          <p><b>Bottom-up splay</b>：先像 BST 一樣往下找到 x，再從 x 往上，每一步看 x、父節點 p、祖父 g 的相對位置，分成三種情況，直到 x 變成根：</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>情況</th><th>條件</th><th>做法</th><th>x 上升</th></tr></thead>
+            <tbody>
+              <tr><td><b>zig</b></td><td>p 就是根（沒有 g）</td><td><code>rotate(x)</code> 一次</td><td>1 層</td></tr>
+              <tr><td><b>zig-zig</b></td><td>x、p 在<b>同一邊</b>（都是左子，或都是右子），一直線</td><td><b>先 <code>rotate(p)</code>，再 <code>rotate(x)</code></b></td><td>2 層</td></tr>
+              <tr><td><b>zig-zag</b></td><td>x、p 在<b>不同邊</b>，折線</td><td><code>rotate(x)</code> 兩次</td><td>2 層</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>名字的由來：往左下一步叫 zig、往右下一步叫 zag（也有人兩個都叫 zig），從 g 走到 x 的兩步方向相同就是 zig-zig（或 zag-zag），方向相反就是 zig-zag（或 zag-zig）。三種情況各有左右鏡像，總共六種，但做法只看「同邊還是不同邊」。</p>
+          <h3>zig：只剩最後一層</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="splay-zig"></div>
+            <figcaption><b>圖 1</b>：zig。A、B、C 是任意子樹。p 是根、x 是它的左子，對 p 右旋一次，x 成為根；x 原本的右子樹 B 改掛到 p 的左邊（B 的 key 介於 x 和 p 之間，放在那裡仍合法）。</figcaption>
+          </figure>
+          <p>zig 只會出現在 splay 的<b>最後一步</b>：x 的深度是奇數時，兩層兩層地往上升，最後會剩一層，用 zig 補上。深度是偶數就不會有 zig。</p>
+          <h3>zig-zig：同一邊，先轉父節點</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="splay-zigzig"></div>
+            <figcaption><b>圖 2</b>：zig-zig（左左）。① 先轉 p，p 升到 g 的位置、g 降為 p 的右子；② 再轉 x，x 升到最上面。結果 x → p → g 變成往右下的一直線，原本在最下面的 A、B 被往上提了兩層。</figcaption>
+          </figure>
+          <p>注意順序：zig-zig 是<b>先轉 p（對 g 旋轉），再轉 x</b>，不是把 x 連轉兩次。兩種轉法都能讓 x 升兩層，但得到的樹不一樣，這正是 splay 和「單純往上轉」的差別（下一節）。</p>
+          <h3>zig-zag：不同邊，x 連轉兩次</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="splay-zigzag"></div>
+            <figcaption><b>圖 3</b>：zig-zag（左右）。x 是 p 的右子、p 是 g 的左子。x 先對 p 左旋、再對 g 右旋，x 升兩層當根，p、g 分站左右；x 原本的兩棵子樹 B、C 分給 p 和 g。</figcaption>
+          </figure>
+          <p>zig-zag 和 AVL 的 LR／RL 雙旋轉一模一樣（見 <a href="avl-tree.html#rotation">AVL 樹的四種失衡</a>），手算時直接記結果：<b>x 當根，p、g 一左一右，x 的左子樹給左邊那個、右子樹給右邊那個</b>。</p>
+          <details class="code-fold">
+          <summary>看程式碼：splay() 與 rotate()</summary>
+          <div class="code-tabs"><div class="code-block" data-tab="splay"><div class="code-head">splay()：三種情況</div><pre class="code">void splay(Node *x) {             /* 把 x 轉到根 */
+  while (x-&gt;parent != NULL) {
+    Node *p = x-&gt;parent, *g = p-&gt;parent;
+    if (g == NULL) {                              /* zig：父節點就是根 */
+      rotate(x);
+    } else if ((x == p-&gt;left) == (p == g-&gt;left)) { /* zig-zig：x、p 同一邊 */
+      rotate(p);                                  /* 先轉父節點（p 升到 g 的位置） */
+      rotate(x);                                  /* 再轉 x */
+    } else {                                      /* zig-zag：x、p 不同邊 */
+      rotate(x);                                  /* x 連續往上轉兩次 */
+      rotate(x);
+    }
+  }
+}</pre></div><div class="code-block" data-tab="rotate"><div class="code-head">rotate()：x 往上轉一層</div><pre class="code">void rotate(Node *x) {            /* 把 x 往上轉一層：x 是左子就右旋，是右子就左旋 */
+  Node *p = x-&gt;parent, *g = p-&gt;parent;
+  rotCount++;
+  if (x == p-&gt;left) {             /* 右旋：x 的右子樹改掛到 p 的左邊 */
+    p-&gt;left = x-&gt;right;
+    if (x-&gt;right != NULL) x-&gt;right-&gt;parent = p;
+    x-&gt;right = p;
+  } else {                        /* 左旋：x 的左子樹改掛到 p 的右邊 */
+    p-&gt;right = x-&gt;left;
+    if (x-&gt;left != NULL) x-&gt;left-&gt;parent = p;
+    x-&gt;left = p;
+  }
+  p-&gt;parent = x;
+  x-&gt;parent = g;
+  if (g == NULL) root = x;        /* p 原本是根，x 成為新根 */
+  else if (g-&gt;left == p) g-&gt;left = x;
+  else g-&gt;right = x;
+}</pre></div></div>
+          </details>
+          <p>程式用 parent 指標由下往上做：<code>(x == p-&gt;left) == (p == g-&gt;left)</code> 成立表示 x、p 同一邊，是 zig-zig。<code>rotate()</code> 會順便處理「p 原本是根」的情況，把 <code>root</code> 改成 x。</p>
+        </div>
+      </section>
+
+      <section id="why-zig-zig">
+        <h2>為什麼 zig-zig 要先轉祖父</h2>
+        <div class="panel prose">
+          <p>最直覺的「把 x 轉到根」寫法是：x 不是根就 <code>rotate(x)</code>，一直轉到根為止，不分情況。這叫 <span class="term">Rotate-to-Root<small>（逐層旋轉到根，也叫 move-to-root）</small></span>。它和 splay 只差在 zig-zig：rotate-to-root 是把 x 連轉兩次，splay 是先轉 p 再轉 x。zig 和 zig-zag 兩者做的事情一樣。</p>
+          <p>差一個順序，效果差很多。用同一棵樹比較：依序插入 1～7（每次都 splay），得到一條往左的鏈，接著存取最深的 1：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="splay-vs-r2r"></div>
+            <figcaption><b>圖 4</b>：(a) 遞增插入 1～7 後是一條鏈，1 在最底下（深度 6）。(b) splay(1)：三次 zig-zig，1 到根，原本的長路徑被摺起來，樹高 7 → 5，下一次存取 2 只要往下 3 層。(c) rotate-to-root：1 一樣到根，但 2～7 仍是一條鏈，樹高還是 7，下一次存取 2 要往下 6 層。</figcaption>
+          </figure>
+          <p>原因在於 zig-zig 先轉 p 的時候，x 和 p 一起往上，接著再轉 x，x 底下那一側的子樹和 p 都往上提了；rotate-to-root 每轉一次只把 x 換上去、把父節點壓到 x 的另一邊，<b>路徑上其他節點的深度幾乎不變</b>，長路徑一直存在。</p>
+          <p>把鏈放大成 n 個節點，再依序存取 1, 2, …, n，總旋轉次數（用 <code>code/</code> 裡的程式實際跑過）：</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>n</th><th>splay 總旋轉次數</th><th>rotate-to-root 總旋轉次數</th><th>意義</th></tr></thead>
+            <tbody>
+              <tr><td>10</td><td>28</td><td>54</td><td>還看不太出差別</td></tr>
+              <tr><td>100</td><td>416</td><td>5,049</td><td>rotate-to-root 平均每次約 50 步，大約 n/2</td></tr>
+              <tr><td>1000</td><td>4,374</td><td>500,499</td><td>差到 100 倍以上：splay 每次約 4.4 步，rotate-to-root 每次約 500 步</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>rotate-to-root 的總數剛好是 (n − 1) + n(n − 1)/2：存取 1 要 n − 1 次；之後存取 k（k ≥ 2）時，k − 1 在根，k 到 n 仍是掛在右邊的一條鏈，k 在最底下，要轉 n − k + 1 次。加起來是 Θ(n²)，<b>平均每次 Θ(n)</b>，所以 rotate-to-root 沒有 <code>O(log n)</code> 的均攤保證。splay 的 n = 100 平均每次約 4 次，存取越多次差距越大。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <b>一句話記</b>：zig-zig 先轉祖父，才會把整條長路徑摺成一半；只轉 x 自己，長路徑會原封不動地留下來。</p></div>
+          <details class="code-fold">
+          <summary>看程式碼：rotateToRoot()（對照組）</summary>
+          <div class="code-block"><div class="code-head">rotateToRoot()：不分情況，一直轉 x</div><pre class="code">void rotateToRoot(Node *x) {      /* 對照組：每次只把 x 往上轉一層，直到根 */
+  while (x-&gt;parent != NULL) rotate(x);
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="operations">
+        <h2>Search、Insert、Delete</h2>
+        <div class="panel prose">
+          <p>三個操作都是「先照 BST 的方式做，再對某個節點 splay」。BST 本身的搜尋、插入、刪除見 <a href="../tree/binary-search-tree.html#search">BST 的搜尋</a>與<a href="../tree/binary-search-tree.html#delete">刪除</a>，這裡只講 splay 要轉哪一個點。</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>操作</th><th>先做什麼</th><th>splay 哪個節點</th></tr></thead>
+            <tbody>
+              <tr><td>search(k) 找到</td><td>BST 搜尋</td><td>找到的節點 k</td></tr>
+              <tr><td>search(k) 找不到</td><td>BST 搜尋，走到空指標</td><td><b>最後走到的節點</b>（空指標的父節點）</td></tr>
+              <tr><td>insert(k)</td><td>BST 插入，新節點是葉子</td><td>新節點（k 已存在就 splay 原本的 k）</td></tr>
+              <tr><td>delete(k)（預設）</td><td>先 search(k)，k 被轉到根</td><td>拿掉根後，splay <b>左子樹的最大值</b>，再接上右子樹</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>找不到也要 splay，是因為這次搜尋已經花時間走過一條路徑，不把它整理一下，這條長路徑可能被反覆走很多次，均攤分析就不成立了。</p>
+          <details class="code-fold">
+          <summary>看程式碼：search() 與 insert()</summary>
+          <div class="code-tabs"><div class="code-block" data-tab="search"><div class="code-head">search()：找到或找不到都要 splay</div><pre class="code">Node *search(int key) {
+  Node *t = root, *last = NULL;
+  while (t != NULL &amp;&amp; t-&gt;key != key) {
+    last = t;
+    t = key &lt; t-&gt;key ? t-&gt;left : t-&gt;right;
+  }
+  if (t != NULL) splay(t);                /* 找到：把它轉到根 */
+  else if (last != NULL) splay(last);     /* 找不到：把最後走到的節點轉到根 */
+  return t;
+}</pre></div><div class="code-block" data-tab="insert"><div class="code-head">insert()：插入後 splay 新節點</div><pre class="code">void insert(int key) {
+  Node *t = root, *par = NULL;
+  while (t != NULL) {
+    if (key == t-&gt;key) { splay(t); return; }   /* 已存在：不插入，只把它轉到根 */
+    par = t;
+    t = key &lt; t-&gt;key ? t-&gt;left : t-&gt;right;
+  }
+  Node *n = malloc(sizeof(Node));
+  if (n == NULL) exit(1);
+  n-&gt;key = key;
+  n-&gt;left = n-&gt;right = NULL;
+  n-&gt;parent = par;
+  if (par == NULL) root = n;
+  else if (key &lt; par-&gt;key) par-&gt;left = n;
+  else par-&gt;right = n;
+  splay(n);                                    /* 新節點轉到根 */
+}</pre></div></div>
+          </details>
+          <h3>Delete：splay 後合併左右子樹</h3>
+          <ol>
+            <li>search(k)：k 被轉到根（找不到就結束，最後走到的節點已經轉到根）。</li>
+            <li>拿掉根，剩下左子樹 L 和右子樹 R。L 裡每個 key 都比 R 裡的小。</li>
+            <li>在 L 裡找最大值 m（從 L 的根一直往右走），把 m splay 到 L 的根。m 是 L 的最大值，轉上來後<b>一定沒有右子</b>。</li>
+            <li>把 R 接在 m 的右邊。若 L 是空的，R 直接當新樹。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="splay-delete-join"></div>
+            <figcaption><b>圖 5</b>：從 60(30(20, 40(35, 45)), 90(80, 100)) 刪除 60。黃色底是 L（第 1 組）、粉紅色底是 R（第 2 組），顏色只代表屬於哪一棵。(a) 60 已在根，直接拿掉；(b) 剩下 L、R；(c) L 的最大值 45 經一次 zig-zig 轉到 L 的根，它沒有右子，把 R 接上去，結果 45(40(30(20, 35), -), 90(80, 100))。</figcaption>
+          </figure>
+          <p>步驟 3、4 合起來叫 <span class="term">Join<small>（合併）</small></span>：兩棵樹的 key 已經分好大小時，把左邊的最大值 splay 上來當根就能接起來。對稱的做法是把 R 的最小值 splay 上來、把 L 接在它的左邊，兩者都對，題目沒指定時用左子樹最大。</p>
+          <p><b>另一種常見寫法</b>：照一般 BST 刪除（兩個子節點時用左子樹最大取代），再把<b>實際被拿掉的那個節點的父節點</b> splay 到根。同一題用兩種寫法結果可能不同：上面的例子用這種寫法，45 取代 60 的位置後拿掉原本的 45，它的父節點 40 被 splay 到根，得到 40(30(20, 35), 45(-, 90(80, 100)))。作答時要照題目的定義。</p>
+          <details class="code-fold">
+          <summary>看程式碼：delete（splay 後合併／BST 刪除後 splay 父節點）</summary>
+          <div class="code-tabs"><div class="code-block" data-tab="splay 後合併"><div class="code-head">deleteKey()：splay 後合併左右子樹</div><pre class="code">void deleteKey(int key) {
+  Node *x = search(key);                  /* 找到的話 x 已經被轉到根 */
+  if (x == NULL) return;                  /* 找不到，不刪 */
+  Node *L = x-&gt;left, *R = x-&gt;right;
+  free(x);                                /* 拿掉根，剩下 L、R 兩棵樹 */
+  if (L == NULL) {                        /* 沒有左子樹：R 直接當整棵樹 */
+    root = R;
+    if (R != NULL) R-&gt;parent = NULL;
+    return;
+  }
+  L-&gt;parent = NULL;
+  root = L;                               /* 先只看左子樹 L */
+  Node *m = L;
+  while (m-&gt;right != NULL) m = m-&gt;right;  /* L 的最大值 */
+  splay(m);                               /* 轉到 L 的根後，m 一定沒有右子 */
+  m-&gt;right = R;                           /* 把 R 接在 m 的右邊 */
+  if (R != NULL) R-&gt;parent = m;
+}</pre></div><div class="code-block" data-tab="BST 刪除後 splay 父節點"><div class="code-head">deleteBST()：BST 刪除後 splay 父節點</div><pre class="code">void deleteBST(int key) {                 /* 另一種寫法：照 BST 刪除，再 splay 被拿掉節點的父節點 */
+  Node *t = root, *last = NULL;
+  while (t != NULL &amp;&amp; t-&gt;key != key) {
+    last = t;
+    t = key &lt; t-&gt;key ? t-&gt;left : t-&gt;right;
+  }
+  if (t == NULL) {                        /* 找不到：把最後走到的節點轉到根 */
+    if (last != NULL) splay(last);
+    return;
+  }
+  if (t-&gt;left != NULL &amp;&amp; t-&gt;right != NULL) {   /* 兩個子節點：用左子樹最大取代 */
+    Node *s = t-&gt;left;
+    while (s-&gt;right != NULL) s = s-&gt;right;
+    t-&gt;key = s-&gt;key;
+    t = s;                                     /* 改成拿掉 s（它最多只有左子） */
+  }
+  Node *child = t-&gt;left != NULL ? t-&gt;left : t-&gt;right;
+  Node *p = t-&gt;parent;
+  if (child != NULL) child-&gt;parent = p;
+  if (p == NULL) root = child;
+  else if (p-&gt;left == t) p-&gt;left = child;
+  else p-&gt;right = child;
+  free(t);
+  if (p != NULL) splay(p);                     /* 被拿掉節點的父節點轉到根 */
+}</pre></div></div>
+          </details>
+          <h3>例子：連續三個操作</h3>
+          <p>從 BST 50(30(20(10, 25), 40), 70(60, 80)) 開始（寫法：<code>key(左, 右)</code>，<code>-</code> 表示空，葉子省略括號），依序做：</p>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>操作</th><th>splay 的節點與步驟</th><th>結果</th></tr></thead>
+            <tbody>
+              <tr><td><code>search(25)</code></td><td>路徑 50 → 30 → 20 → 25。25 是右子、20 是左子：<b>zig-zag</b>，25 升到 30 的位置；父節點 50 是根：<b>zig</b></td><td>25(20(10, -), 50(30(-, 40), 70(60, 80)))</td></tr>
+              <tr><td><code>search(65)</code></td><td>路徑 25 → 50 → 70 → 60，60 的右邊是空：找不到，splay 最後走到的 <b>60</b>。60 是左子、70 是右子：<b>zig-zag</b>；再對根 25 做 <b>zig</b></td><td>60(25(20(10, -), 50(30(-, 40), -)), 70(-, 80))</td></tr>
+              <tr><td><code>delete(50)</code></td><td>search(50)：50 是右子、25 是左子，<b>zig-zag</b> 到根。拿掉 50，L = 25(20(10, -), 30(-, 40))、R = 60(-, 70(-, 80))。L 的最大值 40：40、30 都是右子，<b>zig-zig</b></td><td>40(30(25(20(10, -), -), -), 60(-, 70(-, 80)))</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>每一步的結果都用程式驗算過，也可以在下方動畫用「建 BST（不 splay）」輸入 <code>50,30,70,20,40,60,80,10,25</code> 自己跑一次。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入一個 key，或用逗號隔開的一串 key（例如 <code>5,2,7</code>），按 search、insert 或 delete。splay 的每一步都會標出這一步是 zig、zig-zig 還是 zig-zag：橘色的 x 是要轉到根的節點，藍色是父節點 p 和祖父 g（節點下方寫著 x、p、g），節點會滑到旋轉後的位置。一次輸入多個 key 時，每個操作只畫結果。</p>
+          <ul>
+            <li>「建 BST（不 splay）」照 BST 規則直接放入，用來重現題目給的初始樹；insert 則是每插一個都 splay。</li>
+            <li>「做法」按鈕切換 splay 與<b>單純 rotate-to-root</b>。每個操作結束時，畫面會寫出同一個操作改用另一種做法時的樹高，可以直接比較。</li>
+            <li>「刪除」按鈕切換兩種刪除寫法，預設是 splay 後合併左右子樹（合併時 L、R 用兩種底色區分）。</li>
+          </ul>
+          <p>最多 15 個節點。初始示範是圖 4 的鏈上 search(1)。</p>
+        </div>
+        <div class="viz" data-viz="splay"></div>
+      </section>
+
+      <section id="top-down">
+        <h2>Top-Down Splay（簡述）</h2>
+        <div class="panel prose">
+          <p>Bottom-up splay 要先往下走到 x，再往上轉回來，需要 parent 指標（或用堆疊記住路徑），等於走兩趟。<span class="term">Top-Down Splay<small>（由上而下伸展）</small></span>在往下找的<b>同一趟</b>就把樹拆開重組，實作上更常用：</p>
+          <ul>
+            <li>維護三棵樹：左樹 L（已確定比目標小的節點）、右樹 R（已確定比目標大的）、中間樹 M（還沒處理，一開始是整棵樹）。</li>
+            <li>從 M 的根往下看兩層：若目標在同一邊兩層深（zig-zig），先在 M 裡做一次旋轉，再把整段切下來接到 R（或 L）；只差一層（zig）或方向相反（zig-zag）就直接切下來接上去。</li>
+            <li>走到目標（或空指標）時，把 M 的根的左右子樹分別接到 L 的最右邊、R 的最左邊，最後讓 M 的根以 L、R 為左右子樹。</li>
+          </ul>
+          <p>Top-down 不需要 parent 指標、只走一趟，均攤複雜度一樣是 <code>O(log n)</code>。但它做出來的樹<b>不一定和 bottom-up 相同</b>（用程式隨機比對過）。例如在 6(-, 18(-, 21(-, 28))) 存取 28：bottom-up 先對 28、21、18 做 zig-zig，最後在根做 zig，得到 28(6(-, 21(18, -)), -)；top-down 得到 28(18(6, 21), -)。考題要手畫時，通常是 bottom-up 的 zig／zig-zig／zig-zag，題目有指定就照題目。</p>
+        </div>
+      </section>
+
+      <section id="amortized">
+        <h2>均攤分析：為什麼是 O(log n)</h2>
+        <div class="panel prose">
+          <p>單次 splay 的成本是 x 的深度（旋轉次數），可能是 Θ(n)。要證明「一連串操作平均 <code>O(log n)</code>」，用的是<a href="../../algorithms/amortized/amortized-analysis.html#three-methods">攤銷分析的位能法</a>：定義一個描述「樹有多亂」的位能 Φ，均攤成本 = 實際成本 + ΔΦ。昂貴的 splay 雖然轉很多次，但會讓 Φ 大幅下降，用掉之前便宜操作存下來的位能。</p>
+          <h3>位能函數</h3>
+          <pre class="formula">size(x) = 以 x 為根的子樹節點數（含 x）
+r(x)    = log₂ size(x)          （x 的 rank）
+Φ(T)    = Σ r(x)，對樹中所有節點加總</pre>
+          <p>直覺：一條鏈的 Φ 最大（size 是 1, 2, …, n，Φ = log₂ n! ≈ n log₂ n），完全平衡的樹 Φ 最小（大約是 n 的常數倍）。所以 Φ 大代表樹又高又歪，之後的存取會很貴；Φ 小代表樹很扁。</p>
+          <h3>Access Lemma（存取引理）</h3>
+          <p>把每次旋轉的實際成本算 1，在根為 t 的樹中 splay(x)，均攤成本滿足：</p>
+          <pre class="formula">均攤成本 ≤ 3 · (r(t) − r(x)) + 1 = O(log (n / size(x))) = O(log n)</pre>
+          <p>證明是把 splay 拆成一步一步，每一步都只動 x、p、g 三個節點的 rank：</p>
+          <ul>
+            <li><b>zig-zig、zig-zag</b>：實際成本 2，可以證明這一步的均攤成本 ≤ 3 (r′(x) − r(x))，r′ 是這一步之後的 rank。</li>
+            <li><b>zig</b>：實際成本 1，均攤成本 ≤ 3 (r′(x) − r(x)) + 1。zig 最多只有一次，所以 +1 只出現一次。</li>
+          </ul>
+          <p>每一步的 r′(x) 就是下一步的 r(x)，加起來前後相消，只剩 3 (r(t) − r(x)) + 1（最後 x 在根，rank 等於原本的根 t 的 rank）。zig-zig 這一步能被 3 (r′(x) − r(x)) 蓋住，關鍵在於轉完之後，x 原本的子樹和 g 新的子樹沒有交集，兩者都包含在 x 新的子樹裡；log 函數的凹性讓這兩個 rank 的和至少比 2r′(x) 小 2，剛好付掉 2 次旋轉。rotate-to-root 的「x 連轉兩次」沒有這個性質，所以前面的例子會卡在 Θ(n)。完整的代數推導屬於攤銷分析的範圍，考題通常只考敘述和怎麼用。</p>
+          <h3>從引理到總成本</h3>
+          <ul>
+            <li>search、insert、delete 都是常數次 splay 加上一條和 splay 等長的路徑，insert 新增一個葉子也只讓路徑上的 rank 一共增加 <code>O(log n)</code>。所以<b>每個操作的均攤成本都是 <code>O(log n)</code></b>。</li>
+            <li>從空樹開始做 m 個操作：Φ 一開始是 0、永遠 ≥ 0，總實際成本 ≤ 總均攤成本 = <code>O(m log n)</code>。</li>
+            <li>從任意 n 個節點的樹開始：初始 Φ ≤ n log₂ n，總成本是 <code>O((m + n) log n)</code>。</li>
+          </ul>
+          <h3>最差的單次操作：Θ(n)</h3>
+          <p>從空樹依序 insert 1, 2, …, n：每個新 key 都是最大值，接在根的右邊，一次 zig 就到根，<b>每次插入只轉 1 次</b>，總共 n − 1 次。但結果是一條往左的鏈，接著 search(1) 要走 n − 1 層、轉 n − 1 次，單次 Θ(n)。整串 n + 1 個操作的總成本約 2n，平均仍然很小：前面 n 次便宜的插入讓 Φ 一路累積到 log₂ n!，這次昂貴的 search 把它花掉。</p>
+          <p>用 n = 7 實際算：鏈的 Φ = log₂ 7! ≈ 12.30；search(1) 轉 6 次後樹變成 1(-, 6(4(2(-, 3), 5), 7))，各節點 size 是 7, 6, 4, 2, 1, 1, 1，Φ ≈ 2.81 + 2.58 + 2 + 1 = 8.39。均攤成本 = 6 + (8.39 − 12.30) ≈ 2.09，遠小於引理的上界 3 log₂ 7 + 1 ≈ 9.42。實際花了 6，但樹變整齊了，帳上只記 2 左右。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>要分清楚</b>：splay tree 單次操作最差 Θ(n)，均攤 <code>O(log n)</code>；樹高沒有 <code>O(log n)</code> 的保證。說「splay tree 的 search 是 O(log n)」時，一定是指均攤。</p></div>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>效能整理與比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>操作</th><th>均攤</th><th>單次最差</th><th>說明</th></tr></thead>
+            <tbody>
+              <tr><td>search</td><td><code>O(log n)</code></td><td><code>Θ(n)</code></td><td>找不到也要 splay 最後走到的節點；搜尋會改變樹的形狀</td></tr>
+              <tr><td>insert</td><td><code>O(log n)</code></td><td><code>Θ(n)</code></td><td>BST 插入後 splay 新節點</td></tr>
+              <tr><td>delete</td><td><code>O(log n)</code></td><td><code>Θ(n)</code></td><td>兩次 splay（要刪的點、左子樹最大）</td></tr>
+              <tr><td>連續存取同一個 key</td><td colspan="2">第二次起 <code>O(1)</code></td><td>它已經在根</td></tr>
+              <tr><td>空間</td><td colspan="2"><code>O(n)</code></td><td>只有 key 和指標，沒有高度、顏色欄位</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <h3>和 AVL、紅黑樹比較</h3>
+          <div class="table-scroll">
+          <table>
+            <thead><tr><th>項目</th><th>Splay Tree</th><th>AVL 樹</th><th>紅黑樹</th></tr></thead>
+            <tbody>
+              <tr><td>單次最差</td><td>Θ(n)</td><td>O(log n)</td><td>O(log n)</td></tr>
+              <tr><td>保證的種類</td><td>均攤 O(log n)</td><td>每次 O(log n)</td><td>每次 O(log n)</td></tr>
+              <tr><td>樹高</td><td>沒有保證，最高 n</td><td>&lt; 1.44 log₂ n</td><td>≤ 2 log₂(n + 1)</td></tr>
+              <tr><td>每個節點的額外資訊</td><td>無</td><td>高度或平衡因子</td><td>1 bit 顏色</td></tr>
+              <tr><td>search 會不會改樹</td><td>會（每次都旋轉）</td><td>不會</td><td>不會</td></tr>
+              <tr><td>適應存取模式</td><td>會，常用的留在根附近</td><td>不會</td><td>不會</td></tr>
+              <tr><td>實作</td><td>最簡單，只有三種情況</td><td>四種失衡、要更新高度</td><td>插入、刪除情況最多</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p>怎麼選：</p>
+          <ul>
+            <li><b>要每一次都快</b>（即時系統、互動程式不能偶爾卡一下）用 AVL 或紅黑樹，splay 的單次 Θ(n) 不能接受。</li>
+            <li><b>很多執行緒同時讀</b>的情況不適合 splay：連查詢都會改動樹，唯讀操作也要上鎖；而且每次存取都要寫入指標，對快取也不友善。</li>
+            <li><b>存取有明顯的區域性</b>（少數 key 被反覆存取），或想要程式簡單、不想多存欄位時，splay 很合適，例如快取、記憶體配置、資料壓縮中的編碼表。</li>
+          </ul>
+          <h3>Splay tree 的其他性質（敘述就好）</h3>
+          <ul>
+            <li><span class="term">Working Set Property<small>（工作集性質）</small></span>：存取 x 的均攤成本是 O(log (t + 1))，t 是「上次存取 x 之後，存取過幾個不同的 key」。最近才用過的 key 很便宜，這就是它適合快取的原因。</li>
+            <li><span class="term">Static Optimality<small>（靜態最佳性）</small></span>：對任何一串存取，splay tree 的總成本和「事先知道每個 key 的存取次數、排好的最佳固定 BST」只差常數倍，而且 splay tree 不需要事先知道次數。</li>
+            <li><b>依序存取</b>：照 key 的順序把 n 個 key 各存取一次，總成本 O(n)。</li>
+            <li>Splay tree 是不是在所有 BST 演算法中都只差常數倍（dynamic optimality conjecture），到現在仍然是沒有被證明的猜想。</li>
+          </ul>
+          <p>均攤上界的其他例子（動態陣列、union-find、Fibonacci heap）整理在<a href="../../algorithms/amortized/amortized-analysis.html#relations">攤銷分析用在哪些資料結構</a>。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>給一串 insert／search，畫出每一步 splay 後的樹</td><td>很常考</td><td>先照 BST 找到（或插入）節點 → 從它往上，每次看 x、p、g：p 是根用 zig；同一邊用 zig-zig（先轉 p 再轉 x）；不同邊用 zig-zag → 轉到根才做下一個操作</td><td><a class="q-link" href="#q-ds-splay-tree-04">例題</a> <a class="q-link" href="#q-ds-splay-tree-05">例題</a> <a class="q-link" href="#q-ds-splay-tree-07">例題</a></td></tr>
+              <tr><td>判斷某一步是哪一種情況、轉的順序</td><td>常考</td><td>看 x 是 p 的哪一邊、p 是 g 的哪一邊；同邊先轉 p，不同邊 x 轉兩次</td><td><a class="q-link" href="#q-ds-splay-tree-02">例題</a> <a class="q-link" href="#q-ds-splay-tree-05">例題</a></td></tr>
+              <tr><td>search 找不到時的處理</td><td>常考</td><td>走到空指標 → splay 最後走到的那個節點（不是根、也不是不動）</td><td><a class="q-link" href="#q-ds-splay-tree-03">例題</a></td></tr>
+              <tr><td>delete 的追蹤（含不同寫法）</td><td>常考</td><td>預設：splay(k) → 拿掉根 → splay 左子樹最大 → 接右子樹。另一種：BST 刪除後 splay 被拿掉節點的父節點。看清楚題目用哪一種</td><td><a class="q-link" href="#q-ds-splay-tree-06">例題</a> <a class="q-link" href="#q-ds-splay-tree-12">例題</a></td></tr>
+              <tr><td>複雜度是非題：均攤 vs 單次最差</td><td>很常考</td><td>每個操作均攤 O(log n)、單次最差 Θ(n)、樹高沒有保證；m 個操作 O(m log n)</td><td><a class="q-link" href="#q-ds-splay-tree-01">例題</a> <a class="q-link" href="#q-ds-splay-tree-11">例題</a></td></tr>
+              <tr><td>和 AVL、紅黑樹比較、適用情境</td><td>常考</td><td>splay：不存平衡資訊、適應區域性、search 會改樹、不保證單次；AVL／紅黑樹：每次 O(log n)、唯讀查詢不改樹</td><td><a class="q-link" href="#q-ds-splay-tree-11">例題</a></td></tr>
+              <tr><td>位能函數計算、access lemma</td><td>偶爾</td><td>Φ = Σ log₂ size(x) → 算操作前後的 Φ → 均攤 = 實際旋轉次數 + ΔΦ → 和 3(r(t) − r(x)) + 1 比較</td><td><a class="q-link" href="#q-ds-splay-tree-09">例題</a> <a class="q-link" href="#q-ds-splay-tree-10">例題</a></td></tr>
+              <tr><td>為什麼要 zig-zig、rotate-to-root 的反例</td><td>偶爾</td><td>用遞增插入得到的鏈，依序存取 1, 2, …, n：rotate-to-root 每次約 n − k 步，總和 Θ(n²)</td><td><a class="q-link" href="#q-ds-splay-tree-08">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> zig-zig 就是把 x 連續往上轉兩次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> zig-zig 是先轉父節點 p、再轉 x；x 連轉兩次的是 zig-zag（或 rotate-to-root）</span> <a class="q-link" href="#q-ds-splay-tree-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有 search 找到時才要 splay</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 找不到也要 splay 最後走到的節點；insert 重複的 key 也要 splay 原本那個節點</span> <a class="q-link" href="#q-ds-splay-tree-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> splay 從根往下處理，先看根附近的節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> bottom-up splay 從 x 往上做，每次看 x、p、g；zig 只會在最後一步（p 是根時）出現</span> <a class="q-link" href="#q-ds-splay-tree-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> splay tree 的 search、insert、delete 最差都是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單次最差 Θ(n)，O(log n) 是均攤；樹高沒有保證</span> <a class="q-link" href="#q-ds-splay-tree-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 插入很便宜，所以遞增插入後的樹也很矮</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 遞增插入每次只轉一次，但結果是一條鏈，下一次存取最深的點要 Θ(n)</span> <a class="q-link" href="#q-ds-splay-tree-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪除時拿掉根後，把右子樹最小值和左子樹最大值隨便選一個都會得到同一棵樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩種寫法（以及 BST 刪除後 splay 父節點）結果可能不同，要照題目指定的做法</span> <a class="q-link" href="#q-ds-splay-tree-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪除時把左子樹最大值 splay 上來後，還要找地方插入右子樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 左子樹最大值轉到根後一定沒有右子，右子樹直接接在它右邊</span> <a class="q-link" href="#q-ds-splay-tree-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 均攤成本就是實際成本的平均，可以直接拿樹高算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 均攤成本 = 實際成本 + ΔΦ，Φ = Σ log₂ size(x)；昂貴的 splay 會讓 Φ 大幅下降</span> <a class="q-link" href="#q-ds-splay-tree-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只要每次把存取的點轉到根，均攤就是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單純 rotate-to-root 有 Θ(n²) 的反例，一定要用 zig-zig 的轉法</span> <a class="q-link" href="#q-ds-splay-tree-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> splay tree 不改資料，適合多執行緒同時查詢</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次 search 都會旋轉、改指標，唯讀查詢也要上鎖，這種情況用紅黑樹或 AVL</span> <a class="q-link" href="#q-ds-splay-tree-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="splay-tree"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=86ebeb9d"></script>
+  <script src="../../../assets/js/viz-core.js?v=86ebeb9d"></script>
+  <script src="../../../assets/js/viz/data-structures/splay-tree.js?v=86ebeb9d"></script>
+</body>
+</html>

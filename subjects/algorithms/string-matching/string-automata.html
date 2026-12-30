@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advanced String Matching 進階字串比對 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="字串比對自動機的建表與比對、Rabin–Karp 滾動雜湊與 spurious hit、Boyer–Moore 與 Horspool">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=86ebeb9d">
+  <script src="../../../assets/js/theme.js?v=86ebeb9d"></script>
+</head>
+<body data-subject="algorithms" data-chapter="string-matching" data-chno="11" data-topic="algorithms/string-matching/string-automata" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch11 String Matching 字串比對 › Advanced String Matching 進階字串比對</nav>
+      <div class="topic-head">
+        <h1>Advanced String Matching 進階字串比對<small>自動機每個字元只走一步、Rabin–Karp 先比雜湊、Boyer–Moore 由右往左大跳</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch11 String Matching</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">finite automaton</span>
+          <span class="chip">transition function</span>
+          <span class="chip">Rabin-Karp</span>
+          <span class="chip">Boyer-Moore</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼還需要其他比對法</h2>
+        <div class="panel prose">
+          <p>字串比對的問題是：給長度 n 的文字 T[1..n] 和長度 m 的 pattern P[1..m]，找出所有<b>位移</b> s（0 ≤ s ≤ n − m），使 P 剛好對上 T[s + 1..s + m]。最直覺的 <a href="../../data-structures/arrays/kmp.html#brute-force">暴力比對</a> 每個位移都從頭比，最壞 O((n − m + 1)m)；<a href="../../data-structures/arrays/kmp.html#idea">KMP</a> 用 failure function 讓文字指標不倒退，做到 O(n + m)。這兩個方法在資料結構的頁面已經講過，這一頁接著看另外三種想法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>想法</th><th>方法</th><th>一句話</th></tr></thead>
+              <tbody>
+                <tr><td>把比對寫成狀態機</td><td>字串比對自動機</td><td>事先算好「目前對上幾個字元、再讀到 a 之後會對上幾個」，比對時每個字元只查一次表</td></tr>
+                <tr><td>先比數字再比字串</td><td>Rabin–Karp</td><td>把長度 m 的視窗看成一個數，取餘數後比大小；數字相同才逐字確認</td></tr>
+                <tr><td>從右邊比、對不上就大跳</td><td>Boyer–Moore、Horspool</td><td>由右往左比，用失配的字元和已對上的部分決定一次往右跳幾格</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>符號先統一：P<sub>q</sub> 表示 P 的前 q 個字元（P<sub>0</sub> 是空字串 ε），T<sub>i</sub> 表示 T 的前 i 個字元；「x 是 y 的後綴」寫成 x ⊐ y。講解裡的位置從 1 起算，C 程式的陣列從 0 起算，所以程式的 <code>P[q]</code> 就是講解的第 q + 1 個字元。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 三種方法的分工：自動機保證<b>每個字元恰好一步</b>，Rabin–Karp 用<b>雜湊</b>換取簡單和可推廣，Boyer–Moore 靠<b>跳躍</b>讓實務上比 n 次還少。</p></div>
+        </div>
+      </section>
+
+      <section id="automaton">
+        <h2>字串比對自動機：狀態是已經對上的長度</h2>
+        <div class="panel prose">
+          <p><span class="term">String-Matching Automaton<small>（字串比對自動機）</small></span>是一台 <a href="../../discrete-math/modeling-computation/finite-state-machines.html#dfa">DFA</a>，專門為一個 pattern P 打造：</p>
+          <ul>
+            <li>狀態集合 Q = {0, 1, …, m}，起始狀態 0，<b>接受狀態只有 m</b>。共 <b>m + 1</b> 個狀態，不是 m 個。</li>
+            <li>狀態 q 的意義：目前讀過的文字，最長的後綴同時是 P 前綴的長度是 q，也就是「已經對上 P<sub>q</sub>」。</li>
+            <li><span class="term">Transition Function<small>（轉移函數）</small></span> δ(q, a)：在狀態 q 再讀一個字元 a 之後的狀態。</li>
+          </ul>
+          <p>要寫出 δ，先定義 <span class="term">Suffix Function<small>（後綴函數）</small></span> σ(x)：<b>P 的前綴中，同時是 x 的後綴的最長長度</b>。例如 P = aab 時 σ(baa) = 2（aa 是 baa 的後綴），σ(aab) = 3，σ(bb) = 0。有了 σ，轉移函數只有一行：</p>
+          <pre class="formula">δ(q, a) = σ(P_q a)        P_q a：P 的前 q 個字元後面接上 a
+
+例：P = aab，δ(2, a) = σ(aaa) = 2   （aaa 的後綴 aa = P₂，aaa 本身不是 P 的前綴）
+    P = aab，δ(3, a) = σ(aaba) = 1  （只有 a = P₁ 是後綴）</pre>
+          <p>有兩個特例一看就懂：如果 P 的第 q + 1 個字元就是 a，那 δ(q, a) = q + 1（往前一格）；狀態 q 讀 a 之後最多只能到 q + 1，因為對上的長度一次只會多 1。</p>
+          <h3>為什麼只看 P<sub>q</sub> a 就夠了</h3>
+          <p>比對時真正想知道的是 σ(T<sub>i</sub>)：讀完 T 的前 i 個字元後，對上 P 的最長前綴有多長。σ(T<sub>i</sub>) = m 就代表 P 是 T<sub>i</sub> 的後綴，也就是位移 i − m 是一個出現位置。自動機的正確性就是下面這個不變量：</p>
+          <pre class="formula">讀完 T_i 之後的狀態 = σ(T_i)
+
+關鍵引理：若 q = σ(x)，則 σ(x a) = σ(P_q a)</pre>
+          <p>引理的意思是：算 σ(xa) 時，x 前面那些「沒對上」的字元一點用也沒有。理由是 xa 中能當 P 前綴的後綴，拿掉最後的 a 之後，一定是 x 的後綴、也是 P 的前綴，長度不會超過 σ(x) = q，所以它整個落在 x 的最後 q 個字元裡，而那 q 個字元正是 P<sub>q</sub>。於是從 P<sub>q</sub> a 去找就不會漏掉。對 i 做歸納：一開始狀態 0 = σ(ε)；如果讀完 T<sub>i</sub> 的狀態是 q = σ(T<sub>i</sub>)，讀 T[i + 1] = a 之後狀態變成 δ(q, a) = σ(P<sub>q</sub>a) = σ(T<sub>i</sub>a) = σ(T<sub>i+1</sub>)，不變量成立。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sa-dfa-aab"></div>
+            <figcaption><b>圖 1</b>：P = aab、字母表 {a, b} 的完整自動機。上排直線是一路對上的轉移，上方的小迴圈是讀了字元還留在原狀態，下方的線是往回退。共 4 個狀態 × 2 個字元 = 8 條轉移，每個狀態對每個字元剛好一條。</figcaption>
+          </figure>
+          <p>看圖 1 的兩條不是回到 0 的「退回」：狀態 2（已對上 aa）讀到 a，文字最後是 aaa，對不上 aab，但最後兩個 aa 仍然是 P 的前綴，所以留在 2；狀態 3（剛找到 aab）讀到 a，最後是 …aaba，只剩最後一個 a 能當開頭，退回 1。這種「失敗後退回最長的後綴＝前綴」和 KMP 的 failure function 是同一個概念，差別在自動機<b>把每個字元的結果都事先算好</b>。</p>
+        </div>
+      </section>
+
+      <section id="build-transition">
+        <h2>建轉移表：定義法與用 π 加速</h2>
+        <div class="panel prose">
+          <h3>定義法：O(m³|Σ|)</h3>
+          <p>直接照定義：對每個狀態 q、每個字元 a，k 從 min(m, q + 1) 開始往下試，第一個讓 P<sub>k</sub> ⊐ P<sub>q</sub>a 成立的 k 就是答案（k = 0 一定成立，所以迴圈一定會停）。</p>
+          <ul>
+            <li>表格有 (m + 1) × |Σ| 格。</li>
+            <li>每格最多試 m + 1 個 k。</li>
+            <li>每次檢查「是不是後綴」要比 O(m) 個字元。</li>
+          </ul>
+          <p>三者相乘是 <b>O(m³|Σ|)</b>。m = 100、|Σ| = 26 時約 2.6 × 10<sup>7</sup> 次字元比較，比對前光建表就很貴。</p>
+          <h3>用 π 加速：O(m|Σ|)</h3>
+          <p>令 π[q] 是 P<sub>q</sub> 的最長「真前綴＝後綴」長度（KMP 的 <a href="../../data-structures/arrays/kmp.html#failure-function">failure function</a>，這裡用「長度、不減 1」的定義；它可以在 <a href="../../data-structures/arrays/kmp.html#compute">O(m) 內算出來</a>）。每一格分三種情況：</p>
+          <pre class="formula">δ(q, a) = q + 1            若 q &lt; m 且 P[q+1] = a        （對上，前進）
+δ(0, a) = 0                若 P[1] ≠ a                    （狀態 0 對不上，留在 0）
+δ(q, a) = δ(π[q], a)       其他情況（q = m，或 P[q+1] ≠ a） （抄 π[q] 那一列）</pre>
+          <p>第三種情況為什麼對：P[q + 1] ≠ a 時答案 k ≤ q，P<sub>k</sub> 去掉最後的 a 剩下 P<sub>k−1</sub>，它是 P<sub>q</sub> 的<b>真</b>後綴、也是 P 的前綴，所以長度 ≤ π[q]，整個落在 P<sub>q</sub> 最後 π[q] 個字元裡，也就是 P<sub>π[q]</sub> 裡。因此在 P<sub>q</sub>a 裡找和在 P<sub>π[q]</sub>a 裡找會得到同一個答案。π[q] &lt; q，那一列已經先算好，每格 O(1)，整張表 <b>O(m|Σ|)</b>，加上算 π 的 O(m)。</p>
+          <p>用 P = abaab、Σ = {a, b} 走一遍（粗體是往前一格的轉移）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>q</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>
+              <tbody>
+                <tr><td>P[q + 1]</td><td>a</td><td>b</td><td>a</td><td>a</td><td>b</td><td>–</td></tr>
+                <tr><td>π[q]</td><td>–</td><td>0</td><td>0</td><td>1</td><td>1</td><td>2</td></tr>
+                <tr><td>δ(q, a)</td><td><b>1</b></td><td>1 = δ(0, a)</td><td><b>3</b></td><td><b>4</b></td><td>1 = δ(1, a)</td><td>3 = δ(2, a)</td></tr>
+                <tr><td>δ(q, b)</td><td>0</td><td><b>2</b></td><td>0 = δ(0, b)</td><td>2 = δ(1, b)</td><td><b>5</b></td><td>0 = δ(2, b)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>拿 δ(5, a) = 3 用定義驗算：P<sub>5</sub>a = abaaba，試 k = 5（abaab）、k = 4（abaa）都不是後綴，k = 3 的 aba 是，答案 3，和抄 δ(2, a) 的結果相同。</p>
+          <details class="code-fold">
+            <summary>看程式碼：建轉移表（定義法／π 加速）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="π 加速"><div class="code-head">buildFast()：用 π，O(m|Σ|)</div><pre class="code">void prefixFunction(const char *P, int m, int pi[]) { /* pi[q]：P_q 的最長真前綴＝後綴長度 */
+  int k = 0;
+  pi[0] = 0; pi[1] = 0;
+  for (int q = 2; q &lt;= m; q++) {
+    while (k &gt; 0 &amp;&amp; P[k] != P[q - 1]) k = pi[k];
+    if (P[k] == P[q - 1]) k++;
+    pi[q] = k;
+  }
+}
+
+void buildFast(const char *P, int m, const char *sigma, int delta[][MAXSIG]) {
+  int s = (int)strlen(sigma), pi[MAXM + 1];
+  prefixFunction(P, m, pi);
+  for (int q = 0; q &lt;= m; q++)
+    for (int c = 0; c &lt; s; c++) {
+      if (q &lt; m &amp;&amp; P[q] == sigma[c]) delta[q][c] = q + 1;  /* 下一個字元對上：前進一格 */
+      else if (q == 0) delta[q][c] = 0;                    /* 狀態 0 對不上：留在 0 */
+      else delta[q][c] = delta[pi[q]][c];                  /* 對不上：抄 π[q] 那一列 */
+    }
+}</pre></div>
+              <div class="code-block" data-tab="定義法"><div class="code-head">buildNaive()：照定義，O(m³|Σ|)</div><pre class="code">int isSuffix(const char *P, int k, int q, char a) {  /* P_k 是不是 P_q a 的後綴 */
+  if (k == 0) return 1;                              /* 空字串是任何字串的後綴 */
+  if (P[k - 1] != a) return 0;                       /* P_k 的最後一個字元要是 a */
+  for (int i = 0; i &lt; k - 1; i++)                    /* 其餘 k-1 個字元對齊 P_q 的最後 k-1 個 */
+    if (P[i] != P[q - k + 1 + i]) return 0;
+  return 1;
+}
+
+void buildNaive(const char *P, int m, const char *sigma, int delta[][MAXSIG]) {
+  int s = (int)strlen(sigma);
+  for (int q = 0; q &lt;= m; q++)
+    for (int c = 0; c &lt; s; c++) {
+      int k = (m &lt; q + 1) ? m : q + 1;               /* 最長只可能是 min(m, q+1) */
+      while (!isSuffix(P, k, q, sigma[c]))
+        k--;                                         /* 由長往短試，k = 0 一定成立 */
+      delta[q][c] = k;
+    }
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以輸入自己的 pattern（最多 10 個字元）和字母表（最多 3 個字元），逐格看 δ 怎麼來：中間兩列把 P<sub>q</sub>a 和找到的 P<sub>k</sub> 右端對齊，上方狀態圖畫出這一格的轉移。「建表：定義法」按鈕可以切換成 π 加速的做法，這時表格多一列 π[q]，橘色格子是被抄的那一格。「考古題 10 字元」是下一節考古題的答案字串，建好後可以和題目給的部分表格對照。</p>
+        </div>
+        <div class="viz" data-viz="sa-automaton"></div>
+      </section>
+
+      <section id="automaton-matching">
+        <h2>用自動機比對，以及從轉移表反推 pattern</h2>
+        <div class="panel prose">
+          <h3>比對：Θ(n)</h3>
+          <p>表建好之後，比對就是從狀態 0 開始，T 的每個字元查一次表；狀態到達 m，就在位移 i − m 找到一次。上一節動畫按「比對 T」可以逐字元看狀態怎麼走。</p>
+          <details class="code-fold">
+            <summary>看程式碼：automatonMatch()</summary>
+            <div class="code-block">
+              <div class="code-head">automatonMatch()：每個字元查一次表</div>
+              <pre class="code">int automatonMatch(const char *T, const char *sigma, int delta[][MAXSIG], int m, int out[]) {
+  int q = 0, cnt = 0;
+  for (int i = 0; T[i] != '\0'; i++) {
+    int c = sigmaIndex(sigma, T[i]);
+    q = (c &lt; 0) ? 0 : delta[q][c];                   /* 每個字元恰好走一步 */
+    if (q == m) out[cnt++] = i - m + 1;              /* 到達狀態 m：位移 i-m+1 是一個出現位置 */
+  }
+  return cnt;
+}</pre>
+            </div>
+          </details>
+          <p>用前面 P = abaab 的表比對 T = abaabaabab：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr></thead>
+              <tbody>
+                <tr><td>T[i]</td><td>a</td><td>b</td><td>a</td><td>a</td><td>b</td><td>a</td><td>a</td><td>b</td><td>a</td><td>b</td></tr>
+                <tr><td>狀態</td><td>1</td><td>2</td><td>3</td><td>4</td><td><b>5</b></td><td>3</td><td>4</td><td><b>5</b></td><td>3</td><td>2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>i = 5 和 i = 8 到達 5，所以位移 0 和 3 是出現位置，兩次出現重疊了 ab 兩個字元，自動機不用回頭也找得到。i = 6 從 5 退到 3：文字最後是 abaaba，最長的後綴＝前綴是 aba。</p>
+          <p>效能：每個字元恰好一次查表，比對 <b>Θ(n)</b>，和 |Σ|、m 都無關；|Σ| 只出現在建表的 O(m|Σ|) 和表格空間 (m + 1)|Σ|。和 KMP 比：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>KMP</th><th>字串比對自動機</th></tr></thead>
+              <tbody>
+                <tr><td>前處理</td><td>π，O(m)</td><td>整張 δ 表，O(m|Σ|)</td></tr>
+                <tr><td>每讀一個字元</td><td>失配時沿 π 退好幾次，攤銷 O(1)</td><td>恰好查一次表，最壞也是 O(1)</td></tr>
+                <tr><td>空間</td><td>O(m)</td><td>O(m|Σ|)</td></tr>
+                <tr><td>適合</td><td>字母表大（Unicode）</td><td>字母表小、要求每個字元固定時間（硬體、串流）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>換個角度看，KMP 就是「只存 π、需要時才臨時算 δ」的自動機。</p>
+          <h3>從轉移表反推 pattern</h3>
+          <p>考題會給一張只填一部分的轉移表，要你還原 P。三條規則就夠用 <a class="q-link" href="#q-ntu-110-software-18">例題</a>：</p>
+          <ol>
+            <li><b>δ(q, a) = q + 1 ⇒ P[q + 1] = a</b>。只有這種格子直接告訴你某一位是什麼。</li>
+            <li><b>δ(q, a) = k ≤ q ⇒ P<sub>q</sub>a 的最後 k 個字元等於 P<sub>k</sub></b>。拆開來是 P[k] = a，以及 P[q − k + 2..q] = P[1..k − 1]，可以把兩段位置連起來。</li>
+            <li><b>δ(q, a) = 0 ⇒ P[1] ≠ a</b>（或更一般地，沒有任何長度 ≥ 1 的前綴是 P<sub>q</sub>a 的後綴）。用來排除候選字元；如果某個狀態對其他字元都是 0，P[1] 只剩一種可能。</li>
+          </ol>
+          <p>同一個字元若在一列中出現了「往前」又出現「≥ 1 的退回」，代表那一位和開頭幾位相同。解完要把整張表用規則 2 反過來檢查一次，因為一格給的是「最長」，也隱含了「更長的都不行」的限制。</p>
+        </div>
+      </section>
+
+      <section id="rabin-karp">
+        <h2>Rabin–Karp：先比雜湊值，相同才比字串</h2>
+        <div class="panel prose">
+          <h3>把視窗看成一個數</h3>
+          <p>假設字元都是 0～9 的數字（一般字母表就看成 d = |Σ| 進位）。P 是一個 m 位數 p，T 從位移 s 開始的視窗 T[s + 1..s + m] 也是一個 m 位數 t<sub>s</sub>。P 出現在位移 s ⇔ t<sub>s</sub> = p。問題是視窗每移一格要重算一次嗎？不用，<span class="term">Rolling Hash<small>（滾動雜湊）</small></span>讓它 O(1) 更新：</p>
+          <pre class="formula">t_(s+1) = d · (t_s − d^(m−1) · T[s+1]) + T[s+m+1]
+           去掉最高位        左移一位     補上新的最低位
+
+p 和 t₀ 用 Horner 法各 O(m) 算出：p = (…((P[1]·d + P[2])·d + P[3])…)·d + P[m]</pre>
+          <p>m 稍微大一點，這些數就放不進一個 word，比較兩個數也不再是 O(1)。所以全部改成 <b>mod q</b>：h = d<sup>m−1</sup> mod q 先算好，每一步都取餘數（取餘數不影響結果的道理見 <a href="../../data-structures/hashing/hash-functions.html#string-hashing">字串雜湊</a>）。q 通常選一個質數，而且讓 d·q 放得進一個 word，中間結果才不會溢位。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sa-rk-rolling"></div>
+            <figcaption><b>圖 2</b>：d = 10、q = 13、m = 3。視窗從 726 移到 264：離開的 7（紅）乘 h 減掉，留下的 2、6（藍）整體左移一位，進來的 4（紫）加在最後。新的雜湊值只用舊的 t₀ 算出，不必重新讀 3 個字元。</figcaption>
+          </figure>
+          <h3>Spurious hit：雜湊相同不代表字串相同</h3>
+          <p>mod q 之後，t<sub>s</sub> ≡ p (mod q) 只是<b>必要條件</b>：t<sub>s</sub> ≢ p 一定對不上，可以直接跳過；t<sub>s</sub> ≡ p 時兩個字串可能真的相同，也可能只是兩個不同的數剛好同餘。後者叫 <span class="term">Spurious Hit<small>（偽命中）</small></span>，所以雜湊相同時一定要<b>逐字確認</b>，花 O(m)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rabinKarp()</summary>
+            <div class="code-block">
+              <div class="code-head">rabinKarp()：d 進位、mod q 的滾動雜湊</div>
+              <pre class="code">int rabinKarp(const char *T, const char *P, int d, int q, int out[], int *spurious) {
+  int n = (int)strlen(T), m = (int)strlen(P), cnt = 0;
+  long long h = 1, p = 0, t = 0;
+  *spurious = 0;
+  if (m == 0 || m &gt; n) return 0;
+  for (int i = 0; i &lt; m - 1; i++) h = h * d % q;    /* h = d^(m-1) mod q */
+  for (int i = 0; i &lt; m; i++) {                      /* Horner 法算 p 和 t0 */
+    p = (d * p + (P[i] - '0')) % q;
+    t = (d * t + (T[i] - '0')) % q;
+  }
+  for (int s = 0; s &lt;= n - m; s++) {
+    if (p == t) {                                    /* 雜湊相同才逐字確認 */
+      if (strncmp(T + s, P, m) == 0) out[cnt++] = s;
+      else (*spurious)++;                            /* 雜湊相同、字串不同：spurious hit */
+    }
+    if (s &lt; n - m)                                   /* 滾動：去掉最高位，補上新的最低位 */
+      t = (d * (t - (T[s] - '0') * h % q + q) + (T[s + m] - '0')) % q;
+  }
+  return cnt;
+}</pre>
+            </div>
+          </details>
+          <p>程式更新 t 時先算 <code>t - T[s]·h % q + q</code>：減法可能變成負數，加 q 讓它回到非負，C 的 % 對負數會得到負的餘數。</p>
+          <h3>時間分析</h3>
+          <ul>
+            <li><b>前處理 Θ(m)</b>：算 h、p、t<sub>0</sub>。</li>
+            <li><b>最壞 Θ((n − m + 1)m)</b>：每個視窗都雜湊相同、都要逐字比。即使 q 選得再好也躲不掉的例子是 T = a<sup>n</sup>、P = a<sup>m</sup>：每個位移都是真的出現位置，每個都要比 m 個字元。</li>
+            <li><b>期望 O(n + m)</b>：假設 mod q 的結果像隨機分布，一個不對的視窗剛好同餘的機率約 1/q，n − m + 1 個視窗的期望 spurious hit 約 (n − m + 1)/q 個。設真正出現 v 次，比對時間是</li>
+          </ul>
+          <pre class="formula">O(n − m + 1)  +  O(m · (v + n/q))
+ 每個視窗 O(1)     每次雜湊相同要逐字比 O(m)
+
+v = O(1)、q ≥ m 時，n/q ≤ n/m，第二項 ≤ O(m + n)，整體 O(n + m)</pre>
+          <p>舉個數字：n = 10<sup>6</sup>、m = 100。q = 97 時期望約 999901 / 97 ≈ 10308 次 spurious hit，每次最多再比 100 個字元，多出約 10<sup>6</sup> 次比較，幾乎和視窗數一樣多；q ≈ 10<sup>9</sup> 時期望只有約 0.001 次，等於沒有。q 越大越好，限制只在「d·q 要放得進一個 word」<a class="q-link" href="#q-al-string-automata-10">例題</a>。</p>
+          <p>q 的選擇還有一個陷阱：d = 10、q = 11 時 10 ≡ −1 (mod 11)，兩位數 xy 的雜湊就是 y − x mod 11，「位數差相同」的視窗全部撞在一起。下面動畫的預設例子 T = 3141592653589793、P = 26 就會看到 15、59、92 三個 spurious hit 才找到 26。如果隨機選一個大質數 q，任何固定的輸入撞上的機率都很小；因為有逐字確認，答案永遠正確、只有時間是隨機的，這是 <a href="../randomized/randomized-quicksort.html#las-vegas-monte-carlo">Las Vegas</a> 型的隨機演算法；省略確認、看到雜湊相同就回報，則變成可能出錯的 Monte Carlo 型。</p>
+          <h3>應用</h3>
+          <p>Rabin–Karp 的優勢不在單一 pattern 的速度，而在容易推廣：</p>
+          <ul>
+            <li><b>同時找很多個等長 pattern</b>：把所有 pattern 的雜湊值放進雜湊表，每個視窗查一次表。</li>
+            <li><b>二維比對</b>：在影像中找一個小方塊。</li>
+            <li><b>抄襲偵測</b>：比對兩份文件有沒有共同的長片段。</li>
+          </ul>
+          <p>下面的動畫可以輸入數字字串和 q（2～97），逐個視窗看 t<sub>s</sub> 怎麼滾動更新：藍色是一般視窗，綠色是真的對上，紅色是 spurious hit。「q 太小」的例子用 q = 3，幾乎每個視窗都要逐字比。</p>
+        </div>
+        <div class="viz" data-viz="sa-rabin-karp"></div>
+      </section>
+
+      <section id="boyer-moore">
+        <h2>Boyer–Moore：由右往左比，一次跳很多格</h2>
+        <div class="panel prose">
+          <p>暴力法、KMP、自動機都是由左往右看文字。<span class="term">Boyer–Moore</span> 的想法反過來：P 對齊在某個位移後，<b>從 P 的最後一個字元往左比</b>。這樣一失配，就能看到文字裡一個「比較右邊」的字元，常常能一次把 P 往右推好幾格。它有兩個規則，各自算出一個位移，取比較大的那個。</p>
+          <h3>壞字元規則</h3>
+          <p><span class="term">Bad Character Rule<small>（壞字元規則）</small></span>：在 P 的第 j 格失配，文字那一格的字元是 c。令 last(c) 是 c 在 P 中<b>最右邊</b>出現的位置（沒出現是 0），把 P 往右移 j − last(c) 格，讓 P 裡最右邊的 c 對到文字的這個 c；c 不在 P 裡時 last(c) = 0，P 直接整個跳過這個字元。</p>
+          <p>j − last(c) 可能 ≤ 0：c 最右邊的出現位置在失配位置的右邊時，往「左」移才對得上，這個規則就沒有用，要靠好後綴規則（或至少移 1 格）。</p>
+          <h3>好後綴規則</h3>
+          <p><span class="term">Good Suffix Rule<small>（好後綴規則）</small></span>：失配之前已經對上的後綴 u = P[j + 1..m] 是一段確定的文字。把 P 往右移到下一個「u 在 P 裡再次出現，而且它前一個字元不是 P[j]」的位置（前一個字元一樣的話，移過去一定又在同一格失配）；如果 u 不再完整出現，就對齊「P 的最長前綴，同時是 u 的後綴」。整個對上時也用這個規則決定下一個位移。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="sa-bm-rules"></div>
+            <figcaption><b>圖 3</b>：P = ABCAB。(a) 第 5 格的 B 對上文字的 C 失配（紅），C 在 P 最後出現在第 3 格，右移 2 格讓兩個 C 對齊（綠）。(b) 已經對上 AB（青），第 3 格失配；AB 也是 P 的開頭，右移 3 格把開頭的 AB 對到這段文字上，剛好整個對上（綠）。這時壞字元 B 的最右位置在第 5 格，j − last = 3 − 5 = −2，派不上用場。</figcaption>
+          </figure>
+          <p>好後綴的位移表 gs[j] 只和 P 有關，可以用類似 π 的「border」技巧在 O(m) 內建出來；壞字元表 last 要 O(m + |Σ|)。下面的程式和暴力法對兩萬組隨機輸入比對過結果。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Boyer–Moore（壞字元＋好後綴）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="比對"><div class="code-head">boyerMoore()：兩個規則取大的</div><pre class="code">int boyerMoore(const char *T, const char *P, int out[], int *cmp) {
+  int n = (int)strlen(T), m = (int)strlen(P), last[256], gs[MAXM + 1], cnt = 0, s = 0;
+  lastOccurrence(P, m, last);
+  goodSuffix(P, m, gs);
+  *cmp = 0;
+  while (s &lt;= n - m) {
+    int j = m - 1;
+    while (j &gt;= 0) {                                 /* 由右往左比 */
+      (*cmp)++;
+      if (P[j] != T[s + j]) break;
+      j--;
+    }
+    if (j &lt; 0) { out[cnt++] = s; s += gs[0]; }       /* 整個對上：用好後綴規則找下一個 */
+    else {
+      int bc = j - last[(unsigned char)T[s + j]];   /* 壞字元規則，可能 &lt;= 0 */
+      int good = gs[j + 1];                          /* 好後綴規則，至少 1 */
+      s += (bc &gt; good) ? bc : good;                  /* 兩個規則取大的 */
+    }
+  }
+  return cnt;
+}</pre></div>
+              <div class="code-block" data-tab="壞字元表"><div class="code-head">lastOccurrence()：每個字元最右邊的位置</div><pre class="code">void lastOccurrence(const char *P, int m, int last[]) {
+  for (int c = 0; c &lt; 256; c++) last[c] = -1;      /* 沒出現過的字元：-1 */
+  for (int j = 0; j &lt; m; j++)
+    last[(unsigned char)P[j]] = j;                   /* 越後面越晚寫入，留下最後一次出現的位置 */
+}</pre></div>
+              <div class="code-block" data-tab="好後綴表"><div class="code-head">goodSuffix()：已對上的後綴要移幾格</div><pre class="code">void goodSuffix(const char *P, int m, int gs[]) {   /* gs[j]：P[j..m-1] 已對上、P[j-1] 失配時的位移 */
+  int bpos[MAXM + 2], i = m, j = m + 1;
+  for (int k = 0; k &lt;= m; k++) gs[k] = 0;
+  bpos[i] = j;
+  while (i &gt; 0) {                                    /* 情況 1：已對上的後綴在 P 裡另外出現 */
+    while (j &lt;= m &amp;&amp; P[i - 1] != P[j - 1]) {
+      if (gs[j] == 0) gs[j] = j - i;
+      j = bpos[j];
+    }
+    i--; j--;
+    bpos[i] = j;
+  }
+  j = bpos[0];
+  for (i = 0; i &lt;= m; i++) {                         /* 情況 2：只剩它的一段後綴是 P 的前綴 */
+    if (gs[i] == 0) gs[i] = j;
+    if (i == j) j = bpos[j];
+  }
+}</pre></div>
+            </div>
+          </details>
+          <h3>Horspool：只留一張表的簡化版</h3>
+          <p><span class="term">Horspool</span> 演算法把好後綴規則拿掉，壞字元規則也改得更簡單：<b>不管在哪一格失配，一律看視窗最後一格對到的文字字元 c</b>，往右移 shift[c] 格：</p>
+          <pre class="formula">shift[c] = m − (c 在 P[1..m−1] 中最右邊的位置)     c 不在 P[1..m−1] 時 shift[c] = m
+
+P = ABCAB（m = 5）：shift[A] = 5 − 4 = 1，shift[B] = 5 − 2 = 3，shift[C] = 5 − 3 = 2，其他字元 5</pre>
+          <p>算 shift 時<b>不算 P 的最後一個字元</b>：否則 shift[P[m]] = 0，對上之後會原地不動。以 T = AABACABCABXAB 為例 <a class="q-link" href="#q-al-string-automata-06">例題</a>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位移 s</th><th>視窗</th><th>由右往左比</th><th>視窗最後一格</th><th>右移</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>AABAC</td><td>第 5 格 B ≠ C，比 1 次</td><td>C</td><td>2</td></tr>
+                <tr><td>2</td><td>BACAB</td><td>B、A、C 對上，第 2 格 B ≠ A，比 4 次</td><td>B</td><td>3</td></tr>
+                <tr><td>5</td><td>ABCAB</td><td>5 格全對上，比 5 次，<b>找到</b></td><td>B</td><td>3</td></tr>
+                <tr><td>8</td><td>ABXAB</td><td>B、A 對上，第 3 格 C ≠ X，比 3 次</td><td>B</td><td>3 → s = 11 &gt; n − m，結束</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>4 個視窗共比 13 次，暴力法要比 19 次。</p>
+          <details class="code-fold">
+            <summary>看程式碼：horspool()</summary>
+            <div class="code-block">
+              <div class="code-head">horspool()：用視窗最後一格的字元決定位移</div>
+              <pre class="code">int horspool(const char *T, const char *P, int out[], int *cmp) {
+  int n = (int)strlen(T), m = (int)strlen(P), shift[256], cnt = 0, s = 0;
+  for (int c = 0; c &lt; 256; c++) shift[c] = m;       /* 沒出現在 P[0..m-2]：整段跳過 */
+  for (int j = 0; j &lt; m - 1; j++)
+    shift[(unsigned char)P[j]] = m - 1 - j;          /* 到最後一格的距離，不含最後一個字元 */
+  *cmp = 0;
+  while (s &lt;= n - m) {
+    int j = m - 1;
+    while (j &gt;= 0) {
+      (*cmp)++;
+      if (P[j] != T[s + j]) break;
+      j--;
+    }
+    if (j &lt; 0) out[cnt++] = s;
+    s += shift[(unsigned char)T[s + m - 1]];         /* 只看視窗最後一格對到的文字字元 */
+  }
+  return cnt;
+}</pre>
+            </div>
+          </details>
+          <h3>效能</h3>
+          <ul>
+            <li><b>最好</b>：每個視窗第一次比較就失配，而且字元不在 P 裡，每次跳 m 格，只比約 n/m 次。字母表大、P 長時（例如在英文文章中找單字）平均真的比 n 次還少，這叫 <b>sublinear</b>（次線性），是文字編輯器搜尋常用 BM 類方法的原因。</li>
+            <li><b>Horspool 與只用壞字元的版本最壞 O(nm)</b>：T = a<sup>n</sup>、P = ba<sup>m−1</sup>，每個視窗從右邊比 m 次才在 b 失配，又只能移 1 格。n = 20、m = 5 時 Horspool 比 80 次，暴力法由左往右第一個字元就失配，只比 16 次。</li>
+            <li><b>加上好後綴規則</b>：同一個例子已對上 a<sup>m−1</sup>、而 P 的開頭是 b，好後綴規則直接移 m 格，只比 20 次。只找第一次出現時，完整的 Boyer–Moore 最壞是線性時間；要找出<b>全部</b>出現位置（例如 T = a<sup>n</sup>、P = a<sup>m</sup>）還要再加 Galil 規則，記住已經對上的部分，才保證 O(n + m)。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>各種比對方法的比較</h2>
+        <div class="panel prose">
+          <p>n 是文字長度、m 是 pattern 長度、|Σ| 是字母表大小（KMP 頁的 <a href="../../data-structures/arrays/kmp.html#comparison">簡表</a> 是這張的精簡版）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>前處理</th><th>比對最壞</th><th>平均／期望</th><th>額外空間</th><th>特色</th></tr></thead>
+              <tbody>
+                <tr><td>暴力法</td><td>無</td><td>O((n − m + 1)m)</td><td>隨機文字約 O(n)</td><td>O(1)</td><td>最好寫；最壞例 T = a<sup>n</sup>、P = a<sup>m−1</sup>b</td></tr>
+                <tr><td>KMP</td><td>Θ(m)</td><td>Θ(n)</td><td>Θ(n)</td><td>O(m)</td><td>文字不倒退，每字元攤銷 O(1)</td></tr>
+                <tr><td>字串比對自動機</td><td>O(m|Σ|)</td><td>Θ(n)</td><td>Θ(n)</td><td>O(m|Σ|)</td><td>每字元恰好一次查表；字母表大時表太大</td></tr>
+                <tr><td>Rabin–Karp</td><td>Θ(m)</td><td>Θ((n − m + 1)m)</td><td>期望 O(n + m)</td><td>O(1)</td><td>雜湊；容易推廣到多個 pattern、二維</td></tr>
+                <tr><td>Boyer–Moore</td><td>O(m + |Σ|)</td><td>找第一次出現：線性；找全部要加 Galil 規則</td><td>次線性，最好約 n/m</td><td>O(m + |Σ|)</td><td>由右往左比、兩個規則取大的</td></tr>
+                <tr><td>Horspool</td><td>O(m + |Σ|)</td><td>O(nm)</td><td>次線性</td><td>O(|Σ|)</td><td>只有一張表，實作最短</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 考選擇題時先分兩群：<b>保證線性</b>的是 KMP、自動機（以及加了完整規則的 BM）；<b>最壞 O(nm)</b> 的是暴力法、Rabin–Karp、Horspool。Rabin–Karp 的 O(n + m) 是期望值，BM 的「比 n 還少」是平均情況。</p></div>
+        </div>
+      </section>
+
+      <section id="suffix-structures">
+        <h2>Suffix Tree 與 Suffix Array 的用途</h2>
+        <div class="panel prose">
+          <p>前面的方法都是「pattern 先處理、文字只掃一次」。如果反過來，<b>文字固定、要查很多個不同的 pattern</b>（例如基因資料庫），就改成先處理文字：</p>
+          <ul>
+            <li><span class="term">Suffix Tree<small>（後綴樹）</small></span>：把 T 的所有後綴壓縮成一棵 trie（結構見 <a href="../../data-structures/search-structures/trie.html#suffix-trie">Suffix Trie 與 Suffix Tree</a>），O(n) 個節點，可以在 O(n) 時間建好（固定大小的字母表）。之後查 P 是否出現只要從根往下走 O(m)，列出全部 occ 個出現位置 O(m + occ)。</li>
+            <li><span class="term">Suffix Array<small>（後綴陣列）</small></span>：把 T 的所有後綴照字典序排好，只存起始位置，n 個整數，比後綴樹省空間很多。所有以 P 開頭的後綴在排好的陣列中是連續一段，用二分搜尋找，每次比較 O(m)，共 O(m log n)。</li>
+          </ul>
+          <p>小例子：T = abab 的後綴是 abab(1)、bab(2)、ab(3)、b(4)，照字典序排成 ab、abab、b、bab，後綴陣列 SA = [3, 1, 4, 2]。再記錄相鄰兩個後綴的最長共同前綴長度，叫 <span class="term">LCP Array<small>（最長共同前綴陣列）</small></span>：ab 和 abab 共同前綴 2、abab 和 b 是 0、b 和 bab 是 1。最大的 LCP = 2，所以 T 中<b>出現至少兩次的最長子字串</b>是 ab。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>用什麼</th><th>做法</th></tr></thead>
+              <tbody>
+                <tr><td>同一份文字查很多個 pattern</td><td>suffix tree／suffix array</td><td>每次查詢 O(m + occ) 或 O(m log n)，不用重掃文字</td></tr>
+                <tr><td>最長重複子字串</td><td>suffix array ＋ LCP</td><td>LCP 陣列的最大值</td></tr>
+                <tr><td>兩個字串的最長共同子字串</td><td>suffix tree</td><td>把兩個字串接起來建樹，找同時有兩邊後綴的最深內部節點</td></tr>
+                <tr><td>一段文字同時找很多個 pattern</td><td>Aho–Corasick</td><td>把所有 pattern 建成 trie，再加上類似 π 的失敗連結，變成一台自動機，一次掃描 O(n + 總長 + occ)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考研對這部分多半只考「用途與複雜度」，不要求寫出建構演算法。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>從部分轉移表反推 pattern</td><td>偶爾</td><td>δ = q + 1 直接得到 P[q + 1]；δ = k ≤ q 把 P<sub>q</sub>a 的最後 k 個字元和 P<sub>k</sub> 對齊；δ = 0 排除 P[1]；解完用整張表驗算</td><td><a class="q-link" href="#q-ntu-110-software-18">例題</a> <a class="q-link" href="#q-al-string-automata-08">例題</a></td></tr>
+                <tr><td>填出轉移表 δ(q, a)</td><td>偶爾</td><td>先畫 q → q + 1 的直線；其他格用 π：δ(q, a) = δ(π[q], a)，或照定義找 P<sub>q</sub>a 的最長後綴＝前綴</td><td><a class="q-link" href="#q-al-string-automata-04">例題</a> <a class="q-link" href="#q-ntu-110-software-18">例題</a></td></tr>
+                <tr><td>自動機比對追蹤</td><td>偶爾</td><td>從狀態 0 開始逐字元查表；到 m 時位移 = i − m；找到後依 δ(m, a) 繼續，不歸零</td><td><a class="q-link" href="#q-al-string-automata-07">例題</a> <a class="q-link" href="#q-al-string-automata-01">例題</a></td></tr>
+                <tr><td>建表、比對的複雜度與正確性</td><td>偶爾</td><td>狀態 m + 1 個；定義法 O(m³|Σ|)、π 加速 O(m|Σ|)；比對 Θ(n)；證明用 σ(xa) = σ(P<sub>σ(x)</sub>a)</td><td><a class="q-link" href="#q-al-string-automata-09">例題</a> <a class="q-link" href="#q-al-string-automata-11">例題</a></td></tr>
+                <tr><td>Rabin–Karp 逐窗計算、數 spurious hit</td><td>偶爾</td><td>Horner 算 p、t<sub>0</sub>；t<sub>s+1</sub> = (d(t<sub>s</sub> − T[s + 1]h) + T[s + m + 1]) mod q；同餘才逐字比，不同的就是 spurious</td><td><a class="q-link" href="#q-al-string-automata-05">例題</a> <a class="q-link" href="#q-al-string-automata-02">例題</a></td></tr>
+                <tr><td>Rabin–Karp 的期望與最壞分析</td><td>偶爾</td><td>期望 spurious ≈ (n − m + 1)/q；時間 O(n) + O(m(v + n/q))；最壞 Θ((n − m + 1)m)，例 T = a<sup>n</sup>、P = a<sup>m</sup></td><td><a class="q-link" href="#q-al-string-automata-10">例題</a> <a class="q-link" href="#q-al-string-automata-11">例題</a></td></tr>
+                <tr><td>Boyer–Moore 位移計算</td><td>偶爾</td><td>由右往左找失配格 j；壞字元 j − last(c)（可能 ≤ 0）；好後綴找 u 的下一次出現或最長前綴；取大的</td><td><a class="q-link" href="#q-al-string-automata-12">例題</a> <a class="q-link" href="#q-al-string-automata-03">例題</a></td></tr>
+                <tr><td>Horspool 追蹤</td><td>偶爾</td><td>shift 表不含最後一個字元；每個視窗都用最後一格的文字字元查表</td><td><a class="q-link" href="#q-al-string-automata-06">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 長度 m 的 pattern，自動機有 m 個狀態</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 狀態是 0～m，共 m + 1 個；表格有 (m + 1)|Σ| 格</span> <a class="q-link" href="#q-al-string-automata-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對不上就回到狀態 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 退到 P<sub>q</sub>a 的最長後綴＝前綴，例如 aab 的狀態 2 讀 a 留在 2</span> <a class="q-link" href="#q-al-string-automata-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 轉移表的每一格都直接告訴你 P 的某一位</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 δ = q + 1 的格子是；其他格子給的是「後綴＝前綴」的對齊關係，要串起來推</span> <a class="q-link" href="#q-ntu-110-software-18">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到一次之後狀態歸零重新開始</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 照 δ(m, a) 繼續走，重疊的出現才不會漏掉</span> <a class="q-link" href="#q-al-string-automata-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 自動機比對要 O(n|Σ|)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 比對每個字元一次查表，Θ(n)；|Σ| 只影響建表 O(m|Σ|) 和空間</span> <a class="q-link" href="#q-al-string-automata-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 照定義建表是 O(m²|Σ|)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 格數 × 試的 k 數 × 每次比較 = O(m³|Σ|)；用 π 才是 O(m|Σ|)</span> <a class="q-link" href="#q-al-string-automata-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Rabin–Karp 雜湊值相同就是找到了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> mod q 會撞，可能是 spurious hit，一定要逐字確認</span> <a class="q-link" href="#q-al-string-automata-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Rabin–Karp 是 O(n + m) 的演算法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是期望值；最壞 Θ((n − m + 1)m)，T = a<sup>n</sup>、P = a<sup>m</sup> 時每個視窗都要比</span> <a class="q-link" href="#q-al-string-automata-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> q 小一點，數字小、算得比較快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> q 小 spurious hit 變多（期望約 n/q 次）；d = 10、q = 11 更是讓很多視窗撞在一起</span> <a class="q-link" href="#q-al-string-automata-05">例題</a> <a class="q-link" href="#q-al-string-automata-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 壞字元規則算出的位移一定是正的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> c 最右邊的位置在失配格右邊時 j − last(c) ≤ 0，要靠好後綴規則</span> <a class="q-link" href="#q-al-string-automata-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Horspool 用失配那一格的文字字元查表</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一律用視窗最後一格對到的文字字元；shift 表也不算 P 的最後一個字元</span> <a class="q-link" href="#q-al-string-automata-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Boyer–Moore 類的方法比較次數一定比暴力法少</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平均很少，但 T = a<sup>n</sup>、P = ba<sup>m−1</sup> 時 Horspool 要約 nm 次，暴力法只要約 n 次</span> <a class="q-link" href="#q-al-string-automata-03">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="string-automata"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=86ebeb9d"></script>
+  <script src="../../../assets/js/viz-core.js?v=86ebeb9d"></script>
+  <script src="../../../assets/js/viz/algorithms/string-automata.js?v=86ebeb9d"></script>
+</body>
+</html>
