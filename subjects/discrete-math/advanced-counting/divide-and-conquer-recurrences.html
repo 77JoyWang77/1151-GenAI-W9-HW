@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Divide-and-Conquer Recurrences 分治遞迴式 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="分治遞迴式 f(n)=af(n/b)+g(n) 的建立、代換 n=bᵏ 求精確閉合式、離散版主定理與歸納證明。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d7de6964">
+  <script src="../../../assets/js/theme.js?v=d7de6964"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="advanced-counting" data-chno="5" data-topic="discrete-math/advanced-counting/divide-and-conquer-recurrences" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch5 Advanced Counting 進階計數 › Divide-and-Conquer Recurrences 分治遞迴式</nav>
+      <div class="topic-head">
+        <h1>Divide-and-Conquer Recurrences 分治遞迴式<small>n 每次除以 b：代換 n = bᵏ 求精確解，比較 a 與 bᵈ 判斷等級</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Advanced Counting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">divide and conquer</span>
+          <span class="chip">recurrence</span>
+          <span class="chip">master theorem</span>
+          <span class="chip">closed form</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要分治遞迴式</h2>
+        <div class="panel prose">
+          <p>在 <a href="recurrence-relations.html">Linear Recurrence Relations 線性遞迴關係</a>裡，遞迴式都是「n 變成 n − 1、n − 2」：第 n 項由前面一兩項決定。可是很多演算法不是一次少一個，而是<b>一次切成幾份</b>：二分搜尋每次丟掉一半、merge sort 切成兩半各自排序。這種演算法叫 <span class="term">Divide and Conquer<small>（分治法）</small></span>，數它的比較次數或運算次數時，得到的是 n 被<b>除</b>的遞迴式：</p>
+          <pre class="formula">f(n) = a · f(n/b) + g(n)
+  a：遞迴呼叫幾次（子問題的個數）
+  b：每個子問題縮小成 1/b
+  g(n)：這一層自己做的事（切割 + 合併）</pre>
+          <p>這種式子叫 <span class="term">Divide-and-Conquer Recurrence<small>（分治遞迴式）</small></span>。它和線性遞迴最大的差別是：f(n) 只和 f(n/b) 有關，f(5) 和 f(6) 之間沒有任何關係，所以通常只討論 n = b<sup>k</sup> 的情況，n = 1, b, b<sup>2</sup>, … 才是一條連起來的鏈。</p>
+          <p>演算法科的 <a href="../../algorithms/divide-and-conquer/master-theorem.html">Master Theorem 主定理</a>和 <a href="../../algorithms/divide-and-conquer/recurrence-methods.html">Solving Recurrences 解遞迴式的方法</a>已經處理了「只要 Θ 等級」的問題。這一頁站在離散數學的角度，多要求兩件事：</p>
+          <ul>
+            <li><b>精確解</b>：考題常問「比較次數 T(N) 用 N 表示是多少」，答案要是 3N/2 − 2 這種精確的閉合式，Θ(N) 不算答對。做法是令 n = b<sup>k</sup>，把它變成 k 的線性遞迴。</li>
+            <li><b>嚴謹的範圍</b>：閉合式只在 n = b<sup>k</sup> 成立；其他的 n 要用遞增性夾擠，或用歸納法證明上下界。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 分治遞迴式「除以 b」，線性遞迴「減掉 1」。同樣是 2f(·) + 1、初值 f(1) = 1：2f(n − 1) + 1 的解是 2<sup>n</sup> − 1（指數成長），2f(n/2) + 1 的解是 2n − 1（線性成長）。n = 16 時一個是 65535、一個只有 31。</p></div>
+        </div>
+      </section>
+
+      <section id="modeling">
+        <h2>建立遞迴式：數出 a、b、g(n)</h2>
+        <div class="panel prose">
+          <p>列分治遞迴式只要回答三個問題：<b>(1)</b> 遞迴呼叫自己幾次？那就是 a。<b>(2)</b> 每次呼叫的輸入大小是原來的幾分之一？那就是 1/b。<b>(3)</b> 除了遞迴呼叫，這一層還做了多少事？那就是 g(n)。最後別忘了<b>初值</b>：遞迴停下來的那個大小要花多少。</p>
+          <p>離散數學的考題通常數的是精確的次數（比較幾次、乘幾次），所以 g(n) 和初值都要是確切的數字，不能寫 Θ(n)。下表是常見的例子：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>數什麼</th><th>遞迴式</th><th>初值</th><th>n = b<sup>k</sup> 的精確解</th></tr></thead>
+              <tbody>
+                <tr><td>Binary search（二分搜尋）</td><td>比較次數：每層問「還剩超過一個嗎」和「x 在左半嗎」各 1 次</td><td>f(n) = f(n/2) + 2</td><td>f(1) = 2</td><td>2log<sub>2</sub>n + 2</td></tr>
+                <tr><td>Merge sort（合併排序）</td><td>最差比較次數：合併兩個長 n/2 的串列最多比 n − 1 次</td><td>M(n) = 2M(n/2) + n − 1</td><td>M(1) = 0</td><td>n log<sub>2</sub>n − n + 1</td></tr>
+                <tr><td>同時找最大與最小值</td><td>比較次數：兩半各自求出後，最大比 1 次、最小比 1 次</td><td>T(n) = 2T(n/2) + 2</td><td>T(2) = 1</td><td>3n/2 − 2</td></tr>
+                <tr><td>Karatsuba 快速乘法</td><td>兩個 n 位數相乘，只做 3 次 n/2 位數乘法（忽略進位多出的一位）</td><td>M(n) = 3M(n/2)</td><td>M(1) = 1</td><td>n<sup>log<sub>2</sub>3</sup> ≈ n<sup>1.585</sup> 次一位數乘法</td></tr>
+                <tr><td>Strassen 矩陣乘法</td><td>n × n 矩陣切 4 塊，只做 7 次 (n/2) × (n/2) 乘法</td><td>M(n) = 7M(n/2)</td><td>M(1) = 1</td><td>n<sup>log<sub>2</sub>7</sup> ≈ n<sup>2.807</sup> 次純量乘法</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和直接做比較，這些數字才有意義：分別找最大、最小要 (n − 1) + (n − 1) = 2n − 2 次比較，分治法只要 3n/2 − 2 次，n = 1024 時從 2046 次降到 1534 次，省下四分之一。一般的直式乘法要 n<sup>2</sup> 次一位數乘法，Karatsuba 只要 n<sup>1.585</sup>，n = 1024 位數時是 1,048,576 次對 59,049 次，差了約 18 倍。Strassen 的關鍵也一樣：8 次乘法變 7 次，a 從 8 降到 7，指數從 3 降到 2.807。</p>
+          <p>另外一個常見的例子是 <span class="term">Closest Pair of Points<small>（最近點對）</small></span>：切成左右兩半各自找，再花線性時間檢查跨越中線的點，遞迴式形如 f(n) = 2f(n/2) + cn，等級是 Θ(n log n)；細節屬於演算法科的 Classic Divide-and-Conquer Problems 分治法經典問題（籌備中）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dcr-maxmin-tree"></div>
+            <figcaption><b>圖 1</b>：找 8 個數的最大與最小值。大小 2 的子集合（橘色）直接比 1 次；其他節點等兩個子集合回傳後再比 2 次。逐層加總 2 + 4 + 4 = 10，正好是 3·8/2 − 2。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：maxMin()：同時找最大與最小值</summary>
+            <div class="code-block">
+              <div class="code-head">maxMin()：元素個數是 2 的冪，cmpCount 累計比較次數</div>
+              <pre class="code">void maxMin(const int *A, int lo, int hi, int *mx, int *mn) {
+  if (hi - lo == 1) {                                  /* 只剩兩個數：比 1 次 */
+    cmpCount++;
+    if (A[lo] &gt; A[hi]) { *mx = A[lo]; *mn = A[hi]; }
+    else { *mx = A[hi]; *mn = A[lo]; }
+    return;
+  }
+  int mid = (lo + hi) / 2, M1, m1, M2, m2;
+  maxMin(A, lo, mid, &amp;M1, &amp;m1);                        /* 左半 */
+  maxMin(A, mid + 1, hi, &amp;M2, &amp;m2);                    /* 右半 */
+  cmpCount += 2;                                       /* 最大的比 1 次、最小的比 1 次 */
+  *mx = M1 &gt; M2 ? M1 : M2;
+  *mn = m1 &lt; m2 ? m1 : m2;
+}</pre>
+            </div>
+          </details>
+          <h3>從虛擬碼讀出遞迴式</h3>
+          <p>考題常給一段虛擬碼，要你選出正確的遞迴式。讀法是一行一行數：</p>
+          <ul>
+            <li><b>遞迴呼叫的次數決定 a</b>，不是「切成幾份」。切成 4 份卻只對其中 2 份遞迴，a = 2；切成 9 份、只挑 i mod 9 等於 0、3、6 的三份遞迴，a = 3。</li>
+            <li><b>每個子問題的大小決定 b</b>。上面那個例子每份是 n/9，所以是 3F(n/9)，不是 3F(n/3)。</li>
+            <li><b>其他每一行都算進 g(n)</b>：跑 n 次的迴圈是 Θ(n)，呼叫一個 Θ(√m) 的副程式是 Θ(√n)，合併 k 份花 k 步是常數。g(n) 由好幾項相加時，等級只看最大的那一項：√n + n 就是 Θ(n)。</li>
+          </ul>
+          <p>例如「每次花 √n 步切成 k 份、遞迴 k 次、再花 k 步合併、最後呼叫一個 Θ(n) 的 Q」，遞迴式是 T(n) = k·T(n/k) + √n + k + Θ(n) = kT(n/k) + Θ(n)。</p>
+        </div>
+      </section>
+
+      <section id="exact">
+        <h2>代換 n = bᵏ：求精確的閉合式</h2>
+        <div class="panel prose">
+          <p>分治遞迴式本身不是線性常係數遞迴，但只要把 n 限制在 b 的冪，<b>令 n = b<sup>k</sup>、t<sub>k</sub> = f(b<sup>k</sup>)</b>，「n 除以 b」就變成「k 減 1」：</p>
+          <pre class="formula">f(n) = a·f(n/b) + c·n^d,  n = b^k
+  ⇒  t_k = a·t_(k−1) + c·(b^d)^k</pre>
+          <p>右邊是一階常係數線性遞迴，非齊次項是指數 (b<sup>d</sup>)<sup>k</sup>，正好可以用<a href="recurrence-relations.html#nonhomogeneous">齊次解加特解</a>的方法：齊次解是 A·a<sup>k</sup>；特解猜 B·(b<sup>d</sup>)<sup>k</sup>，但如果 b<sup>d</sup> = a（和特徵根重複）就要多乘一個 k。解完再用 a<sup>k</sup> = n<sup>log<sub>b</sub>a</sup>、(b<sup>d</sup>)<sup>k</sup> = n<sup>d</sup>、k = log<sub>b</sub>n 換回 n。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dcr-substitution"></div>
+            <figcaption><b>圖 2</b>：f(n) = 2f(n/2) + n、f(1) = 1。只看 n = 1, 2, 4, 8, 16，改用 k = log<sub>2</sub>n 當足標，遞迴就變成 t<sub>k</sub> = 2t<sub>k−1</sub> + 2<sup>k</sup>：每一格是前一格的 2 倍再加 2<sup>k</sup>。</figcaption>
+          </figure>
+          <h3>例 1：f(n) = 2f(n/2) + n，f(1) = 1</h3>
+          <p>令 t<sub>k</sub> = f(2<sup>k</sup>)，得 t<sub>k</sub> = 2t<sub>k−1</sub> + 2<sup>k</sup>、t<sub>0</sub> = 1。非齊次項的底數 2 和特徵根 2 重複，所以特解要猜 B·k·2<sup>k</sup>，代入得 B = 1，通解 t<sub>k</sub> = (A + k)·2<sup>k</sup>，t<sub>0</sub> = 1 給 A = 1：</p>
+          <pre class="formula">t_k = (k + 1)·2^k   ⇒   f(n) = n log₂n + n</pre>
+          <p>驗算：f(8) = 2f(4) + 8 = 2·12 + 8 = 32，公式 8·3 + 8 = 32。也可以直接展開：t<sub>k</sub> = 2<sup>k</sup>t<sub>0</sub> + (2<sup>k</sup> + 2<sup>k</sup> + … + 2<sup>k</sup>)，共 k 個 2<sup>k</sup>，因為第 i 層有 2<sup>i</sup> 個子問題、每個花 2<sup>k−i</sup>，每層都是 2<sup>k</sup> = n。n log<sub>2</sub>n 那一項來自「log<sub>2</sub>n 層、每層 n」，n 那一項來自最底層 n 個 f(1)。</p>
+          <h3>例 2：f(n) = 3f(n/2) + n，f(1) = 1</h3>
+          <p>t<sub>k</sub> = 3t<sub>k−1</sub> + 2<sup>k</sup>。底數 2 不是特徵根 3，特解猜 B·2<sup>k</sup>：B·2<sup>k</sup> = 3B·2<sup>k−1</sup> + 2<sup>k</sup>，兩邊除以 2<sup>k−1</sup> 得 2B = 3B + 2，B = −2。通解 t<sub>k</sub> = A·3<sup>k</sup> − 2·2<sup>k</sup>，t<sub>0</sub> = 1 給 A = 3：</p>
+          <pre class="formula">t_k = 3·3^k − 2·2^k   ⇒   f(n) = 3n^(log₂3) − 2n</pre>
+          <p>驗算：f(4) = 3f(2) + 4 = 3·5 + 4 = 19，公式 3·9 − 8 = 19。這裡 3<sup>k</sup> = 3<sup>log<sub>2</sub>n</sup> = n<sup>log<sub>2</sub>3</sup>（兩邊取 log<sub>2</sub> 都是 log<sub>2</sub>n · log<sub>2</sub>3），n<sup>1.585</sup> 比 n 成長快，所以等級是 Θ(n<sup>log<sub>2</sub>3</sup>)；特解的 −2n 是負的，不影響等級但影響精確值。</p>
+          <h3>例 3：初值不在 n = 1（找最大最小值）</h3>
+          <p>T(n) = 2T(n/2) + 2，T(2) = 1。令 t<sub>k</sub> = T(2<sup>k</sup>)，從 k = 1 開始：t<sub>k</sub> = 2t<sub>k−1</sub> + 2、t<sub>1</sub> = 1。常數 2 = 2·1<sup>k</sup>，底數 1 不是特徵根，特解猜常數 B：B = 2B + 2，B = −2。通解 t<sub>k</sub> = A·2<sup>k</sup> − 2，用 t<sub>1</sub> = 1 得 2A − 2 = 1，A = 3/2：</p>
+          <pre class="formula">t_k = (3/2)·2^k − 2   ⇒   T(n) = 3n/2 − 2</pre>
+          <p>如果偷懶寫成 T(1) = 0（一個數不用比），會得到 T(2) = 2T(1) + 2 = 2，和實際的 1 次不符，最後算出 2n − 2，多算了 n/2 − 1 次。<b>初值要照演算法真正停下來的地方給</b>。</p>
+          <h3>一般公式</h3>
+          <p>把上面的步驟對一般的 f(n) = a·f(n/b) + c·n<sup>d</sup>、初值 f(1) 做一次（a ≥ 1、b ≥ 2 是整數、n = b<sup>k</sup>）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>t<sub>k</sub> 的形式</th><th>換回 n</th></tr></thead>
+              <tbody>
+                <tr><td>a ≠ b<sup>d</sup></td><td>A·a<sup>k</sup> + B·(b<sup>d</sup>)<sup>k</sup>，B = c·b<sup>d</sup> / (b<sup>d</sup> − a)</td><td>f(n) = (f(1) − B)·n<sup>log<sub>b</sub>a</sup> + B·n<sup>d</sup></td></tr>
+                <tr><td>a = b<sup>d</sup></td><td>(A + c·k)·(b<sup>d</sup>)<sup>k</sup></td><td>f(n) = n<sup>d</sup>·(f(1) + c·log<sub>b</sub>n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>a = 1（例如二分搜尋）時 n<sup>log<sub>b</sub>a</sup> = n<sup>0</sup> = 1；d = 0（g 是常數 c）時 n<sup>d</sup> = 1，b<sup>d</sup> = 1。例如 a<sub>n</sub> = 3a<sub>n/2</sub> + 1、a<sub>1</sub> = 1：d = 0、b<sup>d</sup> = 1 ≠ 3，B = 1·1/(1 − 3) = −1/2，所以 a<sub>n</sub> = (3/2)n<sup>log<sub>2</sub>3</sup> − 1/2。公式只是幫你檢查，考場上照「代換 → 齊次 + 特解 → 代初值」做一次比背公式可靠。g(n) 有好幾項（例如 merge sort 的 n − 1）時，每一項各求一個特解再相加。</p>
+          <details class="code-fold">
+            <summary>看程式碼：照遞迴算、逐層加總、閉合式</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="照遞迴算"><div class="code-head">dcRec()：照遞迴式直接算 f(n)</div><pre class="code">long long dcRec(const DC *R, long long n) {
+  if (n == ipow(R-&gt;b, R-&gt;m)) return R-&gt;f0;            /* 初值 */
+  return R-&gt;a * dcRec(R, n / R-&gt;b) + R-&gt;c * ipow(n, R-&gt;d);
+}</pre></div>
+              <div class="code-block" data-tab="逐層加總"><div class="code-head">dcLevels()：第 i 層 aⁱ 個子問題，最底層是初值</div><pre class="code">long long dcLevels(const DC *R, int k) {
+  long long n = ipow(R-&gt;b, k), total = 0;
+  for (int i = 0; i &lt; k - R-&gt;m; i++) {                 /* 第 i 層：a^i 個大小 n/b^i 的子問題 */
+    long long cnt = ipow(R-&gt;a, i), size = n / ipow(R-&gt;b, i);
+    total += cnt * R-&gt;c * ipow(size, R-&gt;d);            /* 這一層的非遞迴成本 */
+  }
+  total += ipow(R-&gt;a, k - R-&gt;m) * R-&gt;f0;               /* 最底層：a^(k-m) 個初值 */
+  return total;
+}</pre></div>
+              <div class="code-block" data-tab="閉合式"><div class="code-head">dcClosed()：代換 n = bᵏ 後解出 A、B</div><pre class="code">void dcClosed(const DC *R, Frac *A, Frac *B) {
+  long long r = ipow(R-&gt;b, R-&gt;d);                      /* 令 t_k = f(b^k)：t_k = a t_(k-1) + c r^k */
+  if (R-&gt;a != r) {                                     /* t_k = A a^k + B r^k */
+    *B = F(R-&gt;c * r, r - R-&gt;a);                        /* 特解 B r^k 代入：B = c r / (r − a) */
+    *A = fdiv(fsub(F(R-&gt;f0, 1), fmul(*B, F(ipow(r, R-&gt;m), 1))), F(ipow(R-&gt;a, R-&gt;m), 1));
+  } else {                                             /* a = r：t_k = (A + c k) r^k */
+    *B = F(R-&gt;c, 1);
+    *A = fsub(F(R-&gt;f0, ipow(r, R-&gt;m)), F((long long)R-&gt;c * R-&gt;m, 1));
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>三種算法在 a = 1～9、b = 2～5、d = 0～2、初值在 n = 1 或 n = b 的 648 組參數上逐項比對，結果完全相同。</p>
+        </div>
+      </section>
+
+      <section id="master">
+        <h2>離散版 Master Theorem：比較 a 和 bᵈ</h2>
+        <div class="panel prose">
+          <p>只要等級、不要精確值時，從上面的一般公式就能直接讀出答案，不用每次都解。這就是離散數學版本的 <span class="term">Master Theorem<small>（主定理）</small></span>：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 設 f 是遞增函數，n = b<sup>k</sup> 時 f(n) = a·f(n/b) + c·n<sup>d</sup>，其中 a ≥ 1、b &gt; 1 是整數，c &gt; 0、d ≥ 0 是實數。則<br>• a &lt; b<sup>d</sup>：f(n) = O(n<sup>d</sup>)<br>• a = b<sup>d</sup>：f(n) = O(n<sup>d</sup> log n)<br>• a &gt; b<sup>d</sup>：f(n) = O(n<sup>log<sub>b</sub>a</sup>)</p></div>
+          <p><b>為什麼是比較 a 和 b<sup>d</sup>？</b>往下一層，子問題變成 a 倍，每個子問題的成本 c·(n/b)<sup>d</sup> 變成原來的 1/b<sup>d</sup>，所以<b>每一層的總成本是上一層的 a/b<sup>d</sup> 倍</b>，整棵遞迴樹的成本是一個公比 a/b<sup>d</sup> 的等比級數：</p>
+          <ul>
+            <li>公比 &lt; 1：一層比一層小，總和不超過第 0 層的常數倍，也就是 c·n<sup>d</sup> 的等級。</li>
+            <li>公比 = 1：每層都是 c·n<sup>d</sup>，共 log<sub>b</sub>n 層，多一個 log n。</li>
+            <li>公比 &gt; 1：一層比一層大，最底層 a<sup>log<sub>b</sub>n</sup> = n<sup>log<sub>b</sub>a</sup> 個初值主導。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dcr-three-cases"></div>
+            <figcaption><b>圖 3</b>：三種情況各層的成本（以最大的一層為準）。左：公比 1/2，第 0 層（綠）主導；中：公比 1，每層一樣（青）；右：公比 2，最底層（綠）主導。</figcaption>
+          </figure>
+          <p>和精確解對照就更清楚：a ≠ b<sup>d</sup> 時精確解是 (f(1) − B)·n<sup>log<sub>b</sub>a</sup> + B·n<sup>d</sup>，兩項中指數大的那項就是答案；a = b<sup>d</sup> 時精確解本身就是 n<sup>d</sup>(f(1) + c·log<sub>b</sub>n)。定理寫成 O，但 c &gt; 0、f(1) ≥ 0 時主導項的係數是正的，三種情況都可以寫成 Θ。</p>
+          <h3>套用的例子</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>遞迴式</th><th>a</th><th>b<sup>d</sup></th><th>比較</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>f(n) = f(n/2) + 2（二分搜尋）</td><td>1</td><td>2<sup>0</sup> = 1</td><td>=</td><td>Θ(log n)</td></tr>
+                <tr><td>f(n) = 2f(n/2) + n（merge sort）</td><td>2</td><td>2<sup>1</sup> = 2</td><td>=</td><td>Θ(n log n)</td></tr>
+                <tr><td>f(n) = 3f(n/2) + n（Karatsuba）</td><td>3</td><td>2</td><td>&gt;</td><td>Θ(n<sup>log<sub>2</sub>3</sup>)</td></tr>
+                <tr><td>f(n) = 7f(n/2) + 18(n/2)<sup>2</sup>（Strassen 含 18 次 (n/2) × (n/2) 矩陣加減）</td><td>7</td><td>2<sup>2</sup> = 4</td><td>&gt;</td><td>Θ(n<sup>log<sub>2</sub>7</sup>)</td></tr>
+                <tr><td>T(n) = 3T(n/9) + n</td><td>3</td><td>9</td><td>&lt;</td><td>Θ(n)</td></tr>
+                <tr><td>T(n) = 2T(n/4) + √n</td><td>2</td><td>4<sup>1/2</sup> = 2</td><td>=</td><td>Θ(√n log n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列說明 d 不一定是整數：√n = n<sup>1/2</sup>，b<sup>d</sup> = 4<sup>1/2</sup> = 2 剛好等於 a。T(n) = 3T(n/9) + n 則是 a = 3 遠小於 9，雖然遞迴了 3 次，總成本還是被第 0 層（最上層）的 n 主導；這時 g(n) 換成任何不超過 n 的函數（例如 n + √n），答案都還是 Θ(n)。</p>
+          <h3>和演算法科的主定理有什麼不同</h3>
+          <p>演算法科的版本允許一般的 f(n)，比較的是 f(n) 和 n<sup>log<sub>b</sub>a</sup>（見 <a href="../../algorithms/divide-and-conquer/master-theorem.html#three-cases">主定理的三種情況</a>）。當 f(n) = c·n<sup>d</sup> 時，「a 和 b<sup>d</sup> 比大小」兩邊取 log<sub>b</sub> 就是「log<sub>b</sub>a 和 d 比大小」，兩個版本完全一致。g(n) 不是 c·n<sup>d</sup> 的形式（例如 n log n）時，離散版不能用，要看<a href="../../algorithms/divide-and-conquer/master-theorem.html#extended">延伸的 case 2</a> 或<a href="../../algorithms/divide-and-conquer/master-theorem.html#limitations">主定理不能用的情況</a>。</p>
+          <p>注意兩邊的<b>情況編號順序相反</b>：演算法版的 case 1 是「葉子主導」，對應這裡的 a &gt; b<sup>d</sup>。考試寫答案時直接寫比較的結果（a &gt; b<sup>d</sup>），不要只寫「case 1」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cmpMaster()：比較 a 與 bᵈ</summary>
+            <div class="code-block">
+              <div class="code-head">cmpMaster()：回傳 −1、0、1 代表三種情況</div>
+              <pre class="code">int cmpMaster(int a, int b, int d) {
+  long long r = ipow(b, d);                            /* 每往下一層，該層成本乘上 a / b^d */
+  if (a &lt; r) return -1;                                /* 遞減：樹根主導，Θ(n^d) */
+  if (a == r) return 0;                                /* 每層一樣：Θ(n^d log n) */
+  return 1;                                            /* 遞增：最底層主導，Θ(n^(log_b a)) */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入 f(n) = a·f(n/b) + c·n<sup>d</sup> 的 a、b、c、d、初值和 k（n = b<sup>k</sup>，k ≤ 6），「初值給 f(1)」可以切換成初值給在 f(b)（例如找最大最小值的 T(2) = 1）。</p>
+          <ul>
+            <li><b>逐層展開</b>：表格一層一層列出子問題數 a<sup>i</sup>、每個大小 n/b<sup>i</sup>、每個成本、該層成本和累計，最底層（橘色）是 a<sup>k</sup> 個初值；加總後再用閉合式算一次，一致時合計變綠色。</li>
+            <li><b>判斷情況</b>：算出 b<sup>d</sup>，畫出各層成本的長條（公比 a/b<sup>d</sup>），判斷 master theorem 的情況，最後和精確解的主導項對照。</li>
+          </ul>
+          <p>所有數字都用整數與分數精確計算；數字超過 10<sup>12</sup> 時會請你把 k、c 或 d 調小。</p>
+        </div>
+        <div class="viz" data-viz="dcr-solve"></div>
+      </section>
+
+      <section id="not-power">
+        <h2>n 不是 b 的冪時怎麼辦</h2>
+        <div class="panel prose">
+          <p>真正的演算法裡，n 不會總是 b 的冪：8 個數對半切是 4 + 4，7 個數只能切成 4 + 3，遞迴式變成 f(n) = f(⌈n/2⌉) + f(⌊n/2⌋) + g(n)。這時要分清楚兩件事：</p>
+          <h3>1. 閉合式只保證在 n = bᵏ 成立</h3>
+          <p>找最大最小值的 3n/2 − 2 是在 n = 2<sup>k</sup> 時推出來的。n = 6 時對半切成 3 + 3，T(3) = T(2) + T(1) + 2 = 1 + 0 + 2 = 3，T(6) = 3 + 3 + 2 = 8，但 3·6/2 − 2 = 7。直接把公式套到不是 2 的冪的 n 會算錯，題目給 N = 2<sup>k</sup> 就是為了避開這件事。</p>
+          <h3>2. 等級可以用遞增性夾擠</h3>
+          <p>如果 f 是<b>遞增</b>的（計數類的函數，例如比較次數，通常輸入越大次數不會越少），對任意 n 取 k 使 b<sup>k</sup> ≤ n &lt; b<sup>k+1</sup>，就有</p>
+          <pre class="formula">f(b^k) ≤ f(n) ≤ f(b^(k+1))</pre>
+          <p>兩端都是 b 的冪，可以用閉合式。以 f(n) = 2f(n/2) + n、f(2<sup>k</sup>) = 2<sup>k</sup>(k + 1) 為例，2<sup>k</sup> ≤ n &lt; 2<sup>k+1</sup> 代表 k ≤ log<sub>2</sub>n &lt; k + 1、2<sup>k</sup> &gt; n/2：</p>
+          <pre class="formula">上界：f(n) ≤ f(2^(k+1)) = 2^(k+1)(k + 2) ≤ 2n(log₂n + 2)
+下界：f(n) ≥ f(2^k) = 2^k(k + 1) &gt; (n/2)·log₂n</pre>
+          <p>上下界都是 n log n 的常數倍，所以對所有 n 都有 f(n) = Θ(n log n)。這招之所以行得通，是因為 b<sup>k+1</sup> 最多只是 n 的 b 倍，而 n<sup>d</sup>、n<sup>d</sup> log n 這類函數把 n 放大 b 倍只會變大常數倍；離散版 master theorem 前提裡的「f 遞增」就是為了這一步。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dcr-sandwich"></div>
+            <figcaption><b>圖 4</b>：merge sort 的最差比較次數 M(n)。n = 5、6、7 不是 2 的冪，但 M(n) 夾在 M(4) = 5 和 M(8) = 17（藍色）之間。</figcaption>
+          </figure>
+          <p>merge sort 的最差比較次數其實也有對所有 n 都成立的精確式 n⌈log<sub>2</sub>n⌉ − 2<sup>⌈log<sub>2</sub>n⌉</sup> + 1（推導見 <a href="../../data-structures/sorting/merge-sort.html#complexity">Merge Sort 的時間複雜度與比較次數</a>），n = 2<sup>k</sup> 時它就是 n log<sub>2</sub>n − n + 1。下面的程式照 ⌈n/2⌉、⌊n/2⌋ 的遞迴式算，n = 1～2000 全部和這個式子相符。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mergeWorst()：n 不是 2 的冪時的遞迴</summary>
+            <div class="code-block">
+              <div class="code-head">mergeWorst()：M(n) = M(⌈n/2⌉) + M(⌊n/2⌋) + n − 1</div>
+              <pre class="code">long long mergeWorst(long long n) {
+  if (n == 1) return 0;                                /* 一個元素不用比 */
+  return mergeWorst((n + 1) / 2) + mergeWorst(n / 2) + n - 1;   /* ⌈n/2⌉ + ⌊n/2⌋，合併最多比 n − 1 次 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="induction">
+        <h2>用歸納法證明上下界</h2>
+        <div class="panel prose">
+          <p>題目要求「證明」時，前面的展開和代換只能當草稿，正式的寫法是<a href="../induction/mathematical-induction.html#strong-induction">強歸納法</a>。分治遞迴式的歸納有兩種常見的形式。</p>
+          <h3>對 k 歸納：證明 n = bᵏ 的閉合式</h3>
+          <p>證明 f(n) = 2f(n/2) + n、f(1) = 1 滿足 f(2<sup>k</sup>) = 2<sup>k</sup>(k + 1)。基底 k = 0：f(1) = 1 = 2<sup>0</sup>·1。歸納步驟：假設對 k − 1 成立，f(2<sup>k</sup>) = 2f(2<sup>k−1</sup>) + 2<sup>k</sup> = 2·2<sup>k−1</sup>·k + 2<sup>k</sup> = 2<sup>k</sup>(k + 1)。這就是普通的弱歸納法，因為 k 每次只少 1。</p>
+          <h3>對 n 強歸納：證明所有 n 都成立的上界</h3>
+          <p>證明 merge sort 的 M(n) = M(⌈n/2⌉) + M(⌊n/2⌋) + n − 1、M(1) = 0 滿足 <b>M(n) ≤ n⌈log<sub>2</sub>n⌉</b>。因為 ⌈n/2⌉ 和 ⌊n/2⌋ 不是 n − 1，要用強歸納法（假設所有比 n 小的都成立）。</p>
+          <ul>
+            <li>基底 n = 1：M(1) = 0 ≤ 1·0。</li>
+            <li>歸納步驟（n ≥ 2）：令 L = ⌈log<sub>2</sub>n⌉，也就是 2<sup>L−1</sup> &lt; n ≤ 2<sup>L</sup>。那麼 ⌊n/2⌋ ≤ ⌈n/2⌉ ≤ 2<sup>L−1</sup>，所以兩個子問題的 ⌈log<sub>2</sub>·⌉ 都 ≤ L − 1。由歸納假設：</li>
+          </ul>
+          <pre class="formula">M(n) ≤ ⌈n/2⌉(L − 1) + ⌊n/2⌋(L − 1) + n − 1
+     = n(L − 1) + n − 1 = nL − 1 &lt; nL</pre>
+          <p>關鍵是 ⌈n/2⌉ + ⌊n/2⌋ = n，剛好讓兩項合併。整個證明裡用的常數（這裡是 1）從頭到尾不能改；如果歸納步驟推出來的常數比假設的大，證明就不成立。</p>
+          <h3>直接歸納證不出來時：把精確解的低階項放進去</h3>
+          <p>想證 f(n) = 3f(n/2) + n（f(1) = 1）滿足 f(n) ≤ C·n<sup>log<sub>2</sub>3</sup>。直接歸納：f(2<sup>k</sup>) ≤ 3·C·3<sup>k−1</sup> + 2<sup>k</sup> = C·3<sup>k</sup> + 2<sup>k</sup>，多出一個 2<sup>k</sup>，不管 C 取多大都證不出來。改證更強的命題 f(n) ≤ 3n<sup>log<sub>2</sub>3</sup> − 2n（就是例 2 的精確解）：3(3·3<sup>k−1</sup> − 2·2<sup>k−1</sup>) + 2<sup>k</sup> = 3·3<sup>k</sup> − 3·2<sup>k</sup> + 2<sup>k</sup> = 3·3<sup>k</sup> − 2·2<sup>k</sup>，剛好成立。精確解告訴你要減掉什麼低階項；這類「減一個低階項」的技巧在<a href="../../algorithms/divide-and-conquer/recurrence-methods.html#substitution-traps">代入法的陷阱</a>有更多例子。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記住整套流程：<b>數 a、b、g(n) 與初值 → 令 n = b<sup>k</sup> 變成線性遞迴 → 齊次 + 特解（b<sup>d</sup> = a 時乘 k）→ 換回 n 並驗算一項 → 只要等級就比較 a 和 b<sup>d</sup> → n 不是 b 的冪就用遞增性夾擠</b>。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>從虛擬碼或文字描述列出遞迴式</td><td>很常考</td><td>遞迴呼叫次數 = a、每個子問題大小 = n/b、其他每一行加進 g(n)，多項相加只留最大的</td><td><a class="q-link" href="#q-ncu-112-math-7">例題</a> <a class="q-link" href="#q-ncu-111-math-8">例題</a> <a class="q-link" href="#q-ncu-115-math-11">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-01">例題</a></td></tr>
+                <tr><td>n = b<sup>k</sup> 求精確的閉合式（含初值不在 n = 1）</td><td>很常考</td><td>令 t<sub>k</sub> = f(b<sup>k</sup>) → 齊次解 A·a<sup>k</sup> + 特解（b<sup>d</sup> = a 時乘 k）→ 用真正的初值解 A → 換回 n，再代一項驗算</td><td><a class="q-link" href="#q-ncku-110-math-3-c">例題</a> <a class="q-link" href="#q-ntu-110-math-2">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-04">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-07">例題</a></td></tr>
+                <tr><td>用離散版 master theorem 判斷等級、比較演算法</td><td>很常考</td><td>寫成 a·f(n/b) + c·n<sup>d</sup>，比較 a 和 b<sup>d</sup>：小於 → n<sup>d</sup>、等於 → n<sup>d</sup> log n、大於 → n<sup>log<sub>b</sub>a</sup></td><td><a class="q-link" href="#q-ncu-111-math-8">例題</a> <a class="q-link" href="#q-ncu-115-math-11">例題</a> <a class="q-link" href="#q-ncu-112-math-8">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-06">例題</a></td></tr>
+                <tr><td>反推：g(n) 最大可以多大，整體還維持某個等級</td><td>常考</td><td>先算 n<sup>log<sub>b</sub>a</sup>；g(n) 不超過目標等級且 a &lt; b<sup>d</sup> 時，答案由 g(n) 決定</td><td><a class="q-link" href="#q-ncu-114-math-14">例題</a></td></tr>
+                <tr><td>從精確解看成長率（log a<sub>n</sub> ≈ ? × log n）</td><td>偶爾</td><td>求出主導項 C·n<sup>p</sup>，取 log 後 log C 是常數，係數就是 p</td><td><a class="q-link" href="#q-ntu-110-math-2">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-05">例題</a></td></tr>
+                <tr><td>分辨減一型和分治型（河內塔 vs 二分）</td><td>偶爾</td><td>看是 f(n − 1) 還是 f(n/b)：前者用特徵方程式、答案常是指數；後者先代換 n = b<sup>k</sup></td><td><a class="q-link" href="#q-nycu-111-math-1">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-03">例題</a></td></tr>
+                <tr><td>子問題大小不整除（約 n/9、⌈n/2⌉）、對所有 n 證明上下界</td><td>偶爾</td><td>等級照 n/b 算；精確值只在 b 的冪成立，其他 n 用遞增性夾擠或強歸納法</td><td><a class="q-link" href="#q-ncu-112-math-7">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-08">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 看到 2T(·) + 1 就以為答案差不多</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2T(n − 1) + 1 是減一型，解是 2<sup>n</sup> − 1；2T(n/2) + 1 是分治型，解是 2n − 1，等級差了指數</span> <a class="q-link" href="#q-nycu-111-math-1">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 切成 9 份就寫 9F(n/9)，或遞迴 3 次就寫 3F(n/3)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> a 是遞迴呼叫的次數、b 由每個子問題的大小決定；遞迴 3 次、每次 n/9，就是 3F(n/9)</span> <a class="q-link" href="#q-ncu-112-math-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找最大最小值用 T(1) = 0 當初值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 演算法在剩兩個數時停下來、比 1 次，初值是 T(2) = 1；用 T(1) = 0 會算成 2N − 2</span> <a class="q-link" href="#q-ncku-110-math-3-c">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只求了特解就當答案，例如 3f(n/2) + n 答 −2n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一定要加齊次解 A·n<sup>log<sub>b</sub>a</sup> 再用初值解 A；a &gt; b<sup>d</sup> 時齊次解才是主導項</span> <a class="q-link" href="#q-ntu-110-math-2">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> a = b<sup>d</sup> 時特解照樣猜 B·(b<sup>d</sup>)<sup>k</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 底數和特徵根 a 重複，要猜 B·k·(b<sup>d</sup>)<sup>k</sup>；換回 n 就是多出來的 log n</span> <a class="q-link" href="#q-ncu-115-math-11">例題</a> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 背「case 1、case 2、case 3」來作答</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 離散版和演算法版的編號順序相反；直接寫 a 和 b<sup>d</sup> 的比較結果</span> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多加一個副程式成本，等級一定會變大</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> g(n) 只看最大的一項；3T(n/9) + n 再加 √n 或 n 的成本仍是 Θ(n)，超過 n 才會改變答案</span> <a class="q-link" href="#q-ncu-114-math-14">例題</a> <a class="q-link" href="#q-ncu-111-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 求出 Θ(n) 後，「可以是 O(n log n)」被當成錯的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Big-O 是上界，比 Θ(n) 大或相等的 O(n<sup>√2</sup>)、O(n log n) 都對；比 n 小的才錯</span> <a class="q-link" href="#q-ncu-112-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把 n = 2<sup>k</sup> 推出的 3n/2 − 2 直接套到 n = 6</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 閉合式只在 b 的冪成立（n = 6 對半切實際要 8 次）；其他 n 只能用遞增性夾出等級</span> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 歸納步驟推出 M(n) ≤ nL + 1 也算證完</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 推出的界要和假設的界完全相同（同一個常數）；證不出來就加強命題，把低階項放進去</span> <a class="q-link" href="#q-dm-divide-and-conquer-recurrences-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="divide-and-conquer-recurrences"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz-core.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz/discrete-math/divide-and-conquer-recurrences.js?v=d7de6964"></script>
+</body>
+</html>

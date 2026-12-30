@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doubly and Circular Linked Lists 雙向與環狀鏈結串列 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="環狀串列用 last 讓頭尾插入與串接 O(1)；雙向串列給定節點即可 O(1) 刪除，考研必考指標修改順序。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d7de6964">
+  <script src="../../../assets/js/theme.js?v=d7de6964"></script>
+</head>
+<body data-subject="data-structures" data-chapter="lists" data-chno="4" data-topic="data-structures/lists/doubly-linked-list" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch4 Lists 鏈結串列 › Doubly and Circular Linked Lists 雙向與環狀鏈結串列</nav>
+      <div class="topic-head">
+        <h1>Doubly and Circular Linked Lists 雙向與環狀鏈結串列<small>最後一個接回第一個、每個節點記住左右，頭尾與刪除都能 O(1)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch4 Lists</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">circular</span>
+          <span class="chip">doubly</span>
+          <span class="chip">header</span>
+          <span class="chip">pointer</span>
+        </div>
+      </div>
+
+      <section id="why-other-lists">
+        <h2>為什麼還要其他種串列</h2>
+        <div class="panel prose">
+          <p><a href="singly-linked-list.html">單向鏈結串列</a>已經解決了陣列「插入刪除要搬資料」的問題，但它有三個很常被考的弱點：</p>
+          <ul>
+            <li><b>只能往後走</b>：每個節點只知道下一個，想回頭找前一個，只能從 first 再走一次。所以「給你節點 p，刪掉它」要 <code>O(n)</code>（<a href="singly-linked-list.html#delete">刪除一定要找到前一個節點</a>）。</li>
+            <li><b>尾端很遠</b>：只有 first 時，插在最後面、串接兩條串列都要先走到尾巴，<code>O(n)</code>。多記一個 last 指標可以讓「插在尾端」變 <code>O(1)</code>，但「刪掉最後一個」仍然要找倒數第二個，還是 <code>O(n)</code>。</li>
+            <li><b>邊界要特判</b>：第一個節點前面沒有節點、最後一個節點後面是 NULL，插入刪除常常要寫 if 處理這兩種情況，最容易寫錯。</li>
+          </ul>
+          <p>這一頁的兩個改良各解決一部分：<span class="term">Circular Linked List<small>（環狀鏈結串列）</small></span>讓最後一個節點接回第一個，只用一個指向最後一個節點的指標，就能在頭尾兩端 <code>O(1)</code> 插入，還能 <code>O(1)</code> 串接、<code>O(1)</code> 回收整條串列；<span class="term">Doubly Linked List<small>（雙向鏈結串列）</small></span>讓每個節點多記住前一個，給定節點就能 <code>O(1)</code> 刪除，也能往兩個方向走。兩個加在一起、再放一個 header 節點，就是最常見的「有 header 的雙向環狀串列」，插入刪除完全不用特判。</p>
+          <p>單向串列已經講過的節點結構、走訪、插入「先接後面再接前面」、反轉的三個指標，這裡不再重講，需要時會連回去。</p>
+        </div>
+      </section>
+
+      <section id="circular-list">
+        <h2>環狀串列：最後一個接回第一個</h2>
+        <div class="panel prose">
+          <p>環狀串列的節點和單向串列完全一樣（data 加一個 link），唯一的差別是<b>最後一個節點的 link 不是 NULL，而是指回第一個節點</b>，整條串列首尾相接成一個環。從任何一個節點出發，沿著 link 一直走都會回到自己。</p>
+          <h3>外部指標要指向最後一個</h3>
+          <p>直覺上會用 first 指向第一個節點，但在環狀串列裡這樣不好用：要在最前面插入新節點時，除了新節點要指向舊的第一個，<b>最後一個節點的 link 也要改成指向新節點</b>，而找最後一個要繞一圈，<code>O(n)</code>。</p>
+          <p>改成只記一個 <b>last</b> 指向最後一個節點，問題就解決了：第一個節點就是 <code>last-&gt;link</code>，一步就拿得到。頭和尾都在 last 旁邊，所以前端、尾端插入都是 <code>O(1)</code>。這是環狀串列最核心的觀念，考題說「circular list with a pointer to the last node」就是這個意思。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cll-last-pointer"></div>
+            <figcaption><b>圖 1</b>：環狀單向串列只保留 last。最後一個節點 40 的 link 繞回第一個節點 10（橘色），所以 last-&gt;link 就是第一個節點。</figcaption>
+          </figure>
+          <h3>走訪：用 do-while，回到起點就停</h3>
+          <p>環裡沒有 NULL，迴圈不能再寫「走到 NULL 為止」，否則會無限繞圈。正確的停止條件是<b>回到出發的節點</b>。從第一個節點 <code>last-&gt;link</code> 出發，處理完一個就往下走，走回 <code>last-&gt;link</code> 時停止。因為一開始 p 就等於起點，用 while 的話迴圈一次都不會執行，所以要用 <b>do-while</b>（先做一次再檢查）。空串列（last == NULL）要先擋掉，否則 <code>last-&gt;link</code> 會對 NULL 取值。</p>
+          <p>只有一個節點時，它自己接自己（<code>last-&gt;link == last</code>），它同時是第一個和最後一個；length 迴圈跑 1 次就回到起點，回傳 1。</p>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構與 length()</summary>
+            <div class="code-block">
+              <div class="code-head">節點結構與 length()</div>
+              <pre class="code">typedef struct node *listPointer;
+typedef struct node {
+  int data;
+  listPointer link;
+} node;
+
+int length(listPointer last) {
+  if (last == NULL) return 0;
+  int count = 0;
+  listPointer p = last-&gt;link;
+  do {
+    count++;
+    p = p-&gt;link;
+  } while (p != last-&gt;link);                   /* 繞回第一個就停 */
+  return count;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="circular-insert">
+        <h2>前端與尾端插入都 O(1)</h2>
+        <div class="panel prose">
+          <h3>插在最前面</h3>
+          <p>新節點 p 要接在 last 和第一個節點之間。和單向串列的插入一樣是兩步，順序一樣不能顛倒：</p>
+          <ol>
+            <li><code>p-&gt;link = last-&gt;link;</code>：p 先指向原本的第一個（先接後面）。</li>
+            <li><code>last-&gt;link = p;</code>：最後一個改指向 p（再接前面），p 就成了新的第一個。</li>
+          </ol>
+          <p>如果先做第 2 步，last-&gt;link 已經是 p，第 1 步就讀到 p 自己，變成 p 指向自己；原本的第一個節點到 last 之前的所有節點都沒有指標指著了，整串遺失。空串列要另外處理：新節點自己接自己（<code>p-&gt;link = p</code>），last 指向它。</p>
+          <h3>插在最後面：只多一行</h3>
+          <p>環狀串列的巧妙之處是：<b>插在最前面和插在最後面，新節點在環上的位置其實一樣</b>，都在 last 和第一個節點之間。差別只在「誰算最後一個」。所以尾端插入就是先呼叫 insertFront，再讓 last 往前一格：<code>last = last-&gt;link</code>，新節點就變成最後一個，原本的第一個仍然是 last-&gt;link。不用走訪，<code>O(1)</code>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作（串列 10 → 20 → 30，last 指 30）</th><th>改了什麼</th><th>結果（從 last-&gt;link 開始讀）</th></tr></thead>
+              <tbody>
+                <tr><td>insertFront(&amp;last, 5)</td><td>5-&gt;link = 10，30-&gt;link = 5</td><td>5 → 10 → 20 → 30，last 還是 30</td></tr>
+                <tr><td>insertRear(&amp;last, 40)</td><td>40-&gt;link = 10，30-&gt;link = 40，last = 40</td><td>10 → 20 → 30 → 40，last 變 40</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>插在某個節點之後</h3>
+          <p>insertAfter(prev) 和單向串列一樣先接後面再接前面，只多一個檢查：如果 prev 就是 last，新節點接在最後一個後面，它才是新的最後一個，要把 last 移過去。漏了這行，last 就不再指著最後一個節點，之後的尾端插入會插錯位置。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insertFront()、insertRear()、insertAfter()</summary>
+            <div class="code-block">
+              <div class="code-head">insertFront()、insertRear()、insertAfter()</div>
+              <pre class="code">void insertFront(listPointer *last, int x) {
+  listPointer p = getNode();
+  p-&gt;data = x;
+  if (*last == NULL) {
+    p-&gt;link = p;                               /* 只有一個節點：自己接自己 */
+    *last = p;
+  } else {
+    p-&gt;link = (*last)-&gt;link;                   /* 先接上原本的第一個 */
+    (*last)-&gt;link = p;                         /* 再讓最後一個指向新節點 */
+  }
+}
+
+void insertRear(listPointer *last, int x) {
+  insertFront(last, x);                        /* 先插在最前面 */
+  *last = (*last)-&gt;link;                       /* last 往前一格，新節點就變成最後一個 */
+}
+
+void insertAfter(listPointer *last, listPointer prev, int x) {
+  listPointer p = getNode();
+  p-&gt;data = x;
+  p-&gt;link = prev-&gt;link;                        /* 先接後面 */
+  prev-&gt;link = p;                              /* 再接前面 */
+  if (prev == *last) *last = p;                /* 接在最後一個後面：新節點變成 last */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="circular-delete">
+        <h2>刪除：prev 從 last 出發</h2>
+        <div class="panel prose">
+          <p>刪除一樣要找到前一個節點，讓它跳過要刪的 cur。環狀串列有一個好處：<b>第一個節點的前一個就是 last</b>。所以 prev 從 last 出發、cur 從 <code>last-&gt;link</code> 出發，第一個節點也有前一個，不需要像單向串列那樣特別處理「刪第一個」。</p>
+          <p>但環狀串列有自己的兩個特殊情況要記得：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>怎麼判斷</th><th>要做什麼</th></tr></thead>
+              <tbody>
+                <tr><td>找不到</td><td>cur 已經走到 last 還不是 x（繞完一圈）</td><td>回傳 0，不改任何指標</td></tr>
+                <tr><td>刪唯一的節點</td><td>cur == prev（自己是自己的前一個）</td><td><code>last = NULL</code>，串列變空</td></tr>
+                <tr><td>刪最後一個</td><td>cur == last</td><td>prev-&gt;link = cur-&gt;link 之後，<code>last = prev</code></td></tr>
+                <tr><td>其他</td><td>—</td><td>只做 prev-&gt;link = cur-&gt;link</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>刪最後一個時忘了更新 last，last 會指著已經還回去的節點（dangling pointer），下一次插入就會出錯。時間方面，改指標是 <code>O(1)</code>，但找到 x 最多要繞一圈，<code>O(n)</code>。注意：就算已經知道 cur 是最後一個（就是 last），刪掉它仍然要找倒數第二個當新的 last，單向的環狀串列做不到 <code>O(1)</code>，這要靠雙向串列。</p>
+          <p>下面的程式用 retNode 把節點還給下一節的 available space list，而不是直接 free。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cdelete()</summary>
+            <div class="code-block">
+              <div class="code-head">cdelete()</div>
+              <pre class="code">int cdelete(listPointer *last, int x) {
+  if (*last == NULL) return 0;
+  listPointer prev = *last, cur = (*last)-&gt;link; /* prev 從 last 出發，第一個也有前一個 */
+  while (cur-&gt;data != x) {
+    if (cur == *last) return 0;                /* 繞完一圈還沒找到 */
+    prev = cur;
+    cur = cur-&gt;link;
+  }
+  if (cur == prev) *last = NULL;               /* 刪掉唯一的節點 */
+  else {
+    prev-&gt;link = cur-&gt;link;                    /* 前一個跳過 cur */
+    if (cur == *last) *last = prev;            /* 刪的是最後一個：last 往前移 */
+  }
+  retNode(cur);
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="circular-more">
+        <h2>串接、反轉、當 queue 用</h2>
+        <div class="panel prose">
+          <h3>串接兩個環狀串列：O(1)</h3>
+          <p>兩條環狀串列各用 last1、last2 表示。把第二串接到第一串後面，只要改 2 個 link：</p>
+          <ol>
+            <li>先存 <code>first1 = last1-&gt;link</code>（第一串的頭），因為下一步會改掉 last1-&gt;link。</li>
+            <li><code>last1-&gt;link = last2-&gt;link</code>：第一串的尾接第二串的頭。</li>
+            <li><code>last2-&gt;link = first1</code>：第二串的尾接回第一串的頭，兩個環合成一個。</li>
+          </ol>
+          <p>新的最後一個是第二串的最後一個，回傳 last2。全程沒有走訪，<code>O(1)</code>。對照單向串列：只有 first 時要先走到第一串的尾巴，<code>O(n)</code>（<a href="singly-linked-list.html#more-ops">其他常考操作</a>的 concatenate）。考題「有指向最後一個元素的指標，合併兩條串列是常數時間」講的就是這件事；但要注意「把單向串列改成環狀」本身要先找到最後一個節點，仍是 <code>O(n)</code>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cll-concat"></div>
+            <figcaption><b>圖 2</b>：串接 10 → 20 → 30 和 70 → 80。① 第一串的尾 30 改指向 70；② 第二串的尾 80 改指回第一串的頭 10。橘色是改過的兩條 link，其他都不動。</figcaption>
+          </figure>
+          <h3>反轉</h3>
+          <p>反轉的想法和<a href="singly-linked-list.html#reverse">單向串列的反轉</a>一樣，用 prev、cur、next 把每個 link 反過來，差別只有兩點：prev 一開始是 last（環裡第一個節點的前一個），而不是 NULL；迴圈用 do-while，cur 回到原本的第一個就停。反轉後原本的第一個變成最後一個，所以回傳它當新的 last。<code>O(n)</code> 時間、<code>O(1)</code> 空間。</p>
+          <h3>用環狀串列做 queue</h3>
+          <p>queue 要在尾端加入、前端刪除。用一條只有 last 的環狀串列剛好：enqueue 就是 insertRear（<code>O(1)</code>），dequeue 就是刪掉第一個節點 <code>last-&gt;link</code>（<code>last-&gt;link = first-&gt;link</code>，<code>O(1)</code>）。只用<b>一個</b>指標就同時掌握頭尾，而用一般的單向串列要 front、rear 兩個指標。和<a href="../stack-queue/circular-queue.html#why-circular">陣列做的環狀佇列</a>相比，串列版不會滿（只要還能配置記憶體），也不用浪費一格來分辨空和滿。拿走最後一個元素時（first == last）要把 last 設成 NULL。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cconcat()、creverse()、dequeue()</summary>
+            <div class="code-block">
+              <div class="code-head">cconcat()、creverse()、dequeue()</div>
+              <pre class="code">listPointer cconcat(listPointer last1, listPointer last2) {
+  if (last1 == NULL) return last2;
+  if (last2 == NULL) return last1;
+  listPointer first1 = last1-&gt;link;            /* 先記住第一串的頭 */
+  last1-&gt;link = last2-&gt;link;                   /* 第一串的尾接第二串的頭 */
+  last2-&gt;link = first1;                        /* 第二串的尾接回第一串的頭 */
+  return last2;                                /* 新的 last 是第二串的最後一個 */
+}
+
+listPointer creverse(listPointer last) {
+  if (last == NULL) return NULL;
+  listPointer first = last-&gt;link, prev = last, cur = first, next;
+  do {
+    next = cur-&gt;link;                          /* 先記住下一個 */
+    cur-&gt;link = prev;                          /* 箭頭反過來 */
+    prev = cur;
+    cur = next;
+  } while (cur != first);                      /* 繞回原本的第一個就停 */
+  return first;                                /* 原本的第一個變成新的 last */
+}
+
+int dequeue(listPointer *last) {               /* 呼叫前要確定 *last != NULL */
+  listPointer first = (*last)-&gt;link;
+  int x = first-&gt;data;
+  if (first == *last) *last = NULL;            /* 拿走最後一個元素 */
+  else (*last)-&gt;link = first-&gt;link;
+  retNode(first);
+  return x;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="free-list">
+        <h2>Available Space List：整串回收只要 O(1)</h2>
+        <div class="panel prose">
+          <p>頻繁地 malloc、free 有成本。常見的做法是自己維護一條 <span class="term">Available Space List<small>（可用空間串列，也叫 free list）</small></span>：用完的節點不 free，而是串到 avail 這條單向串列的最前面；要新節點時先從 avail 拿，avail 空了才 malloc。</p>
+          <ul>
+            <li><b>getNode()</b>：avail 不是空的就拿走第一個（<code>p = avail; avail = avail-&gt;link;</code>），否則 malloc。<code>O(1)</code>。</li>
+            <li><b>retNode(p)</b>：把 p 插在 avail 最前面（<code>p-&gt;link = avail; avail = p;</code>）。<code>O(1)</code>。</li>
+          </ul>
+          <p>要把<b>一整條</b>串列還回去時，環狀串列的優勢就出現了。一般的單向串列要嘛一個一個 retNode，要嘛走到最後一個節點，把它的 link 接到 avail，都要 <code>O(n)</code>。環狀串列的最後一個節點就是 last，第一個是 last-&gt;link，可以直接整串搬過去：</p>
+          <ol>
+            <li><code>first = last-&gt;link</code>：先記住第一個。</li>
+            <li><code>last-&gt;link = avail</code>：最後一個接到 avail 的前面（環在這裡被剪開，變成以舊 avail 結尾的單向串列）。</li>
+            <li><code>avail = first</code>：整串變成 avail 的開頭；呼叫端的 last 設成 NULL。</li>
+          </ol>
+          <p>不管串列有幾個節點，都只改 2 個指標，<code>O(1)</code>。例如 avail 原本是 7 → 8 → NULL、要回收的環是 1 → 2 → 3（last 指 3），做完後 avail 是 1 → 2 → 3 → 7 → 8 → NULL。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 環狀串列＋last 的所有 <code>O(1)</code> 操作（前端插入、尾端插入、串接、整串回收）都來自同一件事：<b>頭和尾都在 last 旁邊</b>。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：getNode()、retNode()、cerase()</summary>
+            <div class="code-block">
+              <div class="code-head">getNode()、retNode()、cerase()</div>
+              <pre class="code">listPointer avail = NULL;                      /* available space list：回收的節點 */
+
+listPointer getNode(void) {
+  listPointer p;
+  if (avail != NULL) {                         /* avail 有節點就先拿來用 */
+    p = avail;
+    avail = avail-&gt;link;
+  } else {
+    p = malloc(sizeof(node));
+    if (p == NULL) { printf("Memory Full\n"); exit(1); }
+  }
+  return p;
+}
+
+void retNode(listPointer p) {
+  p-&gt;link = avail;                             /* 還回來的節點插在 avail 最前面 */
+  avail = p;
+}
+
+void cerase(listPointer *last) {
+  if (*last == NULL) return;
+  listPointer first = (*last)-&gt;link;
+  (*last)-&gt;link = avail;                       /* 最後一個接到 avail 前面 */
+  avail = first;                               /* 整串變成 avail 的開頭 */
+  *last = NULL;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="doubly-node">
+        <h2>雙向鏈結串列：每個節點記住左右</h2>
+        <div class="panel prose">
+          <p>雙向鏈結串列的節點有三個欄位：<b>llink</b> 指向左邊（前一個）節點、<b>data</b>、<b>rlink</b> 指向右邊（下一個）節點。多一個指標的代價是每個節點多一份空間、插入刪除要多改幾個指標；換來的是可以往兩個方向走，而且<b>從任何節點都能直接找到它的前一個</b>。</p>
+          <p>有趣的是，「一個資料加兩個指標」的節點和二元樹的節點形狀完全一樣：把 llink、rlink 當成 left child、right child，就能拿來建 <a href="../tree/binary-search-tree.html">Binary Search Tree</a>。考題問「雙向串列的節點能不能用來實作 BST」，答案是可以，差別只在指標怎麼連。</p>
+          <h3>Header 節點＋環狀：沒有邊界</h3>
+          <p>最常用的形式是在<a href="singly-linked-list.html#dummy-head">單向串列的 dummy head</a> 的想法上再加環狀：放一個不存資料的 <span class="term">Header Node<small>（頭節點）</small></span>，最後一個節點的 rlink 繞回 header，header 的 llink 指向最後一個節點。</p>
+          <ul>
+            <li>第一個節點是 <code>header-&gt;rlink</code>，最後一個是 <code>header-&gt;llink</code>，頭尾都是一步拿到。</li>
+            <li><b>空串列</b>不是 NULL，而是只有 header，它的 llink、rlink 都指向自己：<code>header-&gt;rlink == header</code>。</li>
+            <li>每個資料節點左右兩邊<b>一定有節點</b>（可能是 header），所以插入刪除永遠是同一套寫法，不用判斷「是不是第一個」「是不是最後一個」「是不是空串列」。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dll-header"></div>
+            <figcaption><b>圖 3</b>：(a) 有 3 個資料節點的雙向環狀串列，上排是 rlink（往右）、下排是 llink（往左），30 的 rlink 繞回 header，header 的 llink 繞到 30；(b) 空串列只有 header，左右都指向自己。</figcaption>
+          </figure>
+          <h3>不變式：p-&gt;llink-&gt;rlink == p == p-&gt;rlink-&gt;llink</h3>
+          <p>對串列中的<b>每一個</b>節點 p（包含 header），從 p 往左走一步再往右走一步會回到 p，往右一步再往左一步也會回到 p。這就是雙向串列要一直維持的 <span class="term">Invariant<small>（不變式）</small></span>。插入或刪除改完指標後，用它檢查一遍：新節點、它的左鄰、右鄰三個都要滿足。考題的除錯題，通常就是某一行漏改，讓某個節點的不變式不成立（例如尾端插入只設了 <code>temp-&gt;next = newNode</code>，忘了 <code>newNode-&gt;prev = temp</code>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構、makeHeader()、checkInvariant()</summary>
+            <div class="code-block">
+              <div class="code-head">節點結構、makeHeader()、checkInvariant()</div>
+              <pre class="code">typedef struct dnode *nodePointer;
+typedef struct dnode {
+  nodePointer llink;                           /* 指向左邊（前一個）節點 */
+  int data;
+  nodePointer rlink;                           /* 指向右邊（下一個）節點 */
+} dnode;
+
+nodePointer makeHeader(void) {
+  nodePointer header = newDNode(0);            /* header 不存資料 */
+  header-&gt;llink = header-&gt;rlink = header;      /* 空串列：左右都指向自己 */
+  return header;
+}
+
+int checkInvariant(nodePointer header) {
+  nodePointer p = header;
+  do {
+    if (p-&gt;llink-&gt;rlink != p || p-&gt;rlink-&gt;llink != p) return 0;
+    p = p-&gt;rlink;
+  } while (p != header);
+  return 1;                                    /* 每個 p 都滿足 p-&gt;llink-&gt;rlink == p == p-&gt;rlink-&gt;llink */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="doubly-insert">
+        <h2>插入：node-&gt;rlink 最後才改</h2>
+        <div class="panel prose">
+          <p>把 newnode 插在 node 的右邊，設 node 原本的右邊是 q。插入後要變成 node ⇄ newnode ⇄ q，共要改 <b>4 個指標</b>：</p>
+          <ol>
+            <li><code>newnode-&gt;llink = node;</code></li>
+            <li><code>newnode-&gt;rlink = node-&gt;rlink;</code>（也就是 q）</li>
+            <li><code>node-&gt;rlink-&gt;llink = newnode;</code>（q 的 llink 改指新節點）</li>
+            <li><code>node-&gt;rlink = newnode;</code></li>
+          </ol>
+          <p>關鍵在第 2、3 行：它們都透過 <code>node-&gt;rlink</code> 去找 q。一旦先做了第 4 行，node-&gt;rlink 就變成 newnode，q 只剩它自己的 llink 還指著 node，<b>從 node 往右再也找不到 q</b>。接著第 2 行讓 newnode 指向自己、第 3 行把 newnode-&gt;llink 也改成自己，後半段整個遺失。所以規則是：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>會被別人讀到的指標最後才改。</b>第 2、3 行都要讀 node-&gt;rlink，第 4 行必須排在它們後面；第 1 行只動新節點自己，放哪裡都可以。</p></div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dll-insert-order"></div>
+            <figcaption><b>圖 4</b>：在 20 和 30 之間插入 25。(a) 照 ①②③④ 的順序，四條橘色指標都接好；(b) 先做 ④，node-&gt;rlink 已經是 25，接下來的 ② ③ 都讀到 25 自己，25 的左右都指向自己，30 從左邊再也走不到。</figcaption>
+          </figure>
+          <p>照這個限制數一數，4 行共有 4! = 24 種排法，只要第 4 行排在第 2、3 行之後就正確。第 2、3、4 行的相對順序有 3! = 6 種，其中第 4 行在最後的有 2 種，占 1/3，所以正確的排法有 24 × 1/3 = <b>8 種</b>，其他 16 種都會斷鏈。（已用程式把 24 種排法逐一模擬確認。）</p>
+          <p>有了 header，插在最前面就是 <code>dinsert(header, p)</code>，插在最後面就是 <code>dinsert(header-&gt;llink, p)</code>，空串列時 header-&gt;llink 就是 header 自己，同一行程式照樣正確。都是 <code>O(1)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dinsert()、insertFrontD()、insertRearD()</summary>
+            <div class="code-block">
+              <div class="code-head">dinsert()、insertFrontD()、insertRearD()</div>
+              <pre class="code">void dinsert(nodePointer node, nodePointer newnode) {
+  newnode-&gt;llink = node;                       /* 1. 新節點的左邊是 node */
+  newnode-&gt;rlink = node-&gt;rlink;                /* 2. 新節點的右邊是 node 原本的右邊 */
+  node-&gt;rlink-&gt;llink = newnode;                /* 3. 原本右邊的節點往左指向新節點 */
+  node-&gt;rlink = newnode;                       /* 4. 最後才改 node-&gt;rlink */
+}
+
+void insertFrontD(nodePointer header, int x) {
+  dinsert(header, newDNode(x));                /* 插在 header 右邊 = 最前面 */
+}
+
+void insertRearD(nodePointer header, int x) {
+  dinsert(header-&gt;llink, newDNode(x));         /* 插在最後一個右邊 = 最後面 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="doubly-delete">
+        <h2>刪除：給節點就能 O(1) 刪</h2>
+        <div class="panel prose">
+          <p>雙向串列刪除節點 deleted，不用從頭找前一個，因為 <code>deleted-&gt;llink</code> 就是前一個。只要讓左右兩個鄰居互相指向對方：</p>
+          <ol>
+            <li><code>deleted-&gt;llink-&gt;rlink = deleted-&gt;rlink;</code>：左邊的節點往右直接跳到右邊。</li>
+            <li><code>deleted-&gt;rlink-&gt;llink = deleted-&gt;llink;</code>：右邊的節點往左直接跳到左邊。</li>
+            <li><code>free(deleted);</code></li>
+          </ol>
+          <p>這裡第 1、2 行<b>誰先誰後都可以</b>：它們讀的是 deleted 自己的 llink、rlink，而這兩個欄位整個過程都沒被改。真正不能動的是 <b>free 一定要最後</b>：先 free 再讀 deleted-&gt;llink 是 use-after-free（未定義行為），考題的除錯題就考過這個。另外 header 不能刪，刪了整個串列就沒有入口。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dll-delete"></div>
+            <figcaption><b>圖 5</b>：刪除 20。兩條橘色指標各改一次，10 和 30 互相指向對方；20 自己的兩個指標沒有改，所以兩行的順序可以對調，最後再 free。</figcaption>
+          </figure>
+          <p>有 header 的版本只要 2 行就好；如果是<b>沒有 header、以 NULL 結尾</b>的雙向串列（考題程式常見的寫法），就要多兩個判斷：刪第一個時 llink 是 NULL，要改的是 head；刪最後一個時 rlink 是 NULL，就沒有右鄰可以改。兩種寫法比較如下。給定節點刪除都是 <code>O(1)</code>；若是「刪掉值為 x 的節點」，要先找到它，最差 <code>O(n)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：ddelete()（有 header／沒有 header）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="有 header（環狀）"><div class="code-head">ddelete()：有 header 的雙向環狀串列</div><pre class="code">void ddelete(nodePointer header, nodePointer deleted) {
+  if (deleted == header) {
+    printf("Deletion of header node not permitted.\n");
+    return;
+  }
+  deleted-&gt;llink-&gt;rlink = deleted-&gt;rlink;      /* 左邊的節點跳過 deleted */
+  deleted-&gt;rlink-&gt;llink = deleted-&gt;llink;      /* 右邊的節點跳過 deleted */
+  free(deleted);                               /* 指標都改完才 free */
+}</pre></div>
+              <div class="code-block" data-tab="沒有 header（NULL 結尾）"><div class="code-head">deleteNodeNull()：沒有 header、以 NULL 結尾</div><pre class="code">void deleteNodeNull(nodePointer *head, nodePointer p) {
+  if (p-&gt;llink == NULL) *head = p-&gt;rlink;      /* 刪第一個：head 要改 */
+  else p-&gt;llink-&gt;rlink = p-&gt;rlink;
+  if (p-&gt;rlink != NULL) p-&gt;rlink-&gt;llink = p-&gt;llink; /* 不是最後一個才有右邊 */
+  free(p);
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>上方的「結構」按鈕可以切換<b>環狀單向（last）</b>和<b>雙向環狀（header）</b>。在「新值」輸入要插入的數，在「x」輸入要找的節點：<b>前端插入</b>、<b>尾端插入</b>只用新值；<b>insert after x</b> 把新值插在 x 後面；<b>delete x</b> 刪除 x；<b>串接</b>會在右邊放一條 70、80 的第二串再接起來；<b>反轉</b>不用輸入。每一步只改一條指標，橘色是剛被改的那一條。雙向模式上排箭頭是 rlink（往右）、下排是 llink（往左），回繞到另一端的指標畫在下方。</p>
+          <p>打開<b>錯誤順序示範</b>後再按插入，會照錯誤的順序改指標，紅色節點代表已經沒有路走得到它；示範完串列會還原。</p>
+        </div>
+        <div class="viz" data-viz="cdll"></div>
+      </section>
+
+      <section id="doubly-reverse">
+        <h2>反轉與串接：只換方向，不搬節點</h2>
+        <div class="panel prose">
+          <h3>反轉：交換每個節點的 llink 與 rlink</h3>
+          <p>雙向串列的「往右」和「往左」是對稱的，所以反轉不需要像單向串列那樣用三個指標，只要把<b>每個節點的 llink 和 rlink 對調</b>：原本往右的變往左，整條串列就反過來了。有 header 的環狀串列連 header 也要對調，這樣 header-&gt;rlink 才會指向原本的最後一個。</p>
+          <p>迴圈要往「原本的右邊」走，但交換之後原本的 rlink 存在 llink 裡，所以前進是寫 <code>p = p-&gt;llink</code>。每個節點做一次，<code>O(n)</code> 時間、<code>O(1)</code> 空間。</p>
+          <p>沒有 header、以 NULL 結尾的版本是考題常見的寫法：迴圈裡 <code>temp = cur-&gt;prev; cur-&gt;prev = cur-&gt;next; cur-&gt;next = temp; cur = cur-&gt;prev;</code>。結束時 temp 是最後一個節點交換前的 prev（原本的倒數第二個），它交換後的 prev 正好是原本的最後一個，所以新的 head 是 <code>temp-&gt;prev</code>。串列只有 0 或 1 個節點時 temp 是 NULL，head 不用改。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>節點（原本 header ⇄ 1 ⇄ 2 ⇄ 3）</th><th>交換前 llink / rlink</th><th>交換後 llink / rlink</th></tr></thead>
+              <tbody>
+                <tr><td>header</td><td>3 / 1</td><td>1 / 3</td></tr>
+                <tr><td>1</td><td>header / 2</td><td>2 / header</td></tr>
+                <tr><td>2</td><td>1 / 3</td><td>3 / 1</td></tr>
+                <tr><td>3</td><td>2 / header</td><td>header / 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>交換後從 header 沿 rlink 走：header → 3 → 2 → 1 → header，正好反轉，而且每個節點的不變式仍然成立。</p>
+          <h3>串接兩條有 header 的雙向環狀串列</h3>
+          <p>把 h2 的節點接到 h1 後面：第一串的尾（h1-&gt;llink）和第二串的頭（h2-&gt;rlink）互相連起來，第二串的尾（h2-&gt;llink）和 h1 互相連起來，共 4 個指標；最後把 h2 設回空串列。和環狀單向串列一樣不用走訪，<code>O(1)</code>。順序上，<code>h1-&gt;llink</code> 要等前面用它找到第一串的尾之後才改。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dreverse()、dconcat()</summary>
+            <div class="code-block">
+              <div class="code-head">dreverse()、dconcat()</div>
+              <pre class="code">void dreverse(nodePointer header) {
+  nodePointer p = header, temp;
+  do {
+    temp = p-&gt;llink;                           /* 交換 llink 與 rlink */
+    p-&gt;llink = p-&gt;rlink;
+    p-&gt;rlink = temp;
+    p = p-&gt;llink;                              /* 交換後 llink 是原本的右邊 */
+  } while (p != header);
+}
+
+void dconcat(nodePointer h1, nodePointer h2) {
+  if (h2-&gt;rlink == h2) return;                 /* 第二串是空的 */
+  h1-&gt;llink-&gt;rlink = h2-&gt;rlink;                /* 第一串的尾 → 第二串的頭 */
+  h2-&gt;rlink-&gt;llink = h1-&gt;llink;                /* 第二串的頭 ← 第一串的尾 */
+  h2-&gt;llink-&gt;rlink = h1;                       /* 第二串的尾 → h1 */
+  h1-&gt;llink = h2-&gt;llink;                       /* h1 ← 第二串的尾 */
+  h2-&gt;llink = h2-&gt;rlink = h2;                  /* h2 變回空串列 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>操作成本比較</h2>
+        <div class="panel prose">
+          <p>下表的 n 是資料節點數。「給定節點 p」指已經有指向 p 的指標，不用再搜尋；三種結構的搜尋（依值找節點、找第 k 個）都要從頭走，都是 <code>O(n)</code>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>單向（只有 first）</th><th>環狀單向（只有 last）</th><th>雙向環狀（有 header）</th></tr></thead>
+              <tbody>
+                <tr><td>插在最前面</td><td><code>O(1)</code></td><td><code>O(1)</code></td><td><code>O(1)</code></td></tr>
+                <tr><td>插在最後面</td><td><code>O(n)</code>，要走到尾</td><td><code>O(1)</code>，insertFront 後 last 前移</td><td><code>O(1)</code>，插在 header-&gt;llink 右邊</td></tr>
+                <tr><td>刪第一個</td><td><code>O(1)</code></td><td><code>O(1)</code>，改 last-&gt;link</td><td><code>O(1)</code></td></tr>
+                <tr><td>刪最後一個</td><td><code>O(n)</code></td><td><code>O(n)</code>，要找倒數第二個</td><td><code>O(1)</code></td></tr>
+                <tr><td>給定節點 p，插在 p 之後</td><td><code>O(1)</code></td><td><code>O(1)</code></td><td><code>O(1)</code></td></tr>
+                <tr><td>給定節點 p，刪除 p</td><td><code>O(n)</code>，要找前一個</td><td><code>O(n)</code>，要找前一個</td><td><code>O(1)</code></td></tr>
+                <tr><td>串接兩條</td><td><code>O(n)</code></td><td><code>O(1)</code></td><td><code>O(1)</code></td></tr>
+                <tr><td>整條還給 avail</td><td><code>O(n)</code></td><td><code>O(1)</code></td><td><code>O(1)</code>（同樣剪開環）</td></tr>
+                <tr><td>反轉</td><td><code>O(n)</code></td><td><code>O(n)</code></td><td><code>O(n)</code>，交換 llink / rlink</td></tr>
+                <tr><td>往回走一步</td><td>不行</td><td>不行（要繞 n − 1 步）</td><td><code>O(1)</code></td></tr>
+                <tr><td>每個節點的指標數</td><td>1</td><td>1</td><td>2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>從表上看得出規律：<b>環狀＋last 解決「尾端」的問題，雙向解決「前一個」的問題</b>。環狀單向串列唯一還是 <code>O(n)</code> 的頭尾操作是「刪最後一個」，因為新的最後一個要往回找；只要有一個操作需要往回找，就該用雙向串列。至於雙向串列也不會讓搜尋變快：依值刪除仍然是「找 <code>O(n)</code>＋刪 <code>O(1)</code>」，維持排序的插入也一樣要先找位置；兩條已排序的串列合併則是 <code>O(m + n)</code>，和單向一樣。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與延伸</h2>
+        <div class="panel prose">
+          <ul>
+            <li><b>LRU cache</b>：用雜湊表加雙向串列。每次存取把該項目從串列中拿出來放到最前面（給定節點，<code>O(1)</code> 刪除再插入），要淘汰時拿最後一個（header-&gt;llink，<code>O(1)</code>）。作業系統的<a href="../../operating-systems/virtual-memory/page-replacement.html#lru">LRU 頁面置換</a>用 stack 實作時，就是這個做法。</li>
+            <li><b>文字編輯器、瀏覽器的上一頁／下一頁、音樂播放清單</b>：游標要能往前也能往後移動，用雙向串列；播放清單「循環播放」則是環狀。</li>
+            <li><b>輪流服務</b>：作業系統的 round-robin 排班、多人遊戲輪流出手，都是在環上一直往下一個走，走到最後自然回到第一個。</li>
+            <li><b>Deque（雙端佇列）</b>：兩端都要插入刪除，雙向串列每個操作都是 <code>O(1)</code>；但「找某個元素」還是 <code>O(n)</code>。</li>
+            <li><b>多項式與稀疏矩陣</b>：每個非零項是一個節點，常用有 header 的環狀串列，配合 available space list 讓不再需要的多項式整條 <code>O(1)</code> 回收。Sparse Matrix 稀疏矩陣（籌備中）也用類似的環狀串列。</li>
+          </ul>
+          <h3>XOR Linked List（簡單帶過）</h3>
+          <p>想要雙向走、又捨不得每個節點兩個指標，可以只存一個欄位 <code>link = 前一個的位址 XOR 後一個的位址</code>。走訪時手上要同時有「前一個」和「目前」兩個位址：<code>next = prev XOR cur-&gt;link</code>，因為 a XOR a = 0，前一個會被消掉，剩下後一個。往反方向走也是同一條式子。代價是沒辦法只拿著一個節點就找到鄰居（一定要知道相鄰的另一個），程式難讀、除錯困難，而且在 C 裡要把指標轉成整數做運算，實務上很少用，知道原理即可。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>指標修改順序、程式找 bug</td><td>很常考</td><td>畫出 node、newnode、q 三個節點，每執行一行就更新箭頭；檢查「會被讀到的指標是否太早改」「free 是否在最後」，最後用不變式 p-&gt;llink-&gt;rlink == p == p-&gt;rlink-&gt;llink 檢查三個節點</td><td><a class="q-link" href="#q-nycu-115-software-13">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-05">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-07">例題</a></td></tr>
+                <tr><td>各種串列操作的時間複雜度</td><td>很常考</td><td>先分清「給定節點」還是「依值找」：要搜尋就是 O(n)；不搜尋時看需不需要前一個節點（單向 O(n)、雙向 O(1)）和需不需要走到尾（有 last 或 header 就 O(1)）</td><td><a class="q-link" href="#q-nycu-110-software-5">例題</a> <a class="q-link" href="#q-nycu-111-software-15">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-09">例題</a></td></tr>
+                <tr><td>環狀串列與 last 指標</td><td>常考</td><td>last-&gt;link 是第一個；頭尾插入、串接、整串回收都改 2 個指標是 O(1)；把單向改成環狀、刪最後一個要走訪是 O(n)</td><td><a class="q-link" href="#q-nycu-111-software-14">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-04">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-10">例題</a></td></tr>
+                <tr><td>雙向串列程式追蹤（反轉）</td><td>常考</td><td>看出迴圈在交換 prev / next；交換後前進要走原本的 next（現在存在 prev）；最後的 head 由 temp-&gt;prev 決定</td><td><a class="q-link" href="#q-ncu-113-software-8">例題</a> <a class="q-link" href="#q-ds-doubly-linked-list-08">例題</a></td></tr>
+                <tr><td>兩個指標的節點、與其他結構結合</td><td>偶爾</td><td>llink / rlink 可以當 left / right child；BST 的複雜度照樹高判斷：平均 O(log n)、退化成鏈時 O(n)</td><td><a class="q-link" href="#q-nycu-111-software-17">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 雙向插入時先寫 node-&gt;rlink = newnode</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 2、3 行都要讀 node-&gt;rlink，它必須最後才改，否則右半段遺失</span> <a class="q-link" href="#q-ds-doubly-linked-list-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 尾端插入只寫 temp-&gt;next = newNode 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 雙向串列兩個方向都要接：還要 newNode-&gt;prev = temp</span> <a class="q-link" href="#q-nycu-115-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 先 free(deleted) 再調整左右鄰居</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> free 之後不能再讀 deleted-&gt;llink、rlink，指標全部改完才 free</span> <a class="q-link" href="#q-ds-doubly-linked-list-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 雙向串列刪除比單向快，所以依值刪除是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 給定節點才是 O(1)；依值刪除要先找，仍是 O(n)</span> <a class="q-link" href="#q-nycu-111-software-15">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 環狀串列的外部指標指向第一個節點最方便</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指向最後一個：last-&gt;link 就是第一個，頭尾插入都 O(1)</span> <a class="q-link" href="#q-ds-doubly-linked-list-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 last 指標，環狀單向串列刪最後一個也是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 新的 last 是倒數第二個，要繞一圈找；要 O(1) 得用雙向</span> <a class="q-link" href="#q-ds-doubly-linked-list-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 header 的雙向串列，空串列就是 header == NULL</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> header 永遠存在，空串列是 header-&gt;rlink == header</span> <a class="q-link" href="#q-ds-doubly-linked-list-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把單向串列改成環狀、串接兩條串列都是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有尾指標時都要先走到最後一個，O(n)；平常就記著 last，串接才是 O(1)</span> <a class="q-link" href="#q-nycu-111-software-14">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 環狀串列走訪寫 while (p != NULL)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 環裡沒有 NULL，要用 do-while，回到起點才停</span> <a class="q-link" href="#q-ds-doubly-linked-list-06">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="doubly-linked-list"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz-core.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz/data-structures/doubly-linked-list.js?v=d7de6964"></script>
+</body>
+</html>

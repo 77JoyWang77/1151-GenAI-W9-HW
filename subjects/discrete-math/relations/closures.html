@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Closures and Warshall's Algorithm 閉包與 Warshall 演算法 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="閉包的定義與存在性、自反與對稱閉包、遞移閉包 = R ∪ … ∪ Rⁿ、Warshall 演算法、閉包順序與可達性。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=d7de6964">
+  <script src="../../../assets/js/theme.js?v=d7de6964"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="relations" data-chno="6" data-topic="discrete-math/relations/closures" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch6 Relations 關係 › Closures and Warshall's Algorithm 閉包與 Warshall 演算法</nav>
+      <div class="topic-head">
+        <h1>Closures and Warshall's Algorithm 閉包與 Warshall 演算法<small>自反、對稱、遞移閉包，R ∪ R² ∪ ⋯ ∪ Rⁿ 與 Warshall 的 O(n³)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Relations</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">reflexive closure</span>
+          <span class="chip">symmetric closure</span>
+          <span class="chip">transitive closure</span>
+          <span class="chip">Warshall</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要閉包：把缺的序對補齊</h2>
+        <div class="panel prose">
+          <p>前面判斷關係的性質時，常常遇到「差一點」的情況：對角線缺了兩格、(1, 2) 有了卻沒有 (2, 1)、1 → 2 → 3 卻沒有 1 → 3。很自然的問題是：<b>最少要補哪些序對，才會變成自反（對稱、遞移）的？</b>這個「補最少」的結果就叫做 <span class="term">Closure<small>（閉包）</small></span>。</p>
+          <p>這不只是數學遊戲。航線關係「x 有直飛班機到 y」不遞移，但「x 搭若干段飛機到得了 y」是遞移的，它就是直飛關係的遞移閉包；在有向圖上，遞移閉包就是<b>可達性</b>：誰走得到誰。編譯器分析「哪些函式可能被間接呼叫到」、資料庫查「某人所有的上司」，算的都是遞移閉包。</p>
+          <p>這一頁要學會：閉包的一般定義（以及為什麼有些性質沒有閉包）、自反閉包與對稱閉包的公式、遞移閉包為什麼等於 R ∪ R² ∪ ⋯ ∪ R<sup>n</sup>、用布林矩陣乘法的 O(n⁴) 做法和 <span class="term">Warshall's Algorithm<small>（Warshall 演算法）</small></span>的 O(n³) 做法、幾種閉包疊在一起時的順序，以及遞移閉包和圖的連通性之間的關係。關係的矩陣表示、合成與 R<sup>n</sup> 的意思請先看 <a href="relation-properties.html#representation">三種表示法</a> 與 <a href="relation-properties.html#operations">關係的運算</a>。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>閉包的定義：包含 R 的最小關係</h2>
+        <div class="panel prose">
+          <p>設 R 是集合 A 上的關係，P 是某個性質（例如自反）。如果關係 S 同時滿足下面三個條件，S 就叫做 R 對於性質 P 的閉包：</p>
+          <ol>
+            <li><b>S 具有性質 P</b>；</li>
+            <li><b>R ⊆ S</b>：原本的序對一個都不能少；</li>
+            <li><b>最小</b>：任何具有性質 P 又包含 R 的關係 S′，都有 S ⊆ S′。</li>
+          </ol>
+          <p>第 3 點是重點：閉包不是「某一個」包含 R 的 P 關係，而是被所有這樣的關係都包含的那一個，所以它如果存在就唯一。R 本身已經有性質 P 時，閉包就是 R 自己。常用記號是 r(R)、s(R)、t(R)，分別代表 <span class="term">Reflexive Closure<small>（自反閉包）</small></span>、<span class="term">Symmetric Closure<small>（對稱閉包）</small></span>、<span class="term">Transitive Closure<small>（遞移閉包）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cl-three-closures"></div>
+            <figcaption><b>圖 1</b>：同一個 R = {(1, 2), (2, 3), (3, 1), (4, 2)} 的三種閉包。自反補 4 個自環、對稱補 4 條反向邊；遞移補了 8 對，因為 1、2、3 繞成一個環，大家互相走得到（連自己也走得回來），4 又走得進這個環。</figcaption>
+          </figure>
+          <h3>閉包不一定存在</h3>
+          <p>如果 R 本身已經「犯規」，而且加序對救不回來，就沒有閉包。例如 <b>反自反閉包</b>：R 含 (1, 1) 時，任何包含 R 的關係也含 (1, 1)，不可能反自反。反對稱也一樣：R 有 (1, 2)、(2, 1) 時，加再多序對都拿不掉這一來一回。閉包只能「加」，所以只有「加序對不會變壞」的性質才保證有閉包。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cl-no-closure"></div>
+            <figcaption><b>圖 2</b>：(a) R 已經有自環 (1, 1)，沒有反自反閉包；(b) R 已經一來一回，沒有反對稱閉包。紅色是救不回來的部分。</figcaption>
+          </figure>
+          <h3>自反、對稱、遞移的閉包一定存在</h3>
+          <p>A × A 本身自反、對稱、遞移又包含 R，所以「包含 R 且具性質 P」的關係至少有一個。再把<b>所有</b>這樣的關係取交集：這三個性質都會被交集保留（例如兩個遞移關係的交集仍遞移：(a, b)、(b, c) 在每一個裡，每一個都含 (a, c)），所以交集仍具性質 P、仍包含 R，而且被每一個都包含，就是閉包。這個「全部交起來」的定義很抽象，下面三節分別給出可以直接算的公式。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 閉包 = 包含 R、具性質 P 的關係中<b>最小</b>的那一個；只能加序對，所以反自反、反對稱這類「加了會壞」的性質不一定有閉包。</p></div>
+        </div>
+      </section>
+
+      <section id="reflexive-symmetric">
+        <h2>自反閉包 R ∪ Δ 與對稱閉包 R ∪ R⁻¹</h2>
+        <div class="panel prose">
+          <h3>自反閉包：補滿對角線</h3>
+          <p>令 <span class="term">Diagonal Relation<small>（對角關係）</small></span> Δ = {(a, a) | a ∈ A}。自反的定義就是 Δ ⊆ S，所以</p>
+          <pre class="formula">r(R) = R ∪ Δ          矩陣：M_r(R) = M_R ∨ I_n</pre>
+          <p>它自反、包含 R；而任何自反又包含 R 的關係一定包含 R 和 Δ，也就包含 R ∪ Δ，所以是最小的。<b>要補的個數 = 對角線上 0 的個數</b>。圖 1 的 R 對角線全是 0，補 4 個，r(R) 有 4 + 4 = 8 對。</p>
+          <h3>對稱閉包：補上反方向</h3>
+          <p>對稱要求 (a, b) ∈ S ⇒ (b, a) ∈ S，所以每個序對的反方向都得加進來。反關係 R⁻¹ = {(b, a) | (a, b) ∈ R}，於是</p>
+          <pre class="formula">s(R) = R ∪ R⁻¹        矩陣：M_s(R) = M_R ∨ (M_R)ᵀ</pre>
+          <p>R ∪ R⁻¹ 是對稱的（(a, b) 在 R 裡，(b, a) 就在 R⁻¹ 裡；反之亦然），而任何對稱又包含 R 的關係必須含 R⁻¹，所以它最小。<b>要補的個數 = 非對角線上、鏡像位置是 0 的 1 的個數</b>；對角線的 (a, a) 反過來還是自己，不用補，已經成對的 1 也不用補。圖 1 的 4 對都不是成對的，補 4 個，s(R) 有 8 對。</p>
+          <p>例：考古題常給一個 6 × 6 矩陣，問自反、對稱閉包各要補幾個 1。只要數「對角線的 0」和「沒有鏡像的非對角 1」，不需要真的畫出閉包。</p>
+          <details class="code-fold">
+            <summary>看程式碼：reflexiveClosure() / symmetricClosure()</summary>
+            <div class="code-block">
+              <div class="code-head">reflexiveClosure() / symmetricClosure()：直接在矩陣上補 1</div>
+              <pre class="code">void reflexiveClosure(int M[][N]) {
+  for (int i = 0; i &lt; n; i++)
+    M[i][i] = 1;                         /* 補上對角線 (i, i) */
+}
+
+void symmetricClosure(int M[][N]) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++)
+      if (M[i][j]) M[j][i] = 1;          /* 有 (i, j) 就補 (j, i) */
+}</pre>
+            </div>
+          </details>
+          <p>兩個迴圈都是 n 或 n² 次，O(n²)。對稱閉包可以就地更新：補上的 (j, i) 之後被掃到時，它的反方向 (i, j) 本來就在，不會產生新的東西。</p>
+        </div>
+      </section>
+
+      <section id="paths">
+        <h2>遞移閉包：路徑與 R ∪ R² ∪ ⋯ ∪ Rⁿ</h2>
+        <div class="panel prose">
+          <p>遞移閉包沒有「補一次就好」的公式：補上 1 → 3 之後，可能又冒出新的兩步路 1 → 3 → 4，還要再補 1 → 4。要一次講清楚，得換成路徑的語言。</p>
+          <h3>Rⁿ 就是長度 n 的路</h3>
+          <p>把 R 畫成有向圖。從 a 到 b 的一條長度 m 的 <span class="term">Path<small>（路徑）</small></span>，是一串 a = x<sub>0</sub>, x<sub>1</sub>, …, x<sub>m</sub> = b，每一步 (x<sub>i−1</sub>, x<sub>i</sub>) ∈ R（點可以重複，m ≥ 1）。合成的定義 R<sup>m+1</sup> = R<sup>m</sup> ∘ R 一步一步推下去，就得到：</p>
+          <pre class="formula">(a, b) ∈ R^m  ⇔  圖上有一條從 a 到 b、長度恰好 m 的路</pre>
+          <p>矩陣上 M<sub>R<sup>m</sup></sub> = M<sub>R</sub> ⊙ M<sub>R</sub> ⊙ ⋯ ⊙ M<sub>R</sub>（m 個），⊙ 是布林乘法：乘換成 AND、加換成 OR（R² 的逐格算法見 <a href="relation-properties.html#transitive-square">R 遞移 ⇔ R² ⊆ R</a>）。</p>
+          <h3>連通關係 R*</h3>
+          <p>把所有長度的路收集起來，得到 <span class="term">Connectivity Relation<small>（連通關係）</small></span>：</p>
+          <pre class="formula">R* = R ∪ R² ∪ R³ ∪ ⋯ = { (a, b) | a 到 b 有一條長度 ≥ 1 的路 }</pre>
+          <p><b>定理一：t(R) = R*。</b>三件事各證一次：</p>
+          <ul>
+            <li><b>包含 R</b>：R 是第一項。</li>
+            <li><b>遞移</b>：(a, b)、(b, c) ∈ R* 表示有 a ⇝ b 和 b ⇝ c 兩條路，接起來就是 a ⇝ c，(a, c) ∈ R*。</li>
+            <li><b>最小</b>：設 S 遞移且 R ⊆ S。用歸納法證 R<sup>m</sup> ⊆ S：m = 1 成立；若 R<sup>m</sup> ⊆ S，(a, c) ∈ R<sup>m+1</sup> 表示有 b 使 (a, b) ∈ R<sup>m</sup> ⊆ S、(b, c) ∈ R ⊆ S，S 遞移得 (a, c) ∈ S。所以 R* ⊆ S。</li>
+          </ul>
+          <h3>只要算到 Rⁿ</h3>
+          <p>R* 是無限多項的聯集，沒辦法直接算。好在 |A| = n 時，後面的項都不會帶來新東西：</p>
+          <p><b>定理二：|A| = n 時，R* = R ∪ R² ∪ ⋯ ∪ R<sup>n</sup>。</b>設 a 到 b 有一條路，取其中<b>最短</b>的一條 x<sub>0</sub>, …, x<sub>m</sub>。如果 m &gt; n，這 m + 1 個點裡至少有兩個相同（<a href="../counting/pigeonhole-principle.html">鴿籠原理</a>，因為只有 n 個不同的點）：x<sub>i</sub> = x<sub>j</sub>，i &lt; j。把中間那一段 x<sub>i+1</sub>, …, x<sub>j</sub> 剪掉，得到從 a 到 b 更短的路，和「最短」矛盾。所以最短的路長度 ≤ n，(a, b) 已經在前 n 項裡。</p>
+          <p>更細一點：a ≠ b 時最短路的點全都不同，長度 ≤ n − 1；只有 a = b（繞一圈回自己）才可能需要長度剛好 n，例如 n 個點排成一個環，(1, 1) 要到 R<sup>n</sup> 才出現。所以 R<sup>n</sup> 這一項<b>不能省</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cl-paths-powers"></div>
+            <figcaption><b>圖 3</b>：圖 1 的 R 的乘冪。R² 是兩步的路（藍）、R³ 是三步的路（橘）；四項聯集（綠）就是遞移閉包，共 12 個 1。1、2、3 在長度 3 的環上，所以對角線的 (1, 1)、(2, 2)、(3, 3) 到 R³ 才出現。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="matrix-method">
+        <h2>布林矩陣乘法：O(n⁴) 的直接做法</h2>
+        <div class="panel prose">
+          <p>定理二直接給出一個算法：</p>
+          <pre class="formula">M_R* = M_R ∨ M_R^[2] ∨ M_R^[3] ∨ ⋯ ∨ M_R^[n]        M_R^[p] = M_R^[p−1] ⊙ M_R</pre>
+          <p>從 P = M<sub>R</sub> 開始，每次乘上 M<sub>R</sub> 得到下一個乘冪，再 OR 進答案 T。以圖 1 的 R 為例：R² = {(1, 3), (2, 1), (3, 2), (4, 3)}、R³ = {(1, 1), (2, 2), (3, 3), (4, 1)}、R⁴ = R，四項聯集得到 12 對，和圖 3 一致。</p>
+          <details class="code-fold">
+            <summary>看程式碼：boolProduct() / closureByPowers()</summary>
+            <div class="code-block">
+              <div class="code-head">closureByPowers()：R ∪ R² ∪ ⋯ ∪ Rⁿ（bitOps 只用來計算位元運算次數）</div>
+              <pre class="code">void boolProduct(int A[][N], int B[][N], int C[][N]) {
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) {
+      int v = 0;
+      for (int k = 0; k &lt; n; k++) {
+        v = v || (A[i][k] &amp;&amp; B[k][j]);   /* 第 i 列 AND 第 j 行，再 OR 起來 */
+        bitOps += (k == 0) ? 1 : 2;      /* 第一項只有 AND，之後每項 AND + OR */
+      }
+      C[i][j] = v;
+    }
+}
+
+void closureByPowers(int M[][N], int T[][N]) {
+  int P[N][N], Q[N][N];
+  copyM(P, M);                           /* P = M_R（R¹） */
+  copyM(T, M);                           /* T = 目前的聯集 */
+  for (int p = 2; p &lt;= n; p++) {
+    boolProduct(P, M, Q);                /* Q = P ⊙ M_R，也就是 R^p */
+    copyM(P, Q);
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++) {
+        T[i][j] = T[i][j] || P[i][j];    /* 聯集：T = T ∨ R^p */
+        bitOps++;
+      }
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>運算次數</h3>
+          <p>以「一次 AND 或一次 OR 算一次位元運算」來數：</p>
+          <ul>
+            <li><b>一次布林乘法</b>：n² 格，每格是 n 個 AND 再用 n − 1 個 OR 合起來，共 n²(2n − 1) 次。</li>
+            <li><b>一次聯集</b>：n² 個 OR。</li>
+            <li>R² 到 R<sup>n</sup> 要做 n − 1 次乘法、n − 1 次聯集：(n − 1)·n²(2n − 1) + (n − 1)·n² = <b>2n³(n − 1)</b>，是 O(n⁴)。</li>
+          </ul>
+          <p>n = 4 時是 2·64·3 = 384 次，n = 10 時是 18,000 次。下一節的 Warshall 演算法把它降到 2n³（n = 10 只要 2,000 次，少了 n − 1 = 9 倍）。</p>
+        </div>
+      </section>
+
+      <section id="warshall">
+        <h2>Warshall 演算法：一次開放一個中間點</h2>
+        <div class="panel prose">
+          <h3>換一種方式切路徑</h3>
+          <p>乘冪法依「路的長度」分層，每層都要做一次完整的矩陣乘法。Warshall 改成依「<b>路中間經過哪些點</b>」分層。把元素編號為 v<sub>1</sub>, …, v<sub>n</sub>，一條路 a = x<sub>0</sub>, x<sub>1</sub>, …, x<sub>m</sub> = b 的 <span class="term">Interior Vertices<small>（內部點）</small></span>是 x<sub>1</sub>, …, x<sub>m−1</sub>，也就是頭尾以外的點。定義一串矩陣 W<sub>0</sub>, W<sub>1</sub>, …, W<sub>n</sub>：</p>
+          <pre class="formula">W_k[i][j] = 1  ⇔  v_i 到 v_j 有一條路，內部點全都在 {v_1, …, v_k} 裡</pre>
+          <ul>
+            <li>W<sub>0</sub>：不准有內部點，只剩直接的邊，所以 <b>W<sub>0</sub> = M<sub>R</sub></b>。</li>
+            <li>W<sub>n</sub>：內部點可以是任何點，就是所有的路，所以 <b>W<sub>n</sub> = M<sub>R*</sub></b>。</li>
+          </ul>
+          <h3>從 W<sub>k−1</sub> 推到 W<sub>k</sub></h3>
+          <p>看一條內部點都在 {v<sub>1</sub>, …, v<sub>k</sub>} 的路 v<sub>i</sub> ⇝ v<sub>j</sub>，只有兩種情況：</p>
+          <ul>
+            <li><b>沒用到 v<sub>k</sub></b>：內部點都在 {v<sub>1</sub>, …, v<sub>k−1</sub>}，W<sub>k−1</sub>[i][j] 已經是 1。</li>
+            <li><b>用到 v<sub>k</sub></b>：可以假設 v<sub>k</sub> 只出現一次（出現多次就把兩次之間的環剪掉，仍是 v<sub>i</sub> 到 v<sub>j</sub> 的路）。從 v<sub>k</sub> 切開成 v<sub>i</sub> ⇝ v<sub>k</sub> 和 v<sub>k</sub> ⇝ v<sub>j</sub> 兩段，兩段的內部點都在 {v<sub>1</sub>, …, v<sub>k−1</sub>}，所以 W<sub>k−1</sub>[i][k] = W<sub>k−1</sub>[k][j] = 1。</li>
+          </ul>
+          <p>反過來，這兩種情況各自都真的給出一條合格的路。於是</p>
+          <pre class="formula">W_k[i][j] = W_(k−1)[i][j]  ∨  ( W_(k−1)[i][k]  ∧  W_(k−1)[k][j] )</pre>
+          <p>這就是正確性證明：以「W<sub>k</sub> 的意義」當<b>不變式</b>，k = 0 時成立，每一輪由上式維持，k = n 時就是遞移閉包。</p>
+          <h3>矩陣上怎麼算：看第 k 行和第 k 列</h3>
+          <p>只有 W<sub>k−1</sub>[i][k] = 1 <b>而且</b> W<sub>k−1</sub>[k][j] = 1 的格子才可能變。所以手算時：</p>
+          <ol>
+            <li>找出 W<sub>k−1</sub> 的<b>第 k 行</b>（直的）有 1 的列號 i：這些點走得到 v<sub>k</sub>。</li>
+            <li>找出<b>第 k 列</b>（橫的）有 1 的行號 j：v<sub>k</sub> 走得到這些點。</li>
+            <li>所有交叉格 (i, j) 都設成 1，其他格子照抄。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cl-warshall-cross"></div>
+            <figcaption><b>圖 4</b>：圖 1 的例子從 W<sub>2</sub> 算 W<sub>3</sub>。第 3 行有 1 的是列 1～4，第 3 列有 1 的是行 1～3，交叉的 12 格都要是 1：其中 4 格原本是 0（紫色），其餘 8 格本來就是 1（綠色，以及本身就在第 3 行、第 3 列上的藍色格子）。</figcaption>
+          </figure>
+          <h3>完整例子</h3>
+          <p>A = {1, 2, 3, 4}，R = {(1, 2), (2, 3), (3, 1), (4, 2)}（就是圖 1 的 R），逐輪列出新增的 1：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪次</th><th>第 k 行有 1 的列（走得到 k）</th><th>第 k 列有 1 的行（k 走得到）</th><th>新增的 1</th><th>1 的個數</th></tr></thead>
+              <tbody>
+                <tr><td>W<sub>0</sub> = M<sub>R</sub></td><td>—</td><td>—</td><td>—</td><td>4</td></tr>
+                <tr><td>k = 1</td><td>3</td><td>2</td><td>(3, 2)：3 → 1 → 2</td><td>5</td></tr>
+                <tr><td>k = 2</td><td>1, 3, 4</td><td>3</td><td>(1, 3)、(3, 3)、(4, 3)：例如 3 ⇝ 2 → 3</td><td>8</td></tr>
+                <tr><td>k = 3</td><td>1, 2, 3, 4</td><td>1, 2, 3</td><td>(1, 1)、(2, 1)、(2, 2)、(4, 1)</td><td>12</td></tr>
+                <tr><td>k = 4</td><td>（無）</td><td>2</td><td>（無）：沒有點走得到 4</td><td>12</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>k = 2 那一格的 (3, 3)：W<sub>1</sub> 已經有 (3, 2)（它代表 3 → 1 → 2），再接 2 → 3，得到 3 → 1 → 2 → 3，這條路的內部點 1、2 都在 {1, 2} 裡。最後 W<sub>4</sub> 有 12 個 1，和乘冪法的結果相同；第 4 行全是 0，因為沒有任何點走得到 4。</p>
+          <details class="code-fold">
+            <summary>看程式碼：warshall()</summary>
+            <div class="code-block">
+              <div class="code-head">warshall()：三層迴圈，k 在最外層（bitOps 只用來計算位元運算次數）</div>
+              <pre class="code">void warshall(int W[][N]) {
+  for (int k = 0; k &lt; n; k++)            /* 開放第 k 個點當中間點 */
+    for (int i = 0; i &lt; n; i++)
+      for (int j = 0; j &lt; n; j++) {
+        W[i][j] = W[i][j] || (W[i][k] &amp;&amp; W[k][j]);  /* 不經過 k，或 i ⇝ k ⇝ j */
+        bitOps += 2;
+      }
+}</pre>
+            </div>
+          </details>
+          <h3>為什麼可以就地更新、k 為什麼在最外層</h3>
+          <ul>
+            <li><b>就地更新</b>：上式用的是 W<sub>k−1</sub>，程式卻只有一個矩陣。這沒問題，因為第 k 輪裡第 k 列、第 k 行本身不會被改：W[i][k] ← W[i][k] ∨ (W[i][k] ∧ W[k][k]) 結果還是 W[i][k]，W[k][j] 同理。所以這一輪讀到的永遠是 W<sub>k−1</sub> 的值。</li>
+            <li><b>k 一定在最外層</b>：W<sub>k</sub> 要等 W<sub>k−1</sub> <b>整張</b>算完才能開始。把 k 放到最內層（i、j、k 的順序）時，每一格只被看一次，那時候它需要的其他格子可能還沒補好。例如 1 → 2 → 3 → 1 的環，i、j、k 順序會漏掉 (1, 1)：算 (1, 1) 時 (1, 3) 還沒補上。</li>
+          </ul>
+          <h3>複雜度</h3>
+          <p>三層迴圈各 n 次，每次 1 個 AND、1 個 OR：<b>2n³ 次位元運算，Θ(n³)</b>，空間只要一個 n × n 矩陣。同樣的三層迴圈把 ∨、∧ 換成 min、+，就是求所有點對最短路徑的 Floyd-Warshall 演算法，DP 的角度見 <a href="../../algorithms/graph-algorithms/floyd-warshall.html#closure">遞移閉包：Warshall 布林版</a>。</p>
+          <p>下面可以自己操作：輸入集合大小 n（2～6）和序對（例如 <code>(1,2) (2,3)</code>），或直接點矩陣格子切換 0 / 1。按「Warshall」會逐個 k 標出第 k 行、第 k 列（藍色）與交叉格，新增的 1 標紫色，右邊的有向圖同步畫出新增的邊；按「R ∪ R² ∪ … ∪ Rⁿ」改用乘冪法，逐次布林乘法再聯集，並累計位元運算次數和 Warshall 比較；「自反閉包」「對稱閉包」一鍵補完。快捷按鈕有本節的例子、環、鏈和兩題考古題的 6 × 6 矩陣。</p>
+        </div>
+        <div class="viz" data-viz="closure-lab"></div>
+      </section>
+
+      <section id="comparison">
+        <h2>三種求遞移閉包的方法比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>做法</th><th>時間</th><th>適合</th></tr></thead>
+              <tbody>
+                <tr><td>乘冪法</td><td>M<sub>R</sub> ∨ M<sub>R</sub><sup>[2]</sup> ∨ ⋯ ∨ M<sub>R</sub><sup>[n]</sup></td><td>2n³(n − 1)，O(n⁴)</td><td>手算小矩陣、需要「長度恰好 m 的路」時</td></tr>
+                <tr><td>Warshall</td><td>W<sub>0</sub> → W<sub>n</sub>，逐一開放中間點</td><td>2n³，Θ(n³)</td><td>考試的標準答案；稠密關係</td></tr>
+                <tr><td>每點各跑一次 BFS／DFS</td><td>從每個點出發，看走得到哪些點</td><td>O(n(n + e))，e = |R|</td><td>稀疏關係（e 遠小於 n²）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>以 n = 10 比較：乘冪法 18,000 次，Warshall 2,000 次；若關係只有 e = 15 對，BFS 大約 10 × (10 + 15) = 250 步。考題問「Warshall 的複雜度」時，答案是 Θ(n³)（n 是元素個數），不是 Θ(n²)：雖然結果只有 n² 格，但每格要考慮 n 個中間點。BFS／DFS 的細節見 <a href="../../data-structures/graph/bfs-dfs.html#complexity">BFS 與 DFS 的複雜度</a>。</p>
+        </div>
+      </section>
+
+      <section id="combining">
+        <h2>閉包的組合與順序</h2>
+        <div class="panel prose">
+          <p>題目常要求「同時」自反又對稱又遞移（等價閉包），或自反又遞移（補成偏序）。這時要依序做好幾個閉包，關鍵是：<b>後做的閉包會不會把先做好的性質弄壞？</b></p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>原本有的性質</th><th>做 r（補對角線）後</th><th>做 s（補反方向）後</th><th>做 t（補路徑）後</th></tr></thead>
+              <tbody>
+                <tr><td>自反</td><td>保留</td><td>保留</td><td>保留</td></tr>
+                <tr><td>對稱</td><td>保留</td><td>保留</td><td>保留：路反過來走也是路</td></tr>
+                <tr><td>遞移</td><td>保留</td><td><b>可能壞</b>：{(1, 2)} 補成 {(1, 2), (2, 1)}，缺 (1, 1)</td><td>保留</td></tr>
+                <tr><td>反對稱</td><td>保留</td><td><b>可能壞</b>：多出一來一回</td><td><b>可能壞</b>：有環時 a ⇝ b ⇝ a</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>只有 s 會破壞遞移，所以 <b>t 一定要最後做</b>：</p>
+          <pre class="formula">等價閉包 = t( s( r(R) ) )          反身遞移閉包 = t( r(R) ) = r( t(R) )</pre>
+          <p>如果先遞移再對稱，s(t(R)) 一般不遞移。例：{1, 2, 3} 上 R = {(1, 2), (3, 2)}，點 2 沒有出去的邊，沒有兩步的路，t(R) = R；再補對稱得到 1 ~ 2、2 ~ 3，卻沒有 (1, 3)。反過來先對稱，1–2–3 連成一塊，遞移閉包補滿 9 對，就是等價關係。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cl-order-matters"></div>
+            <figcaption><b>圖 5</b>：閉包的順序。(b) 先遞移再對稱只得到 4 對，缺 (1, 3)（紅色虛線）；(c) 先對稱再遞移得到全部 9 對。青色是對稱閉包補的邊，紫色是遞移閉包再補的。</figcaption>
+          </figure>
+          <p>等價閉包的意思、用 union-find 求等價類的做法，以及「只補對稱與自反通常還不是等價關係」的例子，已在 <a href="equivalence-relations.html#operations">交集、聯集與等價閉包</a> 講過，這裡不重複。補充兩個常考的觀察：</p>
+          <ul>
+            <li><b>對稱＋自反閉包剛好遞移</b>：有時 s(r(R)) 不用再做遞移就已經是等價關係（例如關係的圖本來就由幾個「完整」的小塊組成）。考題會問「這個閉包是不是等價關係」，要實際檢查，不能一律回答不是。</li>
+            <li><b>補成偏序</b>：最少要加的序對就是反身遞移閉包 t(r(R)) 多出來的部分，但前提是補完仍反對稱，也就是 R 的圖<b>沒有長度 ≥ 2 的環</b>。有環的話 a ⇝ b ⇝ a，不可能補成偏序（見 <a href="partial-orders.html#judge">判斷是不是偏序</a>）。反過來，遞移閉包會不會變對稱？一般不會：t 只沿著箭頭方向補，只有每條邊都在環上時才會對稱。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記憶法：<b>t 最後做</b>。r、s 誰先都可以；s 會破壞遞移、t 會破壞反對稱。</p></div>
+          <p><b>記號提醒</b>：本頁的 R* 是長度 ≥ 1 的路（= 遞移閉包），對角線是 1 代表該點在環上。資料結構課常用 A⁺ 表示同一件事，而把 A* 留給「長度 ≥ 0」的反身遞移閉包（對角線全是 1），見 <a href="../../data-structures/graph/shortest-path.html#closure">遞移閉包：A⁺ 與 A*</a>。看到 R* 先確認題目採用哪一種。</p>
+        </div>
+      </section>
+
+      <section id="connectivity">
+        <h2>R* 與圖的可達性、連通分量</h2>
+        <div class="panel prose">
+          <p>把 R 看成有向圖，R* 的每一格都有圖上的意思：</p>
+          <ul>
+            <li><b>(a, b) ∈ R*</b> ⇔ 從 a 出發<b>走得到</b> b（至少走一步）。</li>
+            <li><b>(a, a) ∈ R*</b> ⇔ a 在某個環上（包含自環）。</li>
+            <li><b>R* = A × A</b> ⇔ 任兩點互相走得到，也就是 <span class="term">Strongly Connected<small>（強連通）</small></span>。</li>
+          </ul>
+          <h3>兩種連通分量對應兩種關係</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>想要的分組</th><th>對應的等價關係</th><th>類別是</th></tr></thead>
+              <tbody>
+                <tr><td>互相走得到</td><td>Δ ∪ (R* ∩ (R*)⁻¹)</td><td>強連通分量</td></tr>
+                <tr><td>忽略方向後連在一起</td><td>t(s(r(R)))：等價閉包</td><td>弱連通分量（無向圖的連通分量）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>等價閉包先做了對稱，等於把每條有向邊當成無向邊，所以<b>等價閉包的類別個數 = 弱連通分量的個數</b>，序對個數 = 各分量大小的平方和。例如一個 6 點的關係，忽略方向後分成 {1, 6} 和 {2, 3, 4, 5}，等價閉包就有 2 類、2² + 4² = 20 對。強連通、弱連通的定義與例子見 <a href="../graphs/connectivity.html#directed">有向圖：強連通與弱連通</a>，求強連通分量的線性時間演算法見 <a href="../../algorithms/graph-algorithms/strongly-connected-components.html">Strongly Connected Components 強連通元件</a>。</p>
+          <h3>無向連通圖的閉包是完全圖</h3>
+          <p>無向圖的「相鄰」關係本來就對稱。圖連通時任兩點之間都有路，所以遞移閉包讓任兩個不同的點都相關，畫出來是完全圖；再加上自反閉包就是整個 A × A。用 A<sup>k</sup> 數路徑條數、用 I + A + ⋯ + A<sup>n−1</sup> 判斷連通的做法見 <a href="../graphs/connectivity.html#walk-counting">用 A^k 數 walk</a>；那裡數的是「有幾條」，遞移閉包只關心「有沒有」，所以改用布林運算。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>給矩陣求自反、對稱、遞移閉包，數要補幾個 1</td><td>很常考</td><td>自反數對角線的 0；對稱數「非對角、鏡像是 0」的 1；遞移先檢查 R 是否已遞移，否則跑 Warshall，補的個數 = 閉包的 1 − 原本的 1</td><td><a class="q-link" href="#q-ncu-112-math-2">例題</a> <a class="q-link" href="#q-ncu-114-math-11">例題</a> <a class="q-link" href="#q-dm-closures-01">例題</a></td></tr>
+                <tr><td>閉包後是什麼關係：偏序、等價關係、對應哪個運算子</td><td>常考</td><td>算出閉包後逐一檢查自反、對稱、反對稱、遞移；偏序 ↔ ⊆、等價關係 ↔ ↔（同真假）；補成偏序最少加的對 = 反身遞移閉包多出的部分</td><td><a class="q-link" href="#q-ncu-114-math-12">例題</a> <a class="q-link" href="#q-ncu-112-math-4">例題</a> <a class="q-link" href="#q-nycu-114-math-4">例題</a></td></tr>
+                <tr><td>閉包與圖的連通</td><td>常考</td><td>等價閉包的類 = 忽略方向的連通分量；連通的無向圖，反身遞移閉包 = 完全圖；R* 對角線 = 在環上</td><td><a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-ncu-112-math-6">例題</a></td></tr>
+                <tr><td>閉包的組合與順序</td><td>偶爾</td><td>t 最後做：等價閉包 = t(s(r(R)))；先遞移再對稱要實際檢查遞移</td><td><a class="q-link" href="#q-ncu-112-math-3">例題</a> <a class="q-link" href="#q-dm-closures-06">例題</a></td></tr>
+                <tr><td>遞移閉包的算法與複雜度：Rⁿ 聯集、Warshall 追蹤</td><td>偶爾</td><td>R* = R ∪ ⋯ ∪ Rⁿ（乘冪法 2n³(n − 1)，O(n⁴)）；Warshall 每輪看第 k 行 × 第 k 列的交叉，2n³，Θ(n³)；k 必須在最外層</td><td><a class="q-link" href="#q-ncu-110-math-9">例題</a> <a class="q-link" href="#q-dm-closures-04">例題</a> <a class="q-link" href="#q-dm-closures-08">例題</a> <a class="q-link" href="#q-dm-closures-07">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每一種性質都有閉包</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 閉包只能加序對；R 已經有自環就沒有反自反閉包，已經一來一回就沒有反對稱閉包</span> <a class="q-link" href="#q-dm-closures-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱閉包要補的 1 = 非對角線上 1 的個數，對角線也要算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只補「鏡像位置是 0」的非對角 1；已經成對的、對角線上的都不用補</span> <a class="q-link" href="#q-ncu-112-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞移閉包 = 把 R² 缺的對補上一次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 補完可能又有新的路，要算到 Rⁿ（或跑完 Warshall 的 n 輪）；環上的 (a, a) 要繞一整圈才出現</span> <a class="q-link" href="#q-dm-closures-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> W<sub>k</sub>[i][j] = 1 表示有一條長度 ≤ k 的路</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 表示有一條路的內部點都在 {v<sub>1</sub>, …, v<sub>k</sub>} 裡，和長度無關</span> <a class="q-link" href="#q-dm-closures-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Warshall 是 Θ(n²)，迴圈順序也可以換成 i、j、k</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 三層迴圈 Θ(n³)；k 必須在最外層，否則 1 → 2 → 3 → 1 會漏掉 (1, 1)</span> <a class="q-link" href="#q-ncu-110-math-9">例題</a> <a class="q-link" href="#q-dm-closures-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 先做遞移再做對稱，也得到等價閉包</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 對稱閉包會產生新的兩步路，t 一定要最後做</span> <a class="q-link" href="#q-dm-closures-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞移閉包會讓關係變對稱</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> t 只沿箭頭方向補；有 (2, 1) 沒有 (1, 2) 而且走不回去時，閉包仍不對稱</span> <a class="q-link" href="#q-ncu-114-math-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞移閉包一定保留反對稱，所以補完就是偏序</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 圖上有長度 ≥ 2 的環時會出現 a ⇝ b ⇝ a，反對稱被破壞；要先確認沒有環</span> <a class="q-link" href="#q-ncu-114-math-12">例題</a> <a class="q-link" href="#q-nycu-114-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱＋自反閉包一定不是等價關係</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 通常不是，但要實際檢查遞移；有時剛好已經遞移</span> <a class="q-link" href="#q-ncu-112-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 等價閉包的類別 = 強連通分量</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 等價閉包先補了對稱，方向不再重要，類別是弱連通分量</span> <a class="q-link" href="#q-ncu-112-math-3">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="closures"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz-core.js?v=d7de6964"></script>
+  <script src="../../../assets/js/viz/discrete-math/closures.js?v=d7de6964"></script>
+</body>
+</html>

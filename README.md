@@ -8,11 +8,11 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 33 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 34 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 24 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 23 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 25 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 20 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -25,6 +25,7 @@
 | Stack（堆疊） | push / pop / peek；中序轉後序（isp / icp 寫法） |
 | Circular Queue（環狀佇列） | 佇列畫成一個環：enqueue / dequeue / 放到滿，可切換「犧牲一格／多記 count」 |
 | Singly Linked List（單向鏈結串列） | insertSorted / insertFront / delete / search，看得到 prev、cur 怎麼移動、每條 link 怎麼改；reverse 用三個指標把箭頭逐一反過來 |
+| Doubly and Circular Linked Lists（雙向與環狀鏈結串列） | 環狀串列與 last 指標、available space list、雙向串列與 header、指標修改順序、成本比較；動畫可示範錯誤順序斷鏈 |
 | Binary Tree Properties & Representation（二元樹性質與表示法） | 自己輸入陣列表示法，逐格放回樹上，數出 n0、n1、n2 與高度，判斷是不是完全二元樹 |
 | Binary Tree Traversal（二元樹走訪與重建） | 自己輸入樹，播放前序 / 中序 / 後序 / 層序與 stack 版中序，看得到 stack、queue 內容 |
 | Heap（堆積） | insert / delete-max / build heap（由下往上），樹和陣列同步移動 |
@@ -94,9 +95,11 @@
 | Pigeonhole Principle（鴿籠原理） | 兩個動畫：輸入籠子數 k 與目標 r，對手平均分配放到每籠 r−1 個，再被迫湊滿一籠，得出 k(r−1)+1；輸入數列，逐一標上（最長遞增, 最長遞減）標籤，說明標籤兩兩不同所以必有單調子序列並高亮 |
 | Permutations, Combinations and Binomial Coefficients（排列、組合與二項式係數） | 兩個動畫：分球入箱計數器（球相同／不同、箱子相同／有編號、可空／不可空共 8 種），逐步說明用哪個公式並列舉所有分法驗證；Pascal 三角形逐列填寫，並示範曲棍球棒等恆等式 |
 | Linear Recurrence Relations（線性遞迴關係） | 輸入係數、非齊次項與初始條件，逐步求特徵根、特解、通解與係數，並用表格比對前 8 項 |
+| Divide-and-Conquer Recurrences（分治遞迴式） | 從程式列分治式、代換 n = bᵏ 求精確解、離散版 master theorem、非 b 的冪、歸納證界；動畫逐層展開與判斷情況 |
 | Generating Functions（生成函數） | 兩個動畫：輸入每個變數的限制與目標 r，逐步相乘多項式並追蹤 x^r 的係數，最後列出所有分配；輸入二階遞迴的係數與初值，逐步推出 G(x)、部分分式並展開成封閉形式 |
 | Inclusion–Exclusion（排容原理） | n 集合公式與證明、整除計數、映成函數、錯排、有上限整數解、Euler φ；動畫 Venn 圖逐項加減 |
 | Relations and Their Properties（關係與其性質） | 輸入集合大小與序對（或直接點矩陣格子），0-1 矩陣與有向圖同步顯示，逐一檢查自反、反自反、對稱、反對稱、非對稱、遞移並高亮反例；另一模式逐格算 R∘R 的布林乘法判斷 R²⊆R |
+| Closures and Warshall's Algorithm（閉包與 Warshall 演算法） | 閉包定義與存在性、自反/對稱閉包、t(R) = R*、算到 Rⁿ 的證明、Warshall 正確性與 O(n³)；動畫 Warshall 與乘冪法比較 |
 | Equivalence Relations（等價關係與分割） | 三性質、等價類與分割一一對應、Bell 數與 S(n,k)、等價閉包；動畫從關係分出等價類 |
 | Partial Orderings（偏序與 Hasse 圖） | 輸入整數（整除）、子集合（⊆）或自訂有序對，逐步檢查自反、反對稱、遞移並補上遞移閉包，畫出 Hasse 圖、標出極大／極小／最大／最小元素；可查 lub／glb、判斷 lattice、做拓撲排序並算出排序總數 |
 | Graph Terminology, Representation and Isomorphism（圖的術語、表示與同構） | 兩個動畫：輸入度數序列，逐步跑 Havel–Hakimi 判斷能否成圖並畫出一個實現；輸入兩張圖，先比對不變量再回溯找頂點對應，同構時把 H 對齊到 G |
