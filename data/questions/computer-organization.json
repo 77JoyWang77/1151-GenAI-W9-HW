@@ -11201,6 +11201,212 @@
       "question": "某 load-store 機器上，一個程式的指令組成是 ALU 40%、load 25%、store 15%、branch 20%，管線化後每類指令的 CPI 都是 1。設計者考慮讓 ALU 指令可以有一個記憶體運算元：統計發現 30% 的 load 讀進來的值只被一道 ALU 指令用到，可以和那道 ALU 指令合併（省掉該 load）。但這會讓時脈週期變長 10%。<br>(a) 若 CPI 仍全部是 1，新設計的執行時間是原本的幾倍？<br>(b) 週期最多只能變長多少，新設計才不會變慢？<br>(c) 若合併後的 ALU 指令 CPI 變成 2（其他仍為 1），結果如何？",
       "answer": "(a) 1.0175 倍（慢約 1.75%）；(b) 約 8.1%；(c) 1.1 倍（慢 10%）",
       "explanation": "<p>設原本有 100 道指令、週期為 1。</p><p>(a) 省掉的 load = 25 × 30% = 7.5 道，新 IC = 92.5。新時間 = 92.5 × 1 × 1.10 = 101.75，是原本的 <b>1.0175 倍</b>：指令少了 7.5%，但週期長了 10%，反而慢約 1.75%。</p><p>(b) 打平條件 92.5 × (1 + x) = 100 → 1 + x = 100 ÷ 92.5 ≈ 1.081，週期最多只能變長約 <b>8.1%</b>。</p><p>(c) 7.5 道合併指令各要 2 個 cycle：總 cycle = 92.5 + 7.5 = 100，和原本一樣多，再乘上 1.10 的週期 → <b>1.1 倍，慢 10%</b>。合併省下的指令數完全被 CPI 吃掉，又多付了週期變長的代價。</p><p>這就是 RISC 的論點：複雜指令只改善 IC，卻同時影響 CPI 和週期，而且<b>所有</b>指令都要付週期變長的代價，不只用到它的那幾道（make the common case fast）。</p>"
+    },
+    {
+      "id": "co-translating-programs-01",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "把 <code>main.c</code>、<code>sum.c</code> 做成可以執行的程式。下列配對何者<b>錯誤</b>？",
+      "choices": [
+        "(A) compiler：main.c → main.s（組合語言）",
+        "(B) assembler：main.s → main.o（目的檔）",
+        "(C) assembler：找出 main.s 呼叫的 sum 定義在 sum.o 的哪個位址，直接填進 jal",
+        "(D) loader：把 a.out 的指令與資料複製到記憶體，再開始執行"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>四個步驟的產物依序是 .c → <b>.s</b>（compiler）→ <b>.o</b>（assembler）→ <b>a.out</b>（linker），loader 再把 a.out 載入記憶體。</p><ul><li>(A) 對：compiler 輸出組合語言。</li><li>(B) 對：assembler 輸出目的檔，裡面有 symbol table 與 relocation information。</li><li>(C) <b>錯</b>：assembler 一次只看一個檔案，組譯 main.s 時不知道 sum 在 sum.o 的哪裡，只能把它記成未定義的符號。解決跨檔案引用是 <b>linker</b> 的工作。</li><li>(D) 對：loader 在每次執行時做，建立位址空間、複製 text 和 data。</li></ul>"
+    },
+    {
+      "id": "co-translating-programs-02",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 MIPS 的 pseudoinstruction（例如 <code>move</code>、<code>blt</code>），下列何者正確？",
+      "choices": [
+        "(A) CPU 內有專門的電路執行 blt，只是比 beq 慢",
+        "(B) 組譯器把它換成真正的指令，一條虛擬指令可能變成好幾條",
+        "(C) 由 linker 在連結時展開",
+        "(D) 展開後只會用到原本寫在指令裡的暫存器"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>虛擬指令是<b>組譯器</b>提供的方便寫法，硬體沒有這些指令。組譯器把它換成一條或幾條真正的指令：<code>move $t0, $s1</code> → <code>add $t0, $zero, $s1</code>；<code>blt $s0, $s1, L</code> → <code>slt $at, $s0, $s1</code>、<code>bne $at, $zero, L</code>。</p><ul><li>(A) 錯：CPU 只看到展開後的指令，沒有 blt 的硬體。</li><li>(C) 錯：展開是組譯器做的，不是 linker；linker 處理的是跨檔案的位址。</li><li>(D) 錯：blt 要一個暫存器放 slt 的結果，用的是保留給組譯器的 <b>$at</b>。</li></ul>"
+    },
+    {
+      "id": "co-translating-programs-03",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "組譯 <code>main.s</code> 時，它呼叫了在別的檔案定義的 <code>printf</code>。下列關於 main.o 的敘述何者正確？",
+      "choices": [
+        "(A) symbol table 只列 main.o 自己定義的 label，printf 不會出現",
+        "(B) 組譯器會直接把 printf 的真正位址填進 jal",
+        "(C) 「jal printf 這條指令連結後要修正」記在 debugging information",
+        "(D) symbol table 把 printf 記成未定義的符號，relocation information 記下 jal printf 的位置"
+      ],
+      "answer": "(D)",
+      "explanation": "<p>兩張表回答不同的問題：<b>symbol table</b> 記「符號在哪裡」，包括本檔定義的 label（在哪一段、位移多少），也包括本檔用到但沒有定義的外部符號（例如 printf，標成未定義）；<b>relocation information</b> 記「哪些指令用到絕對位址」，例如 <code>jal printf</code> 的位置，連結後要修正。</p><ul><li>(A) 錯：外部符號也要記，linker 才知道要去別的檔案找。</li><li>(B) 錯：位址等連結時才知道，組譯器先填 0。</li><li>(C) 錯：debugging info 是給除錯器用的行號與型別，和連結無關。</li></ul>"
+    },
+    {
+      "id": "co-translating-programs-04",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 Java 的執行方式，下列何者正確？",
+      "choices": [
+        "(A) javac 直接產生這台電腦 CPU 的機器碼",
+        "(B) JIT compiler 在程式開始前把所有方法一次編譯完",
+        "(C) JVM 先直譯 bytecode，常被呼叫的方法再由 JIT 編成機器碼",
+        "(D) JVM 是 CPU 裡的一塊硬體，直接執行 MIPS 指令"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>javac 產生的是 <b>bytecode</b>（.class），不是某種 CPU 的機器碼，所以同一個 .class 在任何有 JVM 的機器上都能跑。</p><ul><li>(A) 錯：javac 不產生 x86 或 MIPS 機器碼。</li><li>(B) 錯：JIT 是在<b>執行時</b>才編譯，而且只編常被呼叫的（熱的）方法；其他部分繼續直譯，避免把時間花在只跑一次的程式碼。</li><li>(C) 對：直譯最可攜但最慢；JIT 把熱的方法編成機器碼存起來，之後直接執行，速度接近編譯好的 C。</li><li>(D) 錯：JVM 是軟體，是一個在 CPU 上執行的程式；bytecode 也不是 MIPS 指令。</li></ul>"
+    },
+    {
+      "id": "co-translating-programs-05",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "寫出下列 MIPS 虛擬指令展開後的真正指令（中間結果一律用 $at），並算出這三行共佔幾個 word。<pre>bge  $s2, $s3, Exit\nli   $t1, 0x0008ABCD\nli   $t2, 40000</pre>",
+      "answer": "<code>slt $at, $s2, $s3</code>；<code>beq $at, $zero, Exit</code>／<code>lui $t1, 0x0008</code>；<code>ori $t1, $t1, 0xABCD</code>／<code>ori $t2, $zero, 0x9C40</code>；共 5 個 word",
+      "explanation": "<p><b>bge</b>（大於等於就跳）：MIPS 的分支只比相等，先用 slt 算 $at = ($s2 &lt; $s3)。$s2 ≥ $s3 ⇔ $at = 0，所以接 <code>beq $at, $zero, Exit</code>。常見錯誤是寫成 bne（那是 blt）。</p><p><b>li $t1, 0x0008ABCD</b>：高 16 位 0x0008 不是 0，要兩條：<code>lui $t1, 0x0008</code> 放高半（低半清 0），<code>ori $t1, $t1, 0xABCD</code> 補低半。用 ori 而不是 addi，因為 0xABCD 的最高位是 1，addi 會符號延伸成負數。</p><p><b>li $t2, 40000</b>：40000 = 0x9C40，超過 16 位有號數的 32767，但高 16 位是 0，用零延伸的 <code>ori $t2, $zero, 0x9C40</code> 一條就夠。以為 li 一定是兩條是常見錯誤。</p><p>合計 2 + 2 + 1 = <b>5 條真正指令</b>，佔 5 個 word（20 bytes）：原始碼看起來只有 3 行，算指令數時要用 5。另外，$at 被 bge 改掉了，程式不能把自己的資料放在 $at。</p>"
+    },
+    {
+      "id": "co-translating-programs-06",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）一個目的檔裡有下列指令。哪些會出現在它的 relocation information？（全域變數用 $gp 存取，count 定義在本檔的 data 段，g 定義在別的檔案，Top、Skip 是本檔的 label）",
+      "choices": [
+        "(A) beq $t0, $zero, Skip",
+        "(B) jal g",
+        "(C) j Top",
+        "(D) lw $t1, count($gp)",
+        "(E) add $t2, $t1, $t0"
+      ],
+      "answer": "(B)(C)(D)",
+      "explanation": "<p>判斷標準：<b>指令裡的值會不會因為程式被放到別的位置而改變</b>，和符號在不在本檔無關。</p><ul><li>(A) 不用：beq 是 PC-relative，Skip 和 beq 在同一個檔案、一起搬動，offset 不變，組譯器算好就定案。</li><li>(B) 要：jal 的 26 位欄位是目標位址 ÷ 4，g 在哪裡要等 linker 決定。</li><li>(C) 要：雖然 Top 在本檔，j 填的是<b>絕對位址</b>，程式被放到 0x00400000 之後值就變了。</li><li>(D) 要：位移 = count 的位址 − $gp，data 段排好之後才知道，本檔的全域變數也一樣。</li><li>(E) 不用：只用暫存器。</li></ul>"
+    },
+    {
+      "id": "co-translating-programs-07",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "組譯下列程式（位址從 0x00 開始，每條 4 bytes）：<pre>start: slt  $t0, $a0, $a1\n       bne  $t0, $zero, less\n       add  $v0, $a0, $zero\n       j    done\nless:  add  $v0, $a1, $zero\ndone:  jr   $ra</pre>(a) 第一階段結束時 symbol table 的內容。(b) bne 的 16 位 offset。(c) 連結後這段程式放在 0x00400000，j done 的 26 位欄位是多少？為什麼組譯器不能自己算好這個值？",
+      "answer": "(a) start = 0x00、less = 0x10、done = 0x14；(b) 2；(c) 0x100005，因為 j 用絕對位址，要等連結決定位置",
+      "explanation": "<p>(a) 第一階段只算位址：start 在 0x00，less 是第 5 條（0x10），done 是第 6 條（0x14）。</p><p>(b) bne 在 0x04，PC + 4 = 0x08，offset = (0x10 − 0x08) ÷ 4 = <b>2</b>，意思是「往後跳過 2 條指令」。組譯到 bne 時 less 還沒出現（forward reference），所以要等第一階段把 less 的位址記下來，第二階段才算得出 2。</p><p>(c) done 最後的位址 = 0x00400000 + 0x14 = 0x00400014，欄位 = 0x00400014 ÷ 4 = <b>0x100005</b>（取低 26 位）。組譯時只知道 done 在檔案內位移 0x14（先填 0x14 ÷ 4 = 5），程式會被放在哪裡要等 linker 決定，所以組譯器要在 relocation 表留一筆。相反地，(b) 的 offset 2 不管放在哪裡都不變。</p>"
+    },
+    {
+      "id": "co-translating-programs-08",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "兩個目的檔依 P → Q 的順序連結，text 從 0x00400000、data 從 0x10000000 開始，$gp = 0x10008000。<ul><li>P：text 0x100 bytes、data 0x20 bytes。P 的 0x2C 有 <code>jal g</code>，0x50 有 <code>lw $t0, v($gp)</code>。</li><li>Q：text 0x200 bytes、data 0x30 bytes。g 在 Q 的 text 位移 0x40，v 在 Q 的 data 位移 0x10。</li></ul>求：(a) jal g 這條指令最後的位址；(b) g 的位址與 jal 的 26 位欄位；(c) v 的位址與 lw 的 16 位位移。",
+      "answer": "(a) 0x0040002C；(b) g = 0x00400140，欄位 0x100050；(c) v = 0x10000030，位移 −32720（0x8030）",
+      "explanation": "<p>先排起點：P 的 text 在 0x00400000、data 在 0x10000000；Q 接在後面，text = 0x00400000 + 0x100 = <b>0x00400100</b>，data = 0x10000000 + 0x20 = <b>0x10000020</b>。</p><p>(a) jal 在 P 內位移 0x2C，P 從 0x00400000 開始，所以在 <b>0x0040002C</b>。</p><p>(b) g = Q 的 text 起點 + 0x40 = <b>0x00400140</b>。jal 的欄位 = 0x00400140 ÷ 4 = <b>0x100050</b>；jal 的 PC + 4 = 0x00400030，最高 4 位都是 0，在同一個 256 MB 區塊，跳得到。機器碼 = (3 &lt;&lt; 26) | 0x100050 = 0x0C100050。</p><p>(c) v = Q 的 data 起點 + 0x10 = <b>0x10000030</b>，位移 = 0x10000030 − 0x10008000 = <b>−32720</b>，16 位寫成 0x8030，在 −32768～32767 之內。常見錯誤是忘了 Q 的 data 要接在 P 的 0x20 bytes 之後，算成 0x10000010。</p>"
+    },
+    {
+      "id": "co-translating-programs-09",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "承上題的 P、Q（P：text 0x100、data 0x20，0x2C 有 <code>jal g</code>、0x50 有 <code>lw $t0, v($gp)</code>，0x60 有 <code>j L</code>，L 是 P 的 text 位移 0x10；Q：text 0x200、data 0x30，g 在 text 0x40、v 在 data 0x10）。改成 <b>Q → P</b> 的順序連結，其他條件不變。<br>(a) 寫出 jal g、lw $t0, v($gp)、j L 三條指令的位址與 32 位元機器碼（jal 的 opcode = 3、j = 2、lw = 35，$gp = 28、$t0 = 8）。<br>(b) 和 P → Q 比較，P 的 text 裡有哪些指令的機器碼不同？P 的 0x58 有一條 <code>beq $t0, $zero, L</code>，它的機器碼會變嗎？",
+      "answer": "(a) jal g 在 0x0040022C，0x0C100010；lw 在 0x00400250，0x8F888010；j L 在 0x00400260，0x08100084。(b) 三條都不同；beq 不變",
+      "explanation": "<p><b>排起點</b>：Q 在前，Q 的 text 0x00400000、data 0x10000000；P 的 text = 0x00400000 + 0x200 = <b>0x00400200</b>，data = 0x10000000 + 0x30 = <b>0x10000030</b>。</p><p><b>(a)</b></p><ul><li>jal g：位址 0x00400200 + 0x2C = <b>0x0040022C</b>。g = 0x00400000 + 0x40 = 0x00400040，欄位 = 0x00400040 ÷ 4 = 0x100010，機器碼 = (3 &lt;&lt; 26) | 0x100010 = <b>0x0C100010</b>。</li><li>lw：位址 0x00400250。v = 0x10000000 + 0x10 = 0x10000010，位移 = 0x10000010 − 0x10008000 = −32752 = 0x8010，機器碼 = 35 &lt;&lt; 26 | 28 &lt;&lt; 21 | 8 &lt;&lt; 16 | 0x8010 = <b>0x8F888010</b>。</li><li>j L：位址 0x00400260。L = 0x00400200 + 0x10 = 0x00400210，欄位 = 0x100084，機器碼 = (2 &lt;&lt; 26) | 0x100084 = <b>0x08100084</b>。</li></ul><p><b>(b)</b> P → Q 時這三條分別是 0x0C100050、0x8F888030、0x08100004（L = 0x00400010），<b>三條都不一樣</b>：jal 和 lw 是因為 Q 的位置變了；j L 雖然跳到 P 自己的 label，但 P 本身被搬到 0x00400200，絕對位址跟著變。beq 是 PC-relative，L 和 beq 都在 P 裡、一起搬動，offset 一樣是 (0x10 − 0x5C) ÷ 4 = −19，<b>機器碼不變</b>，它也不會出現在 relocation 表。</p><p>結論：連結順序會改變所有用到絕對位址的指令，這正是 relocation 表要列出來的那些。</p>"
+    },
+    {
+      "id": "co-translating-programs-10",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下面是 <code>f.s</code> 的內容（全域變數用 $gp 存取；count、res 定義在本檔 data 段，位移分別是 0x0、0x4；g、total 定義在別的檔案）：<pre>f:     lw   $t0, count($gp)    # 0x00\n       beq  $t0, $zero, out    # 0x04\n       jal  g                  # 0x08\n       sw   $v0, res($gp)      # 0x0C\n       lw   $t1, total($gp)    # 0x10\n       j    f                  # 0x14\nout:   jr   $ra                # 0x18</pre>(a) 列出 f.o 的 symbol table（含未定義的符號）。(b) 列出 relocation information 的每一筆（位址、指令、符號）。(c) 有人說「j f 跳到本檔的 label，所以不用重定位」，錯在哪裡？",
+      "answer": "(a) 定義：f（text 0x00）、out（text 0x18）、count（data 0x0）、res（data 0x4）；未定義：g、total。(b) 5 筆：0x00 lw count、0x08 jal g、0x0C sw res、0x10 lw total、0x14 j f。(c) j 填的是絕對位址",
+      "explanation": "<p>(a) symbol table 要記本檔定義的每個 label 在哪一段、位移多少：<b>f（text 0x00）、out（text 0x18）、count（data 0x0）、res（data 0x4）</b>；本檔用到卻沒定義的也要記成未定義：<b>g、total</b>。少記未定義的符號，linker 就不知道要去別的檔案找。</p><p>(b) relocation information 列出所有用到絕對位址的指令，共 <b>5 筆</b>：</p><div class=\"table-scroll\"><table><tr><th>位址</th><th>指令</th><th>符號</th><th>原因</th></tr><tr><td>0x00</td><td>lw</td><td>count</td><td>$gp 位移要等 data 段排好</td></tr><tr><td>0x08</td><td>jal</td><td>g</td><td>外部函式，26 位絕對位址</td></tr><tr><td>0x0C</td><td>sw</td><td>res</td><td>$gp 位移</td></tr><tr><td>0x10</td><td>lw</td><td>total</td><td>外部變數的 $gp 位移</td></tr><tr><td>0x14</td><td>j</td><td>f</td><td>26 位絕對位址</td></tr></table></div><p>beq（0x04）和 jr（0x18）不在表上：beq 是 PC-relative，out 和它一起搬動；jr 只用暫存器。7 條指令中 5 條要修正。</p><p>(c) 需不需要重定位，看的是指令裡的值會不會因為程式的位置而改變，不是符號在不在本檔。j 的 26 位欄位 = 目標位址 ÷ 4，f 在檔案內是 0x00，但整個程式放到 0x00400000（或接在別的檔案之後）時，f 的位址就變了，欄位一定要改。</p>"
+    },
+    {
+      "id": "co-translating-programs-11",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某程式動態連結一個函式庫，用到其中 3 個常式：printf 被呼叫 1000 次、sqrt 被呼叫 200 次、logError 這次執行一次都沒有被呼叫。假設：解析一個常式（找到位址並回填）要執行 1000 條指令；每次經過 stub 的間接呼叫比直接 jal 多 2 條指令（lw ＋ jr）；靜態連結的呼叫沒有額外指令。<br>(a) 用 lazy procedure linkage，總共多執行幾條指令？(b) 改成載入時就把 3 個常式都解析好（之後仍經過 stub），多執行幾條？(c) 靜態連結多執行幾條？既然如此，為什麼系統還是常用動態連結？",
+      "answer": "(a) 4400 條；(b) 5400 條；(c) 0 條，動態連結省的是空間與更新",
+      "explanation": "<p>總呼叫次數 = 1000 + 200 = 1200 次（logError 0 次）。</p><p>(a) lazy：只有<b>被呼叫過</b>的 printf、sqrt 各解析一次 = 2 × 1000 = 2000；每次呼叫多 2 條 = 1200 × 2 = 2400。合計 <b>4400 條</b>。</p><p>(b) 載入時全部解析：3 × 1000 = 3000，加上同樣的 2400，合計 <b>5400 條</b>。比 lazy 多的 1000 條，正好是從沒被呼叫的 logError 白做的解析。程式用到的常式越少，lazy 越划算。</p><p>(c) 靜態連結呼叫就是一般的 jal，<b>0 條</b>額外指令，執行最快。但動態連結的好處不在速度：函式庫只有一份給所有程式共用（省記憶體與硬碟），函式庫修正漏洞後，程式下次執行就自動用新版，不必重新連結。相對於 1200 次呼叫本身要做的工作，這 4400 條通常只是很小的比例。</p>"
+    },
+    {
+      "id": "co-translating-programs-12",
+      "topics": [
+        "translating-programs"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）下列敘述何者正確？",
+      "choices": [
+        "(A) loader 把 text 段複製進記憶體後，就把 PC 設成 main 的位址開始執行",
+        "(B) 靜態連結的執行檔，在函式庫更新後仍使用舊版的函式庫程式碼",
+        "(C) JIT compiler 在程式開始執行前，把整個 Java 程式一次編成機器碼",
+        "(D) 兩階段組譯器在第一階段結束時，已經知道本檔定義的所有 label 的位址",
+        "(E) basic block 中除了第一條指令，其他指令都不會是分支的目標"
+      ],
+      "answer": "(B)(D)(E)",
+      "explanation": "<ul><li>(A) 錯：loader 還要複製 data、把 main 的參數放到 stack、設定 $sp 等暫存器，然後跳到 <b>start-up routine</b>；由它呼叫 main，main 回來後再用 exit 系統呼叫結束。</li><li>(B) 對：靜態連結把當時的函式庫程式碼複製進執行檔，之後函式庫更新也不會影響它，要重新連結才會用到新版。</li><li>(C) 錯：JIT 在<b>執行時</b>才編譯，而且只編被呼叫很多次的方法；不常用的部分繼續直譯。</li><li>(D) 對：第一階段就是要把本檔所有 label 的位址記進 symbol table，第二階段才能處理 forward reference。外部符號則要等 linker。</li><li>(E) 對：basic block 是單一入口、單一出口的指令序列；如果中間有一條指令是分支目標，就有第二個入口，要從那裡切成兩個 block。</li></ul>"
     }
   ]
 }

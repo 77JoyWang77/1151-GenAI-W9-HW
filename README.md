@@ -8,9 +8,9 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 38 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 27 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 25 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 39 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 28 個 | Cormen 等《Introduction to Algorithms》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 26 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 27 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 24 個 | Leon《Linear Algebra with Applications》 |
@@ -51,6 +51,7 @@
 | Dynamic Hashing（動態雜湊） | rehash 成本、extendible hashing 的 directory/global/local depth、分裂與加倍、合併與減半、linear hashing、比較；動畫 extendible 與 linear hashing |
 | Advanced Heaps Overview（進階堆積總覽） | DEPQ、min-max heap、deap、SMMH、skew heap、binomial 與 Fibonacci heap 總覽、操作複雜度總表；動畫 min-max heap insert/delete |
 | Leftist Tree（左傾樹） | s 值、HBLT/WBLT、右路徑 ≤ log₂(n+1)、meld/insert/delete-min；動畫逐步 meld，可切 min/max/WBLT |
+| Binomial Heap（二項式堆積） | B_k 性質與證明、對應 n 的二進位、union 如二進位加法、insert/extract-min、decrease-key/delete、延後合併版與均攤；動畫兩種版本 |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
 | m-way Search Trees and B-Trees（m 路搜尋樹與 B 樹） | 選 order 3～6，輸入 key 做 insert／delete／search，逐步畫出 B 樹：溢位時分裂並上推中間 key，不足時向兄弟借或合併（可連鎖到根）；可切換刪內部 key 用前驅或後繼、先看左或右兄弟、偶數 m 上推哪個中位 |
@@ -86,6 +87,7 @@
 | Johnson's Algorithm（Johnson 演算法） | APSP 三種做法比較、reweighting 與伸縮和、加新點跑 Bellman-Ford 求 h、再跑 V 次 Dijkstra、複雜度與何時使用；動畫完整流程與負環偵測 |
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
 | Bipartite Matching and Stable Matching（二分圖匹配與穩定匹配） | maximal/maximum/perfect、增廣路徑與 Berge、O(VE) 演算法、Hall、König、Hopcroft–Karp、Gale–Shapley 與正確性；動畫增廣路徑與 Gale–Shapley |
+| Modular Exponentiation and RSA（模指數與 RSA） | 輸入大小是位元數、Euclid 步數、extended Euclid 求反元素、repeated squaring 兩種寫法、RSA 成本與安全、Miller–Rabin；動畫 ext-Euclid、平方乘、RSA |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |
 | Approximation Algorithms（近似演算法） | 近似比、vertex cover 2-近似與緊例、度數 greedy 反例、LP rounding、set cover、metric TSP、一般 TSP 不可近似、PTAS；動畫 VC 與 TSP 對比最佳解 |
@@ -163,6 +165,7 @@
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
 | Procedure Calls and the Stack（程序呼叫與堆疊） | 呼叫六步驟、caller/callee-saved、stack 與 $sp、leaf/nonleaf、fact/fib 組語、frame 與 $fp、記憶體配置、tail call；動畫逐條執行看 stack |
+| Compiling, Assembling, and Linking（編譯、組譯與連結） | 四步驟與產物、虛擬指令與 $at、object file、兩階段組譯、linker 重定位、靜態與動態連結、loader、Java/JIT；動畫連結兩個目的檔與虛擬指令展開 |
 | ISA Design: RISC vs CISC（指令集架構設計） | ISA 定位、四個設計原則、stack/accumulator/register-memory/load-store、RISC vs CISC、指令長度與暫存器數、endianness 與對齊；動畫四種架構指令序列比較 |
 | Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
 | Multiplication and Division Hardware（乘法與除法硬體） | 改良版乘法器、Booth 與 radix-4、Wallace tree、restoring/non-restoring 除法、MIPS Hi/Lo；動畫逐步追蹤暫存器 |

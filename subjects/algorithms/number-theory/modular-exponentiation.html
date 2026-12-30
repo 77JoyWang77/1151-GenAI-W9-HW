@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modular Exponentiation and RSA 模指數與 RSA · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="以位元數分析 Euclid、反元素與 repeated squaring，RSA 的成本、安全性與質數測試">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a80965be">
+  <script src="../../../assets/js/theme.js?v=a80965be"></script>
+</head>
+<body data-subject="algorithms" data-chapter="number-theory" data-chno="10" data-topic="algorithms/number-theory/modular-exponentiation" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch10 Number-Theoretic Algorithms 數論演算法 › Modular Exponentiation and RSA 模指數與 RSA</nav>
+      <div class="topic-head">
+        <h1>Modular Exponentiation and RSA 模指數與 RSA<small>輸入大小是位元數：gcd、反元素、模指數都只要 O(β) 次運算</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch10 Number-Theoretic Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">repeated squaring</span>
+          <span class="chip">extended Euclid</span>
+          <span class="chip">RSA</span>
+          <span class="chip">位元複雜度</span>
+        </div>
+      </div>
+
+      <section id="input-size">
+        <h2>輸入大小是位元數：為什麼 O(n) 可能是指數時間</h2>
+        <div class="panel prose">
+          <p>排序、圖論的演算法，輸入大小就是「有幾個元素」「有幾個點和邊」。數論演算法不一樣：輸入通常只是<b>一兩個很大的整數</b>，例如 RSA 要算 2048 位元的數字。這時候 <span class="term">Input Size<small>（輸入大小）</small></span>要用「寫下這個數要幾個位元」來量：</p>
+          <pre class="formula">β = ⌊log₂ n⌋ + 1        （n 的二進位位元數）
+n ≈ 2^β                  （反過來說，數值是位元數的指數）</pre>
+          <p>所以同一個「O(n)」，在這裡的意思是 O(2<sup>β</sup>)，是<b>指數時間</b>。說一個數論演算法是「多項式時間」，要求的是 β 的多項式，例如 O(β<sup>3</sup>)，也就是 O((log n)<sup>3</sup>)。</p>
+          <p>最典型的例子是試除法判斷質數：i 從 2 試到 √n，看起來只要 O(√n) 次除法，好像很快。換成位元數，√n ≈ 2<sup>β/2</sup>：β = 64 時要約 4.3 × 10<sup>9</sup> 次，β = 1024 時要約 10<sup>154</sup> 次，宇宙毀滅都跑不完 <a class="q-link" href="#q-al-modular-exponentiation-01">例題</a>。這和 0/1 背包的 O(nW) 是同一個陷阱：對數值大小是多項式、對位元數是指數，叫 pseudo-polynomial（偽多項式），詳細說明在 <a href="../np-completeness/p-np.html#pseudo-polynomial">偽多項式時間</a>。</p>
+          <h3>加減乘除的位元複雜度</h3>
+          <p>數字大到放不進一個暫存器時，連一次乘法都不是 O(1)。這一頁用 <span class="term">Bit Complexity<small>（位元複雜度）</small></span>來算成本：兩個 β 位元的數做運算，要幾個位元運算。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算（兩個 β 位元的數）</th><th>直式（手算的方法）</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>加、減、比較大小</td><td>Θ(β)</td><td>每一位處理一次，加上進位</td></tr>
+                <tr><td>乘法</td><td>Θ(β<sup>2</sup>)</td><td>β 個部分積，每個 β 位元；用 <a href="../divide-and-conquer/maximum-subarray.html#karatsuba">Karatsuba</a> 可降到 Θ(β<sup>1.585</sup>)</td></tr>
+                <tr><td>除法、取餘數 a mod n</td><td>Θ(β<sup>2</sup>)</td><td>直式長除法，和乘法同級</td></tr>
+                <tr><td>模乘法 (x · y) mod n</td><td>Θ(β<sup>2</sup>)</td><td>一次乘法 + 一次除法；x、y &lt; n 時乘積只有 2β 位元</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>之後分析演算法時分兩層：先數「做了幾次算術運算」，再乘上每次的位元成本。例如「O(β) 次模乘法」就是 O(β) × Θ(β<sup>2</sup>) = <b>O(β<sup>3</sup>)</b> 個位元運算。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="modexp-input-size"></div>
+            <figcaption><b>圖 1</b>：同一個 β 位元的 n，「試到 √n」的次數隨 β 指數成長（紅），repeated squaring 的乘法次數只隨 β 線性成長（綠）。β 從 1024 變 2048，前者平方、後者只加倍。</figcaption>
+          </figure>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷數論演算法快不快：把次數寫成 β 的函數。出現 n、√n、b 這種「數值」就是指數；出現 log n、log b 才是多項式。</p></div>
+        </div>
+      </section>
+
+      <section id="euclid">
+        <h2>Euclid 演算法要幾步</h2>
+        <div class="panel prose">
+          <p><span class="term">Euclid's Algorithm<small>（歐幾里得演算法、輾轉相除法）</small></span>靠一個等式：gcd(a, b) = gcd(b, a mod b)，一直換成較小的數對，直到 b = 0，這時 gcd(a, 0) = a。寫成遞迴只要三行：</p>
+          <details class="code-fold">
+            <summary>看程式碼：euclid()</summary>
+            <div class="code-block">
+              <div class="code-head">euclid()：遞迴版輾轉相除</div>
+              <pre class="code">long long euclid(long long a, long long b) {
+  if (b == 0) return a;
+  return euclid(b, a % b);
+}</pre>
+            </div>
+          </details>
+          <p>正確性與「為什麼這個等式成立」在 <a href="../../discrete-math/number-theory/gcd-euclid.html#euclid">輾轉相除法：步驟與正確性</a> 已經證過，這裡只看演算法的成本。</p>
+          <h3>遞迴次數是 O(β)</h3>
+          <p>關鍵觀察：<b>每兩次除法，數字至少減半</b>。設連續三個餘數 r<sub>i</sub> &gt; r<sub>i+1</sub> &gt; r<sub>i+2</sub>：</p>
+          <ul>
+            <li>若 r<sub>i+1</sub> ≤ r<sub>i</sub>/2，那 r<sub>i+2</sub> &lt; r<sub>i+1</sub> ≤ r<sub>i</sub>/2。</li>
+            <li>若 r<sub>i+1</sub> &gt; r<sub>i</sub>/2，r<sub>i</sub> ÷ r<sub>i+1</sub> 的商只能是 1，r<sub>i+2</sub> = r<sub>i</sub> − r<sub>i+1</sub> &lt; r<sub>i</sub>/2。</li>
+          </ul>
+          <p>每兩步減半，b 最多減半 log<sub>2</sub> b 次，所以遞迴次數 ≤ 2 log<sub>2</sub> b + 1 = <b>O(β)</b>。更精確的是 <span class="term">Lamé's Theorem<small>（Lamé 定理）</small></span>：除法次數 ≤ 5 × (較小數的十進位位數)，最壞情況是相鄰的 Fibonacci 數（每一步商都是 1，數字縮得最慢），例如 gcd(987, 610) 要 14 次除法。證明和最壞情況的動畫在 <a href="../../discrete-math/number-theory/gcd-euclid.html#complexity">Lamé 定理</a>。</p>
+          <h3>位元複雜度</h3>
+          <p>O(β) 次除法，每次 Θ(β<sup>2</sup>) 個位元運算，所以直接估計是 <b>O(β<sup>3</sup>)</b>；更細的分析（商很大的那一步，後面的數字也跟著縮得多）可以證明其實是 O(β<sup>2</sup>)。不管哪一個，都是輸入長度的多項式 <a class="q-link" href="#q-al-modular-exponentiation-04">例題</a>。</p>
+          <p>對照另一種寫法：每次用 a − b 取代 a 的「減法版」，gcd(n, 1) 要減 n − 1 次，是 O(2<sup>β</sup>)，指數時間。兩者差在「一次除法可以一口氣減掉很多個 b」。另外，就算已經知道兩數的質因數分解（可以直接取共同質因數的最小次方），分解本身才是難題；Euclid 完全不需要分解，這也是 RSA 能用它、又不怕它被拿來破解的原因。</p>
+        </div>
+      </section>
+
+      <section id="extended-euclid">
+        <h2>Extended Euclid 與模反元素</h2>
+        <div class="panel prose">
+          <p>RSA 要算 d = e<sup>−1</sup> mod φ(n)，也就是 <span class="term">Modular Inverse<small>（模反元素）</small></span>：找 x 使 a·x ≡ 1 (mod n)。它存在的條件是 gcd(a, n) = 1（推導見 <a href="../../discrete-math/number-theory/modular-arithmetic.html#inverse">模反元素與線性同餘式</a>）。要把它算出來，用 <span class="term">Extended Euclidean Algorithm<small>（擴展歐幾里得演算法）</small></span>：除了 d = gcd(a, b)，再求出整數 x、y 使</p>
+          <pre class="formula">d = a·x + b·y</pre>
+          <p>如果 gcd(a, n) = 1，代 b = n 得 1 = a·x + n·y，兩邊 mod n 就是 a·x ≡ 1，<b>x mod n 就是反元素</b>。</p>
+          <h3>遞迴寫法：回來的路上算係數</h3>
+          <p>和 Euclid 一樣往下呼叫 extEuclid(b, a mod b)，假設它回傳 (d, x′, y′)，滿足 d = b·x′ + (a mod b)·y′。把 a mod b = a − ⌊a/b⌋·b 代進去整理：</p>
+          <pre class="formula">d = b·x′ + (a − ⌊a/b⌋·b)·y′
+  = a·y′ + b·(x′ − ⌊a/b⌋·y′)
+⇒ x = y′,   y = x′ − ⌊a/b⌋·y′</pre>
+          <p>終止條件 b = 0 時，d = a = a·1 + 0·0，回傳 (a, 1, 0)。用歸納法看：最底層成立，每往上一層都用上面的式子保持「d = a·x + b·y」，所以最上層也成立。</p>
+          <details class="code-fold">
+            <summary>看程式碼：extEuclid() / modInverse()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="extEuclid()"><div class="code-head">extEuclid()：遞迴擴展歐幾里得</div><pre class="code">long long extEuclid(long long a, long long b, long long *x, long long *y) {
+  if (b == 0) {                          /* gcd(a, 0) = a = a·1 + 0·0 */
+    *x = 1; *y = 0;
+    return a;
+  }
+  long long x1, y1;
+  long long d = extEuclid(b, a % b, &amp;x1, &amp;y1);  /* d = b x1 + (a mod b) y1 */
+  *x = y1;                               /* a mod b = a − ⌊a/b⌋ b，代入整理 */
+  *y = x1 - (a / b) * y1;
+  return d;
+}</pre></div>
+              <div class="code-block" data-tab="modInverse()"><div class="code-head">modInverse()：a⁻¹ mod n，不存在時回傳 -1</div><pre class="code">long long modInverse(long long a, long long n) {
+  long long x, y;
+  long long d = extEuclid(a % n, n, &amp;x, &amp;y);
+  if (d != 1) return -1;
+  return (x % n + n) % n;                /* x 可能是負的，調整到 0..n-1 */
+}</pre></div>
+            </div>
+          </details>
+          <h3>例子：55<sup>−1</sup> mod 101</h3>
+          <p>呼叫 extEuclid(55, 101)，往下是 (55, 101) → (101, 55) → (55, 46) → (46, 9) → (9, 1) → (1, 0)，一共 5 次除法。往上回傳：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層</th><th>(a, b)</th><th>⌊a/b⌋</th><th>回傳 (d, x, y)</th><th>驗算 a·x + b·y</th></tr></thead>
+              <tbody>
+                <tr><td>5</td><td>(1, 0)</td><td>—</td><td>(1, 1, 0)</td><td>1</td></tr>
+                <tr><td>4</td><td>(9, 1)</td><td>9</td><td>(1, 0, 1 − 9·0 = 1)</td><td>0 + 1 = 1</td></tr>
+                <tr><td>3</td><td>(46, 9)</td><td>5</td><td>(1, 1, 0 − 5·1 = −5)</td><td>46 − 45 = 1</td></tr>
+                <tr><td>2</td><td>(55, 46)</td><td>1</td><td>(1, −5, 1 − 1·(−5) = 6)</td><td>−275 + 276 = 1</td></tr>
+                <tr><td>1</td><td>(101, 55)</td><td>1</td><td>(1, 6, −5 − 1·6 = −11)</td><td>606 − 605 = 1</td></tr>
+                <tr><td>0</td><td>(55, 101)</td><td>0</td><td>(1, −11, 6 − 0·(−11) = 6)</td><td>−605 + 606 = 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>得到 55 × (−11) + 101 × 6 = 1，x = −11 是負的，加 101 得 <b>90</b>。檢查 55 × 90 = 4950 = 49 × 101 + 1。注意反元素是「一個同餘類」：90、191、292…（90 + 101k）全都滿足 55b ≡ 1，所以「有無限多個正整數 b」是對的，只是在 0～100 之間唯一 <a class="q-link" href="#q-nycu-114-software-4">例題</a>。</p>
+          <p><b>成本</b>：遞迴深度和 Euclid 一樣 O(β)，每層只多做一次乘法和減法，所以也是 O(β) 次算術運算、O(β<sup>3</sup>) 個位元運算。手算考試常用的「表格法」（往下除的同時更新係數，不用遞迴）是同一件事的迴圈版本，寫在 <a href="../../discrete-math/number-theory/gcd-euclid.html#extended-euclid">擴展歐幾里得：回代法與表格法</a> <a class="q-link" href="#q-al-modular-exponentiation-06">例題</a>。</p>
+          <p>模數是質數 p 時，也可以用 Fermat 小定理：a<sup>p−1</sup> ≡ 1，所以 a<sup>−1</sup> ≡ a<sup>p−2</sup> (mod p)，用下一節的 repeated squaring 算。但這只對質數模數成立；一般的 n 要用 a<sup>φ(n)−1</sup>，而 φ(n) 要先分解 n，所以 extended Euclid 才是通用的做法 <a class="q-link" href="#q-al-modular-exponentiation-09">例題</a>。</p>
+          <p>下面的動畫輸入 a、n，看遞迴往下呼叫（左半邊）、再往上回傳 (d, x, y)（右半邊），每一列都能驗算 a·x + b·y = d。</p>
+        </div>
+        <div class="viz" data-viz="modexp-ext-euclid"></div>
+      </section>
+
+      <section id="repeated-squaring">
+        <h2>Repeated Squaring：O(β) 次乘法算 a<sup>b</sup> mod n</h2>
+        <div class="panel prose">
+          <p>RSA 的加密、解密、Miller–Rabin 測試，核心都是 <span class="term">Modular Exponentiation<small>（模指數）</small></span>：算 a<sup>b</sup> mod n，其中 a、b、n 都是幾百到幾千位元的數。直接做有兩個問題：</p>
+          <ol>
+            <li><b>次數</b>：a · a · … · a 要 b − 1 次乘法，b 約 2<sup>β</sup>，指數時間。</li>
+            <li><b>數字大小</b>：a<sup>b</sup> 本身有約 b · log<sub>2</sub> a 個位元，b = 2<sup>1024</sup> 時連寫下來的空間都沒有。</li>
+          </ol>
+          <p>第 2 個問題用「每一步都取 mod n」解決：(x · y) mod n = ((x mod n)(y mod n)) mod n，所以中間值永遠 &lt; n，乘積最多 2β 位元。第 1 個問題用 <span class="term">Repeated Squaring<small>（反覆平方法，又叫平方乘法 square-and-multiply）</small></span>解決：把 b 寫成二進位，用平方讓指數加倍，只要 O(β) 次乘法。在離散數學裡用它算餘數的手算方法見 <a href="../../discrete-math/number-theory/modular-arithmetic.html#remainder-tricks">快速冪：平方乘法</a>，這裡著重兩種寫法和成本。</p>
+          <h3>由左到右（從最高位元讀）</h3>
+          <p>b = (b<sub>k</sub> b<sub>k−1</sub> … b<sub>0</sub>)<sub>2</sub>，從最高位往下讀，維持一個指數 c = 「目前讀過的位元」組成的數，和 d = a<sup>c</sup> mod n。二進位多讀一位，c 會變成 <b>2c + b<sub>i</sub></b>：</p>
+          <ul>
+            <li>c → 2c：d 平方（a<sup>c</sup> · a<sup>c</sup> = a<sup>2c</sup>）。</li>
+            <li>b<sub>i</sub> = 1 時再 c → 2c + 1：d 乘 a。</li>
+          </ul>
+          <p>最高位元一定是 1，直接令 d = a（c = 1）。讀完所有位元時 c = b。例如 b = 13 = (1101)<sub>2</sub>：c 依序是 1 → 2 → 3 → 6 → 12 → 13，做了 3 次平方、2 次乘 a，共 5 次；連乘要 12 次。</p>
+          <h3>由右到左（從最低位元讀）</h3>
+          <p>b = Σ b<sub>i</sub> 2<sup>i</sup>，所以 a<sup>b</sup> = Π<sub>b<sub>i</sub>=1</sub> a<sup>2<sup>i</sup></sup>。用一個 base 依序變成 a、a<sup>2</sup>、a<sup>4</sup>、a<sup>8</sup>…（每次平方），位元是 1 的那幾個乘進答案 r。不變量是 <b>r · base<sup>e</sup> ≡ a<sup>b</sup></b>（e 是還沒處理的高位元）：e 是奇數時把一個 base 移到 r，然後 base 平方、e 減半，乘積不變；e = 0 時 r 就是答案。用 loop invariant 證明這類迴圈的方法見 <a href="../foundations/loop-invariant.html#more-examples">Loop Invariant 的更多例子</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="modexp-l2r-r2l"></div>
+            <figcaption><b>圖 2</b>：b = 13 = (1101)<sub>2</sub>。(a) 由左到右：指數 c 每步先加倍（平方，橘）、遇到 1 再加 1（乘 a，紫）；(b) 由右到左：base 依序平方成 a¹、a²、a⁴、a⁸，位元是 1 的（紫）乘進 r，位元 0 的 a²（灰）沒用到。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：modExpL2R() / modExpR2L() / modExpNaive()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="由左到右"><div class="code-head">modExpL2R()：從最高位元讀</div><pre class="code">long long modExpL2R(long long a, long long b, long long n) {
+  if (b == 0) return 1 % n;
+  int k = 62;
+  while (((b &gt;&gt; k) &amp; 1) == 0) k--;       /* k = 最高位元的位置，b 有 k + 1 個位元 */
+  long long d = a % n;                   /* 讀完最高位元：c = 1 */
+  for (int i = k - 1; i &gt;= 0; i--) {
+    d = d * d % n;                       /* 平方：c 變成 2c */
+    if ((b &gt;&gt; i) &amp; 1)
+      d = d * (a % n) % n;               /* 位元是 1：c 變成 2c + 1 */
+  }
+  return d;
+}</pre></div>
+              <div class="code-block" data-tab="由右到左"><div class="code-head">modExpR2L()：從最低位元讀</div><pre class="code">long long modExpR2L(long long a, long long b, long long n) {
+  long long r = 1 % n, base = a % n, e = b;
+  while (e &gt; 0) {
+    if (e &amp; 1) r = r * base % n;         /* 最低位元是 1：把 base 乘進答案 */
+    base = base * base % n;              /* base 從 a^(2^i) 變成 a^(2^(i+1)) */
+    e &gt;&gt;= 1;                             /* 丟掉最低位元 */
+  }
+  return r;
+}</pre></div>
+              <div class="code-block" data-tab="直接連乘"><div class="code-head">modExpNaive()：b 次乘法，對照用</div><pre class="code">long long modExpNaive(long long a, long long b, long long n) {
+  long long d = 1 % n;
+  for (long long i = 0; i &lt; b; i++)
+    d = d * (a % n) % n;
+  return d;
+}</pre></div>
+            </div>
+          </details>
+          <h3>要幾次乘法</h3>
+          <p>b 有 β<sub>b</sub> 個位元、其中 h 個 1：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>平方</th><th>乘 a／乘入</th><th>合計（上界）</th><th>b = 200 = (11001000)<sub>2</sub></th></tr></thead>
+              <tbody>
+                <tr><td>直接連乘</td><td>—</td><td>b − 1</td><td>Θ(2<sup>β<sub>b</sub></sup>)</td><td>199 次</td></tr>
+                <tr><td>由左到右（d 從 a 開始）</td><td>β<sub>b</sub> − 1</td><td>h − 1</td><td>≤ 2(β<sub>b</sub> − 1)</td><td>7 + 2 = 9 次</td></tr>
+                <tr><td>由右到左（上面的程式）</td><td>β<sub>b</sub></td><td>h</td><td>≤ 2β<sub>b</sub></td><td>8 + 3 = 11 次</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>由右到左多出的 2 次是「白做」的：第一次乘入時 r 還是 1，最後一次平方的 base 不會再用到。兩種寫法都是 <b>O(β<sub>b</sub>) 次模乘法</b>，每次 Θ(β<sub>n</sub><sup>2</sup>)，總共 <b>O(β<sub>b</sub> · β<sub>n</sub><sup>2</sup>)</b>；RSA 裡 b、n 都是 β 位元，就是 O(β<sup>3</sup>) <a class="q-link" href="#q-al-modular-exponentiation-02">例題</a>。次數只看<b>位元數和 1 的個數</b>：a<sup>255</sup> 比 a<sup>256</sup> 還貴，因為 255 的 8 個位元全是 1 <a class="q-link" href="#q-al-modular-exponentiation-08">例題</a>。</p>
+          <p>兩種怎麼選？由左到右每次乘的都是固定的 a，a 很小（例如 Miller–Rabin 常用 a = 2）時乘法更便宜，也是演算法考題最常出現的形式；由右到左不用先找最高位元，迴圈最好寫，程式比賽和一般程式碼最常見。下面的動畫預設由左到右，可以切換 <a class="q-link" href="#q-al-modular-exponentiation-05">例題</a>。</p>
+        </div>
+        <div class="viz" data-viz="modexp-squaring"></div>
+      </section>
+
+      <section id="rsa">
+        <h2>RSA：產生金鑰、加解密與成本</h2>
+        <div class="panel prose">
+          <p><span class="term">RSA<small>（RSA 公開金鑰密碼系統）</small></span>把前面三個演算法串起來。它的數學（為什麼解得回來）在 <a href="../../discrete-math/number-theory/modular-arithmetic.html#rsa">RSA：同餘的應用</a>，在作業系統安全裡的角色（公鑰怎麼發、混合加密）在 <a href="../../operating-systems/protection-security/security.html#crypto">加密：對稱式與非對稱式</a>。這一節從演算法的角度看：每一步用什麼演算法、要多少時間。</p>
+          <h3>產生金鑰</h3>
+          <ol>
+            <li>隨機選兩個相異的大質數 p、q（各約 β/2 位元，β 常用 2048），用下面的 Miller–Rabin 測試。</li>
+            <li>n = pq，φ(n) = (p − 1)(q − 1)：兩次乘法，O(β<sup>2</sup>)。</li>
+            <li>選一個和 φ(n) 互質的 e（常用 65537），用 Euclid 檢查 gcd(e, φ(n)) = 1：O(β) 次除法。</li>
+            <li>d = e<sup>−1</sup> mod φ(n)，用 extended Euclid：O(β) 次運算。</li>
+            <li><b>公鑰 (n, e)</b> 公開；<b>私鑰 d</b> 保密，p、q、φ(n) 也要保密。</li>
+          </ol>
+          <h3>加密與解密</h3>
+          <pre class="formula">加密：C = Mᵉ mod n      （0 ≤ M &lt; n，用收件人的公鑰）
+解密：M = Cᵈ mod n      （用自己的私鑰）</pre>
+          <p>兩個都是模指數，用 repeated squaring。d 和 n 差不多長（約 β 位元），解密要 O(β) 次模乘法、<b>O(β<sup>3</sup>)</b> 個位元運算；e = 65537 = 2<sup>16</sup> + 1 只有 17 個位元、2 個 1，加密只要 16 次平方 + 1 次乘法，<b>O(β<sup>2</sup>)</b>。所以 RSA 加密、驗章快，解密、簽章慢 <a class="q-link" href="#q-al-modular-exponentiation-10">例題</a>。</p>
+          <p>小例子：p = 17、q = 23，n = 391、φ(n) = 352。e = 3（gcd(3, 352) = 1），352 = 117 × 3 + 1，所以 3 × (−117) ≡ 1，d = −117 + 352 = 235。明文 M = 65：C = 65<sup>3</sup> mod 391 = 143；解密 143<sup>235</sup> mod 391 = 65，235 = (11101011)<sub>2</sub>，由左到右要 7 次平方 + 5 次乘法 = 12 次，連乘要 234 次 <a class="q-link" href="#q-al-modular-exponentiation-07">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="modexp-rsa-pipeline"></div>
+            <figcaption><b>圖 3</b>：RSA 每一步用到的演算法與成本。β 是 n 的位元數；全部都是 β 的多項式，產生金鑰、加解密都很快。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：rsaKeygen() / rsaEncrypt() / rsaDecrypt()</summary>
+            <div class="code-block">
+              <div class="code-head">RSA：產生金鑰與加解密（用前面的 euclid、modInverse、modExpL2R）</div>
+              <pre class="code">typedef struct { long long n, e; } PublicKey;   /* 公開 */
+typedef struct { long long n, d; } PrivateKey;  /* 只有本人知道 */
+
+/* RSA 產生金鑰：p、q 是相異質數，e 要和 φ(n) 互質 */
+int rsaKeygen(long long p, long long q, long long e, PublicKey *pub, PrivateKey *priv) {
+  long long n = p * q, phi = (p - 1) * (q - 1);
+  if (euclid(e, phi) != 1) return 0;     /* e 不合格：沒有反元素 */
+  long long d = modInverse(e, phi);      /* e d ≡ 1 (mod φ(n)) */
+  pub-&gt;n = n;  pub-&gt;e = e;
+  priv-&gt;n = n; priv-&gt;d = d;
+  return 1;
+}
+
+long long rsaEncrypt(long long m, PublicKey pub)   { return modExpL2R(m, pub.e, pub.n); }
+long long rsaDecrypt(long long c, PrivateKey priv) { return modExpL2R(c, priv.d, priv.n); }</pre>
+            </div>
+          </details>
+          <p>下面的動畫輸入 p、q、e 和明文 M，一步一步產生金鑰、加密、解密、簽章，並列出每個模指數用了幾次乘法。</p>
+        </div>
+        <div class="viz" data-viz="modexp-rsa"></div>
+      </section>
+
+      <section id="rsa-security">
+        <h2>RSA 為什麼對、為什麼安全</h2>
+        <div class="panel prose">
+          <h3>正確性：只需要 Euler 定理</h3>
+          <p>e·d ≡ 1 (mod φ(n))，所以 e·d = 1 + k·φ(n)。若 gcd(M, n) = 1，由 <span class="term">Euler's Theorem<small>（Euler 定理）</small></span> M<sup>φ(n)</sup> ≡ 1 (mod n)：</p>
+          <pre class="formula">Cᵈ ≡ (Mᵉ)ᵈ = M^(1 + kφ(n)) = M · (M^φ(n))ᵏ ≡ M · 1ᵏ = M   (mod n)</pre>
+          <p>M 剛好是 p 或 q 的倍數時 Euler 定理不能直接用，要分別在 mod p、mod q 用 Fermat 小定理，再用中國剩餘定理合併，完整證明在 <a href="../../discrete-math/number-theory/modular-arithmetic.html#rsa">RSA：同餘的應用</a>（Euler、Fermat 定理本身見 <a href="../../discrete-math/number-theory/modular-arithmetic.html#fermat-euler">Fermat 小定理與 Euler 定理</a>）。因為指數可交換，(M<sup>d</sup>)<sup>e</sup> ≡ M 也成立：私鑰「加密」、公鑰「解開」就是 <span class="term">Digital Signature<small>（數位簽章）</small></span>，實務上簽的是訊息的雜湊值，細節見 <a href="../../operating-systems/protection-security/security.html#signature">Hash、MAC 與數位簽章</a>。</p>
+          <h3>安全性：建立在「分解很難」</h3>
+          <p>攻擊者手上有 n、e 和密文 C。要解密，最直接的路是算出 d，而 d 需要 φ(n)：</p>
+          <ul>
+            <li><b>會分解 n ⇒ 會算 φ(n)</b>：φ(n) = (p − 1)(q − 1)。</li>
+            <li><b>會算 φ(n) ⇒ 會分解 n</b>：p + q = n − φ(n) + 1、pq = n，解二次方程式就得到 p、q，多項式時間 <a class="q-link" href="#q-al-modular-exponentiation-11">例題</a>。</li>
+          </ul>
+          <p>所以「算 φ(n)」和「分解 n」一樣難。分解 n 目前沒有已知的多項式時間演算法：試除法要 2<sup>β/2</sup> 次，最好的一般方法（number field sieve）也還是 β 的超多項式。對照起來：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>誰</th><th>要做的事</th><th>成本（β = 2048）</th></tr></thead>
+              <tbody>
+                <tr><td>合法使用者</td><td>產生金鑰、加解密</td><td>O(β<sup>3</sup>)～O(β<sup>4</sup>) 位元運算，毫秒級</td></tr>
+                <tr><td>攻擊者</td><td>分解 n 求 φ(n)、d</td><td>試除約 2<sup>1024</sup> 次；最好的方法也遠超目前算力</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這個「正向多項式、反向（目前）指數」的落差就是公開金鑰密碼學的基礎。另外要注意：RSA 的安全性<b>沒有被證明</b>等於分解的難度，分解也沒有被證明是 NP-complete；它是「大家努力了幾十年都找不到快方法」的經驗假設。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 誰的鑰匙做什麼：<b>加密用收件人的公鑰、解密用收件人的私鑰；簽章用自己的私鑰、驗證用簽章者的公鑰</b>。p、q 都要保密，不是「一個當公鑰、一個當私鑰」 <a class="q-link" href="#q-al-modular-exponentiation-03">例題</a>。</p></div>
+        </div>
+      </section>
+
+      <section id="primality">
+        <h2>找大質數：Fermat 測試與 Miller–Rabin</h2>
+        <div class="panel prose">
+          <p>產生金鑰的第一步要兩個 1024 位元的質數。試除法是 2<sup>512</sup> 量級，不能用；做法是<b>隨機猜一個奇數，快速測試它是不是質數</b>，不是就再猜。</p>
+          <h3>要猜幾次</h3>
+          <p>由 <span class="term">Prime Number Theorem<small>（質數定理）</small></span>，n 附近的數是質數的機率約 1/ln n。2<sup>1024</sup> 附近是 1/(1024 · ln 2) ≈ 1/710，只猜奇數時機率加倍，所以平均約 <b>355</b> 個奇數就會遇到一個質數。一般來說 β 位元要猜 Θ(β) 個，質數其實不稀有 <a class="q-link" href="#q-al-modular-exponentiation-14">例題</a>。</p>
+          <h3>Fermat 測試與它的漏洞</h3>
+          <p>Fermat 小定理說：p 是質數、p ∤ a 時 a<sup>p−1</sup> ≡ 1 (mod p)。反過來，若 a<sup>n−1</sup> ≢ 1 (mod n)，n 一定是合數。<span class="term">Fermat Test<small>（Fermat 測試）</small></span>就是算 a<sup>n−1</sup> mod n（一次 repeated squaring），不等於 1 就判合數。</p>
+          <p>問題在反方向不成立：有些合數對所有和它互質的 a 都滿足 a<sup>n−1</sup> ≡ 1，叫 <span class="term">Carmichael Number<small>（Carmichael 數）</small></span>，最小的是 561 = 3 × 11 × 17。Fermat 測試對它幾乎每次都被騙。</p>
+          <h3>Miller–Rabin：多看幾個中間值</h3>
+          <p><span class="term">Miller–Rabin Primality Test<small>（Miller–Rabin 質數測試）</small></span>多利用一個性質：在質數模下，x<sup>2</sup> ≡ 1 只有 x ≡ ±1 兩個解。做法是把 n − 1 寫成 2<sup>t</sup> · u（u 是奇數），先算 x = a<sup>u</sup> mod n，再平方 t 次得到 a<sup>2u</sup>、a<sup>4u</sup>…、a<sup>n−1</sup>：</p>
+          <ul>
+            <li>某次平方得到 1，但平方前的 x 不是 ±1 → 找到 1 的<b>非平凡平方根</b>，n 一定是合數。</li>
+            <li>最後 a<sup>n−1</sup> ≠ 1 → Fermat 測試就不過，n 一定是合數。</li>
+            <li>都沒發生 → n「可能是質數」。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="modexp-miller-rabin"></div>
+            <figcaption><b>圖 4</b>：用 a = 2 測 561。Fermat 測試只看最後的 2<sup>560</sup> ≡ 1，被騙；Miller–Rabin 看整串平方，67<sup>2</sup> ≡ 1 而 67 不是 ±1（紅），證明 561 是合數。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：witness()</summary>
+            <div class="code-block">
+              <div class="code-head">witness()：a 是否證明 n 是合數</div>
+              <pre class="code">int witness(long long a, long long n) {
+  long long u = n - 1;
+  int t = 0;
+  while (u % 2 == 0) { u /= 2; t++; }    /* n − 1 = 2^t · u，u 是奇數 */
+  long long x = modExpR2L(a, u, n);
+  for (int i = 0; i &lt; t; i++) {
+    long long y = x * x % n;
+    if (y == 1 &amp;&amp; x != 1 &amp;&amp; x != n - 1)
+      return 1;                          /* 找到 1 的非平凡平方根：n 一定是合數 */
+    x = y;
+  }
+  return x != 1;                         /* a^(n−1) ≢ 1：Fermat 測試就不通過 */
+}</pre>
+            </div>
+          </details>
+          <p>能證明 n 是合數的 a 叫 <span class="term">Witness<small>（證據）</small></span>。對奇合數，至少一半的 a 是 witness（實際上至少 3/4），所以隨機選 s 個底數，合數全部矇混過關的機率 ≤ 2<sup>−s</sup>；s = 50 時小於 10<sup>−15</sup>。錯誤是<b>單邊</b>的：說「合數」一定對，只有說「質數」可能錯，這是典型的 Monte Carlo 演算法（見 <a href="../randomized/randomized-quicksort.html#las-vegas-monte-carlo">Las Vegas 與 Monte Carlo</a>） <a class="q-link" href="#q-al-modular-exponentiation-13">例題</a>。</p>
+          <p><b>成本</b>：每次測試是一次 repeated squaring 加 t 次平方，O(β) 次模乘法、O(β<sup>3</sup>) 位元運算；s 次測試 O(sβ<sup>3</sup>)，再乘上要猜 O(β) 個候選數，產生一個質數期望 O(sβ<sup>4</sup>)，是多項式時間。2002 年的 AKS 演算法證明了質數判定有確定性的多項式時間演算法（PRIMES ∈ P），但實務上仍用 Miller–Rabin，因為它快得多。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>求模反元素</td><td>很常考</td><td>先確認 gcd(a, n) = 1；extended Euclid 往下除、往上代出 a·x + n·y = 1；x 是負的就加 n；質數模數也可用 a<sup>p−2</sup></td><td><a class="q-link" href="#q-nycu-114-software-4">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-09">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-06">例題</a></td></tr>
+                <tr><td>repeated squaring 追蹤、算乘法次數</td><td>常考</td><td>b 寫成二進位；由左到右「平方、遇 1 乘 a」，每步取 mod；次數 = (β − 1) + (1 的個數 − 1)，連乘是 b − 1</td><td><a class="q-link" href="#q-al-modular-exponentiation-05">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-02">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-08">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-12">例題</a></td></tr>
+                <tr><td>RSA 金鑰與加解密計算</td><td>常考</td><td>n = pq、φ(n) = (p − 1)(q − 1)；檢查 gcd(e, φ(n)) = 1；d = e<sup>−1</sup> mod φ(n)；C = M<sup>e</sup>、M = C<sup>d</sup> mod n</td><td><a class="q-link" href="#q-al-modular-exponentiation-07">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-03">例題</a></td></tr>
+                <tr><td>多項式還是指數時間（輸入大小）</td><td>常考</td><td>把次數寫成位元數 β 的函數：n、√n、b 是指數，log n 才是多項式；再乘上每次運算的位元成本</td><td><a class="q-link" href="#q-al-modular-exponentiation-01">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-10">例題</a></td></tr>
+                <tr><td>Euclid／extended Euclid 的步數與位元複雜度</td><td>偶爾</td><td>每兩步減半 → O(β) 次除法；最壞是相鄰 Fibonacci 數；每次 Θ(β<sup>2</sup>) → O(β<sup>3</sup>)</td><td><a class="q-link" href="#q-al-modular-exponentiation-04">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-06">例題</a></td></tr>
+                <tr><td>RSA 的效率與安全性</td><td>偶爾</td><td>解密 O(β<sup>3</sup>)、e = 65537 加密 O(β<sup>2</sup>)；φ(n) 與分解等價（p + q = n − φ(n) + 1）；正確性靠 Euler 定理</td><td><a class="q-link" href="#q-al-modular-exponentiation-10">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-11">例題</a></td></tr>
+                <tr><td>質數測試（Fermat、Carmichael、Miller–Rabin）</td><td>偶爾</td><td>n − 1 = 2<sup>t</sup>u，算 a<sup>u</sup> 再平方 t 次，找非平凡平方根；錯誤單邊、≤ 2<sup>−s</sup>；猜 Θ(β) 個數找到質數</td><td><a class="q-link" href="#q-al-modular-exponentiation-13">例題</a> <a class="q-link" href="#q-al-modular-exponentiation-14">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 試除法只跑到 √n，所以是多項式時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 輸入長度是 β = log n 個位元，√n ≈ 2<sup>β/2</sup>，是指數時間</span> <a class="q-link" href="#q-al-modular-exponentiation-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 反元素 55<sup>−1</sup> mod 101 只有一個正整數解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 唯一的是同餘類：90 + 101k 全都是解，在 0～100 之間才唯一</span> <a class="q-link" href="#q-nycu-114-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> extended Euclid 算出 x 是負的，代表算錯或無解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 係數本來就可能是負的，x mod n（加 n）才是 0～n − 1 的反元素；無解的條件是 gcd ≠ 1</span> <a class="q-link" href="#q-nycu-114-software-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 求反元素都可以用 a<sup>n−2</sup> mod n</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 n 是質數時成立；一般模數用 extended Euclid</span> <a class="q-link" href="#q-al-modular-exponentiation-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 先用 repeated squaring 算出 a<sup>b</sup>，最後再 mod n 也一樣快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 不取 mod 時中間值有約 b·log a 位元，時間空間都是指數；每一步都要取 mod</span> <a class="q-link" href="#q-al-modular-exponentiation-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 指數越大，repeated squaring 一定越慢</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 次數看位元數和 1 的個數：a<sup>255</sup> 要 16 次，a<sup>256</sup> 只要 10 次（由右到左）</span> <a class="q-link" href="#q-al-modular-exponentiation-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> d 是 e 在 mod n 下的反元素</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 mod φ(n)；指數的週期是 φ(n)，不是 n</span> <a class="q-link" href="#q-al-modular-exponentiation-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> φ(n) 不是金鑰，公開也沒關係</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由 n 和 φ(n) 就能解出 p、q，等於把私鑰交出去</span> <a class="q-link" href="#q-al-modular-exponentiation-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> a<sup>n−1</sup> ≡ 1 (mod n)，所以 n 是質數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Carmichael 數（如 561）對所有互質的 a 都通過 Fermat 測試；要用 Miller–Rabin</span> <a class="q-link" href="#q-al-modular-exponentiation-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Miller–Rabin 兩種答案都可能錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 說「合數」時一定對（找到了證據）；只有「可能是質數」會錯，機率 ≤ 2<sup>−s</sup></span> <a class="q-link" href="#q-al-modular-exponentiation-13">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="modular-exponentiation"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz-core.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz/algorithms/modular-exponentiation.js?v=a80965be"></script>
+</body>
+</html>

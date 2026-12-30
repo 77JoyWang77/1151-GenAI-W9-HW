@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Binomial Heap 二項式堆積 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="Binomial tree 的性質、union 像二進位加法、insert 與 extract-min、延後合併版與均攤分析。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a80965be">
+  <script src="../../../assets/js/theme.js?v=a80965be"></script>
+</head>
+<body data-subject="data-structures" data-chapter="heap-structures" data-chno="9" data-topic="data-structures/heap-structures/binomial-heap" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch9 Heap Structures 進階堆積 › Binomial Heap 二項式堆積</nav>
+      <div class="topic-head">
+        <h1>Binomial Heap 二項式堆積<small>一群形狀固定的樹對應 n 的二進位，union 就是二進位加法的進位</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Heap Structures</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">binomial tree</span>
+          <span class="chip">union</span>
+          <span class="chip">extract-min</span>
+          <span class="chip">lazy</span>
+          <span class="chip">amortized</span>
+        </div>
+      </div>
+
+      <section id="why-binomial">
+        <h2>為什麼需要 Binomial Heap：可以合併、又有最差保證的森林</h2>
+        <div class="panel prose">
+          <p><a href="../tree/heap.html#why-heap">Binary heap</a> 用陣列存一棵完全二元樹，insert、delete-min 都是 <code>O(log n)</code>，但兩個 heap 要合成一個（<span class="term">meld<small>（合併）</small></span>，在 binomial heap 裡通常叫 <span class="term">union<small>（聯集）</small></span>）時，只能把兩個陣列接起來重建，要 <code>O(m + n)</code>。</p>
+          <p><a href="leftist-tree.html#meld">Leftist tree</a> 用指標連起來的一棵樹解決了這件事，meld 是 <code>O(log n)</code>。<span class="term">Binomial Heap<small>（二項式堆積）</small></span>走另一條路：不用一棵樹，而是用<b>一群形狀固定的樹</b>，每種大小最多一棵，大小剛好是 1、2、4、8……。這樣一來，「n 個元素由哪些樹組成」就完全由 n 的二進位決定，合併兩個 heap 就像做二進位加法：同大小的兩棵合成大一號的一棵，就是「進位」。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>insert</th><th>delete-min</th><th>meld（union）</th><th>形狀</th></tr></thead>
+              <tbody>
+                <tr><td>binary heap</td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(m + n)</code></td><td>一棵完全二元樹（陣列）</td></tr>
+                <tr><td>leftist tree</td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td>一棵右路徑很短的二元樹</td></tr>
+                <tr><td><b>binomial heap</b></td><td>最差 <code>O(log n)</code>，均攤 <code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td>一群 binomial tree，對應 n 的二進位</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>它也是 <a href="advanced-heaps-overview.html#fibonacci-heap">Fibonacci heap</a> 的骨架：把 binomial heap 改成「延後合併」，再加上 cascading cut，就是 Fibonacci heap。<a href="advanced-heaps-overview.html#binomial-heap">進階堆積總覽</a>已經列過它的性質與複雜度，這一頁把 union、insert、extract-min 的完整過程、證明和延後合併版的均攤分析講清楚。</p>
+        </div>
+      </section>
+
+      <section id="binomial-tree">
+        <h2>Binomial Tree 二項樹：遞迴定義與四個性質</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Binomial Tree<small>（二項樹）</small></span> B<sub>k</sub> 的遞迴定義：<br>B<sub>0</sub> 是單一節點；B<sub>k</sub> 是<b>兩棵 B<sub>k−1</sub></b>，把其中一棵的根接成另一棵根的<b>最左孩子</b>。</p></div>
+          <p>所以 B<sub>1</sub> 是兩個節點連成一條，B<sub>2</sub> 是兩棵 B<sub>1</sub> 接起來（4 個節點），B<sub>3</sub> 是兩棵 B<sub>2</sub>（8 個節點）。注意它<b>不是二元樹</b>：B<sub>k</sub> 的根有 k 個孩子。從定義可以推出四個考題最愛問的性質（根在深度 0）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>B<sub>k</sub></th><th>B<sub>4</sub> 的例子</th></tr></thead>
+              <tbody>
+                <tr><td>節點數</td><td>2<sup>k</sup></td><td>16</td></tr>
+                <tr><td>高度</td><td>k</td><td>4（最深的節點在深度 4）</td></tr>
+                <tr><td>深度 i 的節點數</td><td>C(k, i)</td><td>1、4、6、4、1，加起來 16</td></tr>
+                <tr><td>根的 degree（孩子數）</td><td>k，是整棵樹裡最大的</td><td>4；孩子由左到右是 B<sub>3</sub>、B<sub>2</sub>、B<sub>1</sub>、B<sub>0</sub></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binomial-heap-trees"></div>
+            <figcaption><b>圖 1</b>：(a) B<sub>0</sub>～B<sub>3</sub>。(b) B<sub>4</sub> 由兩棵 B<sub>3</sub> 組成：棕色那棵的根接成另一棵（藍紫色）根的最左孩子；右邊列出每一層的節點數 C(4, i)。拿掉根之後，剩下的是 B<sub>3</sub>、B<sub>2</sub>、B<sub>1</sub>、B<sub>0</sub> 四棵樹。</figcaption>
+          </figure>
+          <h3>證明（對 k 做歸納）</h3>
+          <p>k = 0 時四個性質都成立（1 個節點、高度 0、深度 0 有 C(0, 0) = 1 個、degree 0）。假設 B<sub>k−1</sub> 成立，B<sub>k</sub> 由兩棵 B<sub>k−1</sub>（叫它們 T<sub>1</sub>、T<sub>2</sub>，T<sub>2</sub> 的根接到 T<sub>1</sub> 的根底下）組成：</p>
+          <ul>
+            <li><b>節點數</b>：2<sup>k−1</sup> + 2<sup>k−1</sup> = 2<sup>k</sup>。</li>
+            <li><b>高度</b>：T<sub>2</sub> 整棵往下移一層，它最深的節點從 k − 1 變成 k，所以高度 k。</li>
+            <li><b>深度 i 的節點數</b>：深度 i 的節點，不是來自 T<sub>1</sub> 的深度 i，就是來自 T<sub>2</sub> 的深度 i − 1（往下移了一層），共 C(k−1, i) + C(k−1, i−1) = C(k, i)，正好是巴斯卡三角形的遞迴。這也是「二項」這個名字的由來。</li>
+            <li><b>根的 degree</b>：T<sub>1</sub> 的根原本有 k − 1 個孩子，再多一個 T<sub>2</sub>，變成 k。其他節點的 degree 不變，都 ≤ k − 1。T<sub>1</sub> 根的孩子由歸納法是 B<sub>k−2</sub>…B<sub>0</sub>，加上最左邊的 T<sub>2</sub> = B<sub>k−1</sub>，所以孩子由左到右是 B<sub>k−1</sub>、B<sub>k−2</sub>、…、B<sub>0</sub>。</li>
+          </ul>
+          <p>最後一點是 extract-min 能成立的關鍵：<b>拿掉 B<sub>k</sub> 的根，剩下的孩子本身就是 B<sub>k−1</sub>…B<sub>0</sub> 各一棵</b>，而這正是一個 binomial heap 的樣子。另一個推論：n 個節點的 binomial tree 中，最大 degree 和高度都是 log₂ n。</p>
+        </div>
+      </section>
+
+      <section id="structure">
+        <h2>Binomial Heap 的結構：對應 n 的二進位</h2>
+        <div class="panel prose">
+          <p>一個 min binomial heap 是一群 binomial tree，滿足兩個條件：</p>
+          <ol>
+            <li>每棵樹都是 <span class="term">Min Tree<small>（最小樹）</small></span>：每個節點的 key ≤ 它的孩子。所以每棵樹的最小值在根上，整個 heap 的最小值在<b>某一個根</b>上。</li>
+            <li>每種 degree <b>最多一棵</b>。</li>
+          </ol>
+          <p>B<sub>k</sub> 有 2<sup>k</sup> 個節點，又每種 k 最多一棵，所以 n 個節點的 heap 要用哪些樹，等於把 n 寫成不同的 2 的冪次相加，也就是 <b>n 的二進位</b>：第 k 位是 1，就有一棵 B<sub>k</sub>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binomial-heap-binary"></div>
+            <figcaption><b>圖 2</b>：n = 13 = 1101<sub>2</sub>，所以是 B<sub>3</sub>、B<sub>2</sub>、B<sub>0</sub> 各一棵，B<sub>1</sub> 的位置是 0（虛線框）。每棵樹的底色代表它的 degree。整個 heap 的最小值 1 在最小的那棵 B<sub>0</sub> 上，所以 find-min 要看過每一個根。</figcaption>
+          </figure>
+          <p>由此可以直接算出：</p>
+          <ul>
+            <li><b>樹的棵數</b> = n 的二進位中 1 的個數，最多 ⌊log₂ n⌋ + 1 棵。例如 n = 100 = 1100100<sub>2</sub>，只有 B<sub>6</sub>、B<sub>5</sub>、B<sub>2</sub> 三棵。</li>
+            <li><b>最大 degree</b> = n 的最高位 = ⌊log₂ n⌋。100 個元素時最大 degree 是 6，所有根加起來最多 7 個，所以「掃過所有根」是 <code>O(log n)</code>。</li>
+            <li>樹的<b>組成是唯一的</b>（n 的二進位唯一），但每棵樹裡哪個 key 在哪裡，要看插入的順序。</li>
+          </ul>
+          <h3>節點怎麼存</h3>
+          <p>每個節點的孩子個數不固定，所以用 <span class="term">Left-Child Right-Sibling<small>（左子右兄弟）</small></span>的表示法：每個節點存 key、degree、parent，一個指向<b>最左（degree 最大）孩子</b>的 child 指標，和一個指向右邊兄弟的 sibling 指標。所有樹的根也用 sibling 串成一條 <span class="term">Root List<small>（根串列）</small></span>，依 degree 遞增排列。</p>
+          <p>有些題目把每一層兄弟串成<b>環狀串列</b>（root list 也是一條環）。這時「共有幾條環狀串列」= 1（root list）+「有孩子的節點數」，因為每個有孩子的節點都帶一條孩子串列。B<sub>k</sub>（k ≥ 1）有 2<sup>k−1</sup> 個非葉節點，例如 11 = 1011<sub>2</sub> 個元素時是 1 + (4 + 1 + 0) = 6 條。</p>
+          <p>兩棵 degree 相同的樹合成一棵叫 <span class="term">link<small>（連結）</small></span>：比較兩個根，<b>根比較大的那棵接到根比較小的底下</b>，成為它最左邊的孩子。這就是 B<sub>k</sub> 的遞迴定義，只是多了「小的當根」，所以結果仍是 min tree，degree 加 1，只改幾個指標，<code>O(1)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構、newNode()、link()</summary>
+            <div class="code-block">
+              <div class="code-head">Node、newNode()、link()</div>
+              <pre class="code">typedef struct Node {
+  int key;
+  int degree;                                 /* 孩子數，B_k 的根 degree = k */
+  struct Node *parent;
+  struct Node *child;                         /* 最左（degree 最大）的孩子 */
+  struct Node *sibling;                       /* 右邊的兄弟；在 root list 裡是下一棵樹 */
+} Node;
+
+Node *newNode(int key) {
+  Node *x = malloc(sizeof(Node));
+  if (x == NULL) { printf("Out of memory\n"); exit(1); }
+  x-&gt;key = key;
+  x-&gt;degree = 0;
+  x-&gt;parent = x-&gt;child = x-&gt;sibling = NULL;
+  return x;
+}
+
+/* 兩棵 degree 相同的樹合成一棵：根比較大的接到根比較小的底下 */
+Node *link(Node *a, Node *b) {
+  if (b-&gt;key &lt; a-&gt;key) { Node *t = a; a = b; b = t; }
+  b-&gt;parent = a;
+  b-&gt;sibling = a-&gt;child;                      /* b 成為 a 最左邊的孩子 */
+  a-&gt;child = b;
+  a-&gt;degree++;                                /* B_k + B_k = B_(k+1) */
+  return a;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="union">
+        <h2>union：像二進位加法一樣進位</h2>
+        <div class="panel prose">
+          <p>union(H, H') 把兩個 heap 合成一個。兩邊的 root list 都依 degree 遞增，所以可以像直式加法一樣，<b>從 degree 0 開始一位一位往上做</b>。每一位最多有三棵 B<sub>k</sub>：H 的、H' 的、從下一位進位上來的。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>這一位有幾棵 B<sub>k</sub></th><th>二進位</th><th>怎麼做</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>0 + 0 = 0</td><td>跳過</td></tr>
+                <tr><td>1</td><td>1 + 0 = 1</td><td>直接放進結果，沒有進位</td></tr>
+                <tr><td>2</td><td>1 + 1 = 10</td><td>link 成一棵 B<sub>k+1</sub>，當作進位；這一位結果是 0</td></tr>
+                <tr><td>3</td><td>1 + 1 + 1 = 11</td><td><b>留下一棵</b>放進結果，另外兩棵 link 成 B<sub>k+1</sub> 進位</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>三棵的情況最容易做錯：只 link 其中兩棵，不是三棵都合在一起（三棵 B<sub>k</sub> 共 3 · 2<sup>k</sup> 個節點，不是 2 的冪次，本來就合不成一棵 binomial tree）。下面的程式留下進位那棵、link H 和 H' 的兩棵；選哪一棵留下都合法，題目有指定就照題目。</p>
+          <h3>例子：7 個元素 + 3 個元素</h3>
+          <p>H 由依序 insert 6、9、3、12、8、15、4 得到（n = 7 = 111<sub>2</sub>）：B<sub>0</sub> = 4、B<sub>1</sub> = 8(15)、B<sub>2</sub> = 3(6(9), 12)。H' 由 insert 7、2、10 得到（n = 3 = 011<sub>2</sub>）：B<sub>0</sub> = 10、B<sub>1</sub> = 2(7)。寫法 x(a, b) 表示根 x 的孩子由左到右是 a、b。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>degree</th><th>參與的樹</th><th>做什麼</th><th>結果位元／進位</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>H 的 4、H' 的 10</td><td>link：4 &lt; 10，4 當根 → 4(10)，是 B<sub>1</sub></td><td>結果 0，進位 B<sub>1</sub></td></tr>
+                <tr><td>1</td><td>H 的 8(15)、H' 的 2(7)、進位 4(10)</td><td><b>三棵</b>：留下進位 4(10)；link 8 和 2：2 當根 → 2(8(15), 7)，是 B<sub>2</sub></td><td>結果 1，進位 B<sub>2</sub></td></tr>
+                <tr><td>2</td><td>H 的 3(…)、進位 2(…)</td><td>link：2 &lt; 3，2 當根 → B<sub>3</sub></td><td>結果 0，進位 B<sub>3</sub></td></tr>
+                <tr><td>3</td><td>進位 2(…)</td><td>只有一棵，放進結果</td><td>結果 1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果是 B<sub>3</sub> = 2(3(6(9), 12), 8(15), 7) 和 B<sub>1</sub> = 4(10)，共 10 個元素 = 1010<sub>2</sub>，和 111 + 011 = 1010 完全一致。一共做了 3 次 link，正好是加法裡的 3 次進位。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binomial-heap-union"></div>
+            <figcaption><b>圖 3</b>：上排是 union 前的 H 與 H'，下排是結果。底色代表 degree：B<sub>0</sub>、B<sub>1</sub>、B<sub>2</sub>、B<sub>3</sub> 各一種顏色。結果的 B<sub>3</sub> 是兩棵 B<sub>2</sub>（根 3 與根 2）link 而成的，而 B<sub>1</sub> = 4(10) 是 degree 1 那一位「三棵留一棵」留下來的。</figcaption>
+          </figure>
+          <h3>為什麼正確、為什麼是 O(log n)</h3>
+          <ul>
+            <li><b>每種 degree 最多一棵</b>：每一位處理完，結果裡最多留一棵 B<sub>k</sub>，其餘都 link 成 B<sub>k+1</sub> 往上送，和加法每一位只寫一個數字一樣。</li>
+            <li><b>仍是 min tree</b>：link 一定讓小的當根，沒有破壞任何父子大小關係。</li>
+            <li><b>時間</b>：兩邊各最多 ⌊log₂ n<sub>1</sub>⌋ + 1、⌊log₂ n<sub>2</sub>⌋ + 1 棵，每一位做 <code>O(1)</code> 的事（最多一次 link），總共 <code>O(log n<sub>1</sub> + log n<sub>2</sub>)</code> = <code>O(log n)</code>。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：heapUnion()</summary>
+            <div class="code-block">
+              <div class="code-head">heapUnion()：一位一位處理，最多三棵</div>
+              <pre class="code">/* 像二進位加法：同一個 degree 最多三棵（a 的、b 的、進位） */
+Node *heapUnion(Node *a, Node *b) {
+  Node *head = NULL, **tail = &amp;head, *carry = NULL;
+  while (a != NULL || b != NULL || carry != NULL) {
+    int k = INT_MAX;                          /* 這一輪處理的 degree（目前最小的） */
+    if (a != NULL &amp;&amp; a-&gt;degree &lt; k) k = a-&gt;degree;
+    if (b != NULL &amp;&amp; b-&gt;degree &lt; k) k = b-&gt;degree;
+    if (carry != NULL &amp;&amp; carry-&gt;degree &lt; k) k = carry-&gt;degree;
+    Node *t[3];
+    int c = 0;
+    if (a != NULL &amp;&amp; a-&gt;degree == k) { t[c++] = a; a = a-&gt;sibling; }
+    if (b != NULL &amp;&amp; b-&gt;degree == k) { t[c++] = b; b = b-&gt;sibling; }
+    if (carry != NULL) { t[c++] = carry; carry = NULL; }
+    if (c == 1) {                             /* 1：直接放進結果，沒有進位 */
+      *tail = t[0]; t[0]-&gt;sibling = NULL; tail = &amp;t[0]-&gt;sibling;
+    } else if (c == 2) {                      /* 1 + 1 = 10：link 成 B_(k+1) 當進位 */
+      carry = link(t[0], t[1]);
+    } else {                                  /* 1 + 1 + 1 = 11：留下進位那棵，另兩棵 link */
+      *tail = t[2]; t[2]-&gt;sibling = NULL; tail = &amp;t[2]-&gt;sibling;
+      carry = link(t[0], t[1]);
+    }
+  }
+  return head;
+}</pre>
+            </div>
+          </details>
+          <p>另一種常見寫法是先把兩條 root list 依 degree 合併成一條，再從頭掃過去，遇到相鄰兩棵 degree 相同就 link（遇到連續三棵時跳過第一棵）。兩種寫法做的事一樣，結果也相同。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>每棵樹的底色代表它的 degree（B<sub>0</sub>～B<sub>3</sub>），樹下方寫著 B<sub>k</sub>。<b>每次合併版</b>把大的樹畫在左邊，和二進位由高位寫到低位的順序對齊；左上角是直式加法，可以對照「進位」和「link」。<b>延後合併版</b>照 root list 的實際順序畫，min 指標指向最小的根。</p>
+          <p>操作方式：<b>insert</b> 輸入一個數字；<b>依序 insert</b> 輸入一串數字；<b>decrease-key</b> 輸入「原本的 key 新的 key」（例如 <code>50 3</code>）；<b>delete</b> 輸入要刪的 key。key 是 0～99 的整數、不可重複，最多 15 個節點。右邊的按鈕可以切換兩種版本。</p>
+        </div>
+        <div class="viz" data-viz="binomial-heap"></div>
+      </section>
+
+      <section id="insert-extract">
+        <h2>insert 與 extract-min：都交給 union</h2>
+        <div class="panel prose">
+          <h3>insert：二進位加 1</h3>
+          <p>新元素自己就是一棵 B<sub>0</sub>，也就是一個只有 1 個元素的 binomial heap，insert 就是 union(H, {x})。從 degree 0 開始：如果 H 已經有 B<sub>0</sub>，兩棵 link 成 B<sub>1</sub>；如果也有 B<sub>1</sub>，再 link 成 B<sub>2</sub>……，直到遇到空的那一位。link 的次數 = n 的二進位<b>最低位連續 1 的個數</b>。</p>
+          <p>例子：依序 insert 10、20、30、40、50、60、70、5、4、15、16（動畫的「例子」按鈕就是這組）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>insert</th><th>n 的二進位</th><th>link</th><th>之後的樹（由小到大）</th></tr></thead>
+              <tbody>
+                <tr><td>10</td><td>0 → 1</td><td>—</td><td>B<sub>0</sub> = 10</td></tr>
+                <tr><td>20</td><td>1 → 10</td><td>10, 20</td><td>B<sub>1</sub> = 10(20)</td></tr>
+                <tr><td>30</td><td>10 → 11</td><td>—</td><td>30；10(20)</td></tr>
+                <tr><td>40</td><td>11 → 100</td><td>30, 40 → 30(40)；再和 10(20) → 10 當根</td><td>B<sub>2</sub> = 10(30(40), 20)</td></tr>
+                <tr><td>50、60、70</td><td>100 → 111</td><td>50, 60</td><td>70；50(60)；10(…)</td></tr>
+                <tr><td>5</td><td>111 → 1000</td><td><b>3 次</b>：70 和 5 → 5 當根；再和 50(60)；再和 10(…)</td><td>B<sub>3</sub> = 5(10(30(40), 20), 50(60), 70)</td></tr>
+                <tr><td>4、15、16</td><td>1000 → 1011</td><td>4, 15</td><td>16；4(15)；5(…)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後 n = 11 = 1011<sub>2</sub>：B<sub>0</sub> = 16、B<sub>1</sub> = 4(15)、B<sub>3</sub> = 5(…)，最大 degree 是 3。insert 5 那一次做了 3 次 link，是最貴的一次；n = 2<sup>k</sup> − 1 時再 insert 一個，要 link k 次，所以 insert 的<b>最差</b>時間是 <code>O(log n)</code>。</p>
+          <p>但連續 insert 時，貴的情況很少。從空 heap 連續 insert n 個，link 總次數 = n −（n 的二進位中 1 的個數）&lt; n：每次 link 讓樹少一棵，而總共只新增了 n 棵、最後還剩 popcount(n) 棵。所以平均每次 insert 不到 1 次 link，<b>均攤 <code>O(1)</code></b>，和<a href="../../algorithms/amortized/amortized-analysis.html#binary-counter">二進位計數器加 1 的均攤分析</a>完全一樣（位能取「樹的棵數」：一次 insert 實際成本 1 + L，樹的棵數變化 1 − L，加起來是 2）。</p>
+          <h3>extract-min：拔根、孩子變成 H'、再 union</h3>
+          <ol>
+            <li><b>找最小</b>：最小值一定是某棵樹的根，掃過 root list，<code>O(log n)</code>（另外存一個 min 指標可以讓 find-min 變成 <code>O(1)</code>，但每次 union 後要重新維護）。</li>
+            <li><b>拔根</b>：把最小的根 m（一棵 B<sub>k</sub>）從 root list 拿掉。</li>
+            <li><b>孩子變成 H'</b>：m 的孩子由左到右是 B<sub>k−1</sub>…B<sub>0</sub>（上一節的性質），把這條孩子串列<b>反轉</b>成 degree 遞增，就是一個合法的 binomial heap H'，有 2<sup>k</sup> − 1 個元素。</li>
+            <li><b>union(H, H')</b>：和上一節一樣進位合併。</li>
+          </ol>
+          <p>每一步都是 <code>O(log n)</code>，所以 extract-min 是 <code>O(log n)</code>（最差，不是均攤）。接著上面 11 個元素的 heap，連續做 3 次 extract-min（已用程式驗證）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>第幾次</th><th>取出</th><th>H'（被拔掉的根的孩子）</th><th>union 的過程</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>4（B<sub>1</sub> 的根）</td><td>15</td><td>degree 0：16 和 15 → 15(16)；degree 1 只有它</td><td>15(16)；5(…)，n = 10 = 1010</td></tr>
+                <tr><td>2</td><td>5（B<sub>3</sub> 的根）</td><td>70；50(60)；10(30(40), 20)</td><td>degree 0：70 放進結果；degree 1：15(16) 和 50(60) → 15 當根；degree 2：10(…) 和 15(…) → 10 當根</td><td>70；10(15(50(60), 16), 30(40), 20)，n = 9 = 1001</td></tr>
+                <tr><td>3</td><td>10</td><td>20；30(40)；15(50(60), 16)</td><td>degree 0：70 和 20 → 20(70)；degree 1：30(40) 和進位 20(70) → 20 當根；degree 2：15(…) 和 20(…) → 15 當根</td><td>B<sub>3</sub> = 15(20(30(40), 70), 50(60), 16)，n = 8 = 1000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第 3 次之後，50 是根 15 的孩子，在第 2 層（根算第 1 層）；8 個元素剛好是一棵 B<sub>3</sub>，最小 degree 也是 3。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="binomial-heap-extract"></div>
+            <figcaption><b>圖 4</b>：第 2 次 extract-min。(a) 最小值 5 是 B<sub>3</sub> 的根（紅框）。(b) 拿掉 5 之後，它的三個孩子 B<sub>2</sub>、B<sub>1</sub>、B<sub>0</sub> 組成 H'，剩下的 15(16) 是 H。(c) union 之後只剩兩棵：B<sub>3</sub> 和 B<sub>0</sub>，對應 9 = 1001<sub>2</sub>。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：insert()、findMin()、extractMin()</summary>
+            <div class="code-block">
+              <div class="code-head">insert()、findMin()、extractMin()</div>
+              <pre class="code">void insert(Node **h, int key) {
+  *h = heapUnion(*h, newNode(key));           /* 新節點是一棵 B_0 */
+}
+
+Node *findMin(Node *h) {                      /* 最小值一定在某個根上 */
+  Node *m = h;
+  for (Node *x = h; x != NULL; x = x-&gt;sibling)
+    if (x-&gt;key &lt; m-&gt;key) m = x;
+  return m;
+}
+
+int extractMin(Node **h) {
+  if (*h == NULL) { printf("Heap Empty\n"); exit(1); }
+  Node *m = findMin(*h), *prev = NULL;
+  for (Node *x = *h; x != m; x = x-&gt;sibling) prev = x;
+  if (prev == NULL) *h = m-&gt;sibling;          /* 把 m 從 root list 拿掉 */
+  else prev-&gt;sibling = m-&gt;sibling;
+  Node *rev = NULL;                           /* m 的孩子 B_(k-1)…B_0 反轉成 B_0…B_(k-1) */
+  for (Node *c = m-&gt;child; c != NULL; ) {
+    Node *next = c-&gt;sibling;
+    c-&gt;parent = NULL;
+    c-&gt;sibling = rev;
+    rev = c;
+    c = next;
+  }
+  int key = m-&gt;key;
+  free(m);
+  *h = heapUnion(*h, rev);                    /* 孩子們本身就是一個 binomial heap */
+  return key;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="decrease-delete">
+        <h2>decrease-key 與 delete：往上換，或先變成 −∞</h2>
+        <div class="panel prose">
+          <p><b>decrease-key(x, k)</b>：把節點 x 的 key 改小成 k。改小之後只可能比父節點小，所以做法和 <a href="../tree/heap.html#insert">binary heap 的往上浮</a>一樣：只要比父節點小就交換兩個 key，一路往上，直到不比父節點小或到根為止。每棵 binomial tree 的高度 ≤ ⌊log₂ n⌋，所以是 <code>O(log n)</code>。樹的形狀完全不變，只有 key 換了位置。</p>
+          <p><b>delete(x)</b>：先 decrease-key(x, −∞)，x 會浮到某棵樹的根，而且一定是最小的；再做一次 extract-min 把它拿掉。兩步都是 <code>O(log n)</code>。</p>
+          <p>例子：依序 insert 12、25、18、40、30、33、50、45 得到一棵 B<sub>3</sub> = 12(30(45(50), 33), 18(40), 25)。</p>
+          <ul>
+            <li>decrease-key(45, 10)：10 &lt; 父 30，交換；10 &lt; 父 12，再交換；到根，停。共 2 次交換，結果 10(12(30(50), 33), 18(40), 25)。</li>
+            <li>接著 delete(30)：30 改成 −∞，和父 12 交換、再和根 10 交換，−∞ 到根；extract-min 拿掉它，它的孩子 10(12(50), 33)、18(40)、25 組成 H'，H 是空的，結果是 B<sub>2</sub> = 10(12(50), 33)、B<sub>1</sub> = 18(40)、B<sub>0</sub> = 25，n = 7 = 111<sub>2</sub>。（已用程式驗證）</li>
+          </ul>
+          <p>實作上要注意：交換 key 等於讓「key 搬家」，如果外部程式拿著指向某個節點的指標（例如 Dijkstra 記住每個頂點在 heap 裡的節點），交換 key 會讓指標指錯；正式的實作會連同附帶資料一起換，或改成交換節點本身。和 Fibonacci heap 不同，binomial heap 的 decrease-key <b>不把節點剪下來</b>，因為剪下來會破壞 B<sub>k</sub> 的形狀。</p>
+          <details class="code-fold">
+            <summary>看程式碼：decreaseKey()、deleteNode()</summary>
+            <div class="code-block">
+              <div class="code-head">decreaseKey()、deleteNode()</div>
+              <pre class="code">void decreaseKey(Node *x, int k) {
+  if (k &gt; x-&gt;key) { printf("new key is greater\n"); return; }
+  x-&gt;key = k;
+  Node *y = x-&gt;parent;
+  while (y != NULL &amp;&amp; x-&gt;key &lt; y-&gt;key) {      /* 比父節點小就交換 key，往上浮 */
+    int t = x-&gt;key; x-&gt;key = y-&gt;key; y-&gt;key = t;
+    x = y;
+    y = x-&gt;parent;
+  }
+}
+
+void deleteNode(Node **h, Node *x) {
+  decreaseKey(x, INT_MIN);                    /* 先變成 −∞，浮到根 */
+  extractMin(h);                              /* 再當成最小值拿掉 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="lazy">
+        <h2>延後合併版：insert O(1)，delete-min 才一起整理</h2>
+        <div class="panel prose">
+          <p>每次合併版的 insert 雖然均攤 <code>O(1)</code>，單次最差仍是 <code>O(log n)</code>，union 也要 <code>O(log n)</code>。<span class="term">Lazy Binomial Heap<small>（延後合併的二項式堆積）</small></span>乾脆什麼都不合併：</p>
+          <ul>
+            <li><b>insert</b>：新節點直接接到 root list 尾端，必要時更新 min 指標，<code>O(1)</code>。root list 裡可以有很多棵同 degree 的樹。</li>
+            <li><b>meld</b>：兩條 root list 接起來、min 取小的，<code>O(1)</code>。</li>
+            <li><b>delete-min</b>：用 min 指標拿掉最小的根，它的孩子接到 root list 尾端，然後 <span class="term">consolidate<small>（整併）</small></span>：由左到右取出每一棵樹 x，用一個表 table[d] 記住「目前 degree 為 d 的那棵」；table[degree(x)] 已經有樹就 link，degree 加 1 再查一次，直到遇到空格放進去。最後依 degree 由小到大重建 root list、重新找 min。</li>
+          </ul>
+          <p>consolidate 結束時每種 degree 最多一棵，又回到「n 的二進位」那個樣子。例如同樣依序 insert 那 11 個 key，延後合併版的 root list 是 11 棵 B<sub>0</sub>（最大 degree 是 0）；第一次 delete-min 拿掉 4，剩下 10 棵一起 consolidate，做了 8 次 link，結果是 15(16) 和 5(10(30(40), 20), 50(60), 70)，和每次合併版第 1 次 extract-min 後一模一樣，之後兩次 delete-min 的結果也相同（已用程式驗證）。兩版只差在<b>什麼時候合併</b>，追蹤題一定要看清楚題目規定的時機。</p>
+          <h3>均攤分析：位能 = 樹的棵數</h3>
+          <p>用<a href="../../algorithms/amortized/amortized-analysis.html#three-methods">位能法</a>，令 Φ = root list 上樹的棵數 t，D = ⌊log₂ n⌋ 是最大可能 degree。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>實際成本</th><th>ΔΦ</th><th>均攤成本</th></tr></thead>
+              <tbody>
+                <tr><td>insert</td><td>1</td><td>+1</td><td>2 = <code>O(1)</code></td></tr>
+                <tr><td>meld</td><td>1</td><td>0（兩邊的樹加起來不變）</td><td><code>O(1)</code></td></tr>
+                <tr><td>delete-min</td><td>t + D：孩子最多 D 棵接上去，consolidate 掃過 t − 1 + D 棵樹，每次 link 少一棵</td><td>≤ (D + 1) − t：結束時最多 D + 1 棵</td><td>≤ (t + D) + (D + 1 − t) = 2D + 1 = <code>O(log n)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>直覺上，每一棵被 insert 進來、還沒合併的樹都「預付」了 1 單位，等 consolidate 要 link 它時拿來付帳。所以單次 delete-min 可以非常貴：先 insert 1000 個再 delete-min，那一次要對 999 棵 B<sub>0</sub> 做 999 − 8 = 991 次 link（999 = 1111100111<sub>2</sub>，最後剩 8 棵），是 Θ(n)；但平均到之前的 1000 次 insert，每次只多付 1 次。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 延後合併版再多一個「decrease-key 時把節點剪到 root list，並用 cascading cut 控制每個節點最多失去一個孩子」，就是 <a href="advanced-heaps-overview.html#fibonacci-heap">Fibonacci heap</a>：decrease-key 降到均攤 <code>O(1)</code>，代價是樹不再是嚴格的 B<sub>k</sub>。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：延後合併版（lazyInsert、consolidate、lazyDeleteMin）</summary>
+            <div class="code-block">
+              <div class="code-head">LazyHeap、append()、lazyInsert()、consolidate()、lazyDeleteMin()</div>
+              <pre class="code">typedef struct {
+  Node *head, *tail;                          /* root list：任意順序、degree 可以重複 */
+  Node *min;                                  /* 指向最小的根 */
+} LazyHeap;
+
+void append(LazyHeap *h, Node *x) {           /* 接到 root list 尾端，O(1) */
+  x-&gt;sibling = NULL;
+  if (h-&gt;head == NULL) h-&gt;head = x;
+  else h-&gt;tail-&gt;sibling = x;
+  h-&gt;tail = x;
+  if (h-&gt;min == NULL || x-&gt;key &lt; h-&gt;min-&gt;key) h-&gt;min = x;
+}
+
+void lazyInsert(LazyHeap *h, int key) {
+  append(h, newNode(key));                    /* 不做任何合併 */
+}
+
+void consolidate(LazyHeap *h) {               /* 同 degree 的樹兩兩合併 */
+  Node *table[MAXDEG] = { NULL };             /* table[d]：目前 degree 為 d 的那棵 */
+  Node *x = h-&gt;head;
+  while (x != NULL) {
+    Node *next = x-&gt;sibling;
+    while (table[x-&gt;degree] != NULL) {        /* 已有同 degree 的樹：link，degree + 1 */
+      Node *o = table[x-&gt;degree];
+      table[x-&gt;degree] = NULL;
+      x = link(o, x);
+    }
+    table[x-&gt;degree] = x;
+    x = next;
+  }
+  h-&gt;head = h-&gt;tail = h-&gt;min = NULL;          /* 依 degree 遞增重建 root list */
+  for (int d = 0; d &lt; MAXDEG; d++)
+    if (table[d] != NULL) append(h, table[d]);
+}
+
+int lazyDeleteMin(LazyHeap *h) {
+  Node *m = h-&gt;min, *prev = NULL;
+  if (m == NULL) { printf("Heap Empty\n"); exit(1); }
+  for (Node *x = h-&gt;head; x != m; x = x-&gt;sibling) prev = x;
+  if (prev == NULL) h-&gt;head = m-&gt;sibling;     /* 把 m 從 root list 拿掉 */
+  else prev-&gt;sibling = m-&gt;sibling;
+  if (h-&gt;tail == m) h-&gt;tail = prev;
+  Node *rev = NULL;                           /* 孩子反轉成 degree 遞增 */
+  for (Node *c = m-&gt;child; c != NULL; ) {
+    Node *next = c-&gt;sibling;
+    c-&gt;parent = NULL;
+    c-&gt;sibling = rev;
+    rev = c;
+    c = next;
+  }
+  int key = m-&gt;key;
+  free(m);
+  h-&gt;min = NULL;
+  Node *rest = h-&gt;head;                       /* 剩下的根和孩子們排成一條 */
+  h-&gt;head = h-&gt;tail = NULL;
+  while (rest != NULL) { Node *n = rest-&gt;sibling; append(h, rest); rest = n; }
+  while (rev != NULL) { Node *n = rev-&gt;sibling; append(h, rev); rev = n; }
+  consolidate(h);
+  return key;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>操作複雜度整理</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>每次合併版</th><th>延後合併版</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>find-min</td><td><code>O(log n)</code>；多存 min 指標可 <code>O(1)</code></td><td><code>O(1)</code></td><td>最小值在某個根，最多 ⌊log₂ n⌋ + 1 個根</td></tr>
+                <tr><td>insert</td><td>最差 <code>O(log n)</code>，均攤 <code>O(1)</code></td><td><code>O(1)</code></td><td>二進位加 1 的進位次數</td></tr>
+                <tr><td>union／meld</td><td><code>O(log n)</code></td><td><code>O(1)</code></td><td>逐位進位 vs. 只接串列</td></tr>
+                <tr><td>extract-min</td><td><code>O(log n)</code></td><td>均攤 <code>O(log n)</code>，單次最差 Θ(n)</td><td>孩子最多 ⌊log₂ n⌋ 棵；consolidate 付清之前延後的 link</td></tr>
+                <tr><td>decrease-key</td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td>樹高 ≤ ⌊log₂ n⌋</td></tr>
+                <tr><td>delete</td><td><code>O(log n)</code></td><td>均攤 <code>O(log n)</code></td><td>decrease-key 到 −∞ 再 extract-min</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和其他 heap（binary heap、leftist tree、Fibonacci heap 等）的完整比較，見<a href="advanced-heaps-overview.html#complexity">進階堆積總覽的複雜度總表</a>。選擇的原則：要頻繁 meld 又要每次都有最差保證，選 leftist tree 或每次合併版 binomial heap；只在乎總時間、decrease-key 很多，選 Fibonacci heap。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>依序 insert 後畫出 heap</td><td>常考</td><td>先看題目何時合併；每次合併版：每插入一個就從 degree 0 往上進位，link 時小的當根、大的變最左孩子；最後用 n 的二進位檢查樹的組成</td><td><a class="q-link" href="#q-ncku-114-software-6">例題</a> <a class="q-link" href="#q-ds-binomial-heap-04">例題</a></td></tr>
+                <tr><td>delete-min（extract-min）追蹤</td><td>常考</td><td>找最小的根 → 拿掉 → 孩子反轉成 H' → 和剩下的樹逐位 union；每做完一次寫下 n 的二進位對照棵數</td><td><a class="q-link" href="#q-ncku-114-software-6">例題</a> <a class="q-link" href="#q-ds-binomial-heap-05">例題</a></td></tr>
+                <tr><td>n 的二進位：棵數、最大 degree、link 次數、串列數</td><td>常考</td><td>棵數 = 1 的個數；最大 degree = ⌊log₂ n⌋；insert 的 link 次數 = 最低位連續 1 的個數；環狀串列數 = 1 + 非葉節點數</td><td><a class="q-link" href="#q-ncku-114-software-6">例題</a> <a class="q-link" href="#q-ds-binomial-heap-02">例題</a> <a class="q-link" href="#q-ds-binomial-heap-06">例題</a></td></tr>
+                <tr><td>B<sub>k</sub> 的性質計算與證明</td><td>偶爾</td><td>2<sup>k</sup> 個節點、高度 k、深度 i 有 C(k, i) 個、根 degree k；證明用「兩棵 B<sub>k−1</sub>」歸納，深度 i 拆成兩棵各自的 i 與 i − 1</td><td><a class="q-link" href="#q-ds-binomial-heap-01">例題</a> <a class="q-link" href="#q-ds-binomial-heap-11">例題</a></td></tr>
+                <tr><td>兩個 heap 的 union</td><td>偶爾</td><td>列出兩邊的二進位做直式加法；同一位三棵時留一棵、link 兩棵</td><td><a class="q-link" href="#q-ds-binomial-heap-07">例題</a></td></tr>
+                <tr><td>decrease-key 與 delete</td><td>偶爾</td><td>decrease-key 往上換 key，不剪樹；delete = decrease-key 到 −∞ + extract-min</td><td><a class="q-link" href="#q-ds-binomial-heap-08">例題</a></td></tr>
+                <tr><td>延後合併版與均攤分析</td><td>偶爾</td><td>insert 只串進 root list；delete-min 才 consolidate（table[d]）；位能取樹的棵數，insert 均攤 <code>O(1)</code>、delete-min 均攤 <code>O(log n)</code>、單次最差 Θ(n)</td><td><a class="q-link" href="#q-ncku-114-software-6">例題</a> <a class="q-link" href="#q-ds-binomial-heap-10">例題</a> <a class="q-link" href="#q-ds-binomial-heap-09">例題</a></td></tr>
+                <tr><td>複雜度判斷與比較</td><td>常考</td><td>分清最差與均攤、每次合併與延後合併；find-min 沒有 min 指標時要掃根</td><td><a class="q-link" href="#q-ds-binomial-heap-03">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> B<sub>k</sub> 第 i 層有 2<sup>i</sup> 個節點，像完全二元樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 i 層有 C(k, i) 個；B<sub>k</sub> 不是二元樹，根有 k 個孩子</span> <a class="q-link" href="#q-ds-binomial-heap-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 樹的棵數和插入順序有關</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次合併版的組成只由 n 的二進位決定（第 k 位是 1 就有 B<sub>k</sub>）；順序只影響 key 放在哪裡</span> <a class="q-link" href="#q-ds-binomial-heap-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> link 時把後來的那棵接到下面</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 比較兩個根，根比較大的那棵才接到下面，成為最左孩子</span> <a class="q-link" href="#q-ds-binomial-heap-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> extract-min 後把孩子接回 root list 就結束</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 孩子要和剩下的樹 union，同 degree 的繼續 link；延後合併版則是在 consolidate 一起合併</span> <a class="q-link" href="#q-ncku-114-software-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同一位有三棵 B<sub>k</sub> 時三棵都合併</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 1 + 1 + 1 = 11：留一棵在這一位，只 link 另外兩棵往上進位</span> <a class="q-link" href="#q-ds-binomial-heap-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> binomial heap 的 insert 一定是 O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次合併版最差 O(log n)（n = 2<sup>k</sup> − 1 時要 link k 次），均攤才是 O(1)；只有延後合併版每次都 O(1)</span> <a class="q-link" href="#q-ds-binomial-heap-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> find-min 和 binary heap 一樣看根就好，O(1)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最小值在某一個根，沒有 min 指標時要掃過最多 ⌊log₂ n⌋ + 1 個根</span> <a class="q-link" href="#q-ds-binomial-heap-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> decrease-key 像 Fibonacci heap 一樣把節點剪到 root list</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> binomial heap 要維持 B<sub>k</sub> 的形狀，只能往上交換 key，O(log n)</span> <a class="q-link" href="#q-ds-binomial-heap-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 延後合併版的 delete-min 每次都是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是均攤；先 insert n 個再 delete-min，那一次要 link n − 1 − popcount(n − 1) 次，Θ(n)</span> <a class="q-link" href="#q-ds-binomial-heap-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 延後合併版和每次合併版的 delete-min 結果一定不同</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 結構規則一樣，差的是合併的時機；要照題目規定的時機追蹤，最後同 degree 最多一棵</span> <a class="q-link" href="#q-ds-binomial-heap-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="binomial-heap"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz-core.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz/data-structures/binomial-heap.js?v=a80965be"></script>
+</body>
+</html>

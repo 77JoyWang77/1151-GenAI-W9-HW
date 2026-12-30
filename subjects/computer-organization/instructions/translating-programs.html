@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compiling, Assembling, and Linking 編譯、組譯與連結 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="C 到執行的四步驟、虛擬指令與 $at、目的檔、兩階段組譯、重定位、DLL 與 lazy linkage、JIT">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=a80965be">
+  <script src="../../../assets/js/theme.js?v=a80965be"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="instructions" data-chno="2" data-topic="computer-organization/instructions/translating-programs" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch2 Instructions 指令集 › Compiling, Assembling, and Linking 編譯、組譯與連結</nav>
+      <div class="topic-head">
+        <h1>Compiling, Assembling, and Linking 編譯、組譯與連結<small>compiler、assembler、linker、loader 各做什麼，虛擬指令、目的檔、重定位與動態連結</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Instructions</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">pseudoinstruction</span>
+          <span class="chip">object file</span>
+          <span class="chip">relocation</span>
+          <span class="chip">DLL</span>
+          <span class="chip">JIT</span>
+        </div>
+      </div>
+
+      <section id="four-steps">
+        <h2>從 C 到執行：四個步驟</h2>
+        <div class="panel prose">
+          <p>寫好一個 <code>sum.c</code>，打一行 <code>gcc main.c sum.c</code> 再執行 <code>./a.out</code>，看起來只有一步。其實中間經過四個不同的程式，每個只解決一個問題：CPU 看不懂 C、看不懂文字的組合語言、不知道別的檔案裡的函式在哪裡，也不會自己把程式搬進記憶體。把工作切開的好處是<b>每個檔案可以分開編譯</b>：改了 sum.c，只要重新編譯 sum.c，再和其他檔案重新連結就好，不必把整個專案從頭編一次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tp-pipeline"></div>
+            <figcaption><b>圖 1</b>：從原始碼到執行的四個步驟。上排在「編譯一個檔案」時做，下排在「把所有檔案接起來、執行」時做；只有 linker 同時看到所有目的檔與函式庫。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>輸入</th><th>輸出（Unix 副檔名）</th><th>主要工作</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Compiler<small>（編譯器）</small></span></td><td>C 原始碼 .c</td><td>組合語言 .s（Windows 是 .asm）</td><td>把高階語言翻成組合語言、做最佳化</td></tr>
+                <tr><td><span class="term">Assembler<small>（組譯器）</small></span></td><td>.s</td><td><span class="term">Object File<small>（目的檔）</small></span> .o（Windows 是 .obj）</td><td>展開虛擬指令、把符號換成位址、編成機器碼</td></tr>
+                <tr><td><span class="term">Linker<small>（連結器）</small></span></td><td>多個 .o 與函式庫（.a、.lib）</td><td><span class="term">Executable File<small>（執行檔）</small></span> a.out（Windows 是 .exe）</td><td>合併各檔、解決跨檔案的符號、修正位址</td></tr>
+                <tr><td><span class="term">Loader<small>（載入器）</small></span></td><td>執行檔</td><td>記憶體中執行的程式</td><td>建立位址空間、複製程式與資料、跳到起始點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Compiler：翻譯和最佳化</h3>
+          <p>compiler 是四個裡面最複雜的：它要分析語法、檢查型別，再決定變數放哪個暫存器、迴圈怎麼排指令。早期的系統程式直接用組合語言寫，因為編譯器產生的程式又大又慢；現在的最佳化編譯器產生的程式通常不輸給一般人手寫的組語，加上高階語言好寫、好維護，組語只剩在少數地方使用。</p>
+          <p>最佳化常以 <span class="term">Basic Block<small>（基本區塊）</small></span>為單位：一段<b>只有一個入口、一個出口</b>的指令序列，中間沒有分支，也沒有別處會跳進來（分支只可能在最後一條，入口可能是某個分支的目標）。因為區塊裡的指令一定是從頭依序執行到尾，編譯器可以放心地在區塊內重排指令、分析變數什麼時候還會被用到 <a class="q-link" href="#q-nycu-115-hardware-12">例題</a>。gcc 的 <code>-O0</code>～<code>-O3</code> 就是在選最佳化的程度：越高通常越快，但編譯越久、程式碼也可能變大。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話記四個產物：<b>.c → .s → .o → a.out</b>。只有 linker 看得到所有檔案，所以「別的檔案的函式在哪裡」一定要等到 linker 才知道。</p></div>
+          <p>OS 也會從另一個角度講這條路：原始碼裡的位址什麼時候變成真正的記憶體位址（compile time、load time、execution time），見作業系統的 <a href="../../operating-systems/main-memory/contiguous-allocation.html#address-binding">位址繫結</a>；linker、loader 屬於哪一類系統程式，見 <a href="../../operating-systems/overview/os-structures.html#system-programs">系統程式、Linker 與 Loader</a>。這一頁專注在 MIPS 上每一步實際做了什麼。</p>
+        </div>
+      </section>
+
+      <section id="pseudoinstructions">
+        <h2>Pseudoinstruction 虛擬指令與 $at</h2>
+        <div class="panel prose">
+          <p>組合語言是給人寫的，硬體能執行的指令則越少越好（指令少，硬體簡單、時脈才能快）。兩者之間的落差由組譯器補上：它接受一些硬體<b>沒有</b>的「方便寫法」，叫 <span class="term">Pseudoinstruction<small>（虛擬指令）</small></span>，組譯時把它換成一條或幾條真正的指令。CPU 從頭到尾只看到展開後的結果。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>虛擬指令</th><th>意思</th><th>展開成</th><th>條數</th></tr></thead>
+              <tbody>
+                <tr><td><code>move $t0, $s1</code></td><td>複製暫存器</td><td><code>add $t0, $zero, $s1</code></td><td>1</td></tr>
+                <tr><td><code>li $t0, -5</code></td><td>載入小常數</td><td><code>addi $t0, $zero, -5</code></td><td>1</td></tr>
+                <tr><td><code>li $t0, 0xABCD</code></td><td>常數 32768～65535</td><td><code>ori $t0, $zero, 0xABCD</code></td><td>1</td></tr>
+                <tr><td><code>li $t0, 0x12345678</code></td><td>載入 32 位元常數</td><td><code>lui $t0, 0x1234</code>；<code>ori $t0, $t0, 0x5678</code></td><td>2</td></tr>
+                <tr><td><code>la $a0, X</code></td><td>載入變數 X 的位址</td><td><code>lui $at, %hi(X)</code>；<code>ori $a0, $at, %lo(X)</code></td><td>2</td></tr>
+                <tr><td><code>blt $s0, $s1, L</code></td><td>小於就跳</td><td><code>slt $at, $s0, $s1</code>；<code>bne $at, $zero, L</code></td><td>2</td></tr>
+                <tr><td><code>bgt $s0, $s1, L</code></td><td>大於就跳</td><td><code>slt $at, $s1, $s0</code>；<code>bne $at, $zero, L</code></td><td>2</td></tr>
+                <tr><td><code>ble $s0, $s1, L</code></td><td>小於等於就跳</td><td><code>slt $at, $s1, $s0</code>；<code>beq $at, $zero, L</code></td><td>2</td></tr>
+                <tr><td><code>bge $s0, $s1, L</code></td><td>大於等於就跳</td><td><code>slt $at, $s0, $s1</code>；<code>beq $at, $zero, L</code></td><td>2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>看懂這張表只要三個原則：</p>
+          <ul>
+            <li><b>move 靠 $zero</b>：「把 $s1 複製到 $t0」就是 $t0 = 0 + $s1，用 add 就做得到，硬體不必多一條指令。</li>
+            <li><b>li 看常數放不放得下 16 位</b>：−32768～32767 用 addi（符號延伸）；32768～65535 用 ori（零延伸，避免被當成負數）；更大的數要 lui 先放高 16 位、ori 再補低 16 位，低半是 0 時只要 lui。為什麼 lui 之後要接 ori 而不是 addi，見 <a href="mips-instruction-formats.html#immediates">立即值：符號延伸、零延伸與 32 位元常數</a>。</li>
+            <li><b>比大小的分支用 slt ＋ beq／bne</b>：MIPS 的分支只比「相等、不相等」，比大小先用 slt 算出 0 或 1，再跟 $zero 比。bgt、ble 的兩個運算元要<b>對調</b>（a &gt; b 就是 b &lt; a）；ble、bge 是「slt 的結果為 0」才跳，所以用 beq。MIPS 為什麼不直接做 blt 硬體，見 <a href="mips-instruction-formats.html#field-design">欄位寬度的取捨</a>。</li>
+          </ul>
+          <h3>$at：留給組譯器的暫存器</h3>
+          <p>blt 和 la 展開時需要一個地方放中間結果，但組譯器不能隨便借用程式正在用的暫存器，否則會把使用者的資料蓋掉。所以 MIPS 約定 $1 叫 <span class="term">$at<small>（assembler temporary，組譯器暫存器）</small></span>，<b>只給組譯器用</b>，程式自己不該拿它存值：你在 $at 放了東西，下一條 blt 就會把它覆蓋。</p>
+          <p>組譯器還有一種「改寫」：條件分支的目標超出 16 位 offset 的範圍（約前後 2<sup>15</sup> 條指令）時，把 <code>beq</code> 改成條件相反的 <code>bne</code> 跳過下一條，再接一條能跳很遠的 <code>j</code>。改寫的原因是<b>距離</b>，不是速度，細節見 <a href="mips-instruction-formats.html#branch-jump">Branch 與 Jump 的目標位址</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 算指令數（instruction count）時，要算<b>展開後</b>的條數：程式裡 1 行 <code>blt</code> 在 CPU 上是 2 條指令、2 個 word。題目說「排除虛擬指令」，就是要你用真正的指令回答（例如 32 位元常數一定要 lui ＋ ori 兩條）。</p></div>
+          <details class="code-fold">
+            <summary>看程式碼：expandPseudo()（展開虛擬指令）</summary>
+            <div class="code-block">
+              <div class="code-head">expandPseudo()：展開成真正的指令</div>
+              <pre class="code">int expandPseudo(const char *op, const char *a, const char *b, const char *c, char out[][40]) {
+  int n = 0;
+  if (strcmp(op, "move") == 0) {                       /* move a, b */
+    sprintf(out[n++], "add  %s, $zero, %s", a, b);
+  } else if (strcmp(op, "li") == 0) {                  /* li a, 常數 */
+    long v = strtol(b, NULL, 0);
+    uint32_t u = (uint32_t)v, hi = u &gt;&gt; 16, lo = u &amp; 0xFFFF;
+    if (v &gt;= -32768 &amp;&amp; v &lt;= 32767)                     /* 16 位元有號數：一條 addi */
+      sprintf(out[n++], "addi %s, $zero, %ld", a, v);
+    else if (hi == 0)                                  /* 0x8000～0xFFFF：ori 是零延伸 */
+      sprintf(out[n++], "ori  %s, $zero, 0x%04X", a, (unsigned)lo);
+    else {                                             /* 需要 32 位元：lui + ori */
+      sprintf(out[n++], "lui  %s, 0x%04X", a, (unsigned)hi);
+      if (lo) sprintf(out[n++], "ori  %s, %s, 0x%04X", a, a, (unsigned)lo);
+    }
+  } else if (strcmp(op, "la") == 0) {                  /* la a, label：位址要等連結才知道 */
+    sprintf(out[n++], "lui  $at, %%hi(%s)", b);
+    sprintf(out[n++], "ori  %s, $at, %%lo(%s)", a, b);
+  } else if (strcmp(op, "blt") == 0 || strcmp(op, "bge") == 0) {
+    sprintf(out[n++], "slt  $at, %s, %s", a, b);       /* $at = (a &lt; b) */
+    sprintf(out[n++], "%s  $at, $zero, %s", op[1] == 'l' ? "bne" : "beq", c);
+  } else if (strcmp(op, "bgt") == 0 || strcmp(op, "ble") == 0) {
+    sprintf(out[n++], "slt  $at, %s, %s", b, a);       /* $at = (b &lt; a) */
+    sprintf(out[n++], "%s  $at, $zero, %s", op[1] == 'g' ? "bne" : "beq", c);
+  }
+  return n;                                            /* 0：不是虛擬指令 */
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="tp-pseudo"></div>
+      </section>
+
+      <section id="object-file">
+        <h2>目的檔的六個部分</h2>
+        <div class="panel prose">
+          <p>組譯器一次只處理一個檔案。它產生的目的檔不只有機器碼：因為檔案是分開組譯的，組譯器不知道這個檔案最後會被放在記憶體的哪裡、別的檔案裡的函式和變數在哪裡，只能先把位址當成從 0 開始，再把「哪裡還沒確定」一五一十記下來，交給 linker。所以 Unix 的目的檔通常有六個部分：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>部分</th><th>內容</th><th>誰會用到</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Object File Header<small>（目的檔標頭）</small></span></td><td>其他各部分的大小與在檔案中的位置</td><td>linker、loader 先讀它才知道怎麼拆檔案</td></tr>
+                <tr><td><span class="term">Text Segment<small>（程式碼段）</small></span></td><td>機器碼，位址從 0 開始</td><td>linker 合併、loader 載入</td></tr>
+                <tr><td><span class="term">Static Data Segment<small>（靜態資料段）</small></span></td><td>全域變數、static 變數的初值，整個程式執行期間都存在</td><td>同上</td></tr>
+                <tr><td><span class="term">Relocation Information<small>（重定位資訊）</small></span></td><td>哪些指令或資料用到<b>絕對位址</b>，連結後要修正（位置、種類、用到哪個符號）</td><td>linker</td></tr>
+                <tr><td><span class="term">Symbol Table<small>（符號表）</small></span></td><td>本檔定義的 label（在哪一段、位移多少），以及本檔用到但<b>沒定義</b>的外部符號</td><td>linker</td></tr>
+                <tr><td><span class="term">Debugging Information<small>（除錯資訊）</small></span></td><td>機器碼對應到 C 原始碼的哪一行、變數的型別與名稱</td><td>除錯器（gcc 的 <code>-g</code>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tp-object-file"></div>
+            <figcaption><b>圖 2</b>：後面例子裡 main.o 的六個部分。橘色的 relocation information 和 symbol table 是給 linker 看的「待辦清單」，執行時用不到；灰色的 debugging info 只給除錯器。</figcaption>
+          </figure>
+          <p>這裡要分清楚兩張表的用途：<b>symbol table 回答「X 在哪裡」</b>，<b>relocation information 回答「誰用到了 X 的位址」</b>。linker 拿後者找到要修改的指令，再查前者算出要填的值。symbol table 裡未定義的外部符號也要記下來，不然 linker 不知道要去別的檔案找。</p>
+          <p>舉例來說，下面的 main.o（A）呼叫 sum.o（B）裡的 sum，也存取 B 的全域變數 total。組譯 A 時完全不知道 sum、total 在哪裡，<code>jal</code> 和 <code>sw</code> 的位址欄位只能先填 0；連 A 自己的 X 也一樣，因為 data 段最後放在哪、$gp 和 X 差多少，要等 linker 排好所有檔案才知道。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>main.o（A）</th><th>sum.o（B）</th></tr></thead>
+              <tbody>
+                <tr><td>header</td><td>text 0x14 bytes（5 條）、data 0x4 bytes</td><td>text 0x14 bytes（5 條）、data 0x4 bytes</td></tr>
+                <tr><td>data</td><td>X = 5</td><td>total = 10</td></tr>
+                <tr><td>symbol table：定義</td><td>main（text 0x00）、X（data 0x00）</td><td>sum（text 0x00）、exit（text 0x0C）、total（data 0x00）</td></tr>
+                <tr><td>symbol table：未定義</td><td>sum、total、exit</td><td>（無）</td></tr>
+                <tr><td>relocation</td><td>0x00 lw X、0x04 jal sum、0x0C sw total、0x10 j exit</td><td>0x00 lw total</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：main.o 與 sum.o 的組語</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="main.o（A）"><div class="code-head">main.o（A）：位址從 0 開始</div><pre class="code"># main.o（A）：位址都從 0 開始，還不知道會被放在哪裡
+main:  lw   $a0, 0($gp)       # 0x00  $a0 = X（X 在 A 的 data）
+       jal  0                 # 0x04  呼叫 sum（在 B，位址未知）
+       beq  $v0, $zero, 1     # 0x08  結果是 0 就跳過下一條（PC-relative）
+       sw   $v0, 0($gp)       # 0x0C  total = $v0（total 在 B）
+       j    0                 # 0x10  跳到 exit（在 B）</pre></div>
+              <div class="code-block" data-tab="sum.o（B）"><div class="code-head">sum.o（B）</div><pre class="code"># sum.o（B）
+sum:   lw   $t0, 0($gp)       # 0x00  $t0 = total
+       add  $v0, $t0, $a0     # 0x04  回傳 total + n
+       jr   $ra               # 0x08
+exit:  addi $v0, $zero, 10    # 0x0C  系統呼叫 10：結束程式
+       syscall                # 0x10</pre></div>
+              <div class="code-block" data-tab="C 結構"><div class="code-head">Obj：目的檔的資料結構</div><pre class="code">typedef struct { const char *name; int seg; uint32_t off; } Symbol;
+typedef struct { uint32_t off; int kind; const char *sym; } Reloc;
+typedef struct {
+  const char *name;
+  uint32_t textSize, dataSize;                         /* object file header */
+  uint32_t text[8], data[4];                           /* text segment、data segment */
+  Symbol sym[8]; int nsym;                             /* symbol table（含未定義的外部符號） */
+  Reloc rel[8]; int nrel;                              /* relocation information */
+  uint32_t textBase, dataBase;                         /* 由 linker 決定 */
+} Obj;</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="two-pass">
+        <h2>組譯器的兩階段：Symbol Table 與 Forward Reference</h2>
+        <div class="panel prose">
+          <p>組譯器把每一行組語換成機器碼，大部分欄位一看就知道（opcode、暫存器編號），麻煩的是 label。看下面這段：組譯到 <code>beq $t0, $a1, done</code> 時，<code>done</code> 還沒出現，組譯器不知道它在哪裡，就算不出 offset。這種「先用、後定義」的情況叫 <span class="term">Forward Reference<small>（前向參考）</small></span>，迴圈的出口、if 的 else 都會遇到，不可避免。</p>
+          <p>最直接的解法是讀兩遍：</p>
+          <ol>
+            <li><b>第一階段（pass 1）</b>：不產生機器碼，只算每一行的位址（每條指令 4 bytes；虛擬指令要先知道展開成幾條），遇到 label 就把「名字 → 位址」記進 symbol table。</li>
+            <li><b>第二階段（pass 2）</b>：從頭再讀一次，這時所有本檔的 label 都查得到，可以把每一行編成機器碼。分支的 offset = (目標 − (PC + 4)) ÷ 4。在本檔找不到的 label（例如別的檔案的函式）就記成未定義的外部符號，並在 relocation 表加一筆，留給 linker。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tp-two-pass"></div>
+            <figcaption><b>圖 3</b>：橘色兩條指令用到 label。beq 用到後面才出現的 done（虛線箭頭）。第一階段先記下 loop = 0x04、done = 0x10，第二階段算出 beq 的 offset = 2；j loop 是絕對位址，就算 loop 在本檔，也要留一筆 relocation。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位址</th><th>指令</th><th>第一階段</th><th>第二階段</th></tr></thead>
+              <tbody>
+                <tr><td>0x00</td><td><code>add $t0, $zero, $zero</code></td><td>位址 +4</td><td>直接編碼</td></tr>
+                <tr><td>0x04</td><td><code>loop: beq $t0, $a1, done</code></td><td>記 loop = 0x04</td><td>查到 done = 0x10，offset = (0x10 − 0x08) ÷ 4 = <b>2</b></td></tr>
+                <tr><td>0x08</td><td><code>addi $t0, $t0, 1</code></td><td>位址 +4</td><td>直接編碼</td></tr>
+                <tr><td>0x0C</td><td><code>j loop</code></td><td>位址 +4</td><td>先填 0x04 ÷ 4 = 1，<b>加一筆 relocation</b>（連結後位址會變）</td></tr>
+                <tr><td>0x10</td><td><code>done: jr $ra</code></td><td>記 done = 0x10</td><td>直接編碼</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>beq 的 offset 只和「目標與自己的距離」有關，兩者在同一個檔案、一起搬動，所以組譯器算好就定案。j 的 26 位欄位是<b>絕對位址</b>的一部分，程式被放到 0x00400000 後 loop 就變成 0x00400004，欄位得改成 0x100001，所以組譯器只能先填，並留一筆 relocation。</p>
+          <p>另一種做法是一遍組譯加 <span class="term">Backpatching<small>（回填）</small></span>：遇到還不知道的 label 先留空、記下「這裡欠一個 done」，等 done 出現再回頭補上。這樣只讀一遍，但整段機器碼要先留在記憶體裡才能回頭改。考試問「為什麼要兩階段」時，答案是 forward reference。</p>
+          <details class="code-fold">
+            <summary>看程式碼：pass1() / pass2Offset()（兩階段組譯）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="C"><div class="code-head">pass1()、lookup()、pass2Offset()</div><pre class="code">typedef struct { const char *label, *op, *target; } Line;
+typedef struct { const char *name; uint32_t addr; } Entry;
+
+int pass1(const Line *prog, int n, Entry *tab) {       /* 第一階段：只記 label 的位址 */
+  int k = 0;
+  for (int i = 0; i &lt; n; i++)
+    if (prog[i].label) {
+      tab[k].name = prog[i].label;
+      tab[k++].addr = 4u * (uint32_t)i;                /* 每條指令 4 bytes */
+    }
+  return k;
+}
+
+int lookup(const Entry *tab, int k, const char *name) {
+  for (int i = 0; i &lt; k; i++)
+    if (strcmp(tab[i].name, name) == 0) return (int)tab[i].addr;
+  return -1;                                           /* 不在本檔：外部符號，留給 linker */
+}
+
+int pass2Offset(const Entry *tab, int k, int pc, const char *target) {
+  int addr = lookup(tab, k, target);                   /* 第二階段：label 都知道了 */
+  return (addr - (pc + 4)) / 4;                        /* beq / bne 的 16 位 offset */
+}</pre></div>
+              <div class="code-block" data-tab="MIPS"><div class="code-head">要組譯的程式</div><pre class="code">       add  $t0, $zero, $zero  # 0x00
+loop:  beq  $t0, $a1, done     # 0x04  done 還沒出現：forward reference
+       addi $t0, $t0, 1        # 0x08
+       j    loop               # 0x0C
+done:  jr   $ra                # 0x10</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="linker">
+        <h2>Linker：合併、解析、重定位</h2>
+        <div class="panel prose">
+          <p>每個目的檔都以為自己從位址 0 開始，也都有一些「不知道在哪」的符號。linker（也叫 link editor）把它們接成一個可以執行的檔案，工作分成三步：</p>
+          <ol>
+            <li><b>合併</b>：把所有目的檔的 text 段接在一起、data 段接在一起。MIPS 慣例 text 從 <b>0x0040 0000</b> 開始、static data 從 <b>0x1000 0000</b> 開始；每個檔案的起點 = 前一個檔案的起點 + 前一個檔案的大小，所以<b>連結順序會影響位址</b>。這些區段在記憶體中的完整配置見 <a href="procedure-calls.html#memory-layout">記憶體配置：text、static data、heap、stack</a>。</li>
+            <li><b>解析符號</b>：每個未定義的符號都要在某個目的檔或函式庫的 symbol table 裡找到定義，最後位址 = 定義它的那一段的起點 + 段內位移。找不到就報錯（gcc 的 <code>undefined reference to 'sum'</code>）；兩個檔案定義同一個全域名字也是錯（multiple definition）。</li>
+            <li><b>重定位</b>（<span class="term">Relocation<small>（重定位）</small></span>）：照 relocation 表，把每條用到絕對位址的指令改成正確的值。表上沒有的指令<b>原封不動</b>。</li>
+          </ol>
+          <h3>哪些指令需要重定位</h3>
+          <p>判斷標準只有一個：<b>指令裡的值會不會因為程式被放到不同位置而改變</b>。和符號是不是在本檔無關。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>要不要修正</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td><code>jal sum</code>、<code>j exit</code></td><td><b>要</b></td><td>26 位欄位是目標位址 ÷ 4（pseudodirect），是絕對位址；<b>跳到本檔的 label 也要</b></td></tr>
+                <tr><td><code>lw／sw x($gp)</code> 存取全域變數</td><td><b>要</b></td><td>位移 = 變數位址 − $gp，data 段排好後才算得出來；本檔的全域變數也一樣</td></tr>
+                <tr><td><code>lui／ori</code> 組出位址（la 展開）</td><td><b>要</b></td><td>高半、低半都是位址的一部分，兩條各一筆</td></tr>
+                <tr><td><code>beq／bne label</code></td><td>不用</td><td>PC-relative，目標和分支一起搬動，距離不變（同一個檔案內）</td></tr>
+                <tr><td><code>lw $t0, 8($sp)</code>、<code>add</code>、<code>jr $ra</code></td><td>不用</td><td>只用暫存器或和位置無關的常數</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話：<b>PC-relative 不用改，絕對位址都要改</b>。j、jal、la、$gp 存取全域變數會出現在 relocation 表；beq、bne 和只用暫存器的指令不會。這也是共享函式庫要盡量寫成 PC-relative（position-independent）的原因，見 <a href="addressing-modes.html#mips-modes">MIPS 的五種定址模式：分支為什麼用 PC-relative</a>。</p></div>
+          <p>j／jal 改的是 26 位欄位：新欄位 = 目標位址 ÷ 4 的低 26 位，前提是目標和 PC + 4 的最高 4 位相同（在同一個 256 MB 區塊，否則 linker 也只能報錯）。lw／sw 改的是 16 位位移：新位移 = 變數位址 − $gp，要落在 −32768～32767 之間。</p>
+          <details class="code-fold">
+            <summary>看程式碼：linkObjs()（合併、查符號、重定位）</summary>
+            <div class="code-block">
+              <div class="code-head">symAddr()、linkObjs()</div>
+              <pre class="code">uint32_t symAddr(Obj *objs[], int n, const char *name) {
+  for (int i = 0; i &lt; n; i++)
+    for (int k = 0; k &lt; objs[i]-&gt;nsym; k++) {
+      Symbol *s = &amp;objs[i]-&gt;sym[k];
+      if (s-&gt;seg != SEG_UNDEF &amp;&amp; strcmp(s-&gt;name, name) == 0)
+        return (s-&gt;seg == SEG_TEXT ? objs[i]-&gt;textBase : objs[i]-&gt;dataBase) + s-&gt;off;
+    }
+  return UNDEF;                                        /* 每個檔都沒定義 */
+}
+
+int linkObjs(Obj *objs[], int n, uint32_t textStart, uint32_t dataStart,
+         uint32_t text[], uint32_t data[], uint32_t *gp) {
+  uint32_t t = textStart, d = dataStart;
+  for (int i = 0; i &lt; n; i++) {                        /* 1. 依序決定各檔各段的起點 */
+    objs[i]-&gt;textBase = t; t += objs[i]-&gt;textSize;
+    objs[i]-&gt;dataBase = d; d += objs[i]-&gt;dataSize;
+  }
+  *gp = dataStart + 0x8000;                            /* $gp 指在 data 起點往上 32 KB */
+  for (int i = 0; i &lt; n; i++) {                        /* 2. 合併：各段照順序接起來 */
+    Obj *o = objs[i];
+    memcpy(&amp;text[(o-&gt;textBase - textStart) / 4], o-&gt;text, o-&gt;textSize);
+    memcpy(&amp;data[(o-&gt;dataBase - dataStart) / 4], o-&gt;data, o-&gt;dataSize);
+  }
+  for (int i = 0; i &lt; n; i++) {                        /* 3. 重定位：只改 relocation 表列出的指令 */
+    Obj *o = objs[i];
+    for (int k = 0; k &lt; o-&gt;nrel; k++) {
+      Reloc *r = &amp;o-&gt;rel[k];
+      uint32_t addr = symAddr(objs, n, r-&gt;sym);        /* 查所有檔案的 symbol table */
+      if (addr == UNDEF) return -1;                    /* undefined reference：連結失敗 */
+      uint32_t pc = o-&gt;textBase + r-&gt;off;              /* 這條指令最後的位址 */
+      uint32_t *ins = &amp;text[(pc - textStart) / 4];
+      if (r-&gt;kind == R_JUMP) {                         /* j / jal：填 26 位 word address */
+        if ((addr ^ (pc + 4)) &amp; 0xF0000000) return -2; /* 不在同一個 256 MB 區塊 */
+        *ins = (*ins &amp; 0xFC000000) | ((addr &gt;&gt; 2) &amp; 0x03FFFFFF);
+      } else {                                         /* lw / sw：填相對 $gp 的位移 */
+        int32_t off = (int32_t)(addr - *gp);
+        if (off &lt; -32768 || off &gt; 32767) return -3;    /* 16 位元放不下 */
+        *ins = (*ins &amp; 0xFFFF0000) | ((uint32_t)off &amp; 0xFFFF);
+      }
+    }
+  }
+  return (int)((t - textStart) / 4);                   /* 執行檔的指令數 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="link-example">
+        <h2>例子：連結 main.o 與 sum.o</h2>
+        <div class="panel prose">
+          <p>用上一節的兩個目的檔，照 MIPS 慣例、順序 A → B 連結：</p>
+          <ol>
+            <li><b>決定起點</b>：A 的 text 放 0x00400000～0x00400013（0x14 bytes），B 的 text 接在後面，從 0x00400000 + 0x14 = <b>0x00400014</b> 開始；data 一樣，A 的 X 在 0x10000000，B 的 total 在 <b>0x10000004</b>。$gp = 0x10000000 + 0x8000 = 0x10008000。</li>
+            <li><b>算出每個符號的位址</b>：sum = 0x00400014 + 0x00 = 0x00400014；exit = 0x00400014 + 0x0C = 0x00400020；X = 0x10000000；total = 0x10000004。</li>
+            <li><b>照 relocation 表修正 5 條指令</b>，其他 5 條不動：</li>
+          </ol>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位址</th><th>原本（目的檔）</th><th>連結後</th><th>怎麼算</th><th>機器碼</th></tr></thead>
+              <tbody>
+                <tr><td>0x00400000</td><td><code>lw $a0, 0($gp)</code></td><td><code>lw $a0, -32768($gp)</code></td><td>X − $gp = 0x10000000 − 0x10008000 = −32768</td><td><code>8F848000</code></td></tr>
+                <tr><td>0x00400004</td><td><code>jal 0</code></td><td><code>jal 0x00400014</code></td><td>欄位 = 0x00400014 ÷ 4 = 0x100005</td><td><code>0C100005</code></td></tr>
+                <tr><td>0x00400008</td><td><code>beq $v0, $zero, 1</code></td><td>不變</td><td>PC-relative，不在 relocation 表</td><td><code>10400001</code></td></tr>
+                <tr><td>0x0040000C</td><td><code>sw $v0, 0($gp)</code></td><td><code>sw $v0, -32764($gp)</code></td><td>total − $gp = −32764</td><td><code>AF828004</code></td></tr>
+                <tr><td>0x00400010</td><td><code>j 0</code></td><td><code>j 0x00400020</code></td><td>欄位 = 0x00400020 ÷ 4 = 0x100008</td><td><code>08100008</code></td></tr>
+                <tr><td>0x00400014</td><td><code>lw $t0, 0($gp)</code>（B）</td><td><code>lw $t0, -32764($gp)</code></td><td>total − $gp = −32764</td><td><code>8F888004</code></td></tr>
+                <tr><td>0x00400018 起 4 條</td><td>add、jr、addi、syscall</td><td>不變</td><td>只用暫存器與常數</td><td>—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>如果改成 B → A，B 的 text 從 0x00400000 開始、A 接在 0x00400014，sum 變成 0x00400000、exit 變成 0x0040000C、total 變成 0x10000000、X 變成 0x10000004，<b>同樣 5 條指令填的值全部不同</b>，但 beq 的機器碼還是 10400001。這個差別可以在下面的動畫用「順序」按鈕切換比較；按「檔案：只有 A」則會看到 sum 找不到定義、連結失敗。</p>
+          <details class="code-fold">
+            <summary>看程式碼：連結後的 a.out</summary>
+            <div class="code-block">
+              <div class="code-head">a.out：A → B，text 0x00400000、data 0x10000000</div>
+              <pre class="code"># a.out：text 從 0x00400000、data 從 0x10000000，$gp = 0x10008000
+0x00400000  lw   $a0, -32768($gp)   # X     = 0x10000000 - 0x10008000
+0x00400004  jal  0x00400014         # sum   = 0x00400000 + 0x14
+0x00400008  beq  $v0, $zero, 1      # PC-relative：不用改
+0x0040000C  sw   $v0, -32764($gp)   # total = 0x10000004 - 0x10008000
+0x00400010  j    0x00400020         # exit  = 0x00400014 + 0x0C
+0x00400014  lw   $t0, -32764($gp)   # total
+0x00400018  add  $v0, $t0, $a0
+0x0040001C  jr   $ra
+0x00400020  addi $v0, $zero, 10
+0x00400024  syscall</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="tp-link"></div>
+      </section>
+
+      <section id="dynamic-linking">
+        <h2>靜態連結與動態連結：DLL 與 Lazy Linkage</h2>
+        <div class="panel prose">
+          <p>上面的做法叫 <span class="term">Static Linking<small>（靜態連結）</small></span>：執行前就把用到的函式庫程式碼全部複製進執行檔。它最快（呼叫函式庫就是一般的 jal），但有三個缺點：</p>
+          <ul>
+            <li><b>函式庫更新了，舊程式不會跟著更新</b>：執行檔裡是舊版的副本，修正漏洞要把每個程式重新連結一次。</li>
+            <li><b>就算沒呼叫也可能整包帶進來</b>：靜態連結以目的檔為單位複製，C 標準函式庫很大，執行檔跟著變大。</li>
+            <li><b>每個程式各一份</b>：100 個程式都用 printf，記憶體和硬碟就有 100 份一樣的程式碼。</li>
+          </ul>
+          <p>所以現代系統多用 <span class="term">Dynamic Linking<small>（動態連結）</small></span>：函式庫做成 <span class="term">DLL<small>（Dynamically Linked Library，動態連結函式庫；Linux 叫 shared library，.so）</small></span>，執行檔裡只記下「需要哪些函式」，<b>執行時</b>才由 dynamic linker 找到函式庫、算出位址。記憶體裡同一份函式庫可以給很多程式共用，函式庫換新版，程式下次執行就自動用新的。代價是載入或呼叫時要多做事。dynamic loading、dynamic linking、static linking 三者從作業系統角度的比較（stub、需不需要 OS 支援），見 <a href="../../operating-systems/main-memory/contiguous-allocation.html#loading-linking">動態載入與動態連結</a>，這裡只看呼叫怎麼接上。</p>
+          <h3>Lazy Procedure Linkage：第一次呼叫才解析</h3>
+          <p>最早的 DLL 在<b>載入時</b>就把程式可能呼叫的所有函式庫常式都解析好，可是一個程式真正用到的往往只有一小部分，大量的解析白做了。<span class="term">Lazy Procedure Linkage<small>（延遲程序連結）</small></span>把解析延到<b>第一次呼叫</b>：</p>
+          <ol>
+            <li>每個外部函式在執行檔裡有一小段 stub 和間接表的一格。程式呼叫 sum 時其實是 <code>jal</code> 到 stub，stub 用 <code>lw</code> 讀出間接表裡的位址，再 <code>jr</code> 過去。</li>
+            <li>間接表一開始放的不是 sum，而是 <b>dynamic linker／loader 的 resolver</b> 的位址，並帶著「我要找 sum」的編號。</li>
+            <li>第一次呼叫走到 resolver：它在 DLL 裡找到 sum，必要時把 DLL 載入記憶體，然後<b>把 sum 的真正位址寫回間接表</b>，再跳過去執行。</li>
+            <li>之後的呼叫，stub 讀到的已經是 sum 的位址，直接跳到 sum。每次只多一次 lw ＋ jr 的間接跳躍 <a class="q-link" href="#q-nycu-115-hardware-12">例題</a>。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tp-lazy-linkage"></div>
+            <figcaption><b>圖 4</b>：lazy linkage。(A) 第一次呼叫時間接表指向 dynamic linker，它找到 libSum 後回填表格；(B) 之後經過同一個 stub，就直接到 libSum。沒被呼叫過的函式永遠不用解析。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>靜態連結</th><th>動態連結（載入時解析全部）</th><th>Lazy linkage</th></tr></thead>
+              <tbody>
+                <tr><td>函式庫在哪</td><td>複製進執行檔</td><td>獨立的 DLL，程式共用</td><td>獨立的 DLL，程式共用</td></tr>
+                <tr><td>什麼時候解析</td><td>連結時</td><td>載入時，<b>全部</b></td><td>第一次呼叫時，<b>只有用到的</b></td></tr>
+                <tr><td>每次呼叫的額外成本</td><td>0</td><td>一次間接跳躍</td><td>一次間接跳躍（第一次另加解析）</td></tr>
+                <tr><td>函式庫更新</td><td>要重新連結</td><td>自動用新版</td><td>自動用新版</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：lazy linkage（用函式指標模擬間接表）</summary>
+            <div class="code-block">
+              <div class="code-head">stubTable：一開始指向 resolveSum</div>
+              <pre class="code">int resolverCalls = 0;
+int libSum(int x) { return x + 10; }                   /* 共享函式庫裡真正的程式 */
+int resolveSum(int x);
+int (*stubTable[1])(int) = { resolveSum };             /* 間接表：一開始指向 resolver */
+int resolveSum(int x) {
+  resolverCalls++;                                     /* 找到 libSum 的位址（只做一次） */
+  stubTable[0] = libSum;                               /* 回填間接表 */
+  return libSum(x);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="loader">
+        <h2>Loader：把執行檔放進記憶體</h2>
+        <div class="panel prose">
+          <p>執行檔放在磁碟上，要跑起來還得有人把它搬進記憶體、把暫存器準備好。在 Unix 上，這是作業系統在 exec 時做的，步驟是：</p>
+          <ol>
+            <li><b>讀 header</b>：知道 text、data 各多大。</li>
+            <li><b>建立位址空間</b>：配置一塊夠放 text、data 和 stack 的空間。</li>
+            <li><b>複製</b>：把執行檔的指令和資料從磁碟複製到記憶體（text 到 0x00400000、data 到 0x10000000）。</li>
+            <li><b>放參數</b>：把傳給 main 的參數（argc、argv）複製到 stack 上。</li>
+            <li><b>初始化暫存器</b>：一般暫存器清 0，$sp 設成第一個空的 stack 位置，$gp 設好。</li>
+            <li><b>跳到 start-up routine</b>：它把參數放進 $a0、$a1 後呼叫 main；main 回來後，start-up routine 再用 exit 系統呼叫結束程式。</li>
+          </ol>
+          <p>所以「程式從 main 開始」不完全對：真正第一條執行的是 start-up routine，它也是連結時一起放進執行檔的。使用虛擬記憶體的系統，第 3 步通常不會一次複製全部，而是把執行檔對應到位址空間，用到哪一頁才從磁碟讀（見 <a href="../memory-hierarchy/virtual-memory.html">Virtual Memory and TLB 虛擬記憶體與 TLB</a>）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 四個步驟分工：compiler、assembler、linker 在執行<b>之前</b>做；loader 在每次執行<b>時</b>做。靜態連結的程式，載入時不必再修正位址（linker 已經全部定案）；動態連結的程式，還要靠 dynamic linker 在執行時把函式庫接上。</p></div>
+        </div>
+      </section>
+
+      <section id="java">
+        <h2>Java：Bytecode、直譯與 JIT</h2>
+        <div class="panel prose">
+          <p>C 的流程以「執行得快」為目標，每換一種 CPU 就要重新編譯。Java 的目標是<b>可攜</b>：同一個編好的檔案，在任何電腦上都能跑。所以它多了一層：</p>
+          <ul>
+            <li><b>javac</b> 不產生某種 CPU 的機器碼，而是產生 <span class="term">Java Bytecode<small>（Java 位元組碼）</small></span> 的 .class 檔。bytecode 是給虛擬機器的指令集，指令長度不固定，多數運算元放在 stack 上（stack architecture），程式碼比 MIPS 小。</li>
+            <li><span class="term">JVM<small>（Java Virtual Machine，Java 虛擬機器）</small></span>是一個執行 bytecode 的程式。最簡單的方式是<b>直譯</b>：一條一條讀 bytecode、做對應的動作，可攜性最好，但比編譯好的 C 慢很多。</li>
+            <li><span class="term">JIT Compiler<small>（Just In Time compiler，即時編譯器）</small></span>：JVM 在<b>執行時</b>觀察哪些方法被呼叫很多次，把這些「熱」的方法編成這台機器的機器碼並存起來，下次直接執行。不常用的部分繼續直譯，不用花時間編。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tp-java"></div>
+            <figcaption><b>圖 5</b>：Java 的執行方式。javac 只產生 bytecode；JVM 先直譯，常用的方法（虛線）再交給 JIT 編成機器碼。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>C</th><th>Java（直譯）</th><th>Java（JIT）</th></tr></thead>
+              <tbody>
+                <tr><td>事先產生</td><td>某種 CPU 的機器碼</td><td>bytecode</td><td>bytecode</td></tr>
+                <tr><td>換一種 CPU</td><td>要重新編譯</td><td>不用，裝 JVM 就能跑</td><td>不用</td></tr>
+                <tr><td>執行速度</td><td>最快</td><td>最慢</td><td>熱的部分接近 C</td></tr>
+                <tr><td>什麼時候翻成機器碼</td><td>執行前，全部</td><td>從不（一條一條模擬）</td><td>執行中，只翻常用的</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Java 的連結也在執行時進行：需要某個 class 時才載入、檢查，概念上和 lazy linkage 一樣「用到才接上」。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>靜態 vs 動態連結、DLL、lazy linkage</td><td>常考</td><td>靜態：複製進執行檔、不會自動更新；動態：執行時才接上、共用一份；lazy：間接表先指向 resolver，第一次呼叫後回填</td><td><a class="q-link" href="#q-nycu-115-hardware-12">例題</a> <a class="q-link" href="#q-co-translating-programs-11">例題</a> <a class="q-link" href="#q-co-translating-programs-12">例題</a></td></tr>
+                <tr><td>虛擬指令展開、$at、指令數</td><td>常考</td><td>move → add $zero；li 看常數範圍；blt 類 → slt ＋ bne／beq（bgt、ble 對調）；算指令數用展開後的條數</td><td><a class="q-link" href="#q-co-translating-programs-02">例題</a> <a class="q-link" href="#q-co-translating-programs-05">例題</a></td></tr>
+                <tr><td>四個步驟、各自的輸入輸出與工作</td><td>常考</td><td>.c → .s → .o → a.out；跨檔案的符號只有 linker 能解決；loader 在執行時才做</td><td><a class="q-link" href="#q-co-translating-programs-01">例題</a> <a class="q-link" href="#q-nycu-115-hardware-12">例題</a> <a class="q-link" href="#q-co-translating-programs-12">例題</a></td></tr>
+                <tr><td>目的檔的組成、哪些指令要列進 relocation</td><td>偶爾</td><td>六個部分；symbol table = 符號在哪（含未定義），relocation = 誰用到絕對位址；j／jal／$gp 存取／la 要，beq／bne 不用</td><td><a class="q-link" href="#q-co-translating-programs-03">例題</a> <a class="q-link" href="#q-co-translating-programs-06">例題</a> <a class="q-link" href="#q-co-translating-programs-10">例題</a></td></tr>
+                <tr><td>連結計算：起點、符號位址、修正後的欄位與機器碼</td><td>偶爾</td><td>起點 = 前一檔起點 + 大小；符號 = 段起點 + 位移；j／jal 欄位 = 位址 ÷ 4；$gp 位移 = 位址 − 0x10008000</td><td><a class="q-link" href="#q-co-translating-programs-08">例題</a> <a class="q-link" href="#q-co-translating-programs-09">例題</a></td></tr>
+                <tr><td>兩階段組譯、forward reference</td><td>偶爾</td><td>pass 1 只算位址、建 symbol table；pass 2 編碼，offset = (目標 − (PC + 4)) ÷ 4</td><td><a class="q-link" href="#q-co-translating-programs-07">例題</a></td></tr>
+                <tr><td>Loader 步驟、Java bytecode 與 JIT</td><td>偶爾</td><td>讀 header → 建空間 → 複製 → 參數上 stack → 設暫存器 → start-up routine；JIT 在執行中只編熱的方法</td><td><a class="q-link" href="#q-co-translating-programs-04">例題</a> <a class="q-link" href="#q-co-translating-programs-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用了 lazy linkage，每次呼叫 DLL 函式都要經過 resolver。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有第一次：resolver 找到位址後回填間接表，之後每次只多一次間接跳躍。</span> <a class="q-link" href="#q-nycu-115-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> blt、move 是 CPU 執行的指令，只是比較少用。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它們是虛擬指令，組譯器展開成 slt＋bne、add 等真正的指令，硬體從來沒看過它們。</span> <a class="q-link" href="#q-co-translating-programs-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> li 一定展開成 lui ＋ ori 兩條。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 看常數：16 位有號數內用 addi、32768～65535 用 ori，都只要 1 條；低半是 0 也只要 lui。</span> <a class="q-link" href="#q-co-translating-programs-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> $at 和 $t 一樣，可以拿來放暫存值。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> $at 保留給組譯器展開虛擬指令，下一條 blt 或 la 就會把它蓋掉。</span> <a class="q-link" href="#q-co-translating-programs-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 目的檔的 symbol table 只記本檔定義的 label。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用到卻沒定義的外部符號也要記，linker 才知道要去別的檔案找。</span> <a class="q-link" href="#q-co-translating-programs-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> beq 跳到 label，連結後位址變了，也要重定位。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> beq 是 PC-relative，目標和分支一起搬，距離不變，不在 relocation 表上。</span> <a class="q-link" href="#q-co-translating-programs-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> j 跳到本檔的 label，組譯器就算得出來，不用重定位。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> j 的欄位是絕對位址，程式放在哪裡會改變它；跳到本檔也要留 relocation。</span> <a class="q-link" href="#q-co-translating-programs-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 連結順序不影響執行檔內容。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個檔案的起點 = 前面所有檔案的大小總和，換順序後 jal、j、$gp 位移填的值都會變。</span> <a class="q-link" href="#q-co-translating-programs-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 靜態連結的程式會自動用到函式庫的新版。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 靜態連結把舊版複製進執行檔了，要重新連結才會更新；動態連結才會自動用新版。</span> <a class="q-link" href="#q-co-translating-programs-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 動態連結一定比靜態連結省時間。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它省的是空間與更新的麻煩；每次呼叫多一次間接跳躍、第一次還要解析，執行時間反而多一點。</span> <a class="q-link" href="#q-co-translating-programs-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> loader 把 text 複製進記憶體，就直接跳到 main。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要複製 data、把參數放上 stack、設定 $sp 等暫存器，再跳到 start-up routine，由它呼叫 main。</span> <a class="q-link" href="#q-co-translating-programs-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> JIT 是在執行前把整個 Java 程式編成機器碼。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> JIT 在執行中才編，而且只編被呼叫很多次的方法，其他部分繼續直譯。</span> <a class="q-link" href="#q-co-translating-programs-04">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="translating-programs"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz-core.js?v=a80965be"></script>
+  <script src="../../../assets/js/viz/computer-organization/translating-programs.js?v=a80965be"></script>
+</body>
+</html>
