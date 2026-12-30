@@ -8,10 +8,10 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 37 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 38 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 27 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 24 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 26 個 | Silberschatz《Operating System Concepts》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 25 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 27 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 24 個 | Leon《Linear Algebra with Applications》 |
 
@@ -48,6 +48,7 @@
 | Sorting Summary and Lower Bound（排序總整理與下界） | 兩個動畫：輸入 3～4 個數，畫出 insertion sort 或 merge sort 的完整決策樹並高亮實際路徑，對照樹高與 ⌈log₂ n!⌉；勾選情境（需要穩定、記憶體有限、幾乎排好…），每種排序標出推薦、可用或排除及原因 |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
+| Dynamic Hashing（動態雜湊） | rehash 成本、extendible hashing 的 directory/global/local depth、分裂與加倍、合併與減半、linear hashing、比較；動畫 extendible 與 linear hashing |
 | Advanced Heaps Overview（進階堆積總覽） | DEPQ、min-max heap、deap、SMMH、skew heap、binomial 與 Fibonacci heap 總覽、操作複雜度總表；動畫 min-max heap insert/delete |
 | Leftist Tree（左傾樹） | s 值、HBLT/WBLT、右路徑 ≤ log₂(n+1)、meld/insert/delete-min；動畫逐步 meld，可切 min/max/WBLT |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
@@ -162,6 +163,7 @@
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
 | Procedure Calls and the Stack（程序呼叫與堆疊） | 呼叫六步驟、caller/callee-saved、stack 與 $sp、leaf/nonleaf、fact/fib 組語、frame 與 $fp、記憶體配置、tail call；動畫逐條執行看 stack |
+| ISA Design: RISC vs CISC（指令集架構設計） | ISA 定位、四個設計原則、stack/accumulator/register-memory/load-store、RISC vs CISC、指令長度與暫存器數、endianness 與對齊；動畫四種架構指令序列比較 |
 | Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
 | Multiplication and Division Hardware（乘法與除法硬體） | 改良版乘法器、Booth 與 radix-4、Wallace tree、restoring/non-restoring 除法、MIPS Hi/Lo；動畫逐步追蹤暫存器 |
 | IEEE 754 Floating Point（IEEE 754 浮點數） | 兩個動畫：十進位／位元互轉（半／單／雙精度），逐步正規化、加 bias、算 G、R、S 與 round to nearest even，涵蓋 denormal、±0、∞、NaN 與溢位；浮點加法逐步對齊、加減、正規化、捨入並和精確和比較誤差 |
@@ -207,6 +209,7 @@
 | RAID（RAID） | striping/mirroring/parity、RAID 0～6、小寫入 4 次 I/O、P+Q、0+1 vs 1+0、MTTDL；動畫小寫入、平行讀取、故障重建 |
 | File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
 | Allocation Methods（檔案配置方法與 inode） | 兩個動畫：輸入 block 大小、指標大小、direct 數與 byte offset，逐步算出落在 inode 的哪一層與各層索引，畫出走過的 index block 並累計磁碟 I/O；在 32 格小磁碟上切換 contiguous／linked／FAT／indexed，看配置結果與讀第 k 塊的順序（含外部碎片示範） |
+| Distributed Systems（分散式系統與檔案系統） | NOS vs DOS、透明性、RPC 呼叫語意、DFS 命名與快取、cache consistency、stateful vs stateless、replication、Lamport 時鐘；動畫 RPC 重送與 DFS 快取 |
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |
 | Protection and Access Matrix（保護與存取矩陣） | least privilege、domain 與切換、access matrix 的 copy/owner/control、ACL vs capability、撤銷、DAC/MAC/RBAC；動畫在矩陣上下指令 |
 | Security（安全） | 威脅分類、buffer overflow 與 canary/NX/ASLR、病毒與蠕蟲、網路攻擊、加密與數位簽章、CA、認證；動畫模擬 stack 溢位與 RSA |

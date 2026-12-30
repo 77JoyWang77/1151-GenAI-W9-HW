@@ -11691,7 +11691,7 @@
       "id": "os-ipc-09",
       "topics": [
         "ipc"
-      ],
+      , "distributed-systems"],
       "level": "exam",
       "type": "計算",
       "source": {
@@ -13266,6 +13266,157 @@
       "question": "一個 IPv4 datagram 總長 2020 byte（header 20 byte），下一段鏈路的 MTU 是 1006 byte。(1) 會切成幾片？每片的總長度、offset、MF 是多少？(2) 如果這是一個 IPv6 封包、同樣太大，路由器會怎麼處理？",
       "answer": "(1) 3 片：(1004, 0, 1)、(1004, 123, 1)、(52, 246, 0) (2) 丟掉封包，回傳 ICMPv6 Packet Too Big 給來源，由來源切小重送",
       "explanation": "<ol><li>資料 2020 − 20 = 2000 byte。每片最多 1006 − 20 = 986 byte，但除了最後一片，每片資料長度必須是 8 的倍數（offset 以 8 byte 為單位），往下取到 <b>984</b>。</li><li>2000 = 984 + 984 + 32，3 片；總長 1004、1004、52。</li><li>offset：0、984/8 = 123、1968/8 = 246；MF：1、1、0。</li><li>IPv6 路由器不分段：丟掉封包並回 ICMPv6 “Packet Too Big”（附上 MTU 1006 這類資訊），來源主機用 path MTU discovery 調整，自己切成夠小的封包再送。</li></ol><p>常見錯誤：每片放 986 byte，offset 就會變成 986/8 = 123.25，不是整數，所以 986 不合法。注意第一片總長是 1004 而不是 1006。</p>"
+    },
+    {
+      "id": "os-distributed-systems-01",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一項描述的是 <b>network operating system</b>，而不是 distributed operating system？",
+      "choices": [
+        "(A) 系統自動把一個大計算送到資料所在的機器執行，只傳回結果",
+        "(B) 使用者先用 ssh 登入 B 機器，再用 ftp 把 B 上的檔案抓回 A",
+        "(C) 行程執行到一半被系統搬到負載較輕的機器，使用者沒有察覺",
+        "(D) 使用者開啟 /home/joy/a.txt 時，系統自動把檔案從存放它的機器傳過來"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>Network OS 下每台機器的 OS 各自獨立，使用者<b>知道</b>有多台機器，要用遠端資源時自己動手：用 ssh／telnet 登入、用 ftp 傳檔，所以 (B) 是 Network OS。</p><p>(A)、(C)、(D) 都是 OS 自動處理、使用者感覺不到有好幾台：(A) 是 computation migration、(C) 是 process migration、(D) 是 data migration 加上位置透明，屬於 distributed OS。</p><p>常見錯誤：看到「遠端」就以為是分散式 OS。關鍵在<b>誰決定用哪台機器</b>：使用者自己指定 → Network OS。</p>"
+    },
+    {
+      "id": "os-distributed-systems-02",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某分散式檔案系統把檔案 /proj/data.csv 從 server S1 搬到 server S2 以平衡磁碟空間，搬完之後使用者仍然用 /proj/data.csv 存取它，程式也不用改。這個性質最精確的名稱是？",
+      "choices": [
+        "(A) location transparency",
+        "(B) location independence",
+        "(C) replication transparency",
+        "(D) access transparency"
+      ],
+      "answer": "(B)",
+      "explanation": "<p><b>Location independence</b>（位置獨立）：檔案的實體位置改變時，名稱不用改。題目的重點是「搬家後名稱不變」，所以是 (B)。</p><p>(A) location transparency 只要求名稱裡看不出檔案在哪台；名稱可以固定對應到 S1（例如用 mount 做出來的），搬家時就得改設定。位置獨立一定位置透明，反之不一定，所以 (B) 比 (A) 更精確。(C) replication transparency 是看不出有幾份副本；(D) access transparency 是本地和遠端用同一套操作。</p>"
+    },
+    {
+      "id": "os-distributed-systems-03",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 NFS v3 這類 <b>stateless</b> 的檔案伺服器，下列敘述何者正確？",
+      "choices": [
+        "(A) server 會記錄每個 client 開啟了哪些檔案，以及目前讀到的位置",
+        "(B) 每個讀寫請求都要帶上檔案代號和 offset",
+        "(C) server 當機重開後，每個 client 都必須重新 open 原本的檔案",
+        "(D) 比 stateful server 更容易做到由 server 主動通知 client 快取失效"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>stateless server 不保留任何 client 的資訊，每個請求都要<b>自己帶齊</b>需要的資料：file handle、offset、要讀寫的長度，所以 (B) 正確。</p><ul><li>(A) 記錄每個 client 開了哪些檔案、讀到哪裡，是 stateful server 的做法。</li><li>(C) stateless 根本沒有 open 狀態，server 重開後 client 只要重送請求；需要重建狀態的是 stateful server。</li><li>(D) server 主動通知快取失效（callback）要記住「誰快取了什麼」，那是 stateful 的功能（例如 AFS）；stateless 只能讓 client 自己驗證。</li></ul>"
+    },
+    {
+      "id": "os-distributed-systems-04",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "DFS 中檔案 f 在 server 上的內容是 1（版本 1），client A、B 的快取都是空的。依序發生：A 讀 f、B 讀 f、A 把 f 改成 2、B 讀 f、A 關閉 f、B 讀 f。分別在下列三種設定下，B 的三次讀取各得到什麼？(1) write-through，每次讀快取前向 server 驗證版本；(2) delayed write（關檔時才寫回），每次讀前驗證版本；(3) write-through，讀快取時不驗證。",
+      "answer": "(1) 1、2、2　(2) 1、1、2　(3) 1、1、1",
+      "explanation": "<p>逐步記 server 的（值, 版本）與 B 快取的內容：</p><ol><li><b>write-through ＋ 驗證</b>：B 第 1 次 miss，取回 (1, ver 1)。A 寫 2 時立刻寫回，server 變 (2, ver 2)。B 第 2 次讀前驗證：ver 1 ≠ ver 2，重取得到 <b>2</b>。A 關檔沒有 dirty 資料，不用寫回；B 第 3 次驗證版本相同，用快取的 2。答案 1、2、2。</li><li><b>delayed write ＋ 驗證</b>：A 寫 2 只改在自己的快取（dirty），server 仍是 (1, ver 1)。B 第 2 次驗證版本相同，用快取的 <b>1</b>，讀到舊資料，而且驗證發現不了。A 關檔時才寫回，server 變 (2, ver 2)；B 第 3 次驗證發現過期，重取得 2。答案 1、1、2。</li><li><b>write-through ＋ 不驗證</b>：server 在 A 寫入後就是 2，但 B 一直直接用自己快取裡的 1，三次都是 1。</li></ol><p>重點：寫回的時機決定 server 什麼時候有新值，驗證決定別人什麼時候去拿新值，兩者都要有才看得到修改。（已用程式模擬三種設定驗算。）</p>"
+    },
+    {
+      "id": "os-distributed-systems-05",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "帳戶餘額 500 元，client 用 RPC 呼叫 withdraw(200)，每個請求帶序號 seq = 1，逾時就重送同一個 seq。三次嘗試依序為：第 1 次<b>請求</b>在網路上遺失；第 2 次 server 收到並處理，但<b>回覆</b>遺失；第 3 次請求與回覆都送到。(1) server 一共收到幾次請求？(2) 若 server 不做任何去重，withdraw 執行幾次、最後餘額多少？(3) 若 server 記錄處理過的序號並去重，withdraw 執行幾次、最後餘額多少、client 收到的回傳值是多少？",
+      "answer": "(1) 2 次　(2) 執行 2 次，餘額 100 元　(3) 執行 1 次，餘額 300 元，回傳 300",
+      "explanation": "<ol><li>第 1 次請求遺失，server 沒收到；第 2、3 次有收到，共 <b>2 次</b>。</li><li>不去重時每收到一次就執行一次：500 − 200 − 200 = <b>100</b>，多扣了 200 元。這種只保證「至少一次」的是 at least once。</li><li>去重時第 2 次是第一次看到 seq 1，執行並記下「seq 1 → 300」；第 3 次發現 seq 1 已處理，不再執行，直接回傳上次的結果 300。只執行 <b>1 次</b>，餘額 <b>300</b>；加上 client 重送到收到回覆，就是 exactly once。</li></ol><p>常見錯誤：把三次嘗試都當成 server 收到，算成執行 3 次、餘額 −100。請求遺失時 server 根本不知道有這個呼叫。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "os-distributed-systems-06",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "advanced",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "NFS（v2、v3）的 server 設計成 stateless。(1) 這樣設計最主要的好處是什麼？為了讓這個好處成立，NFS 的請求必須具備什麼性質？(2) 列出兩個 stateless 設計的代價。",
+      "answer": "(1) 當機復原簡單：server 重開後不用重建任何狀態，client 逾時重送即可；請求必須 idempotent（帶 file handle 與絕對 offset，做幾次結果都一樣）　(2) 例如：每個請求要帶完整資訊、訊息較長；無法由 server 主動通知快取失效，只能靠 client 驗證；檔案鎖定要另外的 lock 服務；寫入要先存到磁碟才能回覆",
+      "explanation": "<p>(1) stateful server 當機時，open-file 表等狀態全部消失，要和所有 client 重建，或讓進行中的操作全部失敗；stateless server 本來就不記任何東西，重開後照常處理，client 看起來只是 server 慢了一下。client 當機時 server 也不必回收任何紀錄。</p><p>但 client 逾時重送時，server 可能把同一個請求處理兩次，所以請求必須 <b>idempotent</b>：讀寫都帶 file handle 和<b>絕對</b> offset，而不是「接著上次的位置」，重做幾次結果都一樣。</p><p>(2) 代價：</p><ul><li>每個請求都要帶 handle、offset 等完整資訊，訊息較長，server 也不能依據「上次讀到哪」做預讀。</li><li>server 不知道誰快取了什麼，做不到 server-initiated 的一致性（callback），只能靠 client 定期驗證，所以 NFS 只保證幾秒內一致。</li><li>鎖是一種狀態，stateless server 沒辦法記，檔案鎖定要另外的 lock manager。</li><li>回覆寫入成功前必須先寫到穩定儲存（磁碟），否則回覆後當機資料會遺失，寫入延遲較高。</li></ul><p>NFS v4 為了效能與鎖定改成 stateful。</p>"
+    },
+    {
+      "id": "os-distributed-systems-07",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "三個 process 用 Lamport logical clock（每個 process 初始 L = 0；本地事件與送訊息時 L 加 1；收到時間為 t 的訊息時 L = max(L, t) + 1）。事件依各自 process 內的順序如下：<br>P1：a（本地）、b（送 m1 給 P2）、c（收 m3）<br>P2：d（本地）、e（收 m1）、f（送 m2 給 P3）、g（本地）<br>P3：h（本地）、i（本地）、j（收 m2）、k（送 m3 給 P1）<br>(1) 求每個事件的時間戳記。(2) a → k 嗎？(3) L(g) &lt; L(c)，能不能推出 g → c？",
+      "answer": "(1) a=1、b=2、c=7；d=1、e=3、f=4、g=5；h=1、i=2、j=5、k=6　(2) 是　(3) 不能，g 和 c 是 concurrent",
+      "explanation": "<ol><li>P1：a = 1、b = 2（m1 帶 2）。P2：d = 1；e 收 m1：max(1, 2) + 1 = 3；f = 4（m2 帶 4）；g = 5。P3：h = 1、i = 2；j 收 m2：max(2, 4) + 1 = 5；k = 6（m3 帶 6）。P1 的 c 收 m3：max(2, 6) + 1 = <b>7</b>。</li><li>a → b（同一 process）、b → e（m1）、e → f（同一 process）、f → j（m2）、j → k（同一 process），遞移得 <b>a → k</b>。</li><li>不能。Lamport 時鐘只保證「a → b ⇒ L(a) &lt; L(b)」，反過來不成立。g 之後 P2 沒有再送訊息，從 g 出發找不到任何通往 c 的路徑；c 也不在 g 之前，所以兩者 <b>concurrent</b>。要從時間戳記判斷因果，需要 vector clock。</li></ol><p>常見錯誤：收訊息時直接用訊息時間加 1（忘了和本地時鐘取 max），或把 c 算成 3（只看 P1 自己的時鐘）。（已用程式模擬驗算。）</p>"
+    },
+    {
+      "id": "os-distributed-systems-08",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "exam",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於分散式檔案系統，下列敘述哪些正確？",
+      "choices": [
+        "(A) DFS 的主要目標之一，是讓使用者不必知道檔案實際存放在哪一台機器",
+        "(B) location independence 比 location transparency 更強：檔案搬到別台時名稱也不必改",
+        "(C) 採用 session semantics 的 DFS（如 AFS）中，A 寫入後，已經開著同一檔案的 B 立刻讀得到新內容",
+        "(D) write-through 讓 server 永遠有最新資料，但每次寫入都要等網路傳輸",
+        "(E) 不論讀寫比例如何，caching 的網路流量一定比 remote service 少"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 對：DFS 的主要目的是位置透明，使用者不必知道檔案在哪台機器。</li><li>(B) 對：位置獨立要求檔案搬家時名稱不變，比只要求名稱看不出位置的位置透明更強。</li><li>(C) 錯：session semantics 的修改只對<b>關檔之後才開啟</b>的 session 可見，已經開著的 B 看不到；「立刻看到」是 UNIX semantics。</li><li>(D) 對：write-through 每次寫都立刻送到 server，可靠但寫入要等網路。</li><li>(E) 錯：寫入頻繁、多人共用時，維持 cache consistency 的通訊成本可能比 remote service 還高，這正是不用快取的理由之一。</li></ul>"
+    },
+    {
+      "id": "os-distributed-systems-09",
+      "topics": [
+        "distributed-systems"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "系統有 n = 5 個 process，要用訊息實作分散式互斥（mutual exclusion）。(1) 用 centralized（中央 coordinator）做法時，一個 process 進入並離開一次 critical section 需要幾則訊息？(2) 用 fully distributed（Ricart–Agrawala）做法時需要幾則？(3) 若 5 個 process 各進入 CS 一次，兩種做法共需幾則訊息？(4) 各說出一個主要缺點。",
+      "answer": "(1) 3 則　(2) 2(n − 1) = 8 則　(3) centralized 15 則，fully distributed 40 則　(4) centralized：coordinator 是瓶頸與單點故障；fully distributed：任何一個 process 當機（不回 reply）都會卡住，訊息也多",
+      "explanation": "<ol><li>centralized：送 request 給 coordinator、coordinator 回 reply（允許進入）、離開時送 release，共 <b>3</b> 則。</li><li>Ricart–Agrawala：帶時間戳記向其他 n − 1 = 4 個 process 各送一則 request，收齊 4 則 reply 才能進入，共 2 × 4 = <b>8</b> 則；離開時把先前延後的 reply 補送出去，這些 reply 已算在別人的 2(n − 1) 裡。</li><li>每人一次：3 × 5 = <b>15</b> 則；8 × 5 = <b>40</b> 則。</li><li>centralized 所有請求都經過 coordinator，它忙就整體變慢、它當機就沒人能進入（需要 election 重選）。fully distributed 沒有中央角色，但每個 process 都要等<b>所有</b>其他人的 reply，任何一個當機都會讓大家卡住，訊息數也隨 n 線性成長。</li></ol><p>常見錯誤：把 2(n − 1) 寫成 2n（自己不用送給自己），或以為沒有 coordinator 就比較可靠。（已用程式計算驗算。）</p>"
     }
   ]
 }

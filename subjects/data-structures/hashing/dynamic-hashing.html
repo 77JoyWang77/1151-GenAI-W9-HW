@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Hashing 動態雜湊 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="extendible hashing 的 bucket 分裂與 directory 加倍、linear hashing 輪流分裂">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=e0a8d860">
+  <script src="../../../assets/js/theme.js?v=e0a8d860"></script>
+</head>
+<body data-subject="data-structures" data-chapter="hashing" data-chno="8" data-topic="data-structures/hashing/dynamic-hashing" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch8 Hashing 雜湊 › Dynamic Hashing 動態雜湊</nav>
+      <div class="topic-head">
+        <h1>Dynamic Hashing 動態雜湊<small>表跟著資料長大：extendible hashing 與 linear hashing</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Hashing</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">extendible hashing</span>
+          <span class="chip">directory</span>
+          <span class="chip">local depth</span>
+          <span class="chip">linear hashing</span>
+          <span class="chip">split pointer</span>
+        </div>
+      </div>
+
+      <section id="why-dynamic">
+        <h2>為什麼需要動態雜湊</h2>
+        <div class="panel prose">
+          <p>前兩頁的雜湊表都有一個固定的大小 m：<a href="hash-functions.html">Hash Functions 雜湊函數</a>把 key 算成 0～m−1 的位置，<a href="collision-resolution.html">Collision Resolution 碰撞處理</a>處理撞在一起的 key。這種表叫 <span class="term">Static Hashing<small>（靜態雜湊）</small></span>：m 一開始就決定好，之後不會變。</p>
+          <p>問題是資料量通常事先不知道。m 開太小，load factor α = n / m 越來越高，搜尋變慢；開太大又浪費空間。常見的解法是 α 超過門檻（例如 0.75）時開一張兩倍大的新表，把所有 key 用新的 m 重新算位置、重新插入，這叫 <span class="term">Rehashing<small>（重新雜湊）</small></span>，在 <a href="collision-resolution.html#performance">碰撞處理的「效能、擴容」</a>一節已經講過。表每次加倍時，單次擴容雖然要 <code>O(n)</code>，均攤到每次插入仍是 <code>O(1)</code>，證明和動態陣列一樣，見 <a href="../../algorithms/amortized/amortized-analysis.html#dynamic-table">Amortized Analysis 攤銷分析的 Dynamic Table</a>。</p>
+          <h3>均攤 O(1) 還不夠的時候</h3>
+          <p>均攤 <code>O(1)</code> 說的是「平均」，那一次擴容本身還是要把 n 個 key 全部搬一遍。資料放在記憶體裡時這通常可以接受，但在兩種情況下很痛：</p>
+          <ul>
+            <li><b>資料在磁碟上</b>：資料庫的雜湊索引，一個 <span class="term">Bucket<small>（桶）</small></span>就是一個磁碟頁（page），一頁放好幾筆資料。rehash 等於把整個檔案讀出來再寫一遍，一百萬頁就是兩百萬次 I/O，期間系統幾乎停擺。</li>
+            <li><b>不能停頓的系統</b>：線上服務不希望某一次插入突然卡住好幾秒，即使平均很快也不行。</li>
+          </ul>
+          <p><span class="term">Dynamic Hashing<small>（動態雜湊）</small></span>的想法是：表要長大時，<b>一次只分裂一個 bucket</b>，只搬那一個 bucket 裡的 key，其他 bucket 完全不動。成長的成本被拆成很多次小動作，每次插入最多多做一次分裂。這一頁講兩種最常考的做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>怎麼找到 bucket</th><th>什麼時候分裂、分裂誰</th></tr></thead>
+              <tbody>
+                <tr><td>extendible hashing</td><td>用 hash 值的 d 個 bit 查一張 directory，directory 的格子指向 bucket</td><td>某個 bucket 溢位時，分裂<b>那個</b> bucket；必要時 directory 加倍</td></tr>
+                <tr><td>linear hashing</td><td>不用 directory，用 h<sub>level</sub>(k) 和 split pointer 直接算</td><td>任何溢位都觸發一次分裂，分裂的是 split pointer 指的那個，照順序輪流</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 動態雜湊解決的是「表的大小要跟著資料成長」，不是「撞了怎麼辦」。它和 linear probing、double hashing 這些 open addressing 方法不是同一類，考題常拿這點出選擇題。</p></div>
+        </div>
+      </section>
+
+      <section id="extendible-structure">
+        <h2>Extendible Hashing 的結構：directory 與兩種 depth</h2>
+        <div class="panel prose">
+          <p><span class="term">Extendible Hashing<small>（可延展雜湊）</small></span>把 hash 值看成一串 bit（這一頁固定 6 個 bit，例如 44 = <code>101100</code>），只用其中的 d 個 bit 來定址。它有兩層：</p>
+          <ul>
+            <li><span class="term">Directory<small>（目錄）</small></span>：一個有 2<sup>D</sup> 格的指標陣列，D 叫 <span class="term">Global Depth<small>（全域深度）</small></span>。key 取 D 個 bit 當成索引，查到第幾格，就照那一格的指標去找 bucket。directory 很小（每格只是一個指標），通常整個放在記憶體裡。</li>
+            <li><b>bucket</b>：真正放 key 的地方，每個最多放 b 個（容量）。每個 bucket 有自己的 <span class="term">Local Depth<small>（區域深度）</small></span> L：這個 bucket 裡所有 key 的「前 L 個定址 bit」都相同，它只靠這 L 個 bit 就能和別的 bucket 區分。</li>
+          </ul>
+          <p>關鍵性質：L ≤ D，而且 directory 中<b>恰好 2<sup>D−L</sup> 格</b>指向這個 bucket。因為 bucket 只固定了 L 個 bit，剩下 D − L 個 bit 不管是 0 或 1 都會指到它。例如 D = 3、L = 1，就有 2<sup>2</sup> = 4 格指向同一個 bucket；L = D 時只有 1 格。把所有 bucket 被指到的格數加起來剛好是 2<sup>D</sup>，所以 bucket 數 ≤ directory 格數，兩者通常不相等。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dh-structure"></div>
+            <figcaption><b>圖 1</b>：容量 2、用後 d bit，依序插入 44、9、22、6、13 之後的狀態。D = 2，directory 有 4 格，但只有 3 個 bucket：B 的 L = 1，只看最後 1 個 bit（…1），所以 01、11 兩格都指向它（藍色框）；A、C 的 L = 2 = D，各只被 1 格指到。每個 bucket 和指向它的連線用同一種分組色，表示「屬於同一個 bucket」；顏色只代表組別，不代表狀態。</figcaption>
+          </figure>
+          <h3>用前 d 個 bit 還是後 d 個 bit</h3>
+          <p>定址可以取 hash 值的<b>後 d 個 bit</b>（最低位，例如 <code>101100</code> 取後 2 bit 是 <code>00</code>，等於 h mod 2<sup>d</sup>），也可以取<b>前 d 個 bit</b>（最高位，取前 2 bit 是 <code>10</code>）。兩種做法的規則完全一樣，差別只在：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>後 d bit（本頁預設）</th><th>前 d bit</th></tr></thead>
+              <tbody>
+                <tr><td>索引怎麼算</td><td>h &amp; (2<sup>D</sup> − 1)，就是 h mod 2<sup>D</sup></td><td>h &gt;&gt; (位數 − D)</td></tr>
+                <tr><td>D 加 1 時多看哪個 bit</td><td>往左多看一位</td><td>往右多看一位</td></tr>
+                <tr><td>指向同一個 bucket 的格子</td><td>不相鄰（例如 01、11）</td><td>相鄰的一段（例如 10、11）</td></tr>
+                <tr><td>directory 加倍</td><td>上半部複製一份接在後面：新的第 i + 2<sup>D</sup> 格 = 第 i 格</td><td>每格拆成兩格：新的第 2i、2i+1 格 = 舊的第 i 格</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>題目會寫清楚用哪一種；沒寫時先看例子或選項推回來。後 d bit 和 h mod 2<sup>d</sup> 一致，directory 加倍時舊格子的編號不變，比較常見，所以這一頁和動畫預設用後 d bit，動畫可以切換成前 d bit 比較。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Bucket、directory 與定址</summary>
+            <div class="code-block">
+              <div class="code-head">Bucket 結構、dirIndex()、addrBit()、entryBit()</div>
+              <pre class="code">typedef struct {
+  int localDepth;                              /* 這個 bucket 裡的 key「共同的 bit 數」 */
+  int count;
+  int keys[MAXCAP];
+} Bucket;
+
+int globalDepth = 1;                           /* directory 用幾個 bit 定址，共 2^globalDepth 格 */
+Bucket *dir[1 &lt;&lt; MAXD];
+
+int dirIndex(int h) {                          /* hash 值 → directory 的第幾格 */
+  if (useHigh) return h &gt;&gt; (BITS - globalDepth);           /* 前 d 個 bit */
+  return h &amp; ((1 &lt;&lt; globalDepth) - 1);                     /* 後 d 個 bit */
+}
+
+int addrBit(int h, int j) {
+  return useHigh ? (h &gt;&gt; (BITS - 1 - j)) &amp; 1 : (h &gt;&gt; j) &amp; 1;
+}
+
+int entryBit(int i, int j) {
+  return useHigh ? (i &gt;&gt; (globalDepth - 1 - j)) &amp; 1 : (i &gt;&gt; j) &amp; 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="extendible-insert">
+        <h2>插入：bucket 分裂與 directory 加倍</h2>
+        <div class="panel prose">
+          <p>插入 key k：取 D 個 bit 找到 directory 的格子，跟著指標到 bucket。bucket 還有空位就直接放；滿了就要<b>分裂</b>這個 bucket。分裂時看它的 L 和 D：</p>
+          <ol>
+            <li><b>L &lt; D</b>：有 2<sup>D−L</sup> ≥ 2 格指向它。開一個新 bucket，兩個 bucket 的 L 都加 1；用第 L+1 個定址 bit 把原本的 key 分成兩半，bit 是 0 的留下、是 1 的搬到新 bucket；原本指向它的格子中，第 L+1 個 bit 是 1 的那一半改指新 bucket。<b>directory 大小不變</b>。</li>
+            <li><b>L = D</b>：只有 1 格指向它，新 bucket 沒有格子可以指。先把 <b>directory 加倍</b>（D 加 1，2<sup>D</sup> 格變 2<sup>D+1</sup> 格，每個 bucket 被指到的格數跟著變兩倍），這時這個 bucket 的 L 就小於新的 D 了，再照第 1 種情況分裂。</li>
+          </ol>
+          <p>分裂完<b>回頭重新插入 k</b>，因為分裂不保證騰出位置：如果原本的 key 和 k 在新看的那個 bit 上都一樣，它們全部會跑到同一邊，那邊還是滿的，要再分裂一次（可能又要加倍）。所以一次插入可能連續分裂好幾次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dh-split"></div>
+            <figcaption><b>圖 2</b>：L &lt; D 的分裂。(a) 插入 3 = 000011，後 2 bit 是 11，指到 B（L = 1，已滿）；(b) B 用第 2 個 bit 分：9 = …<b>0</b>1、13 = …<b>0</b>1 都留下，新 bucket D 接手 11 那一格，3 放進 D。directory 一直是 4 格。</figcaption>
+          </figure>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dh-doubling"></div>
+            <figcaption><b>圖 3</b>：L = D 的分裂。(a) 插入 2 = 000010，後 2 bit 是 10，指到 C（L = D = 2，已滿）；(b) directory 先加倍成 8 格（紫色是新格子，複製上半部的指標），再用第 3 個 bit 分 C：22 = 010<b>1</b>10、6 = 000<b>1</b>10 搬到新 bucket D，2 = 000<b>0</b>10 放進 C。A、B 沒有分裂，只是被指到的格數變兩倍（A 從 1 格變 2 格、B 從 2 格變 4 格）。</figcaption>
+          </figure>
+          <h3>完整走一遍</h3>
+          <p>容量 2、後 d bit，一開始 D = 1、兩個空 bucket A（…0）和 B（…1），L 都是 1。依序插入 44、9、22、6、13、61、28：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>插入</th><th>二進位</th><th>過程</th><th>之後 D／bucket 數</th></tr></thead>
+              <tbody>
+                <tr><td>44</td><td>101100</td><td>後 1 bit 0 → A {44}</td><td>1／2</td></tr>
+                <tr><td>9</td><td>001001</td><td>1 → B {9}</td><td>1／2</td></tr>
+                <tr><td>22</td><td>010110</td><td>0 → A {44, 22}，A 滿了</td><td>1／2</td></tr>
+                <tr><td>6</td><td>000110</td><td>0 → A 滿，L = D = 1 → directory 加倍成 4 格；A 用第 2 bit 分：44（…<b>0</b>0）留、22（…<b>1</b>0）到新的 C，10 那格改指 C。再試：6 → 10 → C {22, 6}</td><td>2／3</td></tr>
+                <tr><td>13</td><td>001101</td><td>後 2 bit 01 → B（L = 1，01、11 都指向它）{9, 13}</td><td>2／3</td></tr>
+                <tr><td>61</td><td>111101</td><td>01 → B 滿，L = 1 &lt; D = 2 → 直接分裂：9（…<b>0</b>1）、13（…<b>0</b>1）的第 2 bit 都是 0，全部留在 B，新的 D 接手 11 但是空的。再試：61 → 01 → B 還是滿，L = D = 2 → 加倍成 8 格；B 用第 3 bit 分：9（…<b>0</b>01）留、13（…<b>1</b>01）到新的 E。再試：61 → 101 → E {13, 61}</td><td>3／5</td></tr>
+                <tr><td>28</td><td>011100</td><td>後 3 bit 100 → A（L = 2，000、100 都指向它）{44, 28}</td><td>3／5</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>插入 61 時分裂了兩次、加倍了一次：第一次分裂沒有幫上忙（key 全在同一邊），這正是「分裂完要回頭再試」的原因。最後 directory 有 8 格、bucket 只有 5 個，其中 D（…11）是空的。</p>
+          <details class="code-fold">
+            <summary>看程式碼：doubleDir / splitBucket / extInsert</summary>
+            <div class="code-block">
+              <div class="code-head">directory 加倍、bucket 分裂、插入</div>
+              <pre class="code">void doubleDir(void) {                         /* directory 加倍：每個 bucket 被兩倍的格子指到 */
+  int n = 1 &lt;&lt; globalDepth;
+  if (useHigh) {
+    for (int i = n - 1; i &gt;= 0; i--) {         /* 前 d bit：第 i 格變成 2i、2i+1 兩格 */
+      dir[2 * i + 1] = dir[i];
+      dir[2 * i] = dir[i];
+    }
+  } else {
+    for (int i = 0; i &lt; n; i++)                /* 後 d bit：上半部複製一份到下半部 */
+      dir[i + n] = dir[i];
+  }
+  globalDepth++;
+}
+
+void splitBucket(Bucket *b) {                  /* 前提：b-&gt;localDepth &lt; globalDepth */
+  int j = b-&gt;localDepth;                       /* 用第 j 個定址 bit 把 key 分成兩邊 */
+  Bucket *nb = newBucket(j + 1);
+  b-&gt;localDepth = j + 1;
+  int keep = 0;
+  for (int t = 0; t &lt; b-&gt;count; t++) {
+    int k = b-&gt;keys[t];
+    if (addrBit(k, j)) nb-&gt;keys[nb-&gt;count++] = k;
+    else b-&gt;keys[keep++] = k;
+  }
+  b-&gt;count = keep;
+  for (int i = 0; i &lt; (1 &lt;&lt; globalDepth); i++) /* 原本指向 b、而且第 j 個 bit 是 1 的格子改指 nb */
+    if (dir[i] == b &amp;&amp; entryBit(i, j)) dir[i] = nb;
+}
+
+int extSearch(int k) {                         /* 找到回傳 1：只看一個 bucket */
+  Bucket *b = dir[dirIndex(k)];
+  for (int t = 0; t &lt; b-&gt;count; t++)
+    if (b-&gt;keys[t] == k) return 1;
+  return 0;
+}
+
+int extInsert(int k) {                         /* 成功回傳 1；directory 會超過上限回傳 0 */
+  if (extSearch(k)) return 1;                  /* 已經在表裡 */
+  while (1) {
+    Bucket *b = dir[dirIndex(k)];
+    if (b-&gt;count &lt; CAP) {                      /* 有空位：直接放 */
+      b-&gt;keys[b-&gt;count++] = k;
+      return 1;
+    }
+    if (b-&gt;localDepth == globalDepth) {        /* 只有一格指向 b：先把 directory 加倍 */
+      if (globalDepth == MAXD) return 0;
+      doubleDir();
+    }
+    splitBucket(b);                            /* local depth &lt; global depth：分裂 b */
+  }                                            /* 分完可能還是全擠在同一邊，回頭再試 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入 key（十進位 0～63，或剛好 6 位的二進位）逐一插入，也可以刪除、搜尋。「容量」在 1～4 之間切換，「定址」切換後 d bit／前 d bit，切換時會照原本的插入順序重建，方便比較；directory 畫面最多放 16 格（D ≤ 4），超過時會停下來說明。</p>
+        </div>
+        <div class="viz" data-viz="dh-ext"></div>
+      </section>
+
+      <section id="extendible-delete">
+        <h2>刪除：合併 bucket 與縮小 directory</h2>
+        <div class="panel prose">
+          <p>刪除 key 時一樣取 D 個 bit 找到 bucket，把 key 拿掉。如果只做到這裡也是正確的，但刪掉很多 key 之後會留下很多空 bucket 和一張過大的 directory，所以通常再做兩件事：</p>
+          <ol>
+            <li><b>合併</b>：bucket 的<b>兄弟</b>是「最後一個區分 bit（第 L 個定址 bit）相反」的那個 bucket，也就是當初和它一起分裂出來的另一半。如果兄弟的 local depth 和它相同、兩個合起來的 key 不超過容量，就合併成一個 bucket，L 減 1，原本指向兄弟的格子改指合併後的 bucket。合併完可以再找新的兄弟，連續合併。兄弟的 L 比較大時，表示它那一半還分得更細，不能合併。</li>
+            <li><b>directory 減半</b>：如果<b>所有</b> bucket 的 L 都小於 D，每個 bucket 至少被 2 格指到，而且成對的格子指向同一個 bucket，directory 就可以減半（D 減 1）。只要還有一個 bucket 的 L = D，就不能減半。</li>
+          </ol>
+          <p>延續上一節的最後狀態（D = 3）刪除 13：E 剩 {61}，兄弟是 B {9}（第 3 bit 相反，L 都是 3），合起來 2 個不超過容量，合併成 {9, 61}，L = 2；新的兄弟是空的 D（…11，L = 2），再合併，L = 1。現在 A、C 的 L = 2、B 的 L = 1，都小於 3，directory 減半成 4 格；A、C 的 L = 2 = D，不能再減。</p>
+          <p>實作上合併的條件可以放寬或收緊（例如只在 bucket 變空時才合併、或乾脆不合併），題目會說明規則；這一頁的程式和動畫用「L 相同而且合起來放得下就合併」，並規定 D 至少為 1。</p>
+          <details class="code-fold">
+            <summary>看程式碼：buddyOf / extDelete</summary>
+            <div class="code-block">
+              <div class="code-head">找兄弟 bucket、刪除後合併與減半</div>
+              <pre class="code">Bucket *buddyOf(int i, Bucket *b) {            /* b 的「兄弟」：最後一個區分 bit 相反的 bucket */
+  int j = b-&gt;localDepth - 1;
+  int flip = useHigh ? 1 &lt;&lt; (globalDepth - 1 - j) : 1 &lt;&lt; j;
+  return dir[i ^ flip];
+}
+
+int extDelete(int k) {                         /* 刪除成功回傳 1 */
+  int i = dirIndex(k);
+  Bucket *b = dir[i];
+  int t = 0;
+  while (t &lt; b-&gt;count &amp;&amp; b-&gt;keys[t] != k) t++;
+  if (t == b-&gt;count) return 0;
+  b-&gt;keys[t] = b-&gt;keys[--b-&gt;count];
+  while (b-&gt;localDepth &gt; 1) {                  /* 能合併就合併（這裡規定 local depth 至少 1） */
+    Bucket *s = buddyOf(i, b);
+    if (s-&gt;localDepth != b-&gt;localDepth || s-&gt;count + b-&gt;count &gt; CAP) break;
+    for (int u = 0; u &lt; s-&gt;count; u++) b-&gt;keys[b-&gt;count++] = s-&gt;keys[u];
+    for (int u = 0; u &lt; (1 &lt;&lt; globalDepth); u++)
+      if (dir[u] == s) dir[u] = b;
+    free(s);
+    b-&gt;localDepth--;
+  }
+  int canShrink = 1;                           /* 所有 local depth 都 &lt; global depth 才能減半 */
+  while (globalDepth &gt; 1 &amp;&amp; canShrink) {
+    for (int u = 0; u &lt; (1 &lt;&lt; globalDepth); u++)
+      if (dir[u]-&gt;localDepth == globalDepth) canShrink = 0;
+    if (!canShrink) break;
+    int n = 1 &lt;&lt; (globalDepth - 1);
+    if (useHigh)
+      for (int u = 0; u &lt; n; u++) dir[u] = dir[2 * u];   /* 2u、2u+1 本來就指向同一個 */
+    globalDepth--;                             /* 後 d bit：下半部本來就是上半部的複本 */
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="extendible-cost">
+        <h2>效能：搜尋只讀一個 bucket，代價在 directory</h2>
+        <div class="panel prose">
+          <ul>
+            <li><b>搜尋</b>：算 hash、查 directory、讀一個 bucket。directory 在記憶體裡時，搜尋只要 <b>1 次磁碟 I/O</b>；directory 太大放在磁碟上時是 2 次。沒有探測、沒有長串列，這是 extendible hashing 最大的優點。</li>
+            <li><b>插入</b>：大多數只是放進 bucket（1 次讀、1 次寫）。分裂時多寫一個新 bucket，只搬一個 bucket 的 key，最多 b 個；directory 加倍要複製 2<sup>D</sup> 個指標，但只是記憶體裡的指標，不搬資料，而且很少發生。</li>
+            <li><b>空間</b>：bucket 數最多 2<sup>D</sup> 個（全部 L = D）；只做插入時最少 D + 1 個，因為加倍那次會產生兩個 L = D 的 bucket，其餘格子最省的蓋法是 L = 1、2、…、D−1 各一個。directory 大小 2<sup>D</sup> 和 bucket 數沒有固定比例。</li>
+          </ul>
+          <h3>skew：directory 可能暴增</h3>
+          <p>directory 的大小由「最難分開的幾個 key」決定。如果有 b + 1 個 key 的 hash 值前面很多 bit 都一樣，就要一直加倍到它們分開為止。例如容量 2，插入 000000、100000、010000：三個值的後 4 個 bit 完全相同，要看到第 5 個 bit 才分得開，directory 變成 32 格，裡面只有 3 個 key。hash 值完全相同的 key 超過容量時，加倍永遠分不開，實作上要改掛 overflow bucket。所以 extendible hashing 很依賴好的 hash function：hash 值分布均勻時，directory 大約是 bucket 數的常數倍；分布不均（skew）時會指數成長。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：extendible hashing 用 directory 換來「搜尋永遠只讀一個 bucket」，代價是 directory 可能因為 skew 變得很大。</p></div>
+        </div>
+      </section>
+
+      <section id="linear-hashing">
+        <h2>Linear Hashing 線性雜湊：不用 directory，照順序輪流分裂</h2>
+        <div class="panel prose">
+          <p><span class="term">Linear Hashing<small>（線性雜湊）</small></span>拿掉了 directory。它的 bucket 編號就是 hash 結果，bucket 數一個一個慢慢增加（所以叫 linear）。一開始有 N 個 bucket，使用一串 hash function：</p>
+          <pre class="formula">h<sub>i</sub>(k) = k mod (N · 2<sup>i</sup>)        i = 0, 1, 2, …
+例：N = 4，h0(k) = k mod 4，h1(k) = k mod 8，h2(k) = k mod 16</pre>
+          <p>另外記兩個數字：<b>level</b>（目前是第幾輪）和 <span class="term">Split Pointer<small>（分裂指標）</small></span> <b>next</b>（這一輪下一個要分裂的 bucket）。這一輪開始時有 N · 2<sup>level</sup> 個 bucket，B0、B1、…依序被分裂；B<sub>next</sub> 之前的已經分裂過，之後的還沒。</p>
+          <h3>定址</h3>
+          <p>先算 a = h<sub>level</sub>(k)。如果 a &lt; next，表示 B<sub>a</sub> 這一輪已經分裂過，它的 key 已經用 h<sub>level+1</sub> 分成 B<sub>a</sub> 和 B<sub>a + N·2<sup>level</sup></sub> 兩個，改用 a = h<sub>level+1</sub>(k)。只要比一次大小，不用查表。</p>
+          <h3>插入與分裂</h3>
+          <ol>
+            <li>算出 a，把 k 放進 B<sub>a</sub>。主 bucket 滿了就接在它的 <span class="term">Overflow Chain<small>（溢位鏈）</small></span>上（多掛幾個 overflow 頁）。</li>
+            <li>如果這次插入造成溢位，就<b>分裂 B<sub>next</sub></b>（不是溢位的 B<sub>a</sub>！）：新增 B<sub>next + N·2<sup>level</sup></sub>，把 B<sub>next</sub> 裡的 key（含它的 overflow）用 h<sub>level+1</sub> 重新分配，然後 next 加 1。</li>
+            <li>next 走到 N · 2<sup>level</sup> 時，這一輪的 bucket 全部分裂過了，bucket 數剛好加倍：level 加 1、next 回到 0。</li>
+          </ol>
+          <p>溢位的 bucket 不一定馬上被分裂，它的 overflow chain 會暫時變長，但 next 遲早會輪到它；而且被分裂的 bucket 會讓整體的 bucket 數變多、平均負載下降。觸發分裂的條件也可以改成「load factor 超過門檻」，題目會說明，這一頁用最常見的「每次溢位分裂一次」。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="dh-linear-state"></div>
+            <figcaption><b>圖 4</b>：N = 4、主 bucket 容量 2，依序插入 8、13、5、21、30、17、2、34、11、19 之後。next = 3：B0～B2 已經分裂出 B4～B6，所以 B0～B2、B4～B6 用 h1 = k mod 8 定址（粗體 h1），B3 還沒分裂，仍用 h0。B5 的 21（紅框）掛在 overflow chain 上：13、5、21 用 h1 算都是 5，分裂沒有把它們分開。</figcaption>
+          </figure>
+          <p>逐步看圖 4 是怎麼來的（N = 4、容量 2、level = 0）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>插入</th><th>位址</th><th>溢位？分裂誰</th><th>之後 next／bucket 數</th></tr></thead>
+              <tbody>
+                <tr><td>8、13、5</td><td>0、1、1</td><td>B1 {13, 5} 滿</td><td>0／4</td></tr>
+                <tr><td>21</td><td>21 mod 4 = 1</td><td>B1 溢位 → 分裂 <b>B0</b>：8 mod 8 = 0 留下，新 B4 空</td><td>1／5</td></tr>
+                <tr><td>30</td><td>2</td><td>不溢位</td><td>1／5</td></tr>
+                <tr><td>17</td><td>1 ≥ next，用 h0 → 1</td><td>B1 溢位 → 分裂 <b>B1</b>：13、5、21 mod 8 = 5 搬到新 B5，17 留下</td><td>2／6</td></tr>
+                <tr><td>2</td><td>2</td><td>B2 {30, 2} 滿</td><td>2／6</td></tr>
+                <tr><td>34</td><td>2</td><td>B2 溢位 → 分裂 <b>B2</b>：30 mod 8 = 6 到 B6，2、34 留下</td><td>3／7</td></tr>
+                <tr><td>11、19</td><td>3</td><td>B3 {11, 19}，不溢位</td><td>3／7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意插入 21 時溢位的是 B1，被分裂的卻是 B0；B1 要等到下一次溢位才輪到。之後搜尋 21：h0(21) = 1 &lt; next = 3，改用 h1(21) = 5，到 B5 找。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lhAddr / lhSplit / lhInsert</summary>
+            <div class="code-block">
+              <div class="code-head">linear hashing 的定址、分裂與插入</div>
+              <pre class="code">#define N0 4                                   /* 一開始有 4 個 bucket */
+#define MAXB 64
+#define MAXK 64
+
+int LCAP = 2;                                  /* 主 bucket 容量，超過的部分放在 overflow chain */
+int level = 0, nextSplit = 0, nBuckets = N0;
+int lkeys[MAXB][MAXK], lcount[MAXB];
+
+int hLevel(int k, int lv) { return k % (N0 &lt;&lt; lv); }       /* h_lv(k) = k mod (N0 · 2^lv) */
+
+int lhAddr(int k) {
+  int a = hLevel(k, level);
+  if (a &lt; nextSplit) a = hLevel(k, level + 1);             /* 已經分裂過的 bucket：多看一個 bit */
+  return a;
+}
+
+void lhSplit(void) {                           /* 分裂 split pointer 指的那一個，不一定是溢位的那個 */
+  int old = nextSplit, img = nextSplit + (N0 &lt;&lt; level);
+  int keep = 0;
+  for (int t = 0; t &lt; lcount[old]; t++) {
+    int k = lkeys[old][t];
+    if (hLevel(k, level + 1) == img) lkeys[img][lcount[img]++] = k;
+    else lkeys[old][keep++] = k;
+  }
+  lcount[old] = keep;
+  nBuckets++;
+  nextSplit++;
+  if (nextSplit == (N0 &lt;&lt; level)) {            /* 這一輪全部分裂完：level 加 1，指標回到 0 */
+    level++;
+    nextSplit = 0;
+  }
+}
+
+int lhSearch(int k) {
+  int a = lhAddr(k);
+  for (int t = 0; t &lt; lcount[a]; t++)
+    if (lkeys[a][t] == k) return 1;
+  return 0;
+}
+
+void lhInsert(int k) {
+  if (lhSearch(k)) return;
+  int a = lhAddr(k);
+  int overflow = lcount[a] &gt;= LCAP;            /* 主 bucket 已滿：這個 key 進 overflow chain */
+  lkeys[a][lcount[a]++] = k;
+  if (overflow &amp;&amp; nBuckets &lt; MAXB) lhSplit();  /* 觸發一次分裂 */
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫一開始有 4 個 bucket，可以輸入 0～999 的整數插入或搜尋，容量可在 1～4 之間切換。左邊的 h0／h1 標出每個 bucket 目前用哪個 hash function，灰色的 key 在 overflow chain 上。</p>
+        </div>
+        <div class="viz" data-viz="dh-linear"></div>
+      </section>
+
+      <section id="comparison">
+        <h2>比較：靜態雜湊、extendible、linear 與 B+ tree</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>靜態雜湊＋rehash</th><th>extendible hashing</th><th>linear hashing</th></tr></thead>
+              <tbody>
+                <tr><td>成長方式</td><td>α 超過門檻時整張表加倍，全部 key 重放</td><td>溢位的 bucket 自己分裂，必要時 directory 加倍</td><td>照編號輪流分裂，一次多一個 bucket</td></tr>
+                <tr><td>額外結構</td><td>無</td><td>directory（2<sup>D</sup> 個指標）</td><td>只有 level、next 兩個數字</td></tr>
+                <tr><td>搜尋（磁碟 I/O）</td><td>1 次加上碰撞處理</td><td>1 次（directory 在記憶體）</td><td>通常 1 次，有 overflow chain 時更多</td></tr>
+                <tr><td>單次成長成本</td><td>O(n)，會停頓</td><td>搬一個 bucket；加倍只複製指標</td><td>搬一個 bucket</td></tr>
+                <tr><td>弱點</td><td>擴容時的停頓</td><td>skew 時 directory 指數成長</td><td>溢位的 bucket 可能要等很久才被分裂，overflow chain 變長</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和 <a href="../search-structures/b-plus-tree.html#why-b-plus-tree">B+ Tree B+ 樹</a>比：兩者都是磁碟上的索引。單筆的等值查詢（key = 37）動態雜湊只要讀約 1 個 bucket，B+ tree 要從根走到葉子，讀高度那麼多頁（通常 3～4 頁，根常駐記憶體時少一次）。但雜湊把相鄰的 key 打散到不同 bucket，<b>範圍查詢</b>（10 ≤ key ≤ 20）、找最小值、依序輸出都要掃過全部 bucket；B+ tree 的葉子依 key 排序串成一串，找到起點後往右讀即可。所以資料庫通常預設用 B+ tree，只有幾乎都是等值查詢時才用雜湊索引。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>分類觀念：動態雜湊不是 open addressing、和 rehash 的差別</td><td>偶爾</td><td>動態雜湊解決表的大小成長；open addressing 是在固定表裡探測空格</td><td><a class="q-link" href="#q-ncu-112-software-1">例題</a> <a class="q-link" href="#q-ds-dynamic-hashing-10">例題</a></td></tr>
+                <tr><td>directory 格數、bucket 數、local depth 的關係</td><td>偶爾</td><td>指向 bucket 的格數 = 2<sup>D−L</sup>；Σ 2<sup>D−L</sup> = 2<sup>D</sup>；bucket 數介於 D + 1 和 2<sup>D</sup></td><td><a class="q-link" href="#q-ds-dynamic-hashing-01">例題</a> <a class="q-link" href="#q-ds-dynamic-hashing-07">例題</a></td></tr>
+                <tr><td>extendible hashing 插入追蹤</td><td>偶爾</td><td>先把 key 寫成二進位、確認用前或後 d bit；滿了比 L 和 D：L = D 先加倍；分裂後回頭再插一次</td><td><a class="q-link" href="#q-ds-dynamic-hashing-02">例題</a> <a class="q-link" href="#q-ds-dynamic-hashing-04">例題</a></td></tr>
+                <tr><td>skew 與 directory 大小</td><td>偶爾</td><td>找出最難分開的 b + 1 個 key，看它們第幾個 bit 才不同，D 至少要到那裡</td><td><a class="q-link" href="#q-ds-dynamic-hashing-08">例題</a></td></tr>
+                <tr><td>刪除：合併與 directory 減半</td><td>偶爾</td><td>兄弟 = 第 L 個 bit 相反；L 相同且放得下才合併，可連續；全部 L &lt; D 才減半</td><td><a class="q-link" href="#q-ds-dynamic-hashing-09">例題</a></td></tr>
+                <tr><td>linear hashing 定址與插入追蹤</td><td>偶爾</td><td>先算 h<sub>level</sub>，&lt; next 改用 h<sub>level+1</sub>；溢位就分裂 B<sub>next</sub>，next 走完一輪 level 加 1</td><td><a class="q-link" href="#q-ds-dynamic-hashing-03">例題</a> <a class="q-link" href="#q-ds-dynamic-hashing-05">例題</a> <a class="q-link" href="#q-ds-dynamic-hashing-06">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> dynamic hashing 是 open addressing 的一種 overflow 處理</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它讓表的大小隨資料成長，用 directory 或 split pointer 找 bucket，不是在固定表裡探測</span> <a class="q-link" href="#q-ncu-112-software-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bucket 溢位就要把 directory 加倍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 L = D 才要加倍；L &lt; D 時直接分裂，directory 不變</span> <a class="q-link" href="#q-ds-dynamic-hashing-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分裂一次之後一定放得下</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> key 可能全在同一邊，要回頭再試，可能連續分裂、連續加倍</span> <a class="q-link" href="#q-ds-dynamic-hashing-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> directory 格數等於 bucket 數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一個 bucket 被 2<sup>D−L</sup> 格指到，bucket 數 ≤ 2<sup>D</sup></span> <a class="q-link" href="#q-ds-dynamic-hashing-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> extendible hashing 的 directory 大小和 key 數成正比</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 由最難分開的 key 決定，skew 時 3 個 key 也能讓 directory 變 32 格</span> <a class="q-link" href="#q-ds-dynamic-hashing-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 刪除後 directory 就減半</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先看能不能合併，所有 bucket 的 L 都 &lt; D 才能減半</span> <a class="q-link" href="#q-ds-dynamic-hashing-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> linear hashing 分裂溢位的那個 bucket</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 分裂 split pointer 指的 bucket，照編號輪流</span> <a class="q-link" href="#q-ds-dynamic-hashing-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> linear hashing 一律用 h<sub>level</sub> 定址</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 結果 &lt; next 的 bucket 已經分裂過，要改用 h<sub>level+1</sub></span> <a class="q-link" href="#q-ds-dynamic-hashing-06">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="dynamic-hashing"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz-core.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz/data-structures/dynamic-hashing.js?v=e0a8d860"></script>
+</body>
+</html>

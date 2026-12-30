@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distributed Systems 分散式系統與檔案系統 · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="分散式 OS 的類型與透明性、RPC 呼叫語意、DFS 的命名、快取更新與一致性、NFS 的 stateless 設計。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=e0a8d860">
+  <script src="../../../assets/js/theme.js?v=e0a8d860"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="file-systems" data-chno="9" data-topic="operating-systems/file-systems/distributed-systems" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch9 File Systems 檔案系統 › Distributed Systems 分散式系統與檔案系統</nav>
+      <div class="topic-head">
+        <h1>Distributed Systems 分散式系統與檔案系統<small>考古題考過的分散式觀念：NOS 與 DOS、透明性、RPC 語意、DFS 的命名、快取與一致性、stateless server</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 File Systems</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">DFS</span>
+          <span class="chip">RPC</span>
+          <span class="chip">NFS</span>
+          <span class="chip">cache consistency</span>
+          <span class="chip">Lamport clock</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要分散式系統</h2>
+        <div class="panel prose">
+          <p>一台電腦的 CPU、記憶體、磁碟總有上限，壞了整個服務就停。把很多台電腦用網路連起來一起工作，就是 <span class="term">Distributed System<small>（分散式系統）</small></span>：一群<b>沒有共用記憶體、也沒有共用時鐘</b>的處理器，各自有自己的記憶體和 OS，只能靠網路互傳訊息合作。這和多核心的 multiprocessor（共用記憶體、共用匯流排，叫 tightly coupled）不同，分散式系統是 <b>loosely coupled</b>。</p>
+          <p>為什麼要這樣做？考題常要你列出四個理由：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>動機</th><th>意思</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td><b>Resource sharing</b>（資源共享）</td><td>一台機器可以用另一台的檔案、印表機、特殊硬體</td><td>全實驗室共用一台檔案伺服器</td></tr>
+                <tr><td><b>Computation speedup</b>（加速運算）</td><td>把大工作切成幾份，同時在好幾台上算；某台太忙時把工作移到閒的機器（load sharing）</td><td>一部影片切成 10 段交給 10 台轉檔</td></tr>
+                <tr><td><b>Reliability</b>（可靠度）</td><td>一台壞了，其他台還能接手，系統整體繼續運作</td><td>資料存三份，一台當機還有兩份</td></tr>
+                <tr><td><b>Communication</b>（通訊）</td><td>不同地點的使用者、程式能互相交換資料</td><td>電子郵件、遠端協作</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>代價是多出很多單機沒有的問題：訊息會遺失或延遲、機器會各自當機、每台的時鐘不一樣快、同一份資料散在好幾台要保持一致。這一頁依考古題的重點，依序看分散式 OS 的類型、透明性、RPC、分散式檔案系統（最常考），最後簡短帶過時鐘與事件順序。</p>
+          <p>網路本身（分層、DNS、ARP）在 <a href="../others/computer-networks.html">Computer Networks 計算機網路</a>；socket 和 RPC 的基本機制在 <a href="../processes/ipc.html#sockets-rpc">IPC 的 Socket 與 RPC</a>，這裡不重講。</p>
+        </div>
+      </section>
+
+      <section id="nos-dos">
+        <h2>Network OS 與 Distributed OS</h2>
+        <div class="panel prose">
+          <p>把機器連起來之後，OS 能做到多「一體」？分成兩種：</p>
+          <ul>
+            <li><span class="term">Network Operating System<small>（網路作業系統）</small></span>：每台機器還是各自獨立的 OS，只是多了網路服務。使用者<b>知道</b>有很多台機器，要用遠端資源時<b>自己動手</b>：用 ssh（早期是 telnet）登入遠端機器，用 ftp 或 scp 把檔案抓過來。</li>
+            <li><span class="term">Distributed Operating System<small>（分散式作業系統）</small></span>：使用者看到的是<b>一個系統</b>，存取遠端資源和本地資源的方式一樣，資源在哪台機器由 OS 決定、使用者不用管。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ds-nos-dos"></div>
+            <figcaption><b>圖 1</b>：(a) Network OS 下，使用者要自己決定連到哪台、下 ssh、ftp 指令；(b) Distributed OS 把多台機器包成一個系統，使用者只對著這一個系統操作。</figcaption>
+          </figure>
+          <p>Distributed OS 要讓遠端資源「像本地一樣」，背後靠三種搬移：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>搬移方式</th><th>做法</th><th>什麼時候划算</th></tr></thead>
+              <tbody>
+                <tr><td><b>Data migration</b>（搬資料）</td><td>把需要的檔案（整個或用到的部分）傳到使用者所在的機器</td><td>資料不大、會反覆使用</td></tr>
+                <tr><td><b>Computation migration</b>（搬計算）</td><td>資料留在原地，把「要做的計算」送過去（例如 RPC），只傳回結果</td><td>資料很大，結果很小</td></tr>
+                <tr><td><b>Process migration</b>（搬行程）</td><td>整個行程（或一部分）搬到別台執行</td><td>load balancing、需要別台的特殊硬體或軟體</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>process migration 的理由在 <a href="../processes/process-concept.html#cooperating">獨立行程與合作行程</a>已經列過，這裡只要記得三種搬移的差別：搬資料、搬計算、搬整個行程。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記：Network OS 是「你自己連過去」，Distributed OS 是「系統幫你搬」。題目出現 remote login、ftp，就是 Network OS。</div>
+        </div>
+      </section>
+
+      <section id="transparency">
+        <h2>Transparency：讓使用者感覺不到分散</h2>
+        <div class="panel prose">
+          <p>分散式系統的設計目標是 <span class="term">Transparency<small>（透明性）</small></span>：把「資源散在很多台」這件事藏起來，使用者和程式寫起來就像在單機上。「透明」在這裡是<b>看不見</b>的意思，看不見背後的複雜度。常見的種類：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>種類</th><th>藏起什麼</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td><b>Access</b>（存取）</td><td>本地和遠端資源用<b>同一套操作</b></td><td>遠端檔案也是 open、read、write</td></tr>
+                <tr><td><b>Location</b>（位置）</td><td>名稱裡看不出資源<b>在哪台</b></td><td>路徑 /home/joy 不含主機名稱</td></tr>
+                <tr><td><b>Migration</b>（搬移）</td><td>資源搬到別台時，名稱和用法<b>不變</b></td><td>檔案從 S1 搬到 S2，程式不用改</td></tr>
+                <tr><td><b>Replication</b>（副本）</td><td>看不出有<b>幾份副本</b>、用的是哪一份</td><td>讀檔時自動挑最近的副本</td></tr>
+                <tr><td><b>Concurrency</b>（並行）</td><td>看不出有別人<b>同時</b>在用</td><td>多人同時讀寫，系統負責一致性</td></tr>
+                <tr><td><b>Failure</b>（故障）</td><td>部分機器或連線<b>壞掉</b>時仍能運作</td><td>一台 server 掛了，自動改用另一台</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>除了透明性，設計分散式系統還要考慮兩件事：</p>
+          <ul>
+            <li><b>Robustness（強健性）</b>：要能<b>偵測</b>故障（例如定期互送 heartbeat 訊息，逾時沒回應就當作對方壞了）、<b>重新設定</b>系統（把工作改派給活著的機器），以及故障排除後<b>恢復</b>（重新加入、同步狀態）。難處在於「沒回應」可能是機器當了，也可能只是網路慢，送訊息的一方分不出來。</li>
+            <li><b>Scalability（擴充性）</b>：機器增加時，效能要跟著增加，不能因為所有請求都擠到同一台（例如中央伺服器）而卡住。避免任何一個元件成為瓶頸，是後面很多設計（快取、stateless server、副本）的共同理由。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="rpc">
+        <h2>RPC 與呼叫語意</h2>
+        <div class="panel prose">
+          <p>分散式系統裡最常用的通訊方式是 <span class="term">Remote Procedure Call<small>（遠端程序呼叫，RPC）</small></span>：client 寫起來像呼叫本地函式，實際上由 client <span class="term">Stub<small>（存根）</small></span>把參數 <span class="term">Marshal<small>（封送）</small></span>成與機器無關的格式送出，server stub 拆開（unmarshal）後呼叫真正的函式，回傳值沿原路回來。stub、marshalling、XDR、binding 的細節和流程圖都在 <a href="../processes/ipc.html#sockets-rpc">IPC 的 Socket 與 RPC</a>，這裡只看分散式系統最在意的一點：<b>網路會掉訊息時，遠端函式到底執行了幾次</b>。</p>
+          <p>client 送出請求後開始計時，逾時沒收到回覆就重送。問題是 client 分不出兩種情況：</p>
+          <ul>
+            <li><b>請求遺失</b>：server 根本沒收到，沒有執行。重送是對的。</li>
+            <li><b>回覆遺失</b>：server 已經執行了，只是結果沒回來。這時再送一次，server 會<b>再執行一次</b>。</li>
+          </ul>
+          <p>讀檔、查詢這種做幾次結果都一樣的操作（叫 <span class="term">Idempotent<small>（冪等）</small></span>）重複執行沒關係；但「提款 100 元」做兩次就多扣 100 元。所以 RPC 要定義<b>呼叫語意</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>語意</th><th>保證</th><th>做法</th></tr></thead>
+              <tbody>
+                <tr><td>At least once（至少一次）</td><td>一定執行，但可能重複</td><td>client 重送到收到回覆為止，server 收到就做</td></tr>
+                <tr><td>At most once（最多一次）</td><td>不會重複，但可能一次都沒執行</td><td>每個請求附<b>序號或時間戳記</b>；server 記錄處理過的序號，重複的請求不再執行，只回傳上次的結果</td></tr>
+                <tr><td>Exactly once（剛好一次）</td><td>一定執行，而且只執行一次</td><td>at most once ＋ client 重送到收到回覆（ACK）為止</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例如提款 100 元、餘額 1000，前兩次回覆都遺失，第三次才成功（server 共收到 3 次請求）：不去重時 withdraw 執行 3 次，餘額變 700，多扣了 200；用序號去重時只執行 1 次，餘額 900，而且 client 確實收到回覆，就是 exactly once。下面的程式把 client 每次嘗試的結果寫成一個字元：Q 請求遺失、R 回覆遺失、O 成功。</p>
+          <details class="code-fold">
+            <summary>看程式碼：server 用序號去重、client 逾時重送</summary>
+            <div class="code-block">
+              <div class="code-head">server_handle()／client_call()</div>
+              <pre class="code">int server_handle(int seq, int amount, int dedup) {
+  if (dedup) {
+    for (int i = 0; i &lt; done_n; i++)
+      if (done_log[i].seq == seq)
+        return done_log[i].result;  /* 重複的請求：不再執行，回傳上次的結果 */
+  }
+  int r = withdraw(amount);         /* 真正執行（不能重做的操作） */
+  if (dedup &amp;&amp; done_n &lt; LOG_MAX) {
+    done_log[done_n].seq = seq;     /* 記下這個序號已經處理過 */
+    done_log[done_n].result = r;
+    done_n++;
+  }
+  return r;
+}
+
+int client_call(int seq, int amount, const char *pattern, int dedup) {
+  for (const char *p = pattern; *p; p++) {
+    if (*p == 'Q') continue;                    /* server 沒收到，逾時重送 */
+    int r = server_handle(seq, amount, dedup);  /* server 收到並處理 */
+    if (*p == 'R') continue;                    /* 回覆遺失，逾時重送同一個 seq */
+    return r;                                   /* 收到回覆（ACK）：呼叫完成 */
+  }
+  return -1;                                    /* 重送次數用完：回報失敗 */
+}</pre>
+            </div>
+          </details>
+          <p>server 的去重紀錄不能無限長：實際系統會讓 client 在下一個請求帶上「我已經收到 seq k 的回覆」，server 就能丟掉 k 以前的紀錄。另外 server 自己當機時紀錄也會消失，要把它存在磁碟上才能保證重開後不重複。</p>
+        </div>
+        <div class="viz" data-viz="ds-rpc"></div>
+      </section>
+
+      <section id="dfs-naming">
+        <h2>分散式檔案系統與命名</h2>
+        <div class="panel prose">
+          <p>分散式系統裡最常被拿來考的應用是 <span class="term">Distributed File System<small>（分散式檔案系統，DFS）</small></span>：檔案實際存在很多台機器上，但使用者用起來就像本機的檔案系統。三個名詞先分清楚：</p>
+          <ul>
+            <li><b>Service</b>：一套軟體提供的功能，這裡就是檔案服務（建立、刪除、讀、寫）。</li>
+            <li><b>Server</b>：執行 service 的那台機器上的程式，例如存放檔案的檔案伺服器。</li>
+            <li><b>Client</b>：透過 <b>client interface</b>（一組檔案操作）請 server 服務的行程。理想的 DFS 讓 client interface 和本機檔案系統一樣，這就是前面說的 access transparency。</li>
+          </ul>
+          <p>DFS 最主要的功能，是在檔案散在很多台的情況下仍然提供<b>位置透明</b>：使用者不必知道檔案在哪台。快取、副本、網路最佳化都是 DFS 用來改善效能或可靠度的<b>手段</b>，不是它存在的目的。</p>
+          <h3>命名透明的兩個層次</h3>
+          <p><b>Naming</b>（命名）是把使用者看到的檔名對應到實際存放位置（哪台機器的哪個磁碟區塊）。有兩個容易混淆的性質：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>定義</th><th>強弱</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Location Transparency<small>（位置透明）</small></span></td><td>檔名裡<b>看不出</b>檔案存在哪台機器</td><td>較弱：名稱和位置的對應可能是固定的</td></tr>
+                <tr><td><span class="term">Location Independence<small>（位置獨立）</small></span></td><td>檔案<b>搬到別台</b>時，檔名不用改</td><td>較強：位置獨立一定位置透明，反過來不一定</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>舉例：名稱 <code>/usr/local/a.txt</code> 看不出在哪台，是位置透明的；但如果它是靠「把 S1 的目錄 mount 到 /usr/local」做出來的，檔案搬到 S2 時就得改 mount 設定，名稱和 S1 綁在一起，所以<b>不是</b>位置獨立。位置獨立的系統可以在不打擾使用者的情況下搬檔案，用來平衡各台磁碟的負載或空間。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ds-naming"></div>
+            <figcaption><b>圖 2</b>：client 把 server S1 的 /export/shared mount 到自己的 /usr/local（虛線是 mount）。在 client 上看，a.txt 就是 /usr/local/a.txt，名稱不含 S1，所以是位置透明；但名稱和 S1 綁在一起，不是位置獨立。</figcaption>
+          </figure>
+          <h3>三種命名方式</h3>
+          <ol>
+            <li><b>主機名稱＋本地路徑</b>（例如 <code>host:/path/a.txt</code>）：最簡單，但<b>既不透明也不獨立</b>，使用者一看就知道檔案在 host。</li>
+            <li><b>把遠端目錄掛到本地目錄</b>：NFS 的做法。mount 的方式和本機一樣（mount 與 VFS 見 <a href="file-system-interface.html#mounting">Mounting、Partition 與 VFS</a>），每台 client 可以掛在不同位置，所以不同 client 看到的目錄樹<b>不一定一樣</b>。</li>
+            <li><b>全域單一命名空間</b>：所有機器看到同一棵目錄樹，例如 AFS 的 <code>/afs/…</code>。檔案在不同 server 之間搬移時名稱不變，可以做到位置獨立。</li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="remote-access">
+        <h2>Remote Service 與 Caching</h2>
+        <div class="panel prose">
+          <p>client 要讀遠端檔案的某一段，有兩種做法：</p>
+          <ul>
+            <li><span class="term">Remote Service<small>（遠端服務）</small></span>：每一次 read、write 都包成請求送給 server，server 存取自己的磁碟後把結果傳回來。就是把本機的檔案操作搬到遠端執行，常用 RPC 實作。</li>
+            <li><span class="term">Caching<small>（快取）</small></span>：第一次存取時把需要的資料（一個 block 或整個檔案）抓回 client 存著，之後的存取直接用本機的副本，只有 miss 時才找 server。修改過的資料之後再寫回 server。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ds-remote-cache"></div>
+            <figcaption><b>圖 3</b>：(a) remote service 每次存取都跨網路；(b) caching 第一次 miss 把一整塊抓回快取，之後命中就不必經過 server，但同一份資料在好幾台 client 都有副本，就要處理一致性。</figcaption>
+          </figure>
+          <p>快取可以放在 client 的<b>磁碟</b>或<b>主記憶體</b>：</p>
+          <ul>
+            <li><b>磁碟快取</b>：容量大、當機不會消失，重開機後還能用；適合放整個檔案（AFS 的早期版本就這樣做）。</li>
+            <li><b>記憶體快取</b>：存取快，client 可以是 diskless 工作站；server 端本來也有記憶體快取，兩邊用同一套機制實作比較簡單。缺點是容量小、當機就沒了。</li>
+          </ul>
+          <h3>兩種做法的比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Caching</th><th>Remote Service</th></tr></thead>
+              <tbody>
+                <tr><td>效能</td><td>命中時是本機速度，大部分存取不用經過網路</td><td>每次存取都要一來一回</td></tr>
+                <tr><td>server 負擔與網路流量</td><td>小，擴充性好</td><td>大，所有存取都壓在 server 上</td></tr>
+                <tr><td>傳輸方式</td><td>一次傳一大塊，有效率</td><td>每個小請求都單獨傳</td></tr>
+                <tr><td>一致性</td><td><b>要處理 cache consistency</b>，寫入頻繁時成本很高</td><td>只有 server 一份資料，沒有一致性問題</td></tr>
+                <tr><td>語意</td><td>很難做到 UNIX semantics</td><td>自然做到 UNIX semantics</td></tr>
+                <tr><td>client 需求</td><td>要有記憶體或磁碟放快取</td><td>diskless、記憶體小的 client 也能用</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以考題問「<b>什麼情況不該用 caching</b>」時，從表格的右邊找理由：</p>
+          <ol>
+            <li><b>寫入頻繁、很多 client 共用</b>：每次寫都要通知或作廢別人的快取，維持一致性的流量可能比直接找 server 還多；delayed write 的資料在 client 當機時還會遺失。</li>
+            <li><b>client 沒有足夠的空間</b>：diskless 或記憶體很小的機器放不下快取，管理成本抵不過好處。</li>
+            <li><b>要求嚴格的語意或簡單的設計</b>：remote service 的介面就是本機的檔案操作，自然符合 UNIX semantics；caching 傳的是整塊資料，要另外設計快取大小、位置、更新策略、驗證方式。</li>
+          </ol>
+          <p>反過來，讀多寫少、存取有區域性（同一段資料會反覆讀）時，caching 的效益最大，這也是大部分 DFS 都用快取的原因。</p>
+        </div>
+      </section>
+
+      <section id="cache-consistency">
+        <h2>快取的更新策略與一致性</h2>
+        <div class="panel prose">
+          <p>用了快取，就有兩個問題要決定：<b>改過的資料什麼時候寫回 server</b>（update policy），以及<b>怎麼知道自己的快取過期了</b>（consistency check）。</p>
+          <h3>更新策略：什麼時候寫回</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>策略</th><th>做法</th><th>優點</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Write-Through<small>（直寫）</small></span></td><td>每次寫入都<b>立刻</b>送到 server</td><td>可靠：client 當機不會遺失資料；server 永遠是最新的</td><td>每次寫都要等網路，寫入效能差，快取只對讀有幫助</td></tr>
+                <tr><td><span class="term">Delayed Write<small>（延遲寫入，write-back）</small></span></td><td>先改在快取，標成 dirty，之後再寫回：被逐出時、定期掃描時，或<b>關檔時</b>（write-on-close）</td><td>寫入很快；同一塊被改好幾次只要寫回一次；暫存檔寫完就刪，根本不用送</td><td>client 當機時還沒寫回的資料會遺失；寫回前其他 client 看不到修改</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>write-on-close</b> 是 delayed write 的一種：檔案關閉時才寫回。檔案開著很久、又常被修改時特別省；但如果寫回前別人也開了這個檔案，就會讀到舊的。</p>
+          <h3>一致性檢查：快取還有效嗎</h3>
+          <ul>
+            <li><b>Client-initiated</b>（client 主動驗證）：client 在使用快取之前（每次存取、每次 open，或每隔一段時間）問 server：「我這份的版本（或修改時間）還是最新的嗎？」驗證的頻率越高越一致，但 server 和網路負擔越重。NFS 就是這種，屬性會快取幾秒，所以兩個 client 可能在幾秒內看到不同的內容。</li>
+            <li><b>Server-initiated</b>（server 主動通知）：server 記錄<b>每個 client 快取了哪些檔案</b>，有人修改時主動通知其他 client 作廢快取（AFS 的 <b>callback</b>）。需要 server 記住狀態，也就是下一節的 stateful server。</li>
+          </ul>
+          <p>這兩個選擇合起來，決定了 DFS 提供哪一種 <b>consistency semantics</b>（修改什麼時候被別人看到）。各種語意的定義在 <a href="file-system-interface.html#consistency">Consistency Semantics</a>，對應到 DFS 是：</p>
+          <ul>
+            <li><b>UNIX semantics</b>（寫了立刻被所有人看到）：需要每次寫入都立刻讓所有快取失效，在 DFS 成本太高。只有 remote service、或根本不快取寫入的系統做得到，現代 DFS 大多<b>不</b>支援。</li>
+            <li><b>Session semantics</b>（關檔後、新開的人才看到）：正好配 write-on-close ＋ open 時驗證，AFS 就是這樣。</li>
+            <li><b>Immutable shared files</b>（共享後不准改）：沒有一致性問題，最容易實作。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：client 快取的讀、寫、關檔</summary>
+            <div class="code-block">
+              <div class="code-head">dfs_read()／dfs_write()／dfs_close()</div>
+              <pre class="code">int dfs_read(Cache *c, Server *s, int validate) {
+  if (!c-&gt;valid) {                    /* 沒有快取：向 server 取 */
+    c-&gt;val = s-&gt;val; c-&gt;ver = s-&gt;ver;
+    c-&gt;valid = 1; c-&gt;dirty = 0;
+  } else if (validate &amp;&amp; !c-&gt;dirty &amp;&amp; c-&gt;ver != s-&gt;ver) {
+    c-&gt;val = s-&gt;val; c-&gt;ver = s-&gt;ver; /* 版本過期：重新取 */
+  }
+  return c-&gt;val;                      /* 不驗證時可能讀到舊資料 */
+}
+
+void dfs_write(Cache *c, Server *s, int val, int write_through) {
+  c-&gt;val = val; c-&gt;valid = 1;
+  if (write_through) {                /* 立刻寫回 server */
+    s-&gt;val = val; s-&gt;ver++;
+    c-&gt;ver = s-&gt;ver; c-&gt;dirty = 0;
+  } else {
+    c-&gt;dirty = 1;                     /* delayed write：先留在快取 */
+  }
+}
+
+void dfs_close(Cache *c, Server *s) {
+  if (c-&gt;valid &amp;&amp; c-&gt;dirty) {         /* 關檔（或被逐出）時才寫回 */
+    s-&gt;val = c-&gt;val; s-&gt;ver++;
+    c-&gt;ver = s-&gt;ver; c-&gt;dirty = 0;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>用一段操作看差別：f 一開始是 1，依序 A 讀、B 讀、A 寫成 2、B 讀、A 關檔、B 讀。B 的三次讀取：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>策略</th><th>B 第 1 次</th><th>B 第 2 次（A 寫後）</th><th>B 第 3 次（A 關檔後）</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>write-through ＋ 讀前驗證</td><td>1</td><td>2</td><td>2</td><td>A 一寫 server 就變 ver 2，B 驗證發現過期就重取</td></tr>
+                <tr><td>delayed write ＋ 讀前驗證</td><td>1</td><td>1</td><td>2</td><td>A 的修改關檔才寫回，之前 server 還是 ver 1，驗證也看不出來</td></tr>
+                <tr><td>write-through ＋ 不驗證</td><td>1</td><td>1</td><td>1</td><td>server 已經是 2，但 B 一直用自己快取裡的舊值</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>可以看出：<b>寫回的時機</b>決定 server 什麼時候有新值，<b>驗證</b>決定別人什麼時候會去拿新值，兩者都要有，別人才看得到修改。下面的動畫可以自己排 A、B 的操作，切換兩種策略比較。</p>
+        </div>
+        <div class="viz" data-viz="ds-cache"></div>
+      </section>
+
+      <section id="stateful-stateless">
+        <h2>Stateful 與 Stateless Server</h2>
+        <div class="panel prose">
+          <p>server 要不要記住 client 的狀態（誰開了哪個檔案、讀到哪裡、誰快取了什麼），分成兩種設計：</p>
+          <ul>
+            <li><span class="term">Stateful Server<small>（有狀態伺服器）</small></span>：client open 檔案時，server 把檔案資訊讀進記憶體，建一筆 open-file 紀錄，回給 client 一個代號（像 fd）。之後 read 只要帶代號和長度，server 自己記得讀到哪。close 時才刪掉紀錄。</li>
+            <li><span class="term">Stateless Server<small>（無狀態伺服器）</small></span>：server 不保留任何 client 的資訊。每個請求<b>自己帶齊</b>所有需要的資料：哪個檔案（file handle）、從哪個 offset、讀幾個 byte。沒有 open、close 的概念，server 處理完請求就忘記。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ds-stateless"></div>
+            <figcaption><b>圖 4</b>：server 當機重開後，(a) stateful server 的 open-file 表已經消失，看不懂「fd 3」是哪個檔案、讀到哪；(b) stateless server 的請求自己帶著檔案代號和 offset，重開後照樣處理，client 只要重送。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Stateful</th><th>Stateless</th></tr></thead>
+              <tbody>
+                <tr><td>效能</td><td>較好：請求短、server 可以預讀、維持快取</td><td>較差：每個請求都帶完整資訊，訊息較長</td></tr>
+                <tr><td><b>server 當機</b></td><td>狀態消失，要和 client 對話重建，或讓 client 的操作全部失敗</td><td><b>幾乎不用處理</b>：重開後照常回應，client 逾時重送即可</td></tr>
+                <tr><td><b>client 當機</b></td><td>server 要偵測出來並回收那些 open-file 紀錄（orphan detection）</td><td>server 本來就沒記什麼，不受影響</td></tr>
+                <tr><td>重送請求</td><td>要小心重複執行</td><td>讀、寫都帶明確 offset，做幾次結果都一樣（<b>idempotent</b>）</td></tr>
+                <tr><td>能做的功能</td><td>server-initiated 一致性（callback）、檔案鎖定</td><td>做不到 callback；檔案鎖定要另外一個 lock 服務</td></tr>
+                <tr><td>例子</td><td>AFS、NFS v4</td><td>NFS v2、v3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>NFS 為什麼選 stateless</h3>
+          <p>NFS 設計時最重視的是<b>當機復原簡單</b>：server 一當機，stateful 設計就得和所有 client 重建狀態，很複雜；stateless 的 server 重開後什麼都不用做，client 看起來只是「server 變慢了一下」。為了讓重送安全，NFS 的請求都設計成 idempotent：讀寫都帶絕對 offset，而不是「接著上次的位置」。代價是 server 必須先把寫入的資料存到磁碟才能回覆（不然回覆後當機，資料就沒了，client 卻以為成功），以及前面說的做不到 callback、鎖要另外處理。NFS 的 client 和 server 之間用 RPC 溝通，NFS v4 則改成 stateful，加入 open、lock 等操作。</p>
+          <details class="code-fold">
+            <summary>看程式碼：stateless 的讀取請求</summary>
+            <div class="code-block">
+              <div class="code-head">ReadReq／stateless_read()</div>
+              <pre class="code">typedef struct {
+  int handle;     /* 檔案代號（不是 server 記住的 open-file 編號） */
+  int offset;     /* 從哪裡讀：由 client 自己記 */
+  int count;      /* 讀幾個 byte */
+} ReadReq;
+
+int stateless_read(ReadReq q, char *out) {
+  const char *f = files[q.handle];
+  int len = (int)strlen(f);
+  if (q.offset &gt;= len) return 0;
+  int n = q.count;
+  if (q.offset + n &gt; len) n = len - q.offset;
+  memcpy(out, f + q.offset, (size_t)n);  /* 同一個請求做幾次結果都一樣（idempotent） */
+  return n;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="replication">
+        <h2>Replication：檔案副本</h2>
+        <div class="panel prose">
+          <p><span class="term">Replication<small>（複製，副本）</small></span>是把同一個檔案存在好幾台機器上。和快取不同：快取是 client 為了速度<b>暫時</b>留的一份，可以隨時丟掉；副本是系統為了<b>可靠度與可用性</b>刻意維護的正式複本，通常放在不同的、彼此獨立故障的機器上。</p>
+          <ul>
+            <li><b>好處</b>：一台壞了另一台還在（availability）；讀取可以分散到最近或最閒的副本（performance）。</li>
+            <li><b>透明性</b>：使用者不該看出有幾份副本，名稱對應到「一個邏輯檔案」，由命名機制選出要用哪一份（replication transparency）。</li>
+            <li><b>更新的難處</b>：改一份就要讓其他份跟著變，否則不同使用者讀到不同內容。常見做法是指定一份為 <b>primary copy</b>，寫入都先寫它，再由它傳播給其他副本；讀可以讀任何一份，但可能讀到還沒更新的。</li>
+          </ul>
+          <p>這也是為什麼一般單機檔案系統（ext4、NTFS）不提供「跨多台機器複製」這種功能：那是分散式檔案系統（或 RAID 以外的分散式儲存）的工作。單機內用多顆磁碟做備援的是 RAID，見 <a href="../storage/raid.html">RAID</a>。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 快取、副本、remote service 三者的分工：remote service 只有 server 一份；caching 是 client 的暫存複本，為了速度；replication 是 server 端的正式複本，為了可靠度。</div>
+        </div>
+      </section>
+
+      <section id="clock-ordering">
+        <h2>事件順序、Lamport 時鐘與分散式協調</h2>
+        <div class="panel prose">
+          <p>分散式系統沒有共用時鐘，每台的硬體時鐘快慢不同，不能用「幾點幾分」判斷兩個事件誰先發生。但很多時候我們只需要知道<b>因果順序</b>。這部分考得少，這裡只講最基本的概念。</p>
+          <h3>Happened-before 與 Lamport 邏輯時鐘</h3>
+          <p><span class="term">Happened-Before Relation<small>（先發生關係，記為 →）</small></span>的定義：</p>
+          <ol>
+            <li>同一個 process 裡，a 在 b 之前發生，則 a → b。</li>
+            <li>a 是送出某則訊息、b 是收到同一則訊息，則 a → b。</li>
+            <li>遞移：a → b 且 b → c，則 a → c。</li>
+          </ol>
+          <p>兩個事件互相都不是 →，就叫 <b>concurrent</b>（並行）：誰先誰後都無所謂，彼此不可能影響。</p>
+          <p><span class="term">Lamport Logical Clock<small>（Lamport 邏輯時鐘）</small></span>給每個事件一個整數時間戳記 L，讓「a → b 就一定 L(a) &lt; L(b)」：</p>
+          <pre class="formula">本地事件、送訊息：L = L + 1（送出的訊息帶著這個 L）
+收到時間為 t 的訊息：L = max(L, t) + 1</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="ds-lamport"></div>
+            <figcaption><b>圖 5</b>：三個 process 的事件與時間戳記，顏色代表屬於哪個 process（P1 黃、P2 粉紅、P3 黃綠）；藍色是送訊息、橘色是收訊息。P2 收到 m1 時本地時鐘是 1、訊息時間是 2，取較大者加 1 得 3。</figcaption>
+          </figure>
+          <p>要特別注意方向：<b>a → b 推得出 L(a) &lt; L(b)，反過來不成立</b>。圖 5 裡 L(g) = 5 &lt; L(c) = 7，但 g 之後 P2 沒再送訊息，g 和 c 之間沒有任何因果路徑，它們是 concurrent。想從時間戳記判斷因果關係，要用 vector clock（每個 process 一個計數器）。如果需要所有事件一個全序（total order），在時間相同時再用 process 編號打破平手。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Lamport 時鐘的三種事件</summary>
+            <div class="code-block">
+              <div class="code-head">lc_local()／lc_send()／lc_receive()</div>
+              <pre class="code">int lc_local(int *clock) {            /* 本地事件：時鐘加 1 */
+  return ++*clock;
+}
+
+int lc_send(int *clock) {             /* 送訊息：加 1，訊息帶著這個時間 */
+  return ++*clock;
+}
+
+int lc_receive(int *clock, int msg_time) {  /* 收訊息：取較大者再加 1 */
+  if (msg_time &gt; *clock) *clock = msg_time;
+  return ++*clock;
+}</pre>
+            </div>
+          </details>
+          <h3>分散式互斥與選主</h3>
+          <p>單機的互斥靠 semaphore（見 <a href="../synchronization/semaphores.html">Semaphores</a>），分散式系統沒有共用記憶體，只能靠訊息。n 個 process 時的常見做法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>怎麼做</th><th>每次進入 CS 的訊息數</th><th>缺點</th></tr></thead>
+              <tbody>
+                <tr><td><b>Centralized</b>（中央協調者）</td><td>向 coordinator 送 request，等它回 reply 才進入，離開時送 release</td><td>3（request、reply、release）</td><td>coordinator 是瓶頸，也是單點故障</td></tr>
+                <tr><td><b>Fully distributed</b>（Ricart–Agrawala）</td><td>帶 Lamport 時間戳記向<b>所有其他</b> process 送 request，收齊 n − 1 個 reply 才進入；時間較早的優先</td><td>2(n − 1)</td><td>任何一個 process 當機都會卡住所有人</td></tr>
+                <tr><td><b>Token ring</b>（令牌環）</td><td>一個 token 在環上傳，拿到 token 才能進入</td><td>不固定：大家都要用時每次約 1 則，沒人用時 token 一直空轉</td><td>token 遺失要重新產生；最多要等 token 繞一圈</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>centralized 和 token ring 都需要一個特別的角色（coordinator、產生 token 的人），它當機時就要用 <b>election</b>（選主）選出新的：<b>bully</b> 演算法讓存活的 process 中<b>編號最大</b>的當選（編號較大者會「霸凌」掉較小者的競選）；<b>ring</b> 演算法沿著環傳一張名單，繞一圈後選名單中編號最大的。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>DFS 的主要功能、位置透明與位置獨立</td><td>常考</td><td>DFS 的目的是「不必知道檔案在哪台」（location transparency）；快取、副本、網路最佳化是手段。位置獨立 = 搬家不改名，比位置透明強</td><td><a class="q-link" href="#q-ccu-114-hardware-i-4">例題</a> <a class="q-link" href="#q-os-distributed-systems-02">例題</a></td></tr>
+                <tr><td>Remote service vs caching、不用快取的理由</td><td>常考</td><td>對照表格：caching 快、server 負擔小，但要處理一致性、需要 client 空間、難做 UNIX semantics；理由從這三點寫</td><td><a class="q-link" href="#q-nsysu-112-software-8-c">例題</a> <a class="q-link" href="#q-os-distributed-systems-08">例題</a></td></tr>
+                <tr><td>快取更新策略與一致性追蹤</td><td>常考</td><td>逐步記 server 的值與版本、每個 client 快取的值與 dirty；write-through 立刻改 server，delayed write 關檔才改；讀前驗證時比對版本</td><td><a class="q-link" href="#q-os-distributed-systems-04">例題</a> <a class="q-link" href="#q-nsysu-112-software-8-c">例題</a></td></tr>
+                <tr><td>Stateful vs stateless、NFS 的設計</td><td>偶爾</td><td>stateless：請求帶 handle ＋ offset、idempotent、當機復原簡單；代價是請求長、做不到 callback 與鎖</td><td><a class="q-link" href="#q-os-distributed-systems-03">例題</a> <a class="q-link" href="#q-os-distributed-systems-06">例題</a></td></tr>
+                <tr><td>RPC 呼叫語意與重送</td><td>偶爾</td><td>分清請求遺失（沒執行）和回覆遺失（已執行）；不去重 → 每收到一次執行一次；序號去重 → 只執行一次</td><td><a class="q-link" href="#q-os-distributed-systems-05">例題</a></td></tr>
+                <tr><td>Network OS vs Distributed OS、透明性與動機</td><td>偶爾</td><td>remote login、ftp → Network OS；使用者看到單一系統、OS 自動搬資料／計算／行程 → Distributed OS</td><td><a class="q-link" href="#q-os-distributed-systems-01">例題</a> <a class="q-link" href="#q-os-distributed-systems-08">例題</a></td></tr>
+                <tr><td>Lamport 時鐘、分散式互斥的訊息數</td><td>偶爾</td><td>收訊息取 max(本地, 訊息) + 1；L(a) &lt; L(b) 推不出 a → b；centralized 3 則、Ricart–Agrawala 2(n − 1) 則</td><td><a class="q-link" href="#q-os-distributed-systems-07">例題</a> <a class="q-link" href="#q-os-distributed-systems-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DFS 的主要功能是用快取或副本提升效能與可靠度</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 主要功能是在檔案分散的情況下提供位置透明；快取、副本是實作上的手段</span> <a class="q-link" href="#q-ccu-114-hardware-i-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> location transparency 和 location independence 是同一件事</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 透明只要求名稱看不出位置；獨立還要求檔案搬家時名稱不變，比較強</span> <a class="q-link" href="#q-os-distributed-systems-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DFS 一定要用快取，不用快取沒有好處</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 寫入頻繁、client 沒有空間、要求 UNIX semantics 時，remote service 反而較好</span> <a class="q-link" href="#q-nsysu-112-software-8-c">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每次讀都向 server 驗證，就一定讀到最新的值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> delayed write 時修改還留在別人的快取，server 也是舊的，驗證看不出來</span> <a class="q-link" href="#q-os-distributed-systems-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 現代分散式檔案系統大多支援 UNIX semantics</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> UNIX semantics 要每次寫入立刻讓所有快取失效，成本太高；AFS 用 session semantics，NFS 只保證幾秒內一致</span> <a class="q-link" href="#q-os-distributed-systems-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> stateless server 當機後，client 都要重新 open 檔案</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> stateless 根本沒有 open 狀態，請求自己帶 handle 和 offset，server 重開後 client 重送即可</span> <a class="q-link" href="#q-os-distributed-systems-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> stateless server 比較容易做到 server 主動通知快取失效</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 主動通知要記住誰快取了什麼，那是 stateful（AFS 的 callback）；stateless 只能靠 client 驗證</span> <a class="q-link" href="#q-os-distributed-systems-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RPC 逾時就重送，所以遠端函式剛好執行一次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 回覆遺失時 server 已經做過，重送會再做一次；要用序號去重才不會重複</span> <a class="q-link" href="#q-os-distributed-systems-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 ssh 登入遠端機器、ftp 抓檔案是分散式 OS 的功能</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 使用者自己知道並指定機器，是 Network OS；分散式 OS 讓使用者看不出有好幾台</span> <a class="q-link" href="#q-os-distributed-systems-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Lamport 時間戳記較小的事件一定先發生、可能影響後者</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 a → b 推得出 L(a) &lt; L(b)；反過來不成立，可能是 concurrent</span> <a class="q-link" href="#q-os-distributed-systems-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 完全分散式的互斥沒有中央協調者，所以訊息比較少、也不怕當機</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每次要 2(n − 1) 則訊息，比 centralized 的 3 則多；任何一個 process 不回 reply 都會卡住</span> <a class="q-link" href="#q-os-distributed-systems-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="distributed-systems"></div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="distributed-systems"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz-core.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz/operating-systems/distributed-systems.js?v=e0a8d860"></script>
+</body>
+</html>

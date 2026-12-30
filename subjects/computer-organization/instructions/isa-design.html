@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ISA Design: RISC vs CISC 指令集架構設計 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="ISA 設計原則、四種運算元架構的指令比較、RISC vs CISC 與 endianness">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=e0a8d860">
+  <script src="../../../assets/js/theme.js?v=e0a8d860"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="instructions" data-chno="2" data-topic="computer-organization/instructions/isa-design" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch2 Instructions 指令集 › ISA Design: RISC vs CISC 指令集架構設計</nav>
+      <div class="topic-head">
+        <h1>ISA Design: RISC vs CISC 指令集架構設計<small>運算元放在哪裡、四種架構的指令序列，以及 RISC 與 CISC 的取捨</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Instructions</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">RISC</span>
+          <span class="chip">CISC</span>
+          <span class="chip">load-store</span>
+          <span class="chip">stack machine</span>
+          <span class="chip">endianness</span>
+        </div>
+      </div>
+
+      <section id="what-is-isa">
+        <h2>ISA：軟體與硬體之間的約定</h2>
+        <div class="panel prose">
+          <p>寫好的 C 程式經過編譯，最後變成一串機器指令。哪些指令可以用、每道指令長什麼樣子、有幾個暫存器、記憶體怎麼定址，這整套規格就叫做 <span class="term">Instruction Set Architecture<small>（指令集架構，ISA）</small></span>。它是軟體和硬體之間的約定：編譯器和作業系統只要照 ISA 產生指令，就不必管晶片內部怎麼做；硬體設計者只要讓每道指令照 ISA 規定的結果執行，內部要用幾級管線、多大的快取都可以自己決定。</p>
+          <p>一份 ISA 至少要規定這幾件事：</p>
+          <ul>
+            <li><b>指令</b>：有哪些運算（算術、邏輯、資料搬移、分支、跳躍）、每道指令的編碼格式與長度。</li>
+            <li><b>運算元放在哪裡</b>：暫存器有幾個、ALU 指令能不能直接用記憶體裡的值（下一節的四種架構）。</li>
+            <li><b>定址方式</b>：記憶體位址怎麼算（見 <a href="addressing-modes.html#basic-modes">Addressing Modes 定址模式</a>）、以 byte 還是 word 為單位、多 byte 的資料怎麼排列（endianness）、要不要對齊。</li>
+            <li><b>資料型態</b>：整數幾位元、有沒有浮點數，以及例外與中斷發生時要怎麼處理。</li>
+          </ul>
+          <p>要特別分清楚 <span class="term">Architecture<small>（架構）</small></span>和 <span class="term">Microarchitecture<small>（微架構，也叫 implementation）</small></span>：ISA 只說「做什麼」，微架構才是「怎麼做」。管線有幾級、有沒有分支預測、快取多大，都是微架構的選擇，程式看不到，也不必為它改寫。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="isa-design-layers"></div>
+            <figcaption><b>圖 1</b>：ISA（橘框）夾在軟體和硬體中間。下面三個黃色方塊是同一套 x86 ISA 的不同實作，微架構差很多，但同一個執行檔都能在上面跑。</figcaption>
+          </figure>
+          <p>這個分層帶來 <b>相容性</b>：只要 ISA 不變，十年前編譯的程式在新 CPU 上照樣能跑，新 CPU 只是用更好的微架構跑得更快。反過來說，ISA 一旦公開、被大量軟體使用，就很難再改，所以 ISA 設計時的每個決定都會影響很多年。x86 從 1978 年的 8086 一路相容到今天，就是最明顯的例子。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>ISA 是「程式設計師與編譯器看得到的部分」；看不到的（管線、快取、分支預測）都屬於微架構。判斷題問「某個設計是不是 ISA 的一部分」，就問：改了它，程式要不要重新編譯？</p></div>
+        </div>
+      </section>
+
+      <section id="design-principles">
+        <h2>四個設計原則</h2>
+        <div class="panel prose">
+          <p>設計 ISA 時常被引用的四個原則，正好可以拿 MIPS（和後來的 RISC-V）的設計當例子。考題常給一個設計決定，問它對應哪個原則，所以每條都要能舉出例子：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>原則</th><th>意思</th><th>MIPS／RISC-V 的例子</th></tr></thead>
+              <tbody>
+                <tr><td><b>Simplicity favors regularity</b>（簡單來自規則）</td><td>格式越整齊，硬體越簡單、越快</td><td>所有指令都是 32 bits；算術指令一律三個運算元（<code>add a, b, c</code>）；opcode 固定在同一個位置</td></tr>
+                <tr><td><b>Smaller is faster</b>（越小越快）</td><td>元件越小，訊號走得越短、越快</td><td>只有 32 個暫存器：再多，register file 會變大變慢，暫存器編號也要更多位元</td></tr>
+                <tr><td><b>Make the common case fast</b>（讓常見情況變快）</td><td>把硬體花在最常用的操作上</td><td>有 <code>addi</code> 讓常用的小常數不必先從記憶體載入；<code>$zero</code> 恆為 0；分支只直接支援 beq／bne</td></tr>
+                <tr><td><b>Good design demands good compromises</b>（好設計需要好的妥協）</td><td>互相衝突的需求要找平衡點</td><td>指令長度固定，但要放大常數和位址，所以切成 R、I、J 幾種格式，而不是硬塞成一種</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第四條最常被問：「固定長度」和「立即值、位址要夠大」是衝突的，MIPS 選擇保持 32 bits，讓 I-type 只有 16 位元的立即值，再用 <code>lui</code> 補上高位元。各種格式的欄位怎麼切，在 <a href="mips-instruction-formats.html#field-design">MIPS Instruction Formats 的欄位寬度取捨</a>有詳細推導。</p>
+        </div>
+      </section>
+
+      <section id="operand-location">
+        <h2>運算元放在哪裡：四種架構</h2>
+        <div class="panel prose">
+          <p>ISA 最根本的分類方式，是看 ALU 指令的運算元<b>預設放在 CPU 裡的什麼地方</b>。這決定了指令要寫幾個運算元欄位，也決定了程式要碰記憶體幾次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="isa-design-operand-locations"></div>
+            <figcaption><b>圖 2</b>：四種架構的 ALU 運算元從哪裡來，四種底色分別代表四種架構（黃 stack、粉紅 accumulator、黃綠 register-memory、棕 load-store）；藍框的 M[x] 表示運算元直接來自記憶體。最下面是一道加法指令要寫出的欄位。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>架構</th><th>ALU 的運算元</th><th>加法寫成</th><th>代表</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Stack<small>（堆疊架構，0-address）</small></span></td><td>都在堆疊頂端（TOS 和下一個），結果推回堆疊</td><td><code>ADD</code></td><td>早期 B5000、HP 計算機；Java bytecode（JVM）、WebAssembly 這類虛擬機</td></tr>
+                <tr><td><span class="term">Accumulator<small>（累加器架構，1-address）</small></span></td><td>一個固定是 ACC，另一個在記憶體，結果回到 ACC</td><td><code>ADD x</code></td><td>早期電腦（EDSAC）、8 位元微控制器（6502、8051）</td></tr>
+                <tr><td><span class="term">Register-memory<small>（暫存器－記憶體架構）</small></span></td><td>多個通用暫存器，ALU 指令可以有一個運算元在記憶體</td><td><code>ADD R1, x</code></td><td>x86、IBM 360、Motorola 68000</td></tr>
+                <tr><td><span class="term">Load-store<small>（載入儲存架構，又叫 register-register）</small></span></td><td>ALU 指令只能用暫存器，記憶體只能用 load／store 存取</td><td><code>ADD R3, R1, R2</code></td><td>MIPS、RISC-V、ARM、SPARC、PowerPC</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>另外還有 <b>memory-memory</b> 架構（例如 VAX），三個運算元都可以在記憶體：<code>ADD C, A, B</code> 一道就做完，但一道指令要寫三個完整位址、存取三次記憶體，現在已經沒有新設計採用。</p>
+          <p>「幾個位址」（0／1／2／3-address）指的是 ALU 指令寫出的運算元個數：stack 一個都不寫；accumulator 只寫一個記憶體位址；register-memory 常寫成兩個（第一個同時是來源和目的地，x86 就是這樣）；load-store 寫三個暫存器。位址寫得越少，單道指令越短，但同樣的工作需要的指令通常越多，這就是下一節要比較的取捨。</p>
+          <p>為什麼 1980 年代以後的新 ISA 幾乎都選 load-store？因為暫存器比記憶體快得多，而且編譯器很容易把常用的變數分配到暫存器；ALU 指令不碰記憶體，每道指令的工作量就很固定，最適合管線化。代價是程式的指令數變多，而且需要足夠多的暫存器。</p>
+        </div>
+      </section>
+
+      <section id="same-expression">
+        <h2>同一個運算式，四種寫法</h2>
+        <div class="panel prose">
+          <p>最經典的考法：給一個運算式，寫出四種架構的指令序列，再比較指令數和記憶體存取次數。先看最簡單的 <code>C = A + B</code>（A、B、C 都是記憶體裡的變數）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Stack</th><th>Accumulator</th><th>Register-memory</th><th>Load-store</th></tr></thead>
+              <tbody>
+                <tr><td><code>PUSH A</code></td><td><code>LOAD A</code></td><td><code>LOAD R1, A</code></td><td><code>LOAD R1, A</code></td></tr>
+                <tr><td><code>PUSH B</code></td><td><code>ADD B</code></td><td><code>ADD R1, B</code></td><td><code>LOAD R2, B</code></td></tr>
+                <tr><td><code>ADD</code></td><td><code>STORE C</code></td><td><code>STORE R1, C</code></td><td><code>ADD R1, R1, R2</code></td></tr>
+                <tr><td><code>POP C</code></td><td></td><td></td><td><code>STORE R1, C</code></td></tr>
+                <tr><td>4 道</td><td>3 道</td><td>3 道</td><td>4 道</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>四種寫法的資料記憶體存取都是 3 次：A、B 各讀一次，C 寫一次，差別只在「誰去讀」。Stack 用 PUSH，accumulator 和 register-memory 讓 ALU 指令自己讀 B，load-store 一定要先 LOAD 進暫存器。有些題目把 register-memory 寫成三運算元的 <code>ADD R3, R1, B</code>，指令數一樣，只是指令編碼多一個暫存器欄位。</p>
+          <h3>多一個運算子：D = (A + B) × C</h3>
+          <p>運算式變長，各架構「怎麼保存中間結果」的差別就出來了：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Stack</th><th>Accumulator</th><th>Register-memory</th><th>Load-store</th></tr></thead>
+              <tbody>
+                <tr><td><code>PUSH A</code></td><td><code>LOAD A</code></td><td><code>LOAD R1, A</code></td><td><code>LOAD R1, A</code></td></tr>
+                <tr><td><code>PUSH B</code></td><td><code>ADD B</code></td><td><code>ADD R1, B</code></td><td><code>LOAD R2, B</code></td></tr>
+                <tr><td><code>ADD</code></td><td><code>MUL C</code></td><td><code>MUL R1, C</code></td><td><code>ADD R1, R1, R2</code></td></tr>
+                <tr><td><code>PUSH C</code></td><td><code>STORE D</code></td><td><code>STORE R1, D</code></td><td><code>LOAD R2, C</code></td></tr>
+                <tr><td><code>MUL</code></td><td></td><td></td><td><code>MUL R1, R1, R2</code></td></tr>
+                <tr><td><code>POP D</code></td><td></td><td></td><td><code>STORE R1, D</code></td></tr>
+                <tr><td>6 道、資料存取 4 次</td><td>4 道、4 次</td><td>4 道、4 次</td><td>6 道、4 次</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每種架構都有固定的產生方法，照著做就不會寫錯：</p>
+          <ul>
+            <li><b>Stack</b>：把運算式畫成樹，做 <b>後序走訪</b>（先左子樹、再右子樹、最後運算子），變數就 PUSH、運算子就輸出 ADD／SUB／MUL，最後 POP 到目的變數。這和資料結構的中序轉後序是同一件事，指令序列就是後序式 <code>A B + C ×</code>。</li>
+            <li><b>Accumulator</b>：中間結果只能放在唯一的 ACC。右運算元是變數時直接 <code>op 變數</code>；左運算元是變數而且運算子可交換（+、×）時，可以先算右邊再 <code>op 左變數</code>；兩邊都是運算式時，一定要先把其中一邊 <code>STORE</code> 到暫存位置 T，再讀回來運算。</li>
+            <li><b>Register-memory</b>：和 accumulator 一樣能直接用記憶體當第二個運算元，但暫存器不只一個，兩邊都是運算式時把右邊算到另一個暫存器就好，不必寫回記憶體。</li>
+            <li><b>Load-store</b>：每個變數都要先 LOAD 進暫存器，每個運算子都是一道三暫存器指令，最後 STORE。所以指令數 = 變數出現次數 + 運算子個數 + 1，非常好算。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：四種架構的指令產生（stack／accumulator／register-memory／load-store）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="Stack"><div class="code-head">genStack()：後序走訪</div><pre class="code">void genStack(Prog *p, const Node *n) {
+  if (!n-&gt;op) {                                     /* 變數：從記憶體推上堆疊 */
+    emit(p, 1, OPC + ADDR, "PUSH %c", n-&gt;var);
+    return;
+  }
+  genStack(p, n-&gt;l);                                /* 後序：先左運算元 */
+  genStack(p, n-&gt;r);                                /* 再右運算元 */
+  emit(p, 0, OPC, "%s", opName(n-&gt;op));             /* 彈出兩個、算完推回：不碰記憶體 */
+}</pre></div>
+              <div class="code-block" data-tab="Accumulator"><div class="code-head">genAcc()：中間結果只能放 ACC</div><pre class="code">void genAcc(Prog *p, const Node *n) {
+  if (!n-&gt;op) {                                     /* 變數：載入 ACC */
+    emit(p, 1, OPC + ADDR, "LOAD %c", n-&gt;var);
+    return;
+  }
+  if (!n-&gt;r-&gt;op) {                                  /* 右邊是變數：ACC op M[右] */
+    genAcc(p, n-&gt;l);
+    emit(p, 1, OPC + ADDR, "%s %c", opName(n-&gt;op), n-&gt;r-&gt;var);
+  } else if (!n-&gt;l-&gt;op &amp;&amp; n-&gt;op != '-') {           /* 左邊是變數且可交換：先算右邊 */
+    genAcc(p, n-&gt;r);
+    emit(p, 1, OPC + ADDR, "%s %c", opName(n-&gt;op), n-&gt;l-&gt;var);
+  } else {                                          /* 兩邊都是運算式：ACC 只有一個 */
+    int t = ++p-&gt;temps;
+    genAcc(p, n-&gt;r);
+    emit(p, 1, OPC + ADDR, "STORE T%d", t);         /* 右邊的結果先存到記憶體 */
+    genAcc(p, n-&gt;l);
+    emit(p, 1, OPC + ADDR, "%s T%d", opName(n-&gt;op), t);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="Register-memory"><div class="code-head">genRegMem()：可以有一個記憶體運算元</div><pre class="code">void genRegMem(Prog *p, const Node *n, int k) {     /* 結果放在 Rk */
+  if (!n-&gt;op) {
+    emit(p, 1, OPC + REG + ADDR, "LOAD R%d, %c", k, n-&gt;var);  /* 變數：載入 Rk */
+    return;
+  }
+  if (!n-&gt;r-&gt;op) {                                  /* 右邊是變數：Rk ← Rk op M[右] */
+    genRegMem(p, n-&gt;l, k);
+    emit(p, 1, OPC + REG + ADDR, "%s R%d, %c", opName(n-&gt;op), k, n-&gt;r-&gt;var);
+  } else if (!n-&gt;l-&gt;op &amp;&amp; n-&gt;op != '-') {           /* 左邊是變數且可交換 */
+    genRegMem(p, n-&gt;r, k);
+    emit(p, 1, OPC + REG + ADDR, "%s R%d, %c", opName(n-&gt;op), k, n-&gt;l-&gt;var);
+  } else {                                          /* 兩邊都是運算式：多用一個暫存器 */
+    genRegMem(p, n-&gt;l, k);
+    genRegMem(p, n-&gt;r, k + 1);
+    emit(p, 0, OPC + 2 * REG, "%s R%d, R%d", opName(n-&gt;op), k, k + 1);
+  }
+}</pre></div>
+              <div class="code-block" data-tab="Load-store"><div class="code-head">genLoadStore()：只有 LOAD／STORE 碰記憶體</div><pre class="code">void genLoadStore(Prog *p, const Node *n, int k) {  /* 結果放在 Rk */
+  if (!n-&gt;op) {
+    emit(p, 1, OPC + REG + ADDR, "LOAD R%d, %c", k, n-&gt;var);  /* 只有 LOAD 能讀記憶體 */
+    return;
+  }
+  genLoadStore(p, n-&gt;l, k);
+  genLoadStore(p, n-&gt;r, k + 1);
+  emit(p, 0, OPC + 3 * REG, "%s R%d, R%d, R%d", opName(n-&gt;op), k, k, k + 1);
+}</pre></div>
+            </div>
+          </details>
+          <p><code>emit()</code> 的第二、三個參數是這道指令讀寫資料記憶體的次數和它的長度（bits），下一節用它們算程式大小。下面的動畫用同一套規則：輸入一個運算式，看四種架構逐道產生並執行，堆疊、ACC、暫存器和記憶體怎麼變化。</p>
+        </div>
+        <div class="viz" data-viz="isa-four-arch"></div>
+      </section>
+
+      <section id="counting">
+        <h2>指令數、記憶體存取與程式大小</h2>
+        <div class="panel prose">
+          <p>比較題通常問三個數字，而且要先講清楚假設，否則答案會不一樣：</p>
+          <ul>
+            <li><b>指令數</b>（IC）：直接數。</li>
+            <li><b>資料記憶體存取次數</b>：每道讀寫記憶體裡資料的指令算一次。Stack 架構通常假設堆疊在 CPU 裡（頂端幾格是暫存器），所以只有 PUSH、POP 碰記憶體，ADD、MUL 不算。</li>
+            <li><b>程式大小</b>與<b>總記憶體流量</b>：每道指令的長度 = opcode + 每個運算元欄位；總流量 = 取指令的 bits + 資料存取次數 × 資料寬度。</li>
+          </ul>
+          <p>本頁的編碼假設：opcode 8 bits、記憶體位址 16 bits、暫存器編號 4 bits（16 個暫存器）、資料 32 bits。各類指令的長度：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>欄位</th><th>長度</th></tr></thead>
+              <tbody>
+                <tr><td>Stack 的 PUSH x／POP x、accumulator 的所有指令</td><td>opcode + 位址</td><td>8 + 16 = 24 bits</td></tr>
+                <tr><td>Stack 的 ADD／MUL</td><td>只有 opcode</td><td>8 bits</td></tr>
+                <tr><td>LOAD R, x／STORE R, x、register-memory 的 ADD R, x</td><td>opcode + 暫存器 + 位址</td><td>8 + 4 + 16 = 28 bits</td></tr>
+                <tr><td>Register-memory 的 ADD R1, R2</td><td>opcode + 2 個暫存器</td><td>8 + 8 = 16 bits</td></tr>
+                <tr><td>Load-store 的 ADD R1, R2, R3</td><td>opcode + 3 個暫存器</td><td>8 + 12 = 20 bits</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>例：X = (A + B) × (C − D)</h3>
+          <p>兩邊都是運算式，是最能看出差別的題目。四種程式（可以在上面的動畫輸入確認）的計數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>架構</th><th>指令數</th><th>資料存取</th><th>程式大小</th><th>總流量（程式 + 資料 × 32）</th></tr></thead>
+              <tbody>
+                <tr><td>Stack</td><td>8</td><td>5</td><td>5 × 24 + 3 × 8 = 144 bits</td><td>144 + 160 = 304 bits</td></tr>
+                <tr><td>Accumulator</td><td>7</td><td>7</td><td>7 × 24 = 168 bits</td><td>168 + 224 = 392 bits</td></tr>
+                <tr><td>Register-memory</td><td>6</td><td>5</td><td>5 × 28 + 16 = 156 bits</td><td>156 + 160 = 316 bits</td></tr>
+                <tr><td>Load-store</td><td>8</td><td>5</td><td>5 × 28 + 3 × 20 = 200 bits</td><td>200 + 160 = 360 bits</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>怎麼讀這張表：</p>
+          <ul>
+            <li>Accumulator 的指令數不是最多，卻是<b>資料存取最多</b>（7 次，比別人多 2 次）：(C − D) 算完只能 STORE T1，最後再 MUL T1 讀回來，暫存位置的一寫一讀全是額外的記憶體流量，總流量 392 bits 也是最大。</li>
+            <li>Stack 的程式最小（144 bits）：ADD、SUB、MUL 只有 8 bits。這就是 JVM bytecode 用堆疊的原因：程式體積小，適合在網路上傳送。</li>
+            <li>Load-store 的指令最多、程式也最大（200 bits，比 stack 多約 39%），但資料存取和 stack、register-memory 一樣是 5 次，每個變數只讀一次、結果只寫一次。它的總流量 360 bits 還比 accumulator 少。</li>
+            <li>Register-memory 指令數最少（6 道），程式大小居中，這就是 x86 程式密度高的原因。</li>
+          </ul>
+          <p>所以「指令少」不代表「記憶體存取少」，「程式大」也不代表「總流量大」，三個數字要分開算。要再強調一點：這些比較都假設變數一開始在記憶體。真實程式裡變數常被重複使用，load-store 架構把它們留在暫存器，之後完全不必再碰記憶體；accumulator 和 stack 卻得一再從記憶體重新讀取，差距會比這張表大得多。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>Load-store 的指令數 = 變數出現次數 + 運算子數 + 1；stack 也一樣（PUSH + 運算子 + POP）。Accumulator 和 register-memory 會因為運算元能直接讀記憶體而少幾道，但 accumulator 碰到「兩邊都是運算式」或「左邊是變數的減法」就要多 STORE／讀回一次暫存位置。</p></div>
+        </div>
+      </section>
+
+      <section id="risc-cisc">
+        <h2>RISC 與 CISC</h2>
+        <div class="panel prose">
+          <p>1970 年代的記憶體又小又貴，編譯器也不夠聰明，所以 ISA 的設計方向是「讓一道指令做越多事越好」：指令種類多、定址模式多、可以直接對記憶體運算，程式就短、也比較接近高階語言。這類 ISA 後來被稱為 <span class="term">CISC<small>（Complex Instruction Set Computer，複雜指令集電腦）</small></span>，代表是 VAX 和 x86。</p>
+          <p>1980 年前後，研究者統計發現程式大部分時間只用到少數簡單的指令，複雜指令很少被編譯器用上，卻讓解碼和控制電路變得複雜、拖慢了所有指令。於是有了 <span class="term">RISC<small>（Reduced Instruction Set Computer，精簡指令集電腦）</small></span>：只留簡單、規則的指令，用 load-store 架構、固定長度，讓硬體能做成管線、跑高時脈，剩下的交給編譯器。MIPS、SPARC、ARM、RISC-V 都屬於這一派。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>比較</th><th>RISC（MIPS、RISC-V、ARM）</th><th>CISC（x86、VAX）</th></tr></thead>
+              <tbody>
+                <tr><td>指令種類</td><td>少、每道做簡單的事</td><td>多，有字串搬移、迴圈這類複雜指令</td></tr>
+                <tr><td>指令長度</td><td>固定（32 bits），格式少且規則</td><td>變動（x86 是 1～15 bytes）</td></tr>
+                <tr><td>記憶體運算元</td><td>只有 load／store 碰記憶體</td><td>ALU 指令可以直接讀寫記憶體</td></tr>
+                <tr><td>定址模式</td><td>少（MIPS 5 種）</td><td>多，有 scaled index、indirect 等</td></tr>
+                <tr><td>通用暫存器</td><td>多（32 個）</td><td>傳統上少（x86 32 位元只有 8 個，x86-64 才 16 個）</td></tr>
+                <tr><td>控制單元</td><td>硬接線（hardwired）</td><td>傳統上用微程式（microprogrammed）</td></tr>
+                <tr><td>同一個程式的 IC</td><td>較多</td><td>較少</td></tr>
+                <tr><td>CPI、時脈</td><td>CPI 接近 1、時脈容易提高</td><td>CPI 高、指令之間差很多</td></tr>
+                <tr><td>管線化</td><td>容易：每道指令工作量相近、最多一次記憶體存取</td><td>困難：長度和工作量都不一定</td></tr>
+                <tr><td>程式密度</td><td>較低（程式較大）</td><td>較高（程式較小）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>用 CPU time 看取捨</h3>
+          <p>判斷誰快不能只看一個因素，要看三者相乘（見 <a href="../performance/cpu-performance.html#cpu-time">CPU Time and CPI CPU 時間與 CPI</a>）：</p>
+          <pre class="formula">CPU time = IC × CPI × 時脈週期</pre>
+          <p>CISC 的複雜指令降低 IC，卻提高 CPI、還可能拉長週期；RISC 增加 IC，但 CPI 和週期都下降。例：同一個程式，CISC 機器的 IC 是 RISC 的 0.8 倍、CPI = 2.0、時脈 2 GHz；RISC 機器 CPI = 1.2、時脈 2.5 GHz。把 RISC 的 IC 當 1：</p>
+          <pre class="formula">CISC：0.8 × 2.0 ÷ 2 GHz = 0.80 ns × IC
+RISC：1.0 × 1.2 ÷ 2.5 GHz = 0.48 ns × IC</pre>
+          <p>RISC 多跑了 25% 的指令（1 ÷ 0.8），還是快了 0.80 ÷ 0.48 ≈ 1.67 倍。但數字一換結論就可能反過來，所以敘述題裡「RISC <b>一定</b>比較快」「CISC <b>always</b> 效能較好」都是錯的。同理，不同 ISA 之間也不能用 MIPS（每秒百萬指令）比效能：CISC 每道指令做的事多，MIPS 值低不代表比較慢。</p>
+          <p>為什麼 RISC 適合管線化？指令長度固定，取指令每次固定抓 4 bytes；欄位位置固定，可以一邊解碼一邊讀暫存器；只有 load／store 碰記憶體，每道指令在五個階段裡最多存取資料記憶體一次，各階段工作量平均（五個階段見 <a href="../processor/pipelining.html#five-stages">Pipelining 管線化</a>）。直接對記憶體運算的指令要「算位址 → 讀記憶體 → 運算 → 寫回記憶體」，管線就得更長，危障也更難處理。定址模式多寡的同一種取捨，見 <a href="addressing-modes.html#tradeoffs">定址模式的取捨</a>。</p>
+          <h3>現代 x86：外面是 CISC，裡面是 RISC</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="isa-design-microop"></div>
+            <figcaption><b>圖 3</b>：x86 的解碼器（橘框）把一道「記憶體加暫存器、再寫回記憶體」的指令（粉紅）拆成 load、add、store 三個 micro-op（棕色），後面的管線只處理這些簡單、規則的 micro-op。</figcaption>
+          </figure>
+          <p>為了相容，x86 不能拿掉複雜指令；從 1995 年的 Pentium Pro 開始，Intel 改成在解碼時把每道 x86 指令翻譯成一個或幾個類似 RISC 的 <span class="term">Micro-operation<small>（微運算，micro-op、μop）</small></span>，後面的管線、亂序執行全都處理 micro-op。所以今天「RISC vs CISC」比較像是 ISA 層次的差別：x86 付出的代價是更複雜、更耗電的解碼器（還要加 micro-op cache 來省掉重複解碼），換來的是龐大的既有軟體能繼續執行。</p>
+        </div>
+      </section>
+
+      <section id="length-registers">
+        <h2>指令長度與暫存器數量</h2>
+        <div class="panel prose">
+          <h3>固定長度 vs 變動長度</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="isa-design-encoding"></div>
+            <figcaption><b>圖 4</b>：同樣 16 bytes 的程式碼。上面是 RISC，每道 4 bytes，邊界一定在 4 的倍數；下面是 CISC，五道指令長度分別是 1、3、6、2、4 bytes，不同底色只用來區分相鄰的指令。</figcaption>
+          </figure>
+          <ul>
+            <li><b>固定長度</b>：取指令、算下一道指令位址（PC + 4）、解碼都很簡單，可以一次抓好幾道同時解碼（superscalar）；代價是常用的簡單指令也要佔 32 bits，程式較大，常數和位址欄位也受限。</li>
+            <li><b>變動長度</b>：常用指令可以很短（x86 的 <code>push</code> 只有 1 byte），程式密度高、指令快取能放更多指令；代價是不解出這一道就不知道下一道從哪裡開始，平行解碼很困難，解碼器大又耗電。對編譯器來說，指令長度不一也讓分支距離、指令大小的估算更麻煩。</li>
+          </ul>
+          <p>折衷做法是「大部分固定，再加一組短指令」：ARM 的 Thumb、RISC-V 的 C 擴充都提供 16 位元的壓縮指令，常用的指令編成一半長度，程式縮小約 25～30%，但解碼器要多處理一種長度，也不保證所有程式都變快。</p>
+          <h3>暫存器要幾個</h3>
+          <p>暫存器越多，編譯器越能把變數留在暫存器，減少 <span class="term">Register Spilling<small>（暫存器溢出：放不下的變數存回記憶體）</small></span>產生的 load／store；但每個暫存器欄位需要 ⌈log₂(暫存器數)⌉ bits，三運算元指令就要乘以 3。32 位元的固定長度指令中，暫存器從 32 個（5 bits）加到 64 個（6 bits），三個欄位共多用 3 bits，立即值或 opcode 就得讓位；register file 變大也會變慢（smaller is faster）。詳細的欄位推導在 <a href="mips-instruction-formats.html#field-design">MIPS 的欄位寬度取捨</a>。反過來，暫存器太少（像傳統 x86 只有 8 個），spill 增加、指令數變多。</p>
+          <p>從編譯器的角度看，對產生程式碼有幫助的是：足夠多的通用暫存器、規則且完整的指令集（每種運算都有對應的指令、任何暫存器都能當任何運算元），以及常用的定址模式；變動長度的編碼和不規則的特例反而增加編譯器的負擔。</p>
+        </div>
+      </section>
+
+      <section id="endianness">
+        <h2>Endianness 與對齊</h2>
+        <div class="panel prose">
+          <p>記憶體以 byte 定址，一個 32 位元的 word 佔 4 個連續位址。這 4 個 byte 要依什麼順序擺，是 ISA 要規定的 <span class="term">Endianness<small>（位元組順序）</small></span>：</p>
+          <ul>
+            <li><b>Big endian</b>（大端）：最高位的 byte（most significant byte）放在最低位址。人讀起來和數字的寫法一樣。MIPS 傳統上是 big endian，網路傳輸的位元組順序（network byte order）也是。</li>
+            <li><b>Little endian</b>（小端）：最低位的 byte 放在最低位址。x86 和 RISC-V 都是 little endian，ARM 預設也是。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="isa-design-endianness"></div>
+            <figcaption><b>圖 5</b>：0x12345678 存在位址 100～103。橘框是位址 100（word 的位址）裡的 byte：big endian 放最高位的 12，little endian 放最低位的 78。</figcaption>
+          </figure>
+          <p>要注意反轉的單位是 <b>byte</b>（兩個十六進位數字），不是單一個十六進位數字：0x12345678 在 little endian 是 78 56 34 12，不是 87 65 43 21。Endianness 只在「同一份資料用不同大小讀取」時看得出來，例如存一個 word、再用 <code>lb</code> 讀其中一個 byte，或兩台不同 endianness 的機器交換二進位檔。</p>
+          <details class="code-fold">
+            <summary>看程式碼：判斷這台機器的 endianness、印出每個 byte</summary>
+            <div class="code-block">
+              <div class="code-head">isLittleEndian()／printBytes()</div>
+              <pre class="code">int isLittleEndian(void) {
+  unsigned int x = 1;
+  return *(unsigned char *)&amp;x == 1;                 /* 最低位址的 byte 是不是最低位的 0x01 */
+}
+
+void printBytes(unsigned int x) {
+  unsigned char *b = (unsigned char *)&amp;x;
+  for (size_t i = 0; i &lt; sizeof x; i++)
+    printf("addr+%zu: %02X\n", i, b[i]);           /* 依位址由低到高印出每個 byte */
+}</pre>
+            </div>
+          </details>
+          <p><span class="term">Alignment<small>（對齊）</small></span>：大小為 s bytes 的資料，位址要是 s 的倍數，例如 word 的位址是 4 的倍數（最低 2 bits 為 0）。對齊的存取只會碰到一個記憶體 word 或一個快取區塊；沒對齊的 word 可能跨兩個 word，甚至跨兩個快取區塊或兩個分頁，要存取兩次。MIPS 規定 lw／sw 一定要對齊，否則產生例外；x86 允許不對齊，但比較慢。這也是 MIPS 的分支和跳躍欄位可以省掉最低 2 bits 的原因：指令一定對齊 4 bytes。</p>
+        </div>
+      </section>
+
+      <section id="isa-today">
+        <h2>現在的 ISA：x86、ARM、RISC-V</h2>
+        <div class="panel prose">
+          <ul>
+            <li><b>x86</b>：CISC 的代表，個人電腦和伺服器的主流，靠 micro-op 轉換在內部用 RISC 式的管線執行；ISA 由 Intel、AMD 掌握。</li>
+            <li><b>ARM</b>：RISC，以低功耗著稱，手機幾乎全用 ARM，近年也進入筆電（Apple M 系列）和伺服器。ARM 公司授權 ISA 給其他公司實作，要付授權費。</li>
+            <li><b>RISC-V</b>：2010 年從 Berkeley 開始的<b>開放 ISA</b>：指令集規格免費公開，任何人都能不付授權費實作；開放的是規格，實作出來的電路（RTL）可以開源也可以不開源。它採模組化設計：基本整數指令集（RV32I）加上可選的擴充（M 乘除、F／D 浮點、C 壓縮指令……）。和 MIPS 的格式對照在 <a href="mips-instruction-formats.html#risc-v">RISC-V 對照</a>。</li>
+          </ul>
+          <p>RISC 與 CISC 的界線已經模糊：CISC 內部用 micro-op，RISC 也陸續加入不少指令（SIMD、壓縮指令）。真正影響效能的，越來越多是微架構和製程，而不只是 ISA。考題的重點仍是上面兩派設計哲學的差別與取捨。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>RISC vs CISC 敘述判斷</td><td>很常考</td><td>對照比較表：指令少而簡單、固定長度、load-store、定址模式少、暫存器多、易管線化；看到「always」「一定比較快」多半是錯的</td><td><a class="q-link" href="#q-ccu-112-hardware-i-5">例題</a> <a class="q-link" href="#q-co-isa-design-03">例題</a></td></tr>
+                <tr><td>用 CPU time 解釋為什麼偏好簡單指令</td><td>常考</td><td>CPU time = IC × CPI × 週期；複雜指令 IC ↓ 但 CPI、週期 ↑、難管線化；代數字算整體</td><td><a class="q-link" href="#q-nsysu-115-hardware-3-1">例題</a> <a class="q-link" href="#q-co-isa-design-08">例題</a> <a class="q-link" href="#q-co-isa-design-12">例題</a></td></tr>
+                <tr><td>ISA 特性的影響（長度、暫存器數、定址模式、micro-op）</td><td>常考</td><td>固定長度 → 解碼簡單、可平行；暫存器多 → spill 少但欄位變寬；變動長度不利編譯器與解碼</td><td><a class="q-link" href="#q-ccu-114-hardware-i-3">例題</a> <a class="q-link" href="#q-co-isa-design-07">例題</a> <a class="q-link" href="#q-co-isa-design-10">例題</a></td></tr>
+                <tr><td>四種架構寫指令序列、數指令數</td><td>常考</td><td>Stack 用後序走訪；accumulator 兩邊都是運算式要 STORE 暫存；load-store 每個變數先 LOAD</td><td><a class="q-link" href="#q-co-isa-design-01">例題</a> <a class="q-link" href="#q-co-isa-design-05">例題</a> <a class="q-link" href="#q-co-isa-design-09">例題</a></td></tr>
+                <tr><td>記憶體存取次數、程式大小、總流量</td><td>偶爾</td><td>先寫出程式；每道指令長度 = opcode + 欄位；總流量 = 程式 bits + 資料存取 × 資料寬度</td><td><a class="q-link" href="#q-co-isa-design-06">例題</a> <a class="q-link" href="#q-co-isa-design-09">例題</a></td></tr>
+                <tr><td>四個設計原則對應例子</td><td>偶爾</td><td>規則 ↔ 固定長度、三運算元；越小越快 ↔ 32 個暫存器；常見情況 ↔ 立即值、$zero；妥協 ↔ 多種格式</td><td><a class="q-link" href="#q-co-isa-design-02">例題</a></td></tr>
+                <tr><td>Endianness、對齊、開放 ISA</td><td>偶爾</td><td>以 byte 為單位反轉；big endian 高位在低位址；endianness 是 ISA 規定的；開放 ISA 開放的是規格</td><td><a class="q-link" href="#q-co-isa-design-04">例題</a> <a class="q-link" href="#q-co-isa-design-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> CISC 一道指令做比較多事，所以效能一定比較好。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> CISC 的 IC 較少，但 CPI 和週期可能較大，執行時間要三者相乘才知道；任何「always」的說法都不成立。</span> <a class="q-link" href="#q-ccu-112-hardware-i-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RISC 指令種類少，所以同一個程式編出來的指令數也比較少。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 「指令集小」和「程式的指令數少」是兩回事：RISC 每道做的事少，同一個程式的 IC 通常比 CISC 多。</span> <a class="q-link" href="#q-co-isa-design-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 變動長度的指令比較有彈性，對編譯器產生程式碼有幫助。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 變動長度是為了程式密度，對編譯器反而多了要估算指令大小、分支距離的麻煩；有幫助的是暫存器多、指令集完整規則。</span> <a class="q-link" href="#q-ccu-114-hardware-i-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 加入直接對記憶體運算的複雜指令，指令數變少，整體就變快。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它只改善 IC，卻可能提高 CPI、拉長週期、讓管線難做；要算 IC 下降的比例能不能抵過另外兩項的上升。</span> <a class="q-link" href="#q-nsysu-115-hardware-3-1">例題</a> <a class="q-link" href="#q-co-isa-design-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Stack 架構的 ADD 也要讀兩次記憶體。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一般假設堆疊在 CPU 裡，ADD 只操作堆疊頂端、不碰資料記憶體；只有 PUSH、POP 存取記憶體。</span> <a class="q-link" href="#q-co-isa-design-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Accumulator 的指令數少，記憶體存取也就最少。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每道 accumulator 運算都讀記憶體，兩邊都是運算式時還要額外 STORE、讀回暫存位置，資料存取常常是四種裡最多的。</span> <a class="q-link" href="#q-co-isa-design-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Load-store 的程式最大，所以總記憶體流量一定最大。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 總流量 = 程式 + 資料；load-store 的資料存取不多，總流量可能比 accumulator 少，要分開算再相加。</span> <a class="q-link" href="#q-co-isa-design-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 暫存器越多越好，可以一直加。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 暫存器每加倍，每個暫存器欄位多 1 bit，三運算元指令就多 3 bits，立即值或 opcode 要讓位；register file 也會變慢。</span> <a class="q-link" href="#q-co-isa-design-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Little endian 是把十六進位數字整個倒過來寫。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 反轉的單位是 byte：0x12345678 存成 78 56 34 12；而且 endianness 是 ISA 規格的一部分，不是和 ISA 無關的記憶體細節。</span> <a class="q-link" href="#q-co-isa-design-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 現代 x86 的管線直接執行那些複雜的 CISC 指令。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 解碼器先把 x86 指令翻成類似 RISC 的 micro-op，管線和亂序執行都處理 micro-op；複雜指令留下來是為了相容。</span> <a class="q-link" href="#q-co-isa-design-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只有 32 個暫存器是為了讓指令格式規則（simplicity favors regularity）。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 限制暫存器數量對應的是 smaller is faster；固定長度、三運算元才是 regularity，R／I／J 多種格式是 good compromises。</span> <a class="q-link" href="#q-co-isa-design-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 開放 ISA（RISC-V）代表 CPU 的電路設計都是開源的。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 開放的是指令集規格，任何人都能免授權實作；實作出來的 RTL 要不要開源由各家決定。</span> <a class="q-link" href="#q-co-isa-design-11">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="isa-design"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz-core.js?v=e0a8d860"></script>
+  <script src="../../../assets/js/viz/computer-organization/isa-design.js?v=e0a8d860"></script>
+</body>
+</html>
