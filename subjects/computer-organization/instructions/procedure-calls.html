@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Procedure Calls and the Stack 程序呼叫與堆疊 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="MIPS 呼叫六步驟、caller／callee-saved、stack frame、遞迴組語、stack 用量與 tail call">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=8b26e0dc">
+  <script src="../../../assets/js/theme.js?v=8b26e0dc"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="instructions" data-chno="2" data-topic="computer-organization/instructions/procedure-calls" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch2 Instructions 指令集 › Procedure Calls and the Stack 程序呼叫與堆疊</nav>
+      <div class="topic-head">
+        <h1>Procedure Calls and the Stack 程序呼叫與堆疊<small>jal／jr、暫存器保存約定、stack frame 與遞迴的 MIPS 組語</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Instructions</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">jal / jr</span>
+          <span class="chip">caller / callee-saved</span>
+          <span class="chip">stack frame</span>
+          <span class="chip">recursion</span>
+          <span class="chip">tail call</span>
+        </div>
+      </div>
+
+      <section id="why-convention">
+        <h2>為什麼需要呼叫約定</h2>
+        <div class="panel prose">
+          <p>寫 C 的時候，呼叫函式只是一行 <code>y = f(x);</code>。但 CPU 只認得暫存器、記憶體和跳躍指令，它要回答好幾個問題：參數放在哪裡？做完要跳回哪裡？回傳值放哪？f 用到的暫存器會不會把呼叫者正在用的值蓋掉？如果每個函式各有一套答案，不同人寫的、不同編譯器編的程式就沒辦法互相呼叫。</p>
+          <p>所以 ISA 會搭配一套大家都遵守的<span class="term">Calling Convention<small>（呼叫約定）</small></span>。發出呼叫的一方叫<span class="term">Caller<small>（呼叫者）</small></span>，被呼叫的一方叫<span class="term">Callee<small>（被呼叫者）</small></span>；一個<span class="term">Procedure<small>（程序，也就是函式）</small></span>可以同時是某人的 callee、又是別人的 caller。MIPS 的一次呼叫可以拆成六個步驟：</p>
+          <ol>
+            <li><b>caller 放參數</b>：前 4 個參數放 $a0～$a3。</li>
+            <li><b>caller 執行 jal</b>：跳到 callee，同時把<span class="term">Return Address<small>（返回位址）</small></span>存進 $ra。</li>
+            <li><b>callee 取得儲存空間</b>：需要的話在 stack 上開一塊空間，存下它要用、但約定上必須保留的暫存器。</li>
+            <li><b>callee 執行本體</b>。</li>
+            <li><b>callee 放回傳值</b>：結果放 $v0（需要兩個 word 時再用 $v1）。</li>
+            <li><b>callee 還原並返回</b>：把存起來的暫存器讀回來、收回 stack 空間，執行 <code>jr $ra</code> 回到 caller。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pc-six-steps"></div>
+            <figcaption><b>圖 1</b>：一次呼叫的六個步驟。顏色代表由誰負責：黃色（左）是 caller 做的 1、2，粉紅色（右）是 callee 做的 3～6；最後回到 caller 裡 jal 的下一條繼續執行。</figcaption>
+          </figure>
+          <h3>jal 與 jr：一個去、一個回</h3>
+          <ul>
+            <li><code>jal label</code>（jump and link）：<b>$ra = PC + 4</b>，再跳到 label。PC + 4 就是 jal 下一條指令的位址，也就是「回來之後要接著做的地方」。</li>
+            <li><code>jr $ra</code>（jump register）：把 PC 設成 $ra 的值，跳回去。</li>
+          </ul>
+          <p>為什麼不把返回位址寫死在 callee 裡？因為同一個函式會從很多地方被呼叫，每次要回去的地方都不同，只能由 jal 在呼叫當下「順手記下來」。jal 是 J-format，跳躍目標怎麼從 26 位元欄位拼出來，見 <a href="mips-instruction-formats.html#branch-jump">MIPS 指令格式：分支與跳躍</a>。</p>
+          <p>最簡單的 callee 什麼都不用存：下面的 diffsq 只用 $t 暫存器、不再呼叫別人，參數從 $a0、$a1 拿，結果放 $v0，最後 jr $ra 就結束了。</p>
+          <details class="code-fold">
+            <summary>看程式碼：diffsq（只用 $t 的 leaf procedure）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="MIPS"><div class="code-head">diffsq：MIPS 組語</div><pre class="code">diffsq:                      # int diffsq(int a, int b)：leaf，只用 $t
+  add  $t0, $a0, $a1         # $t0 = a + b
+  sub  $t1, $a0, $a1         # $t1 = a - b
+  mul  $v0, $t0, $t1         # 回傳值放 $v0
+  jr   $ra                   # 回到呼叫者</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">diffsq()：對應的 C</div><pre class="code">int diffsq(int a, int b) { return (a + b) * (a - b); }</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="register-convention">
+        <h2>暫存器分工：誰傳參數、誰負責保存</h2>
+        <div class="panel prose">
+          <p>32 個暫存器在硬體上都一樣，差別全在軟體的約定。考試最常問的是最右邊一欄：呼叫回來之後，這個暫存器的值<b>保不保證不變</b>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名稱</th><th>編號</th><th>用途</th><th>呼叫後保證不變？</th></tr></thead>
+              <tbody>
+                <tr><td>$zero</td><td>0</td><td>常數 0</td><td>（永遠是 0）</td></tr>
+                <tr><td>$at</td><td>1</td><td>組譯器展開虛擬指令時暫用</td><td>不使用</td></tr>
+                <tr><td>$v0～$v1</td><td>2～3</td><td>回傳值</td><td>否</td></tr>
+                <tr><td>$a0～$a3</td><td>4～7</td><td>前 4 個參數</td><td>否</td></tr>
+                <tr><td>$t0～$t7、$t8～$t9</td><td>8～15、24～25</td><td>暫存值（temporaries）</td><td>否：caller-saved</td></tr>
+                <tr><td>$s0～$s7</td><td>16～23</td><td>要長期保留的值（saved）</td><td><b>是</b>：callee-saved</td></tr>
+                <tr><td>$k0～$k1</td><td>26～27</td><td>保留給作業系統的例外處理</td><td>不使用</td></tr>
+                <tr><td>$gp</td><td>28</td><td><span class="term">Global Pointer<small>（全域指標）</small></span>，指向 static data</td><td><b>是</b></td></tr>
+                <tr><td>$sp</td><td>29</td><td><span class="term">Stack Pointer<small>（堆疊指標）</small></span>，指向 stack 頂端</td><td><b>是</b></td></tr>
+                <tr><td>$fp</td><td>30</td><td><span class="term">Frame Pointer<small>（框架指標）</small></span>，指向目前的 frame</td><td><b>是</b></td></tr>
+                <tr><td>$ra</td><td>31</td><td>返回位址，jal 寫入</td><td><b>是</b>（對呼叫者而言）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>各暫存器的編號在編碼題裡也會用到（見 <a href="mips-instruction-formats.html#three-formats">MIPS 指令格式：三種格式</a>）。</p>
+          <h3>Caller-saved 與 Callee-saved</h3>
+          <ul>
+            <li><span class="term">Caller-saved<small>（呼叫者保存）</small></span>：$t、$a、$v。callee 可以直接拿來用、不必還原。caller 如果在呼叫之後還需要某個 $t 的值，就要<b>自己</b>在呼叫前存起來（或乾脆一開始就放在 $s）。</li>
+            <li><span class="term">Callee-saved<small>（被呼叫者保存）</small></span>：$s、$sp、$fp、$ra。callee 如果要用，必須先存到 stack、返回前還原，讓 caller 感覺「什麼都沒變過」。</li>
+          </ul>
+          <p>為什麼要分兩種？如果全部都由 caller 存，每次呼叫前 caller 都得把所有還要用的值存一遍，即使 callee 根本沒碰它們；如果全部都由 callee 存，連只用一兩個暫存器的小函式也得存一大堆。分成兩組，讓<b>短暫的值放 $t（多半不用存）、跨呼叫的值放 $s（只有真的用到 $s 的 callee 才存）</b>，平均下來存取記憶體的次數最少。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 判斷「要不要存」只問一句：<b>這個值在下一個 jal 回來之後還要用嗎？</b>要用而且放在 $t、$a → caller 自己存；callee 改了 $s、$ra → callee 要存。</p></div>
+          <p>例如把上面的 diffsq 改成用 $s0 存中間結果：$s0 是 callee-saved，所以 diffsq 必須先 push $s0、返回前 pop 回來，多出 4 條指令。這就是為什麼編譯器替 leaf procedure 配暫存器時會優先用 $t。</p>
+          <details class="code-fold">
+            <summary>看程式碼：diffsq_s（改用 $s0，要先存）</summary>
+            <div class="code-block">
+              <div class="code-head">diffsq_s：callee 保存 $s0</div>
+              <pre class="code">diffsq_s:                    # 同一個函式改用 $s0
+  addi $sp, $sp, -4          # 開 1 個 word
+  sw   $s0, 0($sp)           # $s0 是 callee-saved：先替呼叫者存
+  add  $s0, $a0, $a1
+  sub  $t1, $a0, $a1
+  mul  $v0, $s0, $t1
+  lw   $s0, 0($sp)           # 還原 $s0
+  addi $sp, $sp, 4           # 收回 stack
+  jr   $ra</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="stack">
+        <h2>Stack：往低位址長，$sp 指著頂端</h2>
+        <div class="panel prose">
+          <p>暫存器只有 32 個，存不下的東西（要保留的舊值、太多的參數、陣列這類區域變數）要放到記憶體。函式呼叫的順序是「後呼叫的先返回」，正好是 last-in first-out，所以用<span class="term">Stack<small>（堆疊）</small></span>來放最自然。stack 的一般操作在資料結構的 <a href="../../data-structures/stack-queue/stack.html">Stack 堆疊</a>頁，這裡只看 MIPS 怎麼實作。</p>
+          <ul>
+            <li><b>往低位址長</b>：MIPS 的 stack 從高位址開始，push 時 $sp <b>減少</b>、pop 時 $sp <b>增加</b>。</li>
+            <li><b>$sp 指著最後放進去的那個 word</b>（目前的頂端），所以存取 stack 一律用 <code>位移($sp)</code> 的 base addressing。</li>
+            <li><b>push</b>：先 <code>addi $sp, $sp, -4k</code> 挪出 k 個 word，再用 sw 寫進 0($sp)～4(k−1)($sp)。</li>
+            <li><b>pop</b>：先用 lw 讀回來，再 <code>addi $sp, $sp, 4k</code>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pc-push-pop"></div>
+            <figcaption><b>圖 2</b>：push 兩個 word 前後。$sp 從 0x7FFFF000 減 8 變成 0x7FFFEFF8；新的頂端在低位址那邊，$s0 放 4($sp)、$s1 放 0($sp)。</figcaption>
+          </figure>
+          <p>MIPS 沒有專門的 push／pop 指令，一次調整 $sp、再用多個 sw，比每個 word 各自調整一次 $sp 省指令。有些 ISA 用 auto-decrement／auto-increment 定址一條指令做完 push、pop，見 <a href="addressing-modes.html#autoinc-stack">Addressing Modes：Auto-increment 與堆疊</a>。</p>
+          <p>pop 之後資料<b>並沒有被清掉</b>，只是 $sp 移回去，那塊記憶體不再屬於任何人，下一次 push 會直接覆蓋。這也是 C 裡「回傳區域變數的位址」很危險的原因：函式返回後那塊空間隨時會被下一個呼叫蓋掉。</p>
+          <details class="code-fold">
+            <summary>看程式碼：push 與 pop 兩個暫存器</summary>
+            <div class="code-block">
+              <div class="code-head">push $s0、$s1，之後再 pop 回來</div>
+              <pre class="code">  addi $sp, $sp, -8          # push：先把 $sp 往低位址挪 2 個 word
+  sw   $s0, 4($sp)           # 再把值寫進新挪出來的位置
+  sw   $s1, 0($sp)
+  lw   $s1, 0($sp)           # pop：先讀回來
+  lw   $s0, 4($sp)
+  addi $sp, $sp, 8           # 再把 $sp 移回去</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="leaf-nonleaf">
+        <h2>Leaf 與 Nonleaf：什麼時候一定要存 $ra</h2>
+        <div class="panel prose">
+          <p>不再呼叫任何函式的叫<span class="term">Leaf Procedure<small>（葉程序）</small></span>，就像呼叫樹上的葉子；裡面還會 jal 別人的叫<span class="term">Nonleaf Procedure<small>（非葉程序）</small></span>。</p>
+          <ul>
+            <li><b>Leaf</b>：$ra 從頭到尾都是 caller 給的返回位址，<b>不用存 $ra</b>。只用 $t 的話，連 stack 都不用碰（例如 diffsq）。</li>
+            <li><b>Nonleaf</b>：它自己的 jal 會把 $ra 改成「回到自己」的位址，原本「回到 caller」的位址就被蓋掉了，所以<b>一定要在 jal 之前把 $ra 存到 stack</b>、jr 之前讀回。它同時是 caller，呼叫後還要用的 $a、$t 值也要自己存（或搬到 $s）。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pc-ra-overwrite"></div>
+            <figcaption><b>圖 3</b>：nonleaf 的 twice 如果沒有先存 $ra：(b) 呼叫 diffsq 時 $ra 從 A 被改成 B（紅色），(c) twice 的 jr $ra 只會跳回自己的 B，永遠回不了 main。</figcaption>
+          </figure>
+          <p>這也回答了「RISC 為什麼還需要記憶體裡的 stack」：MIPS 用暫存器傳參數、用 $ra 記返回位址，大部分 leaf 呼叫完全不碰記憶體，很快；但只要有巢狀呼叫、或暫存器不夠用，返回位址和要保留的暫存器就得存到 stack。</p>
+          <details class="code-fold">
+            <summary>看程式碼：twice（nonleaf，先存 $ra）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="MIPS"><div class="code-head">twice：MIPS 組語</div><pre class="code">twice:                       # int twice(int a, int b) { return 2 * diffsq(a, b); }
+  addi $sp, $sp, -4
+  sw   $ra, 0($sp)           # 等一下 jal 會蓋掉 $ra，先存
+  jal  diffsq                # $ra = 下一條的位址；a、b 原封不動留在 $a0、$a1
+  add  $v0, $v0, $v0         # 2 * diffsq(a, b)
+  lw   $ra, 0($sp)           # 取回自己的返回位址
+  addi $sp, $sp, 4
+  jr   $ra</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">twice()：對應的 C</div><pre class="code">int twice(int a, int b) { return 2 * diffsq(a, b); }</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="fact">
+        <h2>遞迴範例：fact 逐行說明</h2>
+        <div class="panel prose">
+          <p>遞迴函式一定是 nonleaf（它會呼叫自己），而且每一層都需要自己的 n，是練習呼叫約定最好的例子。C 層面的呼叫堆疊、遞與歸的概念在 <a href="../../data-structures/basic-concepts/recursion.html#call-stack">Recursion：呼叫堆疊與 Activation Record</a> 講過，這裡看它在 MIPS 上實際長什麼樣子。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fact（C 與 MIPS）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="MIPS"><div class="code-head">fact：MIPS 組語（含呼叫它的 main）</div><pre class="code">main:
+  jal  fact                  # 呼叫前已把 n 放進 $a0
+  add  $s0, $v0, $zero       # 回傳值在 $v0
+fact:                        # int fact(int n)
+  addi $sp, $sp, -8          # 開 2 個 word 的 frame
+  sw   $ra, 4($sp)           # 存返回位址（等一下 jal 會蓋掉 $ra）
+  sw   $a0, 0($sp)           # 存 n（呼叫回來後還要拿來乘）
+  slti $t0, $a0, 2           # $t0 = (n &lt; 2)
+  beq  $t0, $zero, fact_rec  # n &gt;= 2 才遞迴
+  addi $v0, $zero, 1         # base case：回傳 1
+  j    fact_done
+fact_rec:
+  addi $a0, $a0, -1          # 引數改成 n - 1
+  jal  fact                  # $v0 = fact(n - 1)
+  lw   $a0, 0($sp)           # 取回自己的 n
+  mul  $v0, $a0, $v0         # n * fact(n - 1)
+fact_done:
+  lw   $ra, 4($sp)           # 取回返回位址
+  addi $sp, $sp, 8           # 收回 frame
+  jr   $ra                   # 回到呼叫者</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">fact()：對應的 C（用 enter() 數呼叫次數與深度）</div><pre class="code">int fact(int n) {
+  enter();
+  int r = (n &lt; 2) ? 1 : n * fact(n - 1);
+  depth--;
+  return r;
+}</pre></div>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指令</th><th>做什麼</th><th>為什麼</th></tr></thead>
+              <tbody>
+                <tr><td><code>addi $sp, $sp, -8</code></td><td>開 2 個 word 的 frame</td><td>要存 $ra 和 n 兩個值</td></tr>
+                <tr><td><code>sw $ra, 4($sp)</code></td><td>存返回位址</td><td>fact 是 nonleaf，之後的 jal fact 會蓋掉 $ra</td></tr>
+                <tr><td><code>sw $a0, 0($sp)</code></td><td>存 n</td><td>$a0 是 caller-saved；fact 呼叫下一層前會把 $a0 改成 n − 1，回來還要用 n 來乘</td></tr>
+                <tr><td><code>slti $t0, $a0, 2</code>、<code>beq</code></td><td>n &lt; 2 就做 base case，否則跳到 fact_rec</td><td>MIPS 硬體沒有 blt（它只是組譯器的虛擬指令），用 slt 系列加 beq／bne 組合</td></tr>
+                <tr><td><code>addi $v0, $zero, 1</code>、<code>j fact_done</code></td><td>base case 回傳 1，跳去統一的收尾</td><td>一個出口，還原的程式只寫一次</td></tr>
+                <tr><td><code>addi $a0, $a0, -1</code>、<code>jal fact</code></td><td>以 n − 1 呼叫自己</td><td>jal 讓 $ra 指向下一條 lw</td></tr>
+                <tr><td><code>lw $a0, 0($sp)</code></td><td>取回自己的 n</td><td>下一層把 $a0 改掉了，但每層的 n 都好好地存在自己的 frame</td></tr>
+                <tr><td><code>mul $v0, $a0, $v0</code></td><td>n × fact(n − 1)</td><td>下一層的結果在 $v0</td></tr>
+                <tr><td><code>lw $ra, 4($sp)</code>、<code>addi $sp, $sp, 8</code>、<code>jr $ra</code></td><td>取回返回位址、收回 frame、返回</td><td>$sp 和 $ra 都要還原成呼叫前的樣子</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每次呼叫都開一個新的 8-byte frame，所以 fact(3) 最深的時候 stack 上有 3 個 frame，各自存著 n = 3、2、1 和三個不同的返回位址：最外層的 $ra 指回 main，裡面兩層的 $ra 都指回 fact 裡 jal 下一條的 lw（位址相同，因為都是從同一行呼叫的）。</p>
+          <p>下面的動畫逐條執行這段組語，可以看到 jal 進入下一層時 frame 一塊塊往下長、jr 返回時一塊塊收回。</p>
+        </div>
+        <div class="viz" data-viz="pc-call-stack"></div>
+      </section>
+
+      <section id="fib">
+        <h2>兩次遞迴：fib 與跨呼叫的值</h2>
+        <div class="panel prose">
+          <p>fib(n) = fib(n − 1) + fib(n − 2) 要呼叫自己兩次，比 fact 多一個麻煩：<b>第一次呼叫的結果，要撐過第二次呼叫</b>。第一次 jal 回來時 fib(n − 1) 在 $v0，但第二次 jal 會把 $v0 蓋掉，所以要先把它搬到別的地方。</p>
+          <ul>
+            <li>搬到 <b>$t0</b>？不行：$t0 是 caller-saved，第二次呼叫的 fib 裡面就會用 $t0（slti 的結果），回來時早就被改掉了。</li>
+            <li>搬到 <b>$s0</b>：$s0 是 callee-saved，第二次呼叫保證會還原它。代價是 fib 自己用了 $s0，所以 fib 的 prologue 也要替它的 caller 存 $s0。</li>
+          </ul>
+          <p>所以 fib 的 frame 是 3 個 word：$ra、$s0、$a0。$a0 要存，是因為第一次呼叫把 $a0 改成 n − 1，第二次呼叫前要拿回 n 才能算 n − 2。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fib（C 與 MIPS）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="MIPS"><div class="code-head">fib：MIPS 組語（含呼叫它的 main）</div><pre class="code">main:
+  jal  fib                   # 呼叫前已把 n 放進 $a0
+  add  $s1, $v0, $zero       # 回傳值在 $v0
+fib:                         # int fib(int n)
+  addi $sp, $sp, -12         # 開 3 個 word 的 frame
+  sw   $ra, 8($sp)           # 存返回位址
+  sw   $s0, 4($sp)           # 等一下要用 $s0，先替呼叫者存
+  sw   $a0, 0($sp)           # 存 n（第二次呼叫還要用）
+  slti $t0, $a0, 2           # $t0 = (n &lt; 2)
+  beq  $t0, $zero, fib_rec   # n &gt;= 2 才遞迴
+  add  $v0, $a0, $zero       # base case：回傳 n
+  j    fib_done
+fib_rec:
+  addi $a0, $a0, -1
+  jal  fib                   # $v0 = fib(n - 1)
+  add  $s0, $v0, $zero       # 放進 $s0：下一次呼叫後保證不變
+  lw   $a0, 0($sp)           # 取回 n
+  addi $a0, $a0, -2
+  jal  fib                   # $v0 = fib(n - 2)
+  add  $v0, $v0, $s0         # fib(n - 1) + fib(n - 2)
+fib_done:
+  lw   $s0, 4($sp)           # 還原呼叫者的 $s0
+  lw   $ra, 8($sp)
+  addi $sp, $sp, 12
+  jr   $ra</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">fib()：對應的 C</div><pre class="code">int fib(int n) {
+  enter();
+  int r = (n &lt; 2) ? n : fib(n - 1) + fib(n - 2);
+  depth--;
+  return r;
+}</pre></div>
+            </div>
+          </details>
+          <h3>另一種寫法：由 callee 還原 $a0</h3>
+          <p>考題常見的 fib 版本長得有點不一樣：它在收尾時也 <code>lw $a0</code>，所以從 fib 返回時 $a0 和呼叫前一樣，呼叫者第一次呼叫回來後就可以直接 <code>addi $a0, $a0, -1</code> 再減一次，不用自己 lw。這是那份程式<b>內部的約定</b>（fib 只呼叫 fib，自己知道會還原 $a0），並不是說 $a0 變成了 callee-saved。不論哪種寫法，「$a0 不用存」都是錯的：拿掉之後第二次呼叫的參數就會錯。</p>
+          <h3>算指令與控制指令次數</h3>
+          <p>追蹤題常問「執行 fib(2) 時某些指令共執行幾次」。做法是把每次呼叫分成兩種路徑，各數一次再乘上次數：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>路徑</th><th>本頁 fib 的指令數</th><th>其中 j／jal／beq／jr</th></tr></thead>
+              <tbody>
+                <tr><td>base case（n &lt; 2）</td><td>12 條</td><td>3 條：beq（不跳）、j、jr</td></tr>
+                <tr><td>遞迴（n ≥ 2）</td><td>17 條</td><td>4 條：beq（跳）、jal、jal、jr</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>fib(2) 有 1 次遞迴呼叫、2 次 base case：指令 17 + 2 × 12 = 41 條，控制指令 4 + 2 × 3 = 10 條。fib(3) 有 2 次遞迴、3 次 base case：2 × 17 + 3 × 12 = 70 條。呼叫次數 C(n) = 1 + C(n − 1) + C(n − 2) 成長得和 fib 本身一樣快，所以指令數是指數級；但 stack 最深只有 n 層（12n bytes），兩者不要混在一起算。</p>
+        </div>
+      </section>
+
+      <section id="frame-fp">
+        <h2>Procedure Frame、$fp 與超過 4 個參數</h2>
+        <div class="panel prose">
+          <p>一次呼叫在 stack 上佔用的那一塊叫<span class="term">Procedure Frame<small>（程序框架）</small></span>，也叫 activation record 或 stack frame。由高位址到低位址，裡面通常依序放：</p>
+          <ol>
+            <li>（在 caller 的 frame 頂端）放不進 $a0～$a3 的第 5 個以後的參數。</li>
+            <li>callee 存下的 $ra、$fp 與 $s 暫存器。</li>
+            <li>區域變數：放不進暫存器的，例如區域陣列、結構，或被取了位址（&amp;x）的變數。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pc-frame-layout"></div>
+            <figcaption><b>圖 4</b>：一個 frame 的典型配置。黃色是 caller 放的第 5、6 個參數，粉紅色是 callee 自己的 frame；$fp 指著 frame 的第一個 word，$sp 指著目前的頂端。</figcaption>
+          </figure>
+          <h3>$fp 的用處</h3>
+          <p>$sp 在函式執行中可能還會變（例如中途再 push 暫存器、配置大小不固定的陣列），用 $sp 加位移存取區域變數，位移就要跟著改。<b>$fp 在 prologue 設好之後就固定不動</b>，同一個變數永遠是同一個「位移($fp)」，對編譯器和除錯器都比較方便。$fp 也是 callee-saved：用它之前要先存舊的 $fp，返回前還原。frame 大小固定的函式可以不用 $fp，只靠 $sp。</p>
+          <h3>超過 4 個參數</h3>
+          <p>前 4 個參數走 $a0～$a3，第 5 個以後由 caller 在 jal 之前存到 stack。下面的 caller6 把 e、f 放在 0($sp)、4($sp)，callee sum6 是 leaf、沒有動 $sp，所以直接用同樣的位移讀；如果 callee 自己又開了 k bytes 的 frame，位移就要再加 k。（實際的 MIPS O32 ABI 還會替 $a0～$a3 在 stack 上預留 16 bytes，第 5 個參數在 16($sp)；考題通常照題目給的配置算。）RISC-V 有 8 個參數暫存器 a0～a7，見 <a href="mips-instruction-formats.html#risc-v">MIPS 指令格式：RISC-V 對照</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：6 個參數的呼叫</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="MIPS"><div class="code-head">caller6 與 sum6：第 5、6 個參數放 stack</div><pre class="code">caller6:                     # return sum6(1, 2, 3, 4, 5, 6);
+  addi $sp, $sp, -12         # $ra 加上 2 個放不進暫存器的參數
+  sw   $ra, 8($sp)
+  addi $t0, $zero, 6
+  sw   $t0, 4($sp)           # 第 6 個參數 f
+  addi $t0, $zero, 5
+  sw   $t0, 0($sp)           # 第 5 個參數 e：在 callee 看到的 0($sp)
+  addi $a0, $zero, 1         # 前 4 個參數照樣走 $a0～$a3
+  addi $a1, $zero, 2
+  addi $a2, $zero, 3
+  addi $a3, $zero, 4
+  jal  sum6
+  lw   $ra, 8($sp)
+  addi $sp, $sp, 12
+  jr   $ra
+sum6:                        # leaf，沒有動 $sp
+  add  $v0, $a0, $a1
+  add  $v0, $v0, $a2
+  add  $v0, $v0, $a3
+  lw   $t0, 0($sp)           # 第 5 個參數 e
+  add  $v0, $v0, $t0
+  lw   $t0, 4($sp)           # 第 6 個參數 f
+  add  $v0, $v0, $t0
+  jr   $ra</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">sum6()：對應的 C</div><pre class="code">int sum6(int a, int b, int c, int d, int e, int f) {
+  return a + b + c + d + e + f;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="memory-layout">
+        <h2>記憶體配置：text、static data、heap、stack</h2>
+        <div class="panel prose">
+          <p>stack 只是程式記憶體裡的其中一區。MIPS 的慣例配置由低到高是：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>區段</th><th>起點</th><th>放什麼</th><th>怎麼找到</th></tr></thead>
+              <tbody>
+                <tr><td>Reserved</td><td>0</td><td>保留不用</td><td></td></tr>
+                <tr><td>Text</td><td>0x0040 0000</td><td>機器碼</td><td>PC</td></tr>
+                <tr><td>Static data</td><td>0x1000 0000</td><td>全域變數、static 變數、常數字串，大小在編譯時就確定</td><td>$gp = 0x1000 8000</td></tr>
+                <tr><td>Dynamic data（heap）</td><td>static data 之後</td><td>malloc／new 配置的空間，<b>往高位址長</b></td><td>指標變數</td></tr>
+                <tr><td>Stack</td><td>0x7FFF FFFC 往下</td><td>procedure frame，<b>往低位址長</b></td><td>$sp、$fp</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="pc-memory-layout"></div>
+            <figcaption><b>圖 5</b>：MIPS 的記憶體配置，每種顏色是一個區段。stack 從頂端往下長、heap 從 static data 之後往上長，兩者共用中間的空間，誰先用完都會互相撞上。</figcaption>
+          </figure>
+          <p><b>為什麼 $gp 是 0x1000 8000 而不是 0x1000 0000？</b>lw／sw 的位移是 16 位元有號數（−32768～+32767）。$gp 放在 static data 開頭往上 32 KB 的地方，正負兩邊的位移都落在 static data 裡，一條 <code>lw $t0, offset($gp)</code> 就能存取 0x1000 0000～0x1000 FFFF 共 64 KB 的全域變數，不必先用 lui 組出位址。</p>
+          <p>stack 和 heap 相向生長，是為了讓兩者共用中間那一大塊空間：程式遞迴很深時 stack 可以用多一點，大量 malloc 時 heap 可以用多一點，不必事先決定各分多少。從作業系統的角度看行程的這幾個區段，見 <a href="../../operating-systems/processes/process-concept.html#what-is-process">程式與行程：記憶體裡長什麼樣</a>；stack 上的返回位址被惡意覆蓋，就是 <a href="../../operating-systems/protection-security/security.html#buffer-overflow">Stack 與 Buffer Overflow 緩衝區溢位</a>攻擊的原理。</p>
+        </div>
+      </section>
+
+      <section id="stack-usage">
+        <h2>計算 stack 深度與用量</h2>
+        <div class="panel prose">
+          <p>「某次呼叫最多用了多少 stack」是計算題的常客。關鍵是：<b>同一時間 stack 上只有一條呼叫鏈</b>，已經返回的呼叫，frame 早就收回了。所以：</p>
+          <pre class="formula">最大 stack 用量 = Σ（最深那條呼叫鏈上每個 frame 的大小）
+每層 frame 一樣大時 = 最大深度 × 每層 frame 大小</pre>
+          <p>步驟：① 從 prologue 的 <code>addi $sp, $sp, -k</code> 讀出每層 frame 是 k bytes；② 找出最深的呼叫鏈有幾層；③ 相乘（或逐層相加）。不要拿「總呼叫次數」去乘，那是時間，不是空間。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>呼叫</th><th>總呼叫次數</th><th>最大深度</th><th>最大 stack 用量</th><th>執行的指令數</th></tr></thead>
+              <tbody>
+                <tr><td>fact(3)</td><td>3</td><td>3 層</td><td>3 × 8 = 24 bytes</td><td>34</td></tr>
+                <tr><td>fact(5)</td><td>5</td><td>5 層</td><td>5 × 8 = 40 bytes</td><td>58</td></tr>
+                <tr><td>fib(3)</td><td>5</td><td>3 層</td><td>3 × 12 = 36 bytes</td><td>70</td></tr>
+                <tr><td>fib(4)</td><td>9</td><td>4 層</td><td>4 × 12 = 48 bytes</td><td>128</td></tr>
+                <tr><td>fib(6)</td><td>25</td><td>6 層</td><td>6 × 12 = 72 bytes</td><td>360</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>（指令數不含 main 的兩條，都用模擬器逐條執行得到。）fact 的呼叫次數和深度一樣，都是 n；fib 的呼叫次數是指數成長，深度卻仍然只有 n，所以 fib(6) 雖然呼叫了 25 次，stack 最多也只用 72 bytes。</p>
+          <p>上表可以用 C 程式驗證：每次進入函式時 depth 加 1、離開時減 1，同時記下 depth 的最大值，再乘上每層 frame 的大小。</p>
+          <details class="code-fold">
+            <summary>看程式碼：量遞迴深度與 stack 用量</summary>
+            <div class="code-block">
+              <div class="code-head">enter() 與 stackBytes()</div>
+              <pre class="code">static int depth = 0, maxDepth = 0, calls = 0;
+
+static void enter(void) {
+  calls++;
+  depth++;
+  if (depth &gt; maxDepth) maxDepth = depth;
+}
+
+int stackBytes(int maxDepthOfCalls, int frameBytes) {
+  return maxDepthOfCalls * frameBytes;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="tail-call">
+        <h2>Tail Call：最後一次呼叫改成 j</h2>
+        <div class="panel prose">
+          <p>如果一個函式呼叫別人之後<b>什麼都不做就直接回傳</b>那個結果（<code>return g(...);</code>），這個呼叫叫<span class="term">Tail Call<small>（尾呼叫）</small></span>。這時不需要再回到自己：</p>
+          <ol>
+            <li>先把自己存的暫存器（含 $ra）還原、把 frame 收回。</li>
+            <li>用 <code>j g</code> 取代 <code>jal g</code>：$ra 保持不變，仍是「回到我的 caller」。</li>
+            <li>g 最後的 jr $ra 就直接回到我的 caller，我自己的 jr $ra 也省掉了。</li>
+          </ol>
+          <p>如果 tail call 呼叫的是自己（尾遞迴），整個遞迴就變成迴圈：不再一層層開 frame，stack 用量從 O(n) 變成 O(1)。C 層面的尾遞迴與改寫成迴圈見 <a href="../../data-structures/basic-concepts/recursion.html#tail-recursion">Recursion：尾遞迴與改寫成迴圈</a>。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>sum(n, acc)</th><th>每層遞迴的指令</th><th>sum(10, 0) 總指令數</th><th>最大 stack</th></tr></thead>
+              <tbody>
+                <tr><td>一般寫法（jal）</td><td>9 條，base case 8 條</td><td>10 × 9 + 8 = 98</td><td>11 層 × 4 = 44 bytes</td></tr>
+                <tr><td>Tail call 最佳化（j）</td><td>4 條，base case 3 條</td><td>10 × 4 + 3 = 43</td><td>0 bytes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考題常見的兩種形式：</p>
+          <ul>
+            <li><b>判斷「省幾條指令」</b>：把最後的「jal g ……（還原）…… jr $ra」改成「（還原）…… j g」，少了 jr 那一條（jal 換成 j 數量不變）。若函式的 frame 只是為了存 $ra，連 prologue／epilogue 的 sw、lw、兩個 addi 都能省。</li>
+            <li><b>RISC-V 寫法</b>：<code>jal x1, f</code> 是一般呼叫（x1 就是 ra），<code>jal x0, g</code> 把返回位址寫進永遠是 0 的 x0，等於丟掉，就是 tail call 的跳躍。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：sum 的一般寫法與 tail call 最佳化</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="最佳化後"><div class="code-head">sumt：tail call 改成 j</div><pre class="code">sumt:                        # tail call 最佳化後
+  bne  $a0, $zero, sumt_rec
+  add  $v0, $a1, $zero       # n == 0：回傳 acc
+  jr   $ra                   # 直接回到最原始的呼叫者
+sumt_rec:
+  add  $a1, $a1, $a0
+  addi $a0, $a0, -1
+  j    sumt                  # 用 j 不用 jal：$ra 不變，也不開新 frame</pre></div>
+              <div class="code-block" data-tab="一般寫法"><div class="code-head">sum：每層開 frame 存 $ra</div><pre class="code">sum:                         # int sum(int n, int acc)：一般寫法
+  addi $sp, $sp, -4
+  sw   $ra, 0($sp)
+  bne  $a0, $zero, sum_rec   # n != 0 才遞迴
+  add  $v0, $a1, $zero       # n == 0：回傳 acc
+  j    sum_ret
+sum_rec:
+  add  $a1, $a1, $a0         # acc + n
+  addi $a0, $a0, -1          # n - 1
+  jal  sum
+sum_ret:
+  lw   $ra, 0($sp)
+  addi $sp, $sp, 4
+  jr   $ra</pre></div>
+              <div class="code-block" data-tab="C"><div class="code-head">sumTo()：對應的 C</div><pre class="code">int sumTo(int n, int acc) {                /* tail recursion：遞迴呼叫是最後一件事 */
+  if (n == 0) return acc;
+  return sumTo(n - 1, acc + n);
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>哪些暫存器要存、該用 $s 還是 $t</td><td>很常考</td><td>問「這個值在下一個 jal 之後還要用嗎」；$s、$ra（nonleaf）由 callee 存；呼叫後還要用的 $a、$t 由 caller 存或搬到 $s</td><td><a class="q-link" href="#q-nycu-110-hardware-12">例題</a> <a class="q-link" href="#q-nycu-115-hardware-33-35">例題</a> <a class="q-link" href="#q-co-procedure-calls-02">例題</a> <a class="q-link" href="#q-co-procedure-calls-05">例題</a></td></tr>
+                <tr><td>組語反推 C：參數個數、呼叫順序</td><td>常考</td><td>看用到哪些 $a 決定參數個數；追蹤每個 jal 前 $a0～$a3 是誰；回傳值在 $v0；先搬到 $s 或存到 stack 的是呼叫後還要用的值</td><td><a class="q-link" href="#q-ntu-111-hardware-6">例題</a> <a class="q-link" href="#q-nycu-112-hardware-28-30">例題</a> <a class="q-link" href="#q-co-procedure-calls-10">例題</a></td></tr>
+                <tr><td>追蹤遞迴：指令次數、stack 深度與 bytes</td><td>常考</td><td>每次呼叫分成 base case 與遞迴兩種路徑各數一次；畫呼叫樹數次數；stack 用量 = 最大深度 × frame 大小</td><td><a class="q-link" href="#q-nycu-115-hardware-33-35">例題</a> <a class="q-link" href="#q-co-procedure-calls-04">例題</a> <a class="q-link" href="#q-co-procedure-calls-06">例題</a> <a class="q-link" href="#q-co-procedure-calls-09">例題</a></td></tr>
+                <tr><td>Tail call 最佳化</td><td>常考</td><td>先還原、收回 frame，再用 j（RISC-V 用 jal x0）跳過去；省下 jr，frame 只為存 $ra 時連 frame 都省掉</td><td><a class="q-link" href="#q-nycu-112-hardware-28-30">例題</a> <a class="q-link" href="#q-ntu-111-hardware-6">例題</a> <a class="q-link" href="#q-co-procedure-calls-11">例題</a></td></tr>
+                <tr><td>觀念：jal／jr、為什麼需要 stack、leaf 與 nonleaf</td><td>常考</td><td>jal：$ra = PC + 4 再跳；leaf 不必存 $ra；巢狀呼叫或暫存器不夠才用記憶體</td><td><a class="q-link" href="#q-ncu-115-hardware-1">例題</a> <a class="q-link" href="#q-co-procedure-calls-01">例題</a> <a class="q-link" href="#q-co-procedure-calls-08">例題</a></td></tr>
+                <tr><td>Frame 配置、$fp、超過 4 個參數、記憶體區段</td><td>偶爾</td><td>畫出 frame 由高到低的內容；callee 改了 $sp 之後位移要加上 frame 大小；$gp 指在 static data 中間</td><td><a class="q-link" href="#q-co-procedure-calls-03">例題</a> <a class="q-link" href="#q-co-procedure-calls-07">例題</a> <a class="q-link" href="#q-co-procedure-calls-12">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個函式一開頭都要存 $ra。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 nonleaf（裡面還會 jal）才要存 $ra；leaf 的 $ra 從頭到尾不會變。</span> <a class="q-link" href="#q-co-procedure-calls-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> nonleaf 不存 $ra 頂多回傳值錯。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它自己的 jal 會蓋掉 $ra，jr $ra 只會跳回自己，變成無窮迴圈，永遠回不了 caller。</span> <a class="q-link" href="#q-co-procedure-calls-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把第一次遞迴的結果放 $t0，比 $s1 省一次存取，沒有副作用。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> $t0 是 caller-saved，下一次呼叫會改掉它；跨呼叫的值要放 $s（並由用到 $s 的 callee 負責保存）。</span> <a class="q-link" href="#q-nycu-115-hardware-33-35">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> $a0 是參數暫存器，fib 的 prologue 不必存它。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第一次呼叫會把 $a0 改成 n − 1，第二次呼叫前還要用 n；呼叫後還要用的 $a0 一定要存。</span> <a class="q-link" href="#q-nycu-110-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> jal 會把返回位址 push 到 stack。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> jal 只把 PC + 4 寫進 $ra，不碰記憶體；存到 stack 是 callee 自己用 sw 做的。</span> <a class="q-link" href="#q-co-procedure-calls-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RISC 用暫存器傳參數，所以完全不需要記憶體裡的 stack。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 巢狀呼叫要存 $ra、暫存器不夠或要保留 $s 時，還是要存到 stack。</span> <a class="q-link" href="#q-ncu-115-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> push 是 <code>addi $sp, $sp, 4</code>。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> MIPS 的 stack 往低位址長，push 要減、pop 要加；先調整 $sp 再 sw，先 lw 再把 $sp 加回去。</span> <a class="q-link" href="#q-co-procedure-calls-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> fib(4) 呼叫了 9 次，stack 最多用 9 × 12 bytes。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 同一時間只有一條呼叫鏈在 stack 上，用量看最大深度：4 × 12 = 48 bytes。</span> <a class="q-link" href="#q-co-procedure-calls-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 組語裡出現 $a0、$a1 就是兩個參數。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要看函式「拿來用」的 $a 有幾個，包括一開頭就被搬到 $s 的 $a2、$a3；也要分清楚哪些 $a 是自己為了呼叫別人才設定的。</span> <a class="q-link" href="#q-nycu-112-hardware-28-30">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> tail call 只是把 jal 換成 j，其他照舊。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 跳過去之前要先還原 $ra 和其他暫存器、收回 frame；因為 $ra 沒變，callee 會直接回到最原始的 caller。</span> <a class="q-link" href="#q-ntu-111-hardware-6">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> callee 開了 frame 之後，第 5 個參數還在 0($sp)。</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 參數位置沒變，但 $sp 變了，位移要加上 frame 大小；用固定不動的 $fp 就不必重算。</span> <a class="q-link" href="#q-co-procedure-calls-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="procedure-calls"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz-core.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz/computer-organization/procedure-calls.js?v=8b26e0dc"></script>
+</body>
+</html>

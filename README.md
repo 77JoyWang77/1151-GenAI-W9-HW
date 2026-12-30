@@ -9,9 +9,9 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 34 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 22 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
-| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 24 個 | Silberschatz《Operating System Concepts》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 23 個 | Cormen 等《Introduction to Algorithms》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 20 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 25 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 26 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 21 個 | Leon《Linear Algebra with Applications》 |
 
@@ -61,6 +61,7 @@
 | Asymptotic Notation（漸近符號） | 兩個動畫：從 28 個內建函數挑 f、g，在對數座標畫出兩條曲線與比值，逐步找出 c、n₀ 並判斷 O／Ω／Θ／o／ω（含不可比較的例子）；把一組函數用插入排序依成長速度排好，每次比較都列出 lg 式子的主項 |
 | Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
 | Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
+| Classic Divide-and-Conquer Problems（分治法經典問題） | maximum subarray 分治與 Kadane、找最大最小 3n/2−2、closest pair、Karatsuba、Strassen、Monge；動畫分治三候選與最近點對 |
 | Probabilistic Analysis and Randomized Algorithms（機率分析與隨機化演算法） | 兩種模式：輸入陣列與亂數種子，逐步隨機選 pivot、partition、遞迴並統計比較次數，「跑 200 次」畫出比較次數直方圖並對照期望值 2(n+1)H(n)−4n；hiring problem 逐一面試標出雇用者，「重複 1000 次」畫出雇用次數分布並對照 H(n) |
 | Counting Sort and Bucket Sort（計數排序與桶排序） | 輸入 [0,1) 的實數（或隨機產生均勻／偏斜分布），逐步分配到 n 個 bucket、各 bucket 內 insertion sort、串接輸出，即時顯示 Σnᵢ² 與比較次數；「跑 200 次」並排比較均勻與偏斜分布的平均成本，對照 2n−1 |
 | Order Statistics（順序統計量與選擇演算法） | 兩種模式：median of medians，逐輪畫出 5 個一組的欄、各組中位數、遞迴求出 x，以及一定 ≤ x／≥ x 的區塊，partition 後只往一邊遞迴並累計比較次數；同時找最小最大，逐對比較並對照 ⌈3n/2⌉−2 與 2(n−1) |
@@ -146,6 +147,7 @@
 | Amdahl's Law（Amdahl 定律） | 三種模式：輸入 1～4 段「比例:倍數」，長條圖逐步縮短被改良的部分並畫出 speedup–s 曲線與上限 1/(1−f)（多段時說明不能把各自的 speedup 相乘）；平行化輸入 p、n（可加通訊成本）畫 speedup–n 曲線；Gustafson 對照並排兩條曲線 |
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
+| Procedure Calls and the Stack（程序呼叫與堆疊） | 呼叫六步驟、caller/callee-saved、stack 與 $sp、leaf/nonleaf、fact/fib 組語、frame 與 $fp、記憶體配置、tail call；動畫逐條執行看 stack |
 | Two's Complement and Overflow（二補數與溢位） | 三種有號表示法、符號延伸、二補數加減、Carry 與 Overflow、ALU 的 slt；動畫逐位加減判斷溢位 |
 | Multiplication and Division Hardware（乘法與除法硬體） | 改良版乘法器、Booth 與 radix-4、Wallace tree、restoring/non-restoring 除法、MIPS Hi/Lo；動畫逐步追蹤暫存器 |
 | IEEE 754 Floating Point（IEEE 754 浮點數） | 兩個動畫：十進位／位元互轉（半／單／雙精度），逐步正規化、加 bias、算 G、R、S 與 round to nearest even，涵蓋 denormal、±0、∞、NaN 與溢位；浮點加法逐步對齊、加減、正規化、捨入並和精確和比較誤差 |
@@ -185,6 +187,7 @@
 | Page Replacement（分頁替換演算法） | 輸入參考串列與 frame 數，切換 FIFO／OPT／LRU／Second-chance（clock 畫出指標與 reference bit），逐步顯示每個時間點的 frame 內容、hit／fault 與換出的原因，最後統計 fault 數；「Belady 對照」同時跑兩種 frame 數比較 |
 | Frame Allocation and Thrashing（頁框配置與 Thrashing） | 兩個動畫：輸入參考串列與 Δ，視窗逐格右移列出 WS(t)、WSS 並畫出 WSS 曲線，或輸入各行程 WSS 與 m 判斷 thrashing 與暫停順序；輸入陣列大小、元素與頁大小、frame 數，比較逐列與逐行走訪在 LRU 下的 page fault 數 |
 | Disk Scheduling（磁碟排程） | 輸入起點、最大磁柱與請求序列，切換 FCFS／SSTF／SCAN／C-SCAN／LOOK／C-LOOK、方向與回程是否計入，在磁柱數線上逐步畫出磁頭軌跡並累計移動距離；「全部比較」用長條圖列出各演算法總距離 |
+| RAID（RAID） | striping/mirroring/parity、RAID 0～6、小寫入 4 次 I/O、P+Q、0+1 vs 1+0、MTTDL；動畫小寫入、平行讀取、故障重建 |
 | File-System Interface（檔案系統介面與目錄結構） | 兩個動畫：在目錄樹上下 mkdir、ln、ln -s、rm、mv、cat 指令，看 inode 的 link count、symlink 失效與路徑解析；看三個行程在 open、dup、fork、close 下的 fd 表、open-file 表與 inode 表 |
 | Allocation Methods（檔案配置方法與 inode） | 兩個動畫：輸入 block 大小、指標大小、direct 數與 byte offset，逐步算出落在 inode 的哪一層與各層索引，畫出走過的 index block 並累計磁碟 I/O；在 32 格小磁碟上切換 contiguous／linked／FAT／indexed，看配置結果與讀第 k 塊的順序（含外部碎片示範） |
 | I/O Hardware and DMA（I/O 硬體與 DMA） | 兩個動畫：切換 polling／interrupt／DMA 逐步走一次傳輸，看 CPU、controller、DMA 與記憶體之間的訊號；輸入裝置速率等參數，算出三種方式的 CPU 負擔並畫成長條 |

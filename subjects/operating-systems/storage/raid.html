@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAID RAID · 作業系統 | 資工考研互動學習站</title>
+  <meta name="description" content="RAID 0～6 與 1+0 的配置、XOR parity 重建、小寫入 4 次 I/O、容量與容忍數、MTTDL 計算">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=8b26e0dc">
+  <script src="../../../assets/js/theme.js?v=8b26e0dc"></script>
+</head>
+<body data-subject="operating-systems" data-chapter="storage" data-chno="8" data-topic="operating-systems/storage/raid" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Operating Systems 作業系統</a> › Ch8 Mass-Storage Structure 大量儲存結構 › RAID RAID</nav>
+      <div class="topic-head">
+        <h1>RAID RAID<small>用多顆碟同時換到效能與可靠度：striping、mirroring、parity 的組合，小寫入為什麼要 4 次 I/O，以及壞了碟怎麼救回來</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Mass-Storage Structure</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">striping / mirroring</span>
+          <span class="chip">parity / XOR</span>
+          <span class="chip">RAID 5 / RAID 6</span>
+          <span class="chip">small write</span>
+          <span class="chip">MTTDL</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要 RAID</h2>
+        <div class="panel prose">
+          <p>單顆硬碟有兩個天生的限制。第一是<b>慢</b>：一次隨機存取要好幾 ms 的尋道和旋轉延遲（見 <a href="disk-scheduling.html#access-time">Disk Scheduling 的存取時間</a>），一顆碟每秒只做得了一兩百次小 I/O。第二是<b>會壞</b>：它是有馬達、有讀寫臂的機械裝置，壞了資料就沒了。</p>
+          <p>既然一顆碟不夠快、不夠可靠，就用很多顆。<span class="term">RAID<small>（Redundant Array of Independent Disks，磁碟陣列；早期叫 Inexpensive Disks）</small></span>把多顆碟組合起來，對 OS 看起來像一顆大碟，同時處理兩件事：</p>
+          <ul>
+            <li><b>效能</b>：靠 <b>parallelism（平行）</b>。資料分散在多顆碟上，大量讀寫時多顆碟一起傳輸，不同的小請求也能由不同的碟同時服務。</li>
+            <li><b>可靠度</b>：靠 <b>redundancy（冗餘）</b>。多存一些額外的資訊（完整副本或 parity），某顆碟壞了還能把資料算回來。</li>
+          </ul>
+          <p>這兩件事要分清楚：<b>平行本身不會提高可靠度，反而會降低</b>。假設每顆碟的 <span class="term">MTTF<small>（Mean Time To Failure，平均故障時間）</small></span>是 100,000 小時（約 11 年），100 顆碟裡「任何一顆」壞掉的平均時間只有：</p>
+          <pre class="formula">陣列中某一顆壞掉的平均時間 = MTTF ÷ 碟數 = 100,000 ÷ 100 = 1,000 小時 ≈ 41.7 天</pre>
+          <p>也就是說，大型陣列裡碟壞掉是每個多月就會發生一次的日常。沒有冗餘的話，碟越多、資料越危險；有了冗餘，壞一顆只要換掉、重建，資料不受影響。後面的 <a href="#reliability">可靠度</a> 一節會算出加上冗餘後平均多久才會真的掉資料。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> RAID 的三個基本技術：<b>striping</b>（分散資料，為了效能）、<b>mirroring</b>（存兩份，為了可靠度）、<b>parity</b>（用少量額外資訊換可靠度）。RAID 0～6 各個等級只是這三種技術的不同組合。</p></div>
+          <p>RAID 可以由 OS 的軟體實作（例如 Linux 的 md），也可以由專門的 RAID 控制卡做。不論哪一種，上面的檔案系統都只看到一個 volume（見 <a href="../file-systems/file-system-interface.html#mounting">Mounting、Partition 與 VFS</a>）。</p>
+        </div>
+      </section>
+
+      <section id="techniques">
+        <h2>Striping、Mirroring 與 Parity</h2>
+        <div class="panel prose">
+          <h3>Striping：把資料分散到多顆碟</h3>
+          <p><span class="term">Data Striping<small>（資料分條）</small></span>把連續的資料輪流放到不同的碟上。依「切多細」分成兩種：</p>
+          <ul>
+            <li><span class="term">Bit-level Striping<small>（位元分條）</small></span>：每個 byte 的位元拆到不同碟上。8 顆碟時第 i 個 bit 放在第 i 顆碟，讀一個 byte 要 8 顆碟一起動，每顆碟的傳輸量只有 1/8，傳輸率變成 8 倍。</li>
+            <li><span class="term">Block-level Striping<small>（區塊分條）</small></span>：以 block 為單位輪流放：block i 放在第 (i mod N) 顆碟。大量讀取時 N 顆碟同時傳輸；小請求只動到一顆碟，不同的小請求可以由不同的碟<b>同時</b>服務。</li>
+          </ul>
+          <p>同一列、橫跨所有碟的那一組 block 叫一個 <span class="term">Stripe<small>（分條）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="raid-striping"></div>
+            <figcaption><b>圖 1</b>：(a) bit-level：示範用 4 bits 的資料單位 B0、B1，每個 bit 放在不同的碟上，讀任何一個單位都要 4 顆碟一起轉；(b) block-level：整個 block 輪流放，同一種顏色是同一個 stripe，讀 D5 只要動 Disk 1。</figcaption>
+          </figure>
+          <p>bit-level 的問題是<b>每個請求都要動用所有碟</b>：傳輸大檔案很快，但同一時間只能服務一個請求，而且每顆碟都要尋道，定位時間沒有省下來。現代系統的資料多是小量隨機存取，所以幾乎都用 block-level。</p>
+          <h3>Mirroring：存兩份</h3>
+          <p><span class="term">Mirroring<small>（鏡像，也叫 shadowing）</small></span>把每個 block 同時寫到兩顆碟。一顆壞了，另一顆有完整的資料。讀取時兩份都可以讀，所以讀的速度可以加倍；寫入要寫兩份，但兩份在不同碟、可以同時寫。代價是容量只剩一半。</p>
+          <h3>Parity：用 XOR 記住「少了誰」</h3>
+          <p>鏡像太貴了，能不能只多存一點點資訊？<span class="term">Parity<small>（同位元）</small></span>把一個 stripe 裡所有資料 block 逐位元 XOR，存成一個 parity block：</p>
+          <pre class="formula">P = D0 ⊕ D1 ⊕ D2      （⊕ 是 XOR：兩個 bit 相同得 0、不同得 1）
+D0 ⊕ D1 ⊕ D2 ⊕ P = 0      → 任何一個 block 都等於其他所有 block 的 XOR</pre>
+          <p>例：每個 block 示範用 4 bits。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>block</th><th>Disk 0：D0</th><th>Disk 1：D1</th><th>Disk 2：D2</th><th>Disk 3：P</th></tr></thead>
+              <tbody>
+                <tr><td>內容</td><td>1011</td><td>0110</td><td>1100</td><td>1011 ⊕ 0110 ⊕ 1100 = <b>0001</b></td></tr>
+                <tr><td>Disk 1 壞了</td><td>1011</td><td>????</td><td>1100</td><td>0001</td></tr>
+                <tr><td>重建 D1</td><td colspan="4">D1 = D0 ⊕ D2 ⊕ P = 1011 ⊕ 1100 ⊕ 0001 = <b>0110</b>，和原本相同</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>一份 parity 就能補回<b>任何一個</b>遺失的 block，不管它是資料還是 parity 本身。為什麼一個 bit 就夠？因為碟壞掉時我們<b>知道是哪一顆壞了</b>：碟會回報讀取失敗，每個磁區也有自己的 ECC 能偵測錯誤（見 <a href="disk-scheduling.html#disk-management">磁碟管理：格式化、ECC 與壞磁區</a>）。已知位置、只是不知道值的錯誤叫 erasure，一個方程式解一個未知數剛好夠。反過來，同一個 stripe 少了兩個 block，只知道它們的 XOR，解不出各自的值。</p>
+          <details class="code-fold">
+            <summary>看程式碼：parityOf() / rebuild()（XOR parity 與重建）</summary>
+            <div class="code-block"><div class="code-head">parityOf() / rebuild()：XOR parity 與重建</div>
+              <pre class="code">/* parity = 同一個 stripe 所有資料 block 的 XOR */
+Block parityOf(const Block data[], int k) {
+  Block p = 0;
+  for (int i = 0; i &lt; k; i++) p ^= data[i];
+  return p;
+}
+
+/* 一個 block 遺失：把同一 stripe 其他所有 block（含 parity）XOR 起來就是它 */
+Block rebuild(const Block stripe[], int n, int lost) {
+  Block x = 0;
+  for (int i = 0; i &lt; n; i++)
+    if (i != lost) x ^= stripe[i];
+  return x;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="levels">
+        <h2>RAID 0～6 的配置</h2>
+        <div class="panel prose">
+          <p>每個等級就是 striping、mirroring、parity 的一種組合。下面 N 是碟數，「容忍」是不管壞哪幾顆都保證不掉資料的最多故障數。</p>
+          <ul>
+            <li><b>RAID 0</b>：只有 block-level striping，<b>沒有冗餘</b>。容量 100%、讀寫最快，但任何一顆壞就掉資料，可靠度比單顆碟還差。適合可以重新產生的暫存資料。</li>
+            <li><b>RAID 1</b>：mirroring。容量 1/2（N 顆互為鏡像時是 1/N），容忍 1 顆（N 份時 N − 1 顆）。小寫入只要寫兩份、不用讀，讀可以分給兩顆。</li>
+            <li><b>RAID 2</b>：bit-level striping 加上記憶體常用的 ECC（Hamming code），可以自己找出哪個 bit 錯。4 顆資料碟要 3 顆 ECC 碟。碟本身就有 ECC、也知道自己壞了，不需要再找錯誤位置，所以實際上沒人用。</li>
+            <li><b>RAID 3</b>（bit-interleaved parity）：bit（或 byte）level striping 加上一顆 parity 碟。利用「知道哪顆壞」只需要一份 parity。傳輸率高，但每個請求都動用所有碟，同時只能服務一個請求。</li>
+            <li><b>RAID 4</b>（block-interleaved parity）：block-level striping，parity 全放在<b>同一顆</b> parity 碟。大量讀寫很快；小讀取只動一顆資料碟。問題是每次小寫入都要更新 parity 碟，它成為瓶頸（下一節）。</li>
+            <li><b>RAID 5</b>（block-interleaved distributed parity）：和 RAID 4 一樣，但 parity <b>輪流分散</b>在所有碟上。容量 (N − 1)/N，容忍 1 顆。是最常用的 parity 等級。</li>
+            <li><b>RAID 6</b>（P + Q redundancy）：每個 stripe 存兩份不同的冗餘 P、Q，也是輪流分散。容量 (N − 2)/N，容忍<b>任兩顆</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="raid-levels"></div>
+            <figcaption><b>圖 2</b>：六種常見配置，每一行是一顆碟、每一列是一個 stripe。黃色是 parity P、粉紅色是 RAID 6 的 Q（分組色代表 block 的角色）；RAID 1+0 的兩種顏色代表兩組鏡像。RAID 5 的 P 從 Disk 3 開始每個 stripe 往左移一顆。</figcaption>
+          </figure>
+          <h3>RAID 5 的 block 放在哪裡</h3>
+          <p>圖 2 的 RAID 5 是考題最常畫的放法：第 s 個 stripe 的 parity 在 Disk (N − 1 − s mod N)，資料 block 依編號由左到右放在其餘碟上，碰到 parity 就跳過。要找 D<sub>b</sub>：每個 stripe 有 N − 1 個資料 block，所以 stripe = b ÷ (N − 1)、它是這個 stripe 的第 b mod (N − 1) 個資料 block。例：N = 4，D4 在 stripe 1、第 1 個；stripe 1 的 parity 在 Disk 2，其餘依序是 Disk 0、1、3，所以 D4 在 Disk 1。實際系統還有其他輪法（例如資料從 parity 後面一顆開始放），算法一樣，看題目給的圖。</p>
+          <details class="code-fold">
+            <summary>看程式碼：parityDisk() / qDisk() / locate()（block 放在哪顆碟）</summary>
+            <div class="code-block"><div class="code-head">parityDisk() / qDisk() / locate()：block 放在哪顆碟</div>
+              <pre class="code">/* parity 放在哪顆磁碟：RAID 4 固定最後一顆，RAID 5／6 每個 stripe 往前輪一顆 */
+int parityDisk(int level, int s, int n) {
+  if (level == RAID4) return n - 1;
+  return (n - 1) - s % n;
+}
+
+/* RAID 6 的 Q 放在 P 的下一顆（超過最後一顆就繞回第 0 顆） */
+int qDisk(int s, int n) {
+  return (parityDisk(RAID6, s, n) + 1) % n;
+}
+
+/* 第 b 個資料 block 放在第幾個 stripe、哪顆磁碟（有鏡像的回傳第一份） */
+void locate(int level, int n, int b, int *stripe, int *disk) {
+  int k;                                   /* 每個 stripe 有幾個資料 block */
+  if (level == RAID0) k = n;
+  else if (level == RAID1) k = 1;
+  else if (level == RAID10) k = n / 2;
+  else if (level == RAID6) k = n - 2;
+  else k = n - 1;                          /* RAID 4、5 */
+  *stripe = b / k;
+  int j = b % k;                           /* 它是這個 stripe 的第幾個資料 block */
+  if (level == RAID0) { *disk = j; return; }
+  if (level == RAID1) { *disk = 0; return; }      /* 每顆都有一份 */
+  if (level == RAID10) { *disk = 2 * j; return; } /* 鏡像組 j 的第一顆 */
+  int p = parityDisk(level, *stripe, n);
+  int q = level == RAID6 ? qDisk(*stripe, n) : -1;
+  for (int d = 0; d &lt; n; d++) {            /* 依序跳過 parity（和 Q）那幾顆 */
+    if (d == p || d == q) continue;
+    if (j-- == 0) { *disk = d; return; }
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>容量、容忍數與效能比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>等級</th><th>可用容量（幾顆碟的量）</th><th>保證容忍</th><th>一次小寫入的 I/O</th><th>大量讀取時出力的碟</th></tr></thead>
+              <tbody>
+                <tr><td>RAID 0</td><td>N</td><td>0</td><td>1 寫</td><td>N</td></tr>
+                <tr><td>RAID 1（2 顆）</td><td>N/2</td><td>1</td><td>2 寫</td><td>2（兩份都能讀）</td></tr>
+                <tr><td>RAID 4</td><td>N − 1</td><td>1</td><td>2 讀 + 2 寫 = 4</td><td>N − 1（parity 碟不放資料）</td></tr>
+                <tr><td>RAID 5</td><td>N − 1</td><td>1</td><td>2 讀 + 2 寫 = 4</td><td>N</td></tr>
+                <tr><td>RAID 6</td><td>N − 2</td><td>2</td><td>3 讀 + 3 寫 = 6</td><td>N</td></tr>
+                <tr><td>RAID 1+0</td><td>N/2</td><td>1（每組各壞一顆最多 N/2）</td><td>2 寫</td><td>N</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：4 顆 1 TB 組 RAID 5，可用 3 TB（一顆碟的容量分散地拿去放 parity），只能容忍 1 顆。每顆碟讀取 100 MB/s 時，大量讀取的最大吞吐量是 4 × 100 = 400 MB/s：每個 stripe 只用到 3 顆，但 parity 輪流放，四顆碟上都有其他 stripe 的資料，連續讀很多 stripe 時四顆都在出力。RAID 4 的 parity 碟上沒有資料，就只有 300 MB/s。</p>
+        </div>
+      </section>
+
+      <section id="small-write">
+        <h2>小寫入問題與 parity 碟瓶頸</h2>
+        <div class="panel prose">
+          <p>parity 帶來一個代價：資料改了，parity 也要跟著改。只改一個 block 的 <span class="term">Small Write<small>（小寫入）</small></span>怎麼算出新 parity？直覺的做法是讀出同一 stripe 的其他資料 block 重新 XOR，但碟數越多要讀越多。常用的做法是 <span class="term">Read-Modify-Write<small>（讀－改－寫）</small></span>，只用舊值算出差異：</p>
+          <pre class="formula">新 P = 舊 P ⊕ 舊 D ⊕ 新 D
+（⊕ 舊 D 把舊資料的貢獻消掉，⊕ 新 D 加上新資料的貢獻；其他資料 block 完全不用碰）</pre>
+          <ol>
+            <li>讀舊資料 D（第 1 次 I/O）</li>
+            <li>讀舊 parity P（第 2 次 I/O；和第 1 次在不同碟，可以同時做）</li>
+            <li>在記憶體算新 parity（不用 I/O）</li>
+            <li>寫新資料（第 3 次 I/O）</li>
+            <li>寫新 parity（第 4 次 I/O）</li>
+          </ol>
+          <p>所以 RAID 4、5 的一次小寫入要 <b>4 次 I/O</b>，但只牽涉 <b>2 顆碟</b>（資料碟和這個 stripe 的 parity 碟），和陣列有幾顆碟無關。就算只寫一個 byte，碟仍以磁區為單位讀寫，一樣是這 4 次。例：D0 = 1011、D1 = 0110、D2 = 1100、P = 0001，把 D1 改成 1010：新 P = 0001 ⊕ 0110 ⊕ 1010 = 1101；驗算 1011 ⊕ 1010 ⊕ 1100 = 1101，一致。</p>
+          <details class="code-fold">
+            <summary>看程式碼：smallWrite()（read-modify-write）</summary>
+            <div class="code-block"><div class="code-head">smallWrite()：小寫入的 4 次 I/O</div>
+              <pre class="code">/* 小寫入（read-modify-write）：只改一個資料 block，不必讀整個 stripe */
+int smallWrite(Block *data, Block *parity, Block newData) {
+  int io = 0;
+  Block oldData = *data;     io++;       /* 1. 讀舊資料 */
+  Block oldParity = *parity; io++;       /* 2. 讀舊 parity */
+  Block newParity = oldParity ^ oldData ^ newData;   /* 3. 算新 parity（不用 I/O） */
+  *data = newData;           io++;       /* 4. 寫新資料 */
+  *parity = newParity;       io++;       /* 5. 寫新 parity */
+  return io;                             /* 4 次 I/O，牽涉 2 顆磁碟 */
+}</pre>
+            </div>
+          </details>
+          <p>對照另外兩種寫法：</p>
+          <ul>
+            <li><b>重算法</b>（reconstruct-write）：讀同一 stripe 的其他 N − 2 個資料 block，和新資料一起算 parity，再寫資料和 parity，共 N 次 I/O。N = 4 時和 read-modify-write 一樣是 4 次，N 更大就比較貴。</li>
+            <li><b>整個 stripe 一起寫</b>（full-stripe write）：大量連續寫入時新資料就是整個 stripe，直接算 parity 寫 N 次，<b>完全不用讀</b>，這是 parity RAID 最有效率的寫法。所以 RAID 5 適合大量循序寫，最怕小量隨機寫。</li>
+          </ul>
+          <h3>RAID 4 的瓶頸，RAID 5 怎麼解決</h3>
+          <p>RAID 4 的 parity 全在同一顆碟。不同 stripe 的小寫入雖然資料在不同碟，卻都要讀寫同一顆 parity 碟，每次寫入在它上面花 2 次 I/O：這顆碟每秒做 100 次 I/O 的話，整個陣列每秒最多只能做 50 次小寫入，其他碟再閒都沒用。</p>
+          <p>RAID 5 讓 parity 輪流放：stripe 0 的 parity 在 Disk 3、stripe 1 在 Disk 2……不同 stripe 的小寫入用到不同的 parity 碟，只要兩次寫入用到的碟不重疊就能同時進行。4 顆碟每秒合計 400 次 I/O，每次小寫入 4 次，最多每秒 100 次，是 RAID 4 的兩倍。</p>
+          <h3>RAID 6 的小寫入：6 次</h3>
+          <p>RAID 6 多了 Q 也要跟著改：讀舊資料、舊 P、舊 Q，寫新資料、新 P、新 Q，共 <b>6 次 I/O</b>、牽涉 3 顆碟。新 P = 舊 P ⊕ Δ；新 Q = 舊 Q ⊕ g<sup>j</sup>·Δ，其中 Δ = 舊 D ⊕ 新 D，g<sup>j</sup> 是這個資料 block 在 Q 裡的係數（見後面的 <a href="#raid-6">RAID 6</a> 一節）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：smallWrite6()（RAID 6 的 6 次 I/O）</summary>
+            <div class="code-block"><div class="code-head">smallWrite6()：RAID 6 的小寫入</div>
+              <pre class="code">/* RAID 6 小寫入：資料、P、Q 各讀一次、寫一次，共 6 次 I/O */
+int smallWrite6(Block *data, Block *p, Block *q, int j, Block newData) {
+  int io = 0;
+  Block oldData = *data; io++;             /* 讀舊資料、舊 P、舊 Q */
+  Block oldP = *p;       io++;
+  Block oldQ = *q;       io++;
+  Block delta = oldData ^ newData;         /* 資料改了哪些位元 */
+  Block g = 1;
+  for (int i = 0; i &lt; j; i++) g = gfMul(g, 2);   /* 第 j 個資料 block 的係數 g^j */
+  *data = newData;              io++;
+  *p = oldP ^ delta;            io++;
+  *q = oldQ ^ gfMul(g, delta);  io++;
+  return io;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：配置、小寫入、讀取與重建</h2>
+        <div class="panel prose">
+          <p>上方選 RAID 等級，輸入碟數按「套用」，畫面會列出 4 個 stripe 在每顆碟上的 block，每個 block 是 4 bits 的示範資料。黃色是 parity P、粉紅色是 Q（RAID 6），RAID 1+0 的碟號用顏色區分鏡像組；藍、橘、紫、紅、綠這些狀態色代表讀取、計算或準備寫入、剛寫入、故障、重建完成。</p>
+          <ul>
+            <li><b>小寫入</b>：輸入資料 block 編號和 4 個 bit 的新值，一步一步看每一次 I/O；RAID 4、5 會算出新 parity 的 XOR，RAID 6 會再算 Q。下方的計數器寫出總共幾次讀寫、牽涉哪幾顆碟。</li>
+            <li><b>讀取</b>：從 D0 開始連續讀幾塊，一輪一輪標出哪些碟同時在讀、哪些閒著，最後換算成吞吐量。比較「例：RAID 5 讀 12 塊」和「例：RAID 4 讀 12 塊」。</li>
+            <li><b>故障並重建</b>：輸入一顆或兩顆碟號（例如 1 或 0,2），看 hot spare 接手後每個 stripe 怎麼用 XOR、副本或 P、Q 補回來；救不回時會說明原因。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="raid-sim"></div>
+      </section>
+
+      <section id="raid-6">
+        <h2>RAID 6：P + Q 容忍兩顆碟</h2>
+        <div class="panel prose">
+          <p>碟越來越大，重建一顆要讀完其他每一顆，常常要好幾個小時甚至一天。這段時間再壞一顆（或讀到一個壞磁區），RAID 5 就掉資料了。<span class="term">RAID 6<small>（P + Q redundancy）</small></span>每個 stripe 多存一份冗餘，容忍任兩顆碟同時故障。</p>
+          <p>第二份冗餘不能再用一樣的 XOR：那只會得到和 P 一模一樣的內容，兩顆資料碟壞掉時仍然只知道 D<sub>x</sub> ⊕ D<sub>y</sub>。RAID 6 的 Q 讓每個資料 block 乘上<b>不同的係數</b>：</p>
+          <pre class="formula">P = D0 ⊕ D1 ⊕ D2 ⊕ …
+Q = g^0·D0 ⊕ g^1·D1 ⊕ g^2·D2 ⊕ …      （g = 2，乘法在有限體 GF(2^w) 裡做）</pre>
+          <p>GF(2<sup>w</sup>) 的加法就是 XOR，乘法是「多項式相乘再取餘數」，結果仍是 w 個 bit，而且每個非 0 的數都有乘法反元素，可以做除法（實際系統用 w = 8，本頁示範用 w = 4）。這樣兩個資料 block D<sub>x</sub>、D<sub>y</sub> 同時遺失時，先把其他已知資料的貢獻扣掉：</p>
+          <pre class="formula">P′ = Dx ⊕ Dy
+Q′ = g^x·Dx ⊕ g^y·Dy
+→ Dx = (Q′ ⊕ g^y·P′) ÷ (g^x ⊕ g^y)，Dy = P′ ⊕ Dx</pre>
+          <p>因為 g<sup>x</sup> ≠ g<sup>y</sup>，這是兩個獨立的方程式，一定解得出來。其他壞法更簡單：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>同一 stripe 遺失</th><th>怎麼重建</th></tr></thead>
+              <tbody>
+                <tr><td>一個資料 block（或只有 P）</td><td>和 RAID 5 一樣用 P 做 XOR，不需要 Q</td></tr>
+                <tr><td>只有 Q，或 P 和 Q</td><td>資料都在，直接重算</td></tr>
+                <tr><td>一個資料 block ＋ Q</td><td>先用 P 補回資料，再重算 Q</td></tr>
+                <tr><td>一個資料 block ＋ P</td><td>用 Q：扣掉其他資料的 g<sup>i</sup>·D<sub>i</sub>，剩 g<sup>x</sup>·D<sub>x</sub>，乘 (g<sup>x</sup>)<sup>−1</sup>；再重算 P</td></tr>
+                <tr><td>兩個資料 block</td><td>P′、Q′ 聯立（上面的公式）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：D0 = 1011、D1 = 0110、D2 = 1100，P = 0001，Q = 1·1011 ⊕ 2·0110 ⊕ 4·1100 = 0010（GF(2<sup>4</sup>) 的乘法）。動畫的「例：RAID 6 壞兩顆」可以看到每個 stripe 遇到不同組合時用哪一種方法。代價是容量少一顆碟、小寫入要 6 次 I/O，計算也比 XOR 重。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gfMul() / qOf() / rebuildWithQ() / rebuildTwo()（P + Q）</summary>
+            <div class="code-block"><div class="code-head">gfMul() / qOf() / rebuildWithQ() / rebuildTwo()：RAID 6 的 Q 與兩顆重建</div>
+              <pre class="code">/* GF(2^4) 乘法（模 x^4 + x + 1）：RAID 6 的 Q 用的不是普通乘法 */
+Block gfMul(Block a, Block b) {
+  Block r = 0;
+  while (b) {
+    if (b &amp; 1) r ^= a;                     /* 加法就是 XOR */
+    b &gt;&gt;= 1;
+    a = (Block)(a &lt;&lt; 1);
+    if (a &amp; 0x10) a ^= 0x13;               /* 超過 4 bits 就減掉（XOR）模數 */
+  }
+  return r;
+}
+
+/* GF(2^4) 的反元素：16 個元素直接找 */
+Block gfInv(Block a) {
+  for (Block b = 1; b &lt; 16; b++)
+    if (gfMul(a, b) == 1) return b;
+  return 0;
+}
+
+/* Q = g^0·D0 ⊕ g^1·D1 ⊕ g^2·D2 ⊕ …（g = 2）：每個資料 block 乘上不同的係數 */
+Block qOf(const Block data[], int k) {
+  Block q = 0, g = 1;
+  for (int i = 0; i &lt; k; i++) {
+    q ^= gfMul(g, data[i]);
+    g = gfMul(g, 2);
+  }
+  return q;
+}
+
+/* RAID 6：資料 x 和 P 一起壞了，只剩 Q 可用 */
+Block rebuildWithQ(const Block data[], int k, int x, Block Q) {
+  Block rest = Q, g = 1, gx = 1;
+  for (int i = 0; i &lt; k; i++) {
+    if (i == x) gx = g;
+    else rest ^= gfMul(g, data[i]);        /* 扣掉其他資料的貢獻，剩 gx·Dx */
+    g = gfMul(g, 2);
+  }
+  return gfMul(rest, gfInv(gx));
+}
+
+/* RAID 6：兩個資料 block x、y 同時遺失，用 P、Q 兩個方程式解兩個未知數 */
+void rebuildTwo(Block data[], int k, int x, int y, Block P, Block Q) {
+  Block px = P, qx = Q, gx = 1, gy = 1, g = 1;
+  for (int i = 0; i &lt; k; i++) {
+    if (i == x) gx = g;
+    else if (i == y) gy = g;
+    else { px ^= data[i]; qx ^= gfMul(g, data[i]); }
+    g = gfMul(g, 2);
+  }
+  /* px = Dx ⊕ Dy，qx = gx·Dx ⊕ gy·Dy → Dx = (qx ⊕ gy·px) / (gx ⊕ gy) */
+  data[x] = gfMul(qx ^ gfMul(gy, px), gfInv(gx ^ gy));
+  data[y] = px ^ data[x];
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="nested">
+        <h2>RAID 0+1 與 RAID 1+0</h2>
+        <div class="panel prose">
+          <p>想要 RAID 0 的速度和 RAID 1 的可靠度，可以把兩者疊起來，順序不同結果就不同：</p>
+          <ul>
+            <li><b>RAID 0+1</b>（RAID 01）：<b>先 stripe 再 mirror</b>。把一半的碟做成一組 RAID 0，另一半做成一樣的 RAID 0，兩組互為鏡像。</li>
+            <li><b>RAID 1+0</b>（RAID 10）：<b>先 mirror 再 stripe</b>。碟兩兩做成鏡像組，再把各組 stripe 起來。</li>
+          </ul>
+          <p>記法：數字由左到右是「由下往上」的順序，1+0 是底層先做 1（鏡像）、上面再做 0（分條）。兩者容量都是一半、小寫入都是寫兩份，差在壞掉的時候。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="raid-nested"></div>
+            <figcaption><b>圖 3</b>：同樣 4 顆碟、同樣壞了 Disk 0 和 Disk 2（紅色）。顏色代表組別：(a) 1+0 每組鏡像都還有一顆活著，資料都在；(b) 0+1 一組 RAID 0 只要壞一顆就整組不能用，兩組都壞了，D0、D2 的兩份副本都在壞掉的碟上。</figcaption>
+          </figure>
+          <h3>能容忍幾顆</h3>
+          <p>0+1 裡，一組 RAID 0 只要壞一顆，整組的資料就不完整了，系統改靠另一組。所以：</p>
+          <ul>
+            <li><b>最好情況</b>：壞的全部落在同一組，那一組全壞也沒關係。8 顆碟（每組 4 顆）最多容忍 <b>4 顆</b>。1+0 的最好情況是每組鏡像各壞一顆，8 顆（4 組）也是 <b>4 顆</b>。</li>
+            <li><b>保證值</b>：兩者都只保證 <b>1 顆</b>。0+1 兩組各壞一顆就完了；1+0 同一組兩顆都壞就完了。</li>
+          </ul>
+          <p>「最多」一樣，但壞兩顆時差很多。8 顆碟隨機壞兩顆共 C(8,2) = 28 種壞法：1+0 只有 4 種（剛好同一組）會掉資料，存活 24/28 ≈ 86%；0+1 只有兩顆在同一組（2 × C(4,2) = 12 種）才存活，12/28 ≈ 43%。換個角度：1+0 壞一顆之後，只有它的鏡像夥伴再壞才會出事（剩下 7 顆裡的 1 顆）；0+1 壞一顆之後，另一組 4 顆裡任何一顆再壞都會出事（7 顆裡的 4 顆）。重建時 1+0 只要從夥伴複製一顆碟，0+1 要整組重新同步。所以實務上幾乎都用 1+0。</p>
+          <details class="code-fold">
+            <summary>看程式碼：survives10() / survives01()（壞了哪幾顆還有沒有資料）</summary>
+            <div class="code-block"><div class="code-head">survives10() / survives01()：判斷資料是否還在</div>
+              <pre class="code">/* RAID 1+0：磁碟 (0,1)、(2,3)… 各是一組鏡像，再把各組 stripe 起來
+   只要沒有任何一組兩顆都壞，資料就還在 */
+int survives10(int n, const int failed[]) {
+  for (int d = 0; d &lt; n; d += 2)
+    if (failed[d] &amp;&amp; failed[d + 1]) return 0;
+  return 1;
+}
+
+/* RAID 0+1：前一半、後一半各做一組 RAID 0，兩組互為鏡像
+   一組只要壞一顆就整組不能用，所以至少要有一組完全沒壞 */
+int survives01(int n, const int failed[]) {
+  int bad0 = 0, bad1 = 0;
+  for (int d = 0; d &lt; n / 2; d++) bad0 |= failed[d];
+  for (int d = n / 2; d &lt; n; d++) bad1 |= failed[d];
+  return !bad0 || !bad1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="reliability">
+        <h2>可靠度：MTTF、MTTDL、hot spare 與重建</h2>
+        <div class="panel prose">
+          <p>加了冗餘之後，資料要遺失必須「一顆壞了，在<b>修好之前</b>又壞了一顆」。修好要多久用 <span class="term">MTTR<small>（Mean Time To Repair，平均修復時間）</small></span>表示，包含換碟和重建。平均多久會真的掉資料，叫 <span class="term">MTTDL<small>（Mean Time To Data Loss，平均資料遺失時間）</small></span>。</p>
+          <h3>兩顆鏡像</h3>
+          <p>假設故障互相獨立，每顆 MTTF = 100,000 小時、MTTR = 10 小時：</p>
+          <ol>
+            <li>兩顆中先壞一顆的平均時間 = MTTF ÷ 2 = 50,000 小時。</li>
+            <li>壞了之後，10 小時內另一顆也壞的機率 ≈ MTTR ÷ MTTF = 10 ÷ 100,000 = 10<sup>−4</sup>。</li>
+            <li>平均要經過 1 ÷ 10<sup>−4</sup> = 10,000 次「壞一顆」才會碰上一次掉資料。</li>
+          </ol>
+          <pre class="formula">MTTDL（鏡像） = (MTTF ÷ 2) ÷ (MTTR ÷ MTTF) = MTTF² ÷ (2 × MTTR)
+             = 100,000² ÷ 20 = 5 × 10^8 小時 ≈ 57,000 年</pre>
+          <p>同樣的想法用在 N 顆碟的 RAID 5：先壞一顆的時間是 MTTF ÷ N，之後其餘 N − 1 顆在 MTTR 內再壞一顆的機率 ≈ (N − 1) × MTTR ÷ MTTF：</p>
+          <pre class="formula">MTTDL（RAID 5） = MTTF² ÷ (N × (N − 1) × MTTR)
+例：N = 5 → 10^10 ÷ (5 × 4 × 10) = 5 × 10^7 小時 ≈ 5,700 年
+比較：5 顆 RAID 0 = MTTF ÷ 5 = 20,000 小時 ≈ 2.3 年</pre>
+          <p>兩個公式都說明 <b>MTTDL 和 MTTR 成反比</b>：重建時間縮短一半，MTTDL 就加倍。這些數字建立在「故障互相獨立」上；實際上同一批出廠的碟、同一台機器裡的碟常常一起老化、一起過熱或一起斷電，真實的 MTTDL 會小很多。</p>
+          <details class="code-fold">
+            <summary>看程式碼：arrayMttf() / mirrorMttdl() / raid5Mttdl()</summary>
+            <div class="code-block"><div class="code-head">arrayMttf() / mirrorMttdl() / raid5Mttdl()：可靠度計算</div>
+              <pre class="code">/* n 顆磁碟裡「任何一顆」壞掉的平均時間 */
+double arrayMttf(double mttf, int n) {
+  return mttf / n;
+}
+
+/* 兩顆鏡像：一顆壞了、修好（MTTR）之前另一顆也壞，才會掉資料 */
+double mirrorMttdl(double mttf, double mttr) {
+  return mttf * mttf / (2 * mttr);
+}
+
+/* RAID 5（n 顆）：任一顆壞了之後，修好之前其餘 n − 1 顆再壞一顆就掉資料 */
+double raid5Mttdl(double mttf, double mttr, int n) {
+  return mttf * mttf / (n * (n - 1) * mttr);
+}</pre>
+            </div>
+          </details>
+          <h3>Hot spare、degraded mode 與重建</h3>
+          <ul>
+            <li><span class="term">Hot Spare<small>（熱備援碟）</small></span>：預先裝在陣列裡、平常不用的空碟。某顆碟壞了，系統自動拿它來重建，不必等人來換碟，MTTR 大幅縮短。</li>
+            <li><span class="term">Degraded Mode<small>（降級模式）</small></span>：壞了一顆、還沒重建完的期間，陣列照常服務。但讀到壞碟上的 block 時要讀同一 stripe 的其他 N − 1 個 block 現場 XOR，所以變慢；這段時間也沒有冗餘了（RAID 6 還剩一份）。</li>
+            <li><b>重建</b>：每個 stripe 讀其他碟、算出遺失的 block、寫到新碟，等於把整個陣列讀一遍。碟越大越久，期間其他碟負擔很重、更容易出錯，或讀到一個無法修正的壞磁區（unrecoverable read error），RAID 5 這時就救不回那個 stripe。這是大容量陣列改用 RAID 6 的主要原因。</li>
+          </ul>
+          <h3>RAID 不能取代備份</h3>
+          <p>RAID 防的是<b>碟壞掉</b>。但它會把每一次寫入忠實地寫到所有副本與 parity：使用者誤刪檔案、程式寫壞資料、勒索軟體加密、檔案系統錯誤，這些「錯誤的寫入」都會同時毀掉每一份。整台機器失火、控制卡故障寫出垃圾，RAID 也無能為力。要救這些情況，需要保留<b>過去版本</b>、放在<b>別的地方</b>的備份或快照。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 另一個要注意的是 write hole：小寫入的資料和 parity 是兩次獨立的寫入，中間斷電時 parity 就和資料對不上，之後重建會算出錯的值。硬體 RAID 卡用有電池保護的 NVRAM 記住未完成的寫入，軟體 RAID 用日誌，和檔案系統保護寫入順序的想法一樣（見 <a href="../file-systems/file-system-interface.html#write-order">寫入順序、fsync 與當機一致性</a>）。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>RAID 的目的與定義</td><td>常考</td><td>效能靠 striping（平行）、可靠度靠 redundancy（鏡像或 parity）；平行本身會降低可靠度</td><td><a class="q-link" href="#q-ccu-112-hardware-iii-4">例題</a> <a class="q-link" href="#q-ncu-113-hardware-16">例題</a> <a class="q-link" href="#q-os-raid-01">例題</a></td></tr>
+              <tr><td>容量與可容忍的故障數</td><td>很常考</td><td>RAID 5：(N − 1)/N、1 顆；RAID 6：(N − 2)/N、2 顆；RAID 1+0：1/2，保證 1 顆、最好 N/2</td><td><a class="q-link" href="#q-nycu-112-hardware-21-23">例題</a> <a class="q-link" href="#q-nycu-114-hardware-21-24">例題</a> <a class="q-link" href="#q-os-raid-05">例題</a></td></tr>
+              <tr><td>小寫入的 I/O 次數、牽涉幾顆碟</td><td>很常考</td><td>read-modify-write：讀舊 D、讀舊 P → 新 P = 舊 P ⊕ 舊 D ⊕ 新 D → 寫 D、寫 P，4 次、2 顆；RAID 6 是 6 次、3 顆</td><td><a class="q-link" href="#q-nycu-112-hardware-21-23">例題</a> <a class="q-link" href="#q-nycu-114-hardware-21-24">例題</a> <a class="q-link" href="#q-os-raid-06">例題</a> <a class="q-link" href="#q-os-raid-08">例題</a></td></tr>
+              <tr><td>讀寫吞吐量、parity 碟瓶頸</td><td>常考</td><td>看每顆碟分到多少 I/O：RAID 5 大量讀取 N 顆都出力、RAID 4 只有 N − 1 顆；小寫入的 parity I/O 在 RAID 4 全擠在一顆</td><td><a class="q-link" href="#q-nycu-114-hardware-21-24">例題</a> <a class="q-link" href="#q-os-raid-03">例題</a> <a class="q-link" href="#q-os-raid-10">例題</a></td></tr>
+              <tr><td>各等級的特徵與名稱</td><td>常考</td><td>RAID 3 bit-interleaved parity、RAID 4 block-interleaved parity、RAID 5 block-interleaved distributed parity、RAID 6 P + Q；RAID 10 先鏡像再 stripe</td><td><a class="q-link" href="#q-ntu-114-hardware-2">例題</a> <a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-os-raid-03">例題</a></td></tr>
+              <tr><td>parity 計算、重建與 RAID 6 的 Q</td><td>常考</td><td>parity = 資料的 XOR，少一個就 XOR 其他全部；兩個遺失要 P、Q 兩個獨立方程式（Q 用 GF 乘法加權）</td><td><a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-os-raid-02">例題</a> <a class="q-link" href="#q-os-raid-11">例題</a></td></tr>
+              <tr><td>RAID 0+1 與 1+0</td><td>常考</td><td>分清楚先做哪一層；最好情況都容忍 N/2、保證都只有 1 顆；壞兩顆時 1+0 存活機率高</td><td><a class="q-link" href="#q-ccu-114-hardware-iii-8">例題</a> <a class="q-link" href="#q-ntu-114-hardware-2">例題</a> <a class="q-link" href="#q-os-raid-09">例題</a></td></tr>
+              <tr><td>MTTF、MTTDL 計算</td><td>偶爾</td><td>N 顆中任一顆壞 = MTTF/N；鏡像 MTTDL = MTTF²/(2 × MTTR)；RAID 5 = MTTF²/(N(N − 1) × MTTR)；換算年要 ÷ 8,760</td><td><a class="q-link" href="#q-ntu-114-hardware-2">例題</a> <a class="q-link" href="#q-os-raid-07">例題</a> <a class="q-link" href="#q-os-raid-12">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 多顆碟平行運作就提高了可靠度</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平行提升效能，可靠度要靠冗餘；沒有冗餘時碟越多越容易掉資料</span> <a class="q-link" href="#q-ntu-114-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 5 可以容忍兩顆碟故障</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一個 stripe 只有一份 parity，只能補一個未知數；容忍兩顆的是 RAID 6</span> <a class="q-link" href="#q-ncu-113-hardware-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 5 寫一個 byte 要動到所有碟、重算整個 stripe</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> read-modify-write 只動資料碟和 parity 碟 2 顆，共 4 次 I/O</span> <a class="q-link" href="#q-nycu-112-hardware-21-23">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 5 每個 stripe 只有 N − 1 塊資料，所以大量讀取只有 N − 1 顆碟的速度</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> parity 輪流放，每顆碟都存資料，連續讀很多 stripe 時 N 顆都出力；只有 RAID 4 是 N − 1</span> <a class="q-link" href="#q-nycu-114-hardware-21-24">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 10 是先 stripe 再 mirror</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> RAID 10（1+0）先鏡像再 stripe；先 stripe 再鏡像的是 0+1</span> <a class="q-link" href="#q-ntu-114-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 0+1 壞一顆以上就掉資料，或和 1+0 一樣可靠</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0+1 壞的若都在同一組，最多撐 N/2 顆；但兩組各壞一顆就掉資料，壞兩顆時存活機率遠低於 1+0</span> <a class="q-link" href="#q-ccu-114-hardware-iii-8">例題</a> <a class="q-link" href="#q-os-raid-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 1+0 用 N 顆碟就保證容忍 N/2 顆</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> N/2 是最好情況；同一組兩顆都壞就掉資料，保證值只有 1 顆</span> <a class="q-link" href="#q-os-raid-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 鏡像的 MTTDL 是 MTTF 的兩倍或 MTTF/2</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要「壞一顆、修好前再壞一顆」：MTTF²/(2 × MTTR)，所以和 MTTR 成反比</span> <a class="q-link" href="#q-os-raid-07">例題</a> <a class="q-link" href="#q-os-raid-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 5 和 RAID 4 的差別是可以多容忍一顆碟</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 兩者都只容忍 1 顆；RAID 5 把 parity 分散，消除 parity 碟的寫入瓶頸</span> <a class="q-link" href="#q-os-raid-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> RAID 6 的第二份冗餘再做一次 XOR 就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第二份 XOR 和 P 一模一樣；Q 要讓每個資料 block 乘不同係數（GF 乘法），才是兩個獨立方程式</span> <a class="q-link" href="#q-nsysu-113-software-8">例題</a> <a class="q-link" href="#q-os-raid-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> parity 要能指出是哪個 bit 錯了才能修</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 碟會回報哪顆壞了（erasure），位置已知，一份 parity 就能補回</span> <a class="q-link" href="#q-os-raid-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有了 RAID 就不用備份</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 誤刪、寫壞、勒索軟體會同時毀掉所有副本；RAID 防碟壞，備份防錯誤寫入與災難</span> <a class="q-link" href="#q-os-raid-04">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="raid"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz-core.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz/operating-systems/raid.js?v=8b26e0dc"></script>
+</body>
+</html>

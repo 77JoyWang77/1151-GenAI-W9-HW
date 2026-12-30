@@ -12758,8 +12758,9 @@
     {
       "id": "os-classic-sync-problems-13",
       "topics": [
-        "classic-sync-problems"
-      , "monitors"],
+        "classic-sync-problems",
+        "monitors"
+      ],
       "level": "exam",
       "type": "簡答",
       "source": {
@@ -12928,6 +12929,192 @@
       "question": "ResourceAllocator monitor 用 conditional wait 分配一份資源：<pre class=\"code\">void acquire(int time) { if (busy) x.wait(time); busy = true; }\nvoid release()         { busy = false; x.signal(); }</pre>x.signal() 叫醒 time 最小的 process。<br>(1) A 正在使用資源，B、C、D 依序呼叫 acquire，time 分別是 7、3、5。A release 之後，B、C、D 拿到資源的順序？<br>(2) 用 Pthreads 實作時沒有 x.wait(time)，改成把等待者的 time 存在陣列，acquire 寫成 <code>while (busy || time != 最小的 time) pthread_cond_wait(&amp;x, &amp;m);</code>。如果 release 用 <code>pthread_cond_signal</code> 而不是 <code>pthread_cond_broadcast</code>，可能發生什麼事？<br>(3) 這個 monitor 可能造成哪一種 liveness 問題？另外舉出兩種 monitor 本身防不了的誤用。",
       "answer": "(1) C → D → B。(2) 可能叫醒 B（不是最小），它重新檢查後又睡回去，C、D 沒被叫醒，資源空著沒人用、等待者永遠等下去。(3) time 大的 process 可能 starvation；誤用例如沒 acquire 就用資源、acquire 後不 release、沒 acquire 就 release、連續 acquire 兩次。",
       "explanation": "<p><b>(1)</b> 三人都睡在 x 上，各自帶著 time。A release 時 x.signal() 叫醒 time 最小的 C（3）；C 用完 release，叫醒剩下最小的 D（5）；最後是 B（7）。順序 <b>C → D → B</b>，和呼叫 acquire 的先後無關，這就是把 SJF 用在資源分配。用 pthread 版的程式實際跑過，順序是 3、5、7。</p><p><b>(2)</b> pthread_cond_signal 叫醒的是任意一個等待者，不保證是 time 最小的。若叫醒 B：B 重新檢查 busy == false 但 7 ≠ 3，又睡回去；之後沒有人會再 signal，C、D 永遠醒不來，資源空著卻沒有人用（等同 lost wakeup）。用 broadcast 叫醒所有人，每個人各自檢查，只有 time 最小的會拿到，其他人睡回去，才保證不漏掉。</p><p><b>(3)</b> <b>starvation</b>：time 小的申請源源不絕時，B 這種宣告時間長的永遠排不到（和 SJF 一樣）。monitor 只保證分配邏輯互斥，防不了使用者：沒有 acquire 就直接用資源、acquire 後永遠不 release、沒有 acquire 就 release（busy 被清掉，兩人同時用）、同一個 process 連續 acquire 兩次（自己等自己）。要避免得把資源存取也放進 monitor，或由編譯器、系統檢查呼叫順序。</p>"
+    },
+    {
+      "id": "os-raid-01",
+      "topics": [
+        "raid"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "下列哪一種做法主要提升的是儲存系統的<b>可靠度</b>，而不是效能？",
+      "choices": [
+        "(A) 把資料以 block 為單位輪流放到 4 顆碟（RAID 0）",
+        "(B) 把每個 byte 的位元拆到 8 顆碟同時讀寫",
+        "(C) 每個 block 同時寫到兩顆碟（mirroring）",
+        "(D) 增加 RAID 0 陣列的碟數"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>要分清楚「平行」和「冗餘」：</p><ul><li>(A)(B)(D) 都是 <b>striping</b>：把資料分散到多顆碟同時傳輸或同時服務不同請求，提升的是<b>效能</b>。碟數變多反而讓「某一顆壞掉」更常發生，單純 striping 的可靠度比單顆碟還差。</li><li>(C) <b>mirroring</b> 每個 block 存兩份，一顆壞了另一顆還有完整資料，這是靠<b>冗餘</b>提升可靠度 → 答案。（鏡像的讀取也能分給兩顆，但那是附帶的好處。）</li></ul>"
+    },
+    {
+      "id": "os-raid-02",
+      "topics": [
+        "raid"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 RAID 5 的一個 stripe 有三個資料 block 與一個 parity block，每個 block 示範用 4 bits：D0 = 1011、D1 = 0110、D2 = 1100。<br>(1) parity P = ______。<br>(2) 存放 D1 的碟壞了，用其餘 block 算出 D1 = ______（寫出算式）。",
+      "answer": "(1) 0001；(2) D1 = D0 ⊕ D2 ⊕ P = 1011 ⊕ 1100 ⊕ 0001 = 0110",
+      "explanation": "<p>(1) P = 1011 ⊕ 0110 ⊕ 1100。先算 1011 ⊕ 0110 = 1101，再 ⊕ 1100 = <b>0001</b>。</p><p>(2) parity 讓整個 stripe 的 XOR 等於 0：D0 ⊕ D1 ⊕ D2 ⊕ P = 0，所以少了任何一個，其他全部 XOR 起來就是它：D1 = 1011 ⊕ 1100 ⊕ 0001 = 0111 ⊕ 0001 = <b>0110</b>，和原本的值相同。</p><p>注意：parity 只能補回<b>一個</b>未知數；同一個 stripe 少了兩個 block，就只知道它們的 XOR，解不出各自的值。答案已用程式驗算。</p>"
+    },
+    {
+      "id": "os-raid-03",
+      "topics": [
+        "raid"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "RAID 5 和 RAID 4 都用 block-level striping 加上一份 parity。RAID 5 把 parity 輪流放在各顆碟上，主要是為了解決什麼問題？",
+      "choices": [
+        "(A) RAID 4 只能容忍 1 顆碟故障，RAID 5 可以容忍 2 顆",
+        "(B) RAID 4 每次寫入都要用到同一顆 parity 碟，形成瓶頸",
+        "(C) RAID 4 的可用容量比 RAID 5 少",
+        "(D) RAID 4 的小寫入要 4 次 I/O，RAID 5 只要 2 次"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>RAID 4 的 parity 全部在同一顆碟上。每一次小寫入都要讀、寫一次 parity，所以不論資料在哪顆碟，<b>所有寫入都要排隊用 parity 碟</b>，它成為瓶頸 → (B)。RAID 5 讓不同 stripe 的 parity 在不同碟上，不同 stripe 的小寫入只要用到的碟不重疊就能同時進行；另外每顆碟都存資料，讀取時所有碟都能出力。</p><ul><li>(A) 錯：兩者都只有一份 parity，都只能容忍 1 顆。</li><li>(C) 錯：容量一樣是 (N − 1)/N。</li><li>(D) 錯：RAID 5 的小寫入仍是 4 次 I/O（讀舊資料、讀舊 parity、寫資料、寫 parity）。</li></ul>"
+    },
+    {
+      "id": "os-raid-04",
+      "topics": [
+        "raid"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某伺服器用 RAID 1（兩顆碟互為鏡像）存放資料。下列哪一種情況，RAID 1 <b>救不回</b>資料？",
+      "choices": [
+        "(A) 其中一顆碟的馬達壞了",
+        "(B) 其中一顆碟出現幾個壞磁區",
+        "(C) 使用者不小心執行 rm 刪掉重要檔案",
+        "(D) 兩個 process 同時讀同一個檔案"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>RAID 防的是<b>硬體故障</b>：一顆碟壞了，另一份還在。但它會把「寫入」忠實地複製到每一份：</p><ul><li>(A)(B) 一顆碟壞掉或出現壞磁區，另一顆有完整副本，可以救（換新碟後重建）。</li><li>(C) 使用者誤刪檔案，刪除這個寫入同時發生在兩顆碟上，兩份都不見了 → <b>救不回</b>。勒索軟體加密、程式寫壞資料、整台機器失火也是一樣。</li><li>(D) 鏡像的讀取可以從任一顆讀，這是效能優勢，不是資料損失。</li></ul><p>所以 <b>RAID 不能取代備份</b>：備份要保留過去的版本，而且放在另一個地方。</p>"
+    },
+    {
+      "id": "os-raid-05",
+      "topics": [
+        "raid"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "有 6 顆 2 TB 的碟。分別組成 RAID 0、RAID 1+0（三組鏡像）、RAID 5、RAID 6，求各自的<b>可用容量</b>，以及「不管壞哪幾顆都保證不掉資料」的<b>最多故障碟數</b>。",
+      "answer": "RAID 0：12 TB、0 顆；RAID 1+0：6 TB、1 顆；RAID 5：10 TB、1 顆；RAID 6：8 TB、2 顆",
+      "explanation": "<div class=\"table-scroll\"><table><tr><th>等級</th><th>可用容量</th><th>保證容忍</th><th>理由</th></tr><tr><td>RAID 0</td><td>6 × 2 = 12 TB</td><td>0</td><td>沒有冗餘，任何一顆壞就掉資料</td></tr><tr><td>RAID 1+0</td><td>12 ÷ 2 = 6 TB</td><td>1</td><td>每個 block 存兩份；壞兩顆時若剛好是同一組就掉資料，所以保證只有 1 顆。運氣好每組各壞一顆，最多撐 3 顆</td></tr><tr><td>RAID 5</td><td>(6 − 1) × 2 = 10 TB</td><td>1</td><td>每個 stripe 一份 parity，相當於一顆碟的容量</td></tr><tr><td>RAID 6</td><td>(6 − 2) × 2 = 8 TB</td><td>2</td><td>P、Q 兩份冗餘，任兩顆都解得回來</td></tr></table></div><p>常見錯誤：把 RAID 1+0 的「最多 3 顆」當成保證值；題目若問 maximum（最好情況）才答 3。答案已用程式驗算。</p>"
+    },
+    {
+      "id": "os-raid-06",
+      "topics": [
+        "raid"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "RAID 5 的某個 stripe：D0 = 1011（Disk 0）、D1 = 0110（Disk 1）、D2 = 1100（Disk 2）、P = 0001（Disk 3）。現在要把 D1 改成 1010。<br>(1) 用 read-modify-write 的做法，依序寫出每一次碟 I/O 與新 parity 的算式。<br>(2) 總共幾次 I/O？牽涉幾顆碟？<br>(3) 另一種做法是讀出 D0、D2，和新 D1 一起重算 parity，要幾次 I/O？碟數多時哪一種比較省？",
+      "answer": "(1) 讀 D1、讀 P，新 P = 0001 ⊕ 0110 ⊕ 1010 = 1101，寫 D1、寫 P；(2) 4 次，2 顆；(3) 讀 2 次＋寫 2 次 = 4 次；N 顆碟時要讀 N − 2 塊，碟數多時 read-modify-write 較省",
+      "explanation": "<p>(1) read-modify-write：</p><ol><li>讀舊 D1 = 0110（Disk 1）</li><li>讀舊 P = 0001（Disk 3）</li><li>在記憶體算：新 P = 舊 P ⊕ 舊 D1 ⊕ 新 D1 = 0001 ⊕ 0110 ⊕ 1010 = <b>1101</b>。⊕ 舊 D1 把舊資料的貢獻消掉，⊕ 新 D1 加上新的貢獻。</li><li>寫新 D1 = 1010（Disk 1）</li><li>寫新 P = 1101（Disk 3）</li></ol><p>驗算：1011 ⊕ 1010 ⊕ 1100 = 1101，和整個 stripe 重算一致。</p><p>(2) 2 讀 + 2 寫 = <b>4 次 I/O</b>，只牽涉資料碟和 parity 碟 <b>2 顆</b>，和 stripe 有多寬無關。</p><p>(3) 重算法（reconstruct-write）：讀 D0、D2（2 次），算 P = D0 ⊕ 新 D1 ⊕ D2，寫 D1、P（2 次），這裡剛好也是 4 次。但 N 顆碟時要讀其他 N − 2 個資料 block，總 I/O = N 次；read-modify-write 永遠是 4 次，所以 N &gt; 4 時 read-modify-write 較省。整個 stripe 都要改（full-stripe write）時則完全不用讀，直接算 parity 寫 N 次。答案已用程式驗算。</p>"
+    },
+    {
+      "id": "os-raid-07",
+      "topics": [
+        "raid"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "每顆碟的 MTTF（平均故障時間）是 100,000 小時，故障之間互相獨立。<br>(1) 100 顆碟組成的系統，平均多久會有某一顆碟壞掉？<br>(2) 兩顆碟做鏡像，MTTR（換碟與重建時間）為 10 小時，平均多久才會掉資料（mean time to data loss）？換算成年（1 年取 8,760 小時）。",
+      "answer": "(1) 1,000 小時，約 41.7 天；(2) 5 × 10⁸ 小時，約 57,000 年",
+      "explanation": "<p>(1) 100 顆中<b>任何一顆</b>壞掉都算，壞掉的速率是單顆的 100 倍：100,000 ÷ 100 = <b>1,000 小時 ≈ 41.7 天</b>。也就是說大型陣列裡碟壞掉是「每個月都會發生」的日常，沒有冗餘的話資料撐不了多久。</p><p>(2) 鏡像要「一顆壞了，在修好之前另一顆也壞」才會掉資料：</p><ul><li>兩顆中先壞一顆的平均時間 = 100,000 ÷ 2 = 50,000 小時。</li><li>在接下來 MTTR = 10 小時內另一顆也壞的機率 ≈ 10 ÷ 100,000 = 10<sup>−4</sup>。</li><li>MTTDL = 50,000 ÷ 10<sup>−4</sup> = MTTF² ÷ (2 × MTTR) = 10<sup>10</sup> ÷ 20 = <b>5 × 10<sup>8</sup> 小時</b> ≈ 5 × 10<sup>8</sup> ÷ 8,760 ≈ <b>57,000 年</b>。</li></ul><p>這個數字建立在「故障互相獨立」上；實際上同一批出廠、同一台機器裡的碟常常一起老化、一起受熱，真正的 MTTDL 會小很多。答案已用程式驗算。</p>"
+    },
+    {
+      "id": "os-raid-08",
+      "topics": [
+        "raid"
+      ],
+      "level": "advanced",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "5 顆碟（Disk 0～4）組成 RAID 5，每個 stripe 有 4 個資料 block。第 s 個 stripe（從 0 開始）的 parity 放在 Disk (4 − s mod 5)，資料 block 依編號由左到右放在其餘的碟上（跳過 parity 那顆）。<br>(1) D9 在第 ______ 個 stripe 的 Disk ______。<br>(2) 這個 stripe 的 parity 在 Disk ______。<br>(3) 同時寫入 D9 和 D2，兩次小寫入能不能完全平行？",
+      "answer": "(1) stripe 2、Disk 1；(2) Disk 2；(3) 不能，兩者都要用到 Disk 2",
+      "explanation": "<p>(1) 每個 stripe 4 個資料 block：9 ÷ 4 = 2 餘 1，所以 D9 在 <b>stripe 2</b>，是這個 stripe 的第 1 個資料 block（從 0 數）。</p><p>(2) stripe 2 的 parity 在 Disk 4 − 2 = <b>Disk 2</b>。其餘碟依序是 Disk 0、1、3、4，第 1 個是 <b>Disk 1</b>。</p><p>(3) D2：2 ÷ 4 = 0 餘 2，在 stripe 0，parity 在 Disk 4，其餘碟 0、1、2、3 的第 2 個是 <b>Disk 2</b>。寫 D9 要用 Disk 1（資料）和 Disk 2（parity）；寫 D2 要用 Disk 2（資料）和 Disk 4（parity）。兩次都用到 Disk 2，所以<b>不能完全平行</b>，Disk 2 上的 I/O 要排隊。若換成 D9 和 D4（stripe 1、Disk 0，parity 在 Disk 3），四顆碟不重疊，就能同時進行。</p><p>答案已用本頁的 locate() 程式驗算。</p>"
+    },
+    {
+      "id": "os-raid-09",
+      "topics": [
+        "raid"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "8 顆碟分別組成 RAID 1+0（四組鏡像：(0,1)、(2,3)、(4,5)、(6,7)，再 stripe）與 RAID 0+1（Disk 0～3 一組 RAID 0、Disk 4～7 一組 RAID 0，兩組互為鏡像）。<br>(1) 兩者在最好情況下最多可容忍幾顆碟故障？<br>(2) 若<b>恰好隨機壞兩顆</b>（每種組合機率相同），兩者不掉資料的機率各是多少？<br>(3) 為什麼一般建議用 1+0？",
+      "answer": "(1) 都是 4 顆；(2) 1+0：24/28 = 6/7 ≈ 85.7%，0+1：12/28 = 3/7 ≈ 42.9%；(3) 1+0 壞兩顆存活機率高，重建也只需複製一顆",
+      "explanation": "<p>(1) 1+0 每組鏡像各壞一顆還有一份，最多 <b>4 顆</b>；0+1 壞的全部落在同一組 RAID 0，另一組完整，也是最多 <b>4 顆</b>。只看「最多」兩者一樣，差別在壞法。</p><p>(2) 兩顆的組合共 C(8,2) = 28 種。</p><ul><li><b>1+0</b>：只有兩顆剛好是同一組鏡像才會掉資料，共 4 種。存活 28 − 4 = 24 種，機率 <b>24/28 = 6/7 ≈ 85.7%</b>。</li><li><b>0+1</b>：一組 RAID 0 只要壞一顆整組就不能用；兩顆壞在不同組，兩組都不完整就掉資料。存活只有「兩顆在同一組」：2 × C(4,2) = 12 種，機率 <b>12/28 = 3/7 ≈ 42.9%</b>。</li></ul><p>(3) 1+0 壞了一顆之後，只有它的「鏡像夥伴」再壞才會出事（7 顆裡 1 顆）；0+1 壞一顆後，另一組 4 顆裡任何一顆再壞都會出事（7 顆裡 4 顆）。重建時 1+0 只要從夥伴複製一顆，0+1 則要把整組重新同步。所以容量相同時 1+0 比較可靠。</p><p>答案已用程式列舉 28 種組合驗算。</p>"
+    },
+    {
+      "id": "os-raid-10",
+      "topics": [
+        "raid"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "4 顆相同的碟，每顆每秒能完成 100 次隨機的小 I/O（讀或寫一個 block）。負載是大量互不相關、位置隨機的單一 block 請求，所有碟的負擔平均分散。分別求下列陣列每秒最多能完成幾個請求：<br>(1) 全是小讀取：RAID 4、RAID 5、RAID 1+0。<br>(2) 全是小寫入：RAID 4、RAID 5、RAID 1+0（RAID 4／5 用 read-modify-write）。",
+      "answer": "(1) RAID 4：300、RAID 5：400、RAID 1+0：400；(2) RAID 4：50、RAID 5：100、RAID 1+0：200",
+      "explanation": "<p><b>(1) 小讀取</b>：一個請求只要讀一個 block。</p><ul><li>RAID 4：parity 碟上沒有資料，正常讀取用不到它，只有 3 顆在做事：3 × 100 = <b>300</b>。</li><li>RAID 5：每顆碟都存資料，4 顆都能出力：<b>400</b>。</li><li>RAID 1+0：兩份副本都能讀，4 顆都能出力：<b>400</b>。</li></ul><p><b>(2) 小寫入</b>：</p><ul><li>RAID 4：每次寫入 4 次 I/O，其中讀、寫 parity 這 2 次都落在<b>同一顆 parity 碟</b>上。parity 碟每秒 100 次 I/O ÷ 2 = <b>50</b> 個寫入，其他碟再閒也沒用，這就是 parity 碟瓶頸。</li><li>RAID 5：每次寫入 4 次 I/O，parity 分散，4 顆合計 400 次 ÷ 4 = <b>100</b>。</li><li>RAID 1+0：每次寫入寫兩份、不用讀，2 次 I/O：400 ÷ 2 = <b>200</b>。</li></ul><p>結論：RAID 5 修好了 RAID 4 的瓶頸（寫入 2 倍、讀取多 1 顆碟），但小寫入仍只有 1+0 的一半，這就是「寫入密集的資料庫偏好 1+0」的原因。常見錯誤是 RAID 5 寫入算成 400（忘了每個寫入要 4 次 I/O）。</p>"
+    },
+    {
+      "id": "os-raid-11",
+      "topics": [
+        "raid"
+      ],
+      "level": "exam",
+      "type": "簡答",
+      "source": {
+        "kind": "original"
+      },
+      "question": "有人提議：「RAID 6 要容忍兩顆碟故障，那就在 RAID 5 之外再放一個和 P 一樣算法的 XOR parity 就好。」<br>(1) 用兩個 4-bit 資料 block 遺失的例子說明這個提議為什麼不行。<br>(2) RAID 6 的 Q 是怎麼設計的？為什麼兩個方程式就能解出兩個遺失的資料 block？",
+      "answer": "(1) 兩份 XOR parity 內容相同，只提供 Dx ⊕ Dy 一個方程式，解不出兩個未知數；(2) Q = Σ gⁱ·Dᵢ（GF(2⁴) 乘法），每個資料 block 係數不同，P、Q 是兩個獨立方程式，可以解出 Dx、Dy",
+      "explanation": "<p>(1) 設一個 stripe 有 D0、D1、D2，P = D0 ⊕ D1 ⊕ D2。第二份若也是 XOR，它和 P <b>完全相同</b>，沒有新的資訊。D0、D1 同時遺失時，只能算出 D0 ⊕ D1 = P ⊕ D2，例如結果是 1101，那 (D0, D1) 可以是 (1011, 0110)、(0000, 1101)、(1111, 0010)…… 共 16 種，無法確定。</p><p>(2) RAID 6 的 Q 讓每個資料 block 乘上不同的係數：Q = g<sup>0</sup>·D0 ⊕ g<sup>1</sup>·D1 ⊕ g<sup>2</sup>·D2，乘法在有限體 GF(2<sup>4</sup>)（實際系統用 GF(2<sup>8</sup>)）裡做，結果仍是 4 bits，不會變大；加法就是 XOR。遺失 Dx、Dy 時，先把已知的資料扣掉：</p><pre class=\"formula\">P′ = Dx ⊕ Dy\nQ′ = g^x·Dx ⊕ g^y·Dy</pre><p>因為 g<sup>x</sup> ≠ g<sup>y</sup>，這是兩個獨立的線性方程式：Dx = (Q′ ⊕ g<sup>y</sup>·P′) ÷ (g<sup>x</sup> ⊕ g<sup>y</sup>)，Dy = P′ ⊕ Dx。有限體保證除法（乘反元素）一定做得到。代價是每次小寫入要多讀寫 Q（6 次 I/O），計算也比 XOR 複雜，這就是 RAID 6 的「P + Q redundancy」。本頁的程式對所有 16<sup>3</sup> 種 4-bit 資料組合驗證過 D0、D1 同時遺失的重建，其他兩兩組合也都驗算過。</p>"
+    },
+    {
+      "id": "os-raid-12",
+      "topics": [
+        "raid"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "每顆碟 MTTF = 100,000 小時、MTTR = 10 小時，故障互相獨立（1 年取 8,760 小時）。<br>(1) 5 顆碟的 RAID 0 平均多久掉資料？<br>(2) 5 顆碟的 RAID 5，mean time to data loss 約多少年？<br>(3) 碟換成容量大 10 倍的型號，重建時間也變成 100 小時，(2) 變成多少？這說明了什麼？",
+      "answer": "(1) 20,000 小時 ≈ 2.3 年；(2) 5 × 10⁷ 小時 ≈ 5,708 年；(3) 約 571 年，MTTDL 和 MTTR 成反比，大容量碟重建慢，掉資料風險變高",
+      "explanation": "<p>(1) RAID 0 任何一顆壞就掉資料：100,000 ÷ 5 = <b>20,000 小時 ≈ 2.3 年</b>，比單顆碟（約 11.4 年）還差。</p><p>(2) RAID 5 要「壞一顆後、修好前，其餘 4 顆再壞一顆」才掉資料：</p><ul><li>5 顆中先壞一顆：平均 100,000 ÷ 5 = 20,000 小時。</li><li>10 小時內其餘 4 顆有一顆壞的機率 ≈ 4 × 10 ÷ 100,000 = 4 × 10<sup>−4</sup>。</li><li>MTTDL = MTTF² ÷ (N × (N − 1) × MTTR) = 10<sup>10</sup> ÷ (5 × 4 × 10) = <b>5 × 10<sup>7</sup> 小時 ≈ 5,708 年</b>。</li></ul><p>(3) MTTR 變 10 倍，MTTDL 變 1/10：約 <b>571 年</b>。碟越大，重建要讀寫的資料越多、時間越長，「重建中又壞一顆」的窗口就越大；重建時其他碟負擔很重，也更容易出錯（或讀到壞磁區）。這是大容量陣列改用 RAID 6 的主要理由，也說明了 hot spare（不必等人換碟，縮短 MTTR）的價值。答案已用程式驗算。</p>"
     }
   ]
 }

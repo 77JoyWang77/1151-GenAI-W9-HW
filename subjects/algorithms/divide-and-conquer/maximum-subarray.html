@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classic Divide-and-Conquer Problems 分治法經典問題 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="最大子陣列（暴力、分治、Kadane）、最大最小值、最近點對、Karatsuba、Strassen 與 Monge array。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=8b26e0dc">
+  <script src="../../../assets/js/theme.js?v=8b26e0dc"></script>
+</head>
+<body data-subject="algorithms" data-chapter="divide-and-conquer" data-chno="2" data-topic="algorithms/divide-and-conquer/maximum-subarray" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch2 Divide and Conquer 分治法 › Classic Divide-and-Conquer Problems 分治法經典問題</nav>
+      <div class="topic-head">
+        <h1>Classic Divide-and-Conquer Problems 分治法經典問題<small>左半、右半、跨中間：合併那一步決定分治的效率</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Divide and Conquer</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">maximum subarray</span>
+          <span class="chip">Kadane</span>
+          <span class="chip">closest pair</span>
+          <span class="chip">Karatsuba</span>
+          <span class="chip">Strassen</span>
+        </div>
+      </div>
+
+      <section id="dc-review">
+        <h2>分治法三步驟：切、解、合</h2>
+        <div class="panel prose">
+          <p><span class="term">Divide and Conquer<small>（分治法）</small></span>的套路只有三步：<b>Divide</b> 把問題切成幾個同類型的小問題、<b>Conquer</b> 遞迴解小問題（夠小就直接解）、<b>Combine</b> 把小問題的答案合成原問題的答案。執行時間寫成 T(n) = aT(n/b) + f(n)，怎麼解這種遞迴式已經在 <a href="master-theorem.html#three-cases">Master Theorem 主定理</a>和<a href="recurrence-methods.html#recursion-tree">代入法與遞迴樹</a>講過；最基本的例子 <a href="../../data-structures/sorting/merge-sort.html#top-down">Merge Sort 合併排序</a>和 <a href="../../data-structures/sorting/quick-sort.html#idea">Quick Sort 快速排序</a>也有自己的頁面。</p>
+          <p>這一頁負責的是<b>設計</b>：遇到一個新問題，怎麼切、合併那一步要做什麼、為什麼這樣合併是對的。分治法難的幾乎都在 Combine：切開以後，答案可能橫跨兩半，這部分不能交給遞迴，要自己想辦法在很短的時間內處理掉。下面每一個經典問題都是這個模式，而它們的效率差別就在「合併花多少時間」和「要遞迴幾次」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>直接做</th><th>分治的遞迴式</th><th>結果</th><th>關鍵</th></tr></thead>
+              <tbody>
+                <tr><td>Maximum subarray</td><td>Θ(n²)</td><td>2T(n/2) + Θ(n)</td><td>Θ(n log n)</td><td>跨中點的候選 Θ(n) 掃出來</td></tr>
+                <tr><td>同時找最大最小</td><td>2n − 2 次比較</td><td>2T(n/2) + 2</td><td>3n/2 − 2 次</td><td>合併只比 2 次</td></tr>
+                <tr><td>Closest pair of points</td><td>Θ(n²)</td><td>2T(n/2) + Θ(n)</td><td>Θ(n log n)</td><td>中間帶每點只比 ≤ 7 個</td></tr>
+                <tr><td>Karatsuba 整數乘法</td><td>Θ(n²)</td><td>3T(n/2) + Θ(n)</td><td>Θ(n<sup>log₂3</sup>) ≈ Θ(n<sup>1.585</sup>)</td><td>4 次乘法省成 3 次</td></tr>
+                <tr><td>Strassen 矩陣乘法</td><td>Θ(n³)</td><td>7T(n/2) + Θ(n²)</td><td>Θ(n<sup>log₂7</sup>) ≈ Θ(n<sup>2.807</sup>)</td><td>8 次乘法省成 7 次</td></tr>
+                <tr><td>Counting inversions</td><td>Θ(n²)</td><td>2T(n/2) + Θ(n)</td><td>Θ(n log n)</td><td>merge 時順便數</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>表格可以分成兩類來看：前兩列和最後一列是「a = 2，合併從 Θ(n²) 壓到 Θ(n)」，結果從 n² 變成 n log n；Karatsuba、Strassen 是「合併本來就便宜，改成少遞迴一次」，a 從 4 變 3、從 8 變 7，指數就跟著降下來。另外，<a href="../sorting-selection/order-statistics.html#median-of-medians">Median of Medians</a>（最壞 Θ(n) 的選擇演算法）也是分治，只往一邊遞迴，已經在順序統計量那頁講過。</p>
+        </div>
+      </section>
+
+      <section id="max-subarray">
+        <h2>Maximum Subarray：問題與暴力 Θ(n²)</h2>
+        <div class="panel prose">
+          <p><span class="term">Maximum Subarray<small>（最大子陣列）</small></span>問題：給一個整數陣列 a[0..n−1]（有正有負），找一段<b>連續</b>的 a[i..j]，讓 a[i] + … + a[j] 最大。典型的情境是每天的股價漲跌：a[k] 是第 k 天的漲跌幅，最大子陣列就是「哪一段期間持有，賺最多」。</p>
+          <ul>
+            <li><b>為什麼不簡單</b>：如果全是正數，整個陣列就是答案；有負數時，要不要跨過一個負數，取決於它兩邊加起來夠不夠大，沒辦法只看局部。</li>
+            <li><b>子陣列至少要有一個元素</b>：全部都是負數時，答案是最大的那個元素（例如 −8 −3 −6 −2 的答案是 −2），不是 0。有的題目允許空子陣列（答案至少是 0），要看題目怎麼定義。</li>
+            <li><b>連續</b>：子陣列不是子序列，不能跳著挑。</li>
+          </ul>
+          <p>最直接的做法是枚舉所有 (i, j)：共 n(n + 1)/2 對。如果每一對都重新加總，是 Θ(n³)；但固定起點 i 之後，往右延伸一格只要在上一個和上再加 a[j]，所以總共 Θ(n²)。n = 10⁵ 時大約是 5 × 10⁹ 次加法，在考試或競賽的時間限制內跑不完，這就是要找更快做法的原因。</p>
+          <details class="code-fold">
+            <summary>看程式碼：maxSubarrayBrute()（暴力 Θ(n²)）</summary>
+            <div class="code-block">
+              <div class="code-head">maxSubarrayBrute()：枚舉起點，往右累加</div>
+              <pre class="code">typedef struct { int lo, hi; long sum; } Result;   /* 子陣列 a[lo..hi] 與它的和 */
+
+Result maxSubarrayBrute(const int a[], int n) {
+  Result best = { 0, 0, a[0] };
+  for (int i = 0; i &lt; n; i++) {
+    long s = 0;
+    for (int j = i; j &lt; n; j++) {
+      s += a[j];                        /* s = a[i] + ... + a[j]，不用重算 */
+      if (s &gt; best.sum) { best.lo = i; best.hi = j; best.sum = s; }
+    }
+  }
+  return best;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="msa-dc">
+        <h2>分治 Θ(n log n)：跨中點的最大和怎麼找</h2>
+        <div class="panel prose">
+          <p>從中間切一刀，mid = ⌊(lo + hi)/2⌋。最大子陣列 a[i..j] 的位置只有三種可能（圖 1）：</p>
+          <ol>
+            <li><b>完全在左半</b>：lo ≤ i ≤ j ≤ mid，這是同一個問題、規模一半，遞迴解。</li>
+            <li><b>完全在右半</b>：mid &lt; i ≤ j ≤ hi，也遞迴解。</li>
+            <li><b>跨過中點</b>：i ≤ mid &lt; j。這種不能遞迴，因為它不屬於任何一半，是 Combine 要負責的部分。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="msa-three-cases"></div>
+            <figcaption><b>圖 1</b>：a = 2 −5 4 −1 3 6 −2 −8 7 −3，mid = 4。底色代表分組：左半（第 1 組）、右半（第 2 組）、跨中點候選（第 3 組）。左半最好是 6、右半最好是 7，但跨中點的 a[2..5] = 12 才是答案，所以第三種候選一定要算。</figcaption>
+          </figure>
+          <p><b>跨中點的那一段怎麼找？</b>關鍵觀察：跨中點的子陣列一定長成 a[i..mid] + a[mid+1..j]，<b>一定包含 a[mid] 和 a[mid+1]</b>。左邊那段只和 i 有關、右邊那段只和 j 有關，兩者互不影響，所以可以分開求最大值再相加：</p>
+          <pre class="formula">cross = max over i ≤ mid of (a[i] + … + a[mid])        ← 從 mid 往左掃
+      + max over j > mid of (a[mid+1] + … + a[j])      ← 從 mid+1 往右掃</pre>
+          <p>兩次掃描合起來剛好看過 a[lo..hi] 每一格一次，所以 Combine 是 Θ(n)。用圖 1 的例子走一遍：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>往左：i</th><th>4</th><th>3</th><th>2</th><th>1</th><th>0</th></tr></thead>
+              <tbody>
+                <tr><td>a[i]</td><td>3</td><td>−1</td><td>4</td><td>−5</td><td>2</td></tr>
+                <tr><td>s = a[i..4]</td><td>3</td><td>2</td><td>6</td><td>1</td><td>3</td></tr>
+                <tr><td>leftSum</td><td>3</td><td>3</td><td><b>6</b></td><td>6</td><td>6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>往右：j</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th></tr></thead>
+              <tbody>
+                <tr><td>a[j]</td><td>6</td><td>−2</td><td>−8</td><td>7</td><td>−3</td></tr>
+                <tr><td>s = a[5..j]</td><td>6</td><td>4</td><td>−4</td><td>3</td><td>0</td></tr>
+                <tr><td>rightSum</td><td><b>6</b></td><td>6</td><td>6</td><td>6</td><td>6</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>leftSum = 6（i = 2）、rightSum = 6（j = 5），跨中點 = a[2..5] = 12。三個候選 6、7、12 取最大，答案 12。注意 leftSum 和 rightSum 的初值是 a[mid]、a[mid+1] 而不是 0：就算往右加起來都是負的，右段也至少要有 a[mid+1]，否則就不是「跨中點」了（這種情況下跨中點的候選會比較小，自然不會被選中）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：maxCrossing() / maxSubarrayDC()</summary>
+            <div class="code-block">
+              <div class="code-head">maxCrossing() 與 maxSubarrayDC()：三個候選取最大</div>
+              <pre class="code">Result maxCrossing(const int a[], int lo, int mid, int hi) {
+  long s = 0, leftSum = a[mid];
+  int maxLeft = mid;
+  for (int i = mid; i &gt;= lo; i--) {     /* 從 mid 往左：找 a[i..mid] 的最大和 */
+    s += a[i];
+    if (s &gt; leftSum) { leftSum = s; maxLeft = i; }
+  }
+  s = 0;
+  long rightSum = a[mid + 1];
+  int maxRight = mid + 1;
+  for (int j = mid + 1; j &lt;= hi; j++) { /* 從 mid+1 往右：找 a[mid+1..j] 的最大和 */
+    s += a[j];
+    if (s &gt; rightSum) { rightSum = s; maxRight = j; }
+  }
+  Result r = { maxLeft, maxRight, leftSum + rightSum };
+  return r;
+}
+
+Result maxSubarrayDC(const int a[], int lo, int hi) {
+  if (lo == hi) {                       /* 只有一個元素：它自己就是答案 */
+    Result r = { lo, hi, a[lo] };
+    return r;
+  }
+  int mid = (lo + hi) / 2;
+  Result L = maxSubarrayDC(a, lo, mid);
+  Result R = maxSubarrayDC(a, mid + 1, hi);
+  Result C = maxCrossing(a, lo, mid, hi);
+  if (L.sum &gt;= R.sum &amp;&amp; L.sum &gt;= C.sum) return L;
+  if (R.sum &gt;= L.sum &amp;&amp; R.sum &gt;= C.sum) return R;
+  return C;
+}</pre>
+            </div>
+          </details>
+          <p><b>正確性</b>：任何子陣列一定落在三種位置之一，三種情況各自求到了最佳（前兩種由歸納假設、第三種由上面的觀察），取最大就是整體最佳。<b>時間</b>：兩次遞迴各 n/2，合併 Θ(n)：</p>
+          <pre class="formula">T(n) = 2T(n/2) + Θ(n) = Θ(n log n)        （和 merge sort 同一條遞迴式）</pre>
+          <p>n = 10⁵ 時 n log₂ n 約 1.7 × 10⁶，比暴力的 5 × 10⁹ 少了三千倍左右。</p>
+        </div>
+        <div class="viz" data-viz="msa-lab"></div>
+      </section>
+
+      <section id="kadane">
+        <h2>Kadane：Θ(n) 的一次掃描</h2>
+        <div class="panel prose">
+          <p>分治已經比暴力快很多，但這個問題其實可以做到線性。<span class="term">Kadane's Algorithm<small>（Kadane 演算法）</small></span>換一個角度定義子問題：</p>
+          <pre class="formula">cur(i) = 以 a[i] 結尾的最大子陣列和
+cur(0) = a[0]
+cur(i) = max(a[i], cur(i − 1) + a[i])        答案 = max over i of cur(i)</pre>
+          <p>為什麼這樣對？以 a[i] 結尾的子陣列，要嘛只有 a[i] 自己，要嘛是「以 a[i−1] 結尾的某一段」再接上 a[i]，後者當然挑最大的 cur(i − 1)。所以只要 cur(i − 1) &lt; 0，接上去只會更小，不如從 a[i] 重新開始。這是一個一維的 <span class="term">Dynamic Programming<small>（動態規劃）</small></span>（DP，最佳子結構的想法見 <a href="../dynamic-programming/longest-common-subsequence.html#substructure">LCS 那頁</a>），只用到前一格，所以時間 Θ(n)、空間 O(1)。</p>
+          <p>同一個例子：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th></tr></thead>
+              <tbody>
+                <tr><td>a[i]</td><td>2</td><td>−5</td><td>4</td><td>−1</td><td>3</td><td>6</td><td>−2</td><td>−8</td><td>7</td><td>−3</td></tr>
+                <tr><td>cur</td><td>2</td><td>−3</td><td>4（重來）</td><td>3</td><td>6</td><td><b>12</b></td><td>10</td><td>2</td><td>9</td><td>6</td></tr>
+                <tr><td>best</td><td>2</td><td>2</td><td>4</td><td>4</td><td>6</td><td><b>12</b></td><td>12</td><td>12</td><td>12</td><td>12</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>i = 2 時前面的 cur = −3 &lt; 0，丟掉重來；之後 cur 一直保持非負，所以 i = 8 雖然遇到 7，接在 2 後面得到 9，仍然比 12 小。答案 a[2..5] = 12，和分治相同。</p>
+          <details class="code-fold">
+            <summary>看程式碼：kadane()</summary>
+            <div class="code-block">
+              <div class="code-head">kadane()：前綴是負的就丟掉</div>
+              <pre class="code">Result kadane(const int a[], int n) {
+  Result best = { 0, 0, a[0] };
+  long cur = a[0];
+  int start = 0;
+  for (int i = 1; i &lt; n; i++) {
+    if (cur &lt; 0) { cur = a[i]; start = i; }   /* 前綴是負的：從 a[i] 重新開始 */
+    else cur += a[i];                         /* 否則接在後面 */
+    if (cur &gt; best.sum) { best.lo = start; best.hi = i; best.sum = cur; }
+  }
+  return best;
+}</pre>
+            </div>
+          </details>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>時間</th><th>空間</th><th>想法</th></tr></thead>
+              <tbody>
+                <tr><td>暴力</td><td>Θ(n²)</td><td>O(1)</td><td>枚舉起點，往右累加</td></tr>
+                <tr><td>分治</td><td>Θ(n log n)</td><td>O(log n) 遞迴堆疊</td><td>左、右、跨中點三選一</td></tr>
+                <tr><td>Kadane</td><td>Θ(n)</td><td>O(1)</td><td>以 a[i] 結尾的最大和</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考試問「最大子陣列的分治做法」時要寫分治版本（三個候選＋跨中點掃描），不能用 Kadane 代替；問「最快可以多快」時答 Θ(n)，因為每個元素至少要看一次，Θ(n) 也是下界。動畫裡按「做法」可以切換成 Kadane 對照。</p>
+        </div>
+      </section>
+
+      <section id="min-max">
+        <h2>同時找最大最小：3n/2 − 2 次比較</h2>
+        <div class="panel prose">
+          <p>分別找最大、最小各要 n − 1 次比較，共 2n − 2 次。用分治：切成兩半，各自遞迴求 (min, max)，合併時只要「兩個 min 比一次、兩個 max 比一次」：</p>
+          <pre class="formula">T(n) = 2T(n/2) + 2,   T(2) = 1,   T(1) = 0</pre>
+          <p>展開（n 是 2 的冪次）：遞迴樹有 n/2 片大小 2 的葉子各比 1 次，共 n/2 次；內部節點有 n/2 − 1 個，各比 2 次，共 n − 2 次；總共 <b>3n/2 − 2</b>。n = 1024 時是 1534 次，直接做要 2046 次，大約省了 1/4，程式實際數過也是這些數字。</p>
+          <details class="code-fold">
+            <summary>看程式碼：minMaxDC()</summary>
+            <div class="code-block">
+              <div class="code-head">minMaxDC()：合併只比 2 次</div>
+              <pre class="code">void minMaxDC(const int a[], int lo, int hi, int *mn, int *mx, long *cmp) {
+  if (lo == hi) { *mn = *mx = a[lo]; return; }
+  if (hi == lo + 1) {                   /* 兩個元素：比 1 次 */
+    (*cmp)++;
+    if (a[lo] &lt; a[hi]) { *mn = a[lo]; *mx = a[hi]; }
+    else               { *mn = a[hi]; *mx = a[lo]; }
+    return;
+  }
+  int mid = (lo + hi) / 2, mn1, mx1, mn2, mx2;
+  minMaxDC(a, lo, mid, &amp;mn1, &amp;mx1, cmp);
+  minMaxDC(a, mid + 1, hi, &amp;mn2, &amp;mx2, cmp);
+  (*cmp)++;
+  *mn = mn1 &lt; mn2 ? mn1 : mn2;          /* 合併：最小和最小比 */
+  (*cmp)++;
+  *mx = mx1 &gt; mx2 ? mx1 : mx2;          /* 最大和最大比 */
+}</pre>
+            </div>
+          </details>
+          <p><b>n 不是 2 的冪次時要小心</b>：從正中間切不一定最好。程式算出 n = 6 時中間切（3 + 3）要 8 次，但 ⌈3n/2⌉ − 2 = 7；原因是大小 3 的子問題花 3 次（2 + 1 再合併 2 次），浪費了。如果切的時候讓左半是偶數個（6 = 4 + 2），就是 4 + 1 + 2 = 7 次。不遞迴的「兩兩配對」做法對任何 n 都剛好是 ⌈3n/2⌉ − 2，而且這也是比較次數的下界，細節在<a href="../sorting-selection/order-statistics.html#min-max">順序統計量的「同時找最小與最大」</a>。</p>
+          <p>這個技巧常包裝成應用題：例如 n 個使用者站在一條直線上，要放一台訊號範圍最小的基地台涵蓋所有人，答案就是 (max − min)/2，基地台放在中點，問題的核心就是同時找最大最小。</p>
+        </div>
+      </section>
+
+      <section id="closest-pair">
+        <h2>Closest Pair：依 x 分半，只看寬 2δ 的中間帶</h2>
+        <div class="panel prose">
+          <p><span class="term">Closest Pair of Points<small>（最近點對）</small></span>：平面上 n 個點，找距離最近的兩點。暴力比較所有 n(n − 1)/2 對是 Θ(n²)。一維的版本很簡單（排序後只要看相鄰的點），二維的難處是「x 很近的點 y 可能很遠」，沒辦法只看相鄰。</p>
+          <h3>演算法</h3>
+          <ol>
+            <li><b>前處理</b>：所有點依 x 排序一次，Θ(n log n)。</li>
+            <li><b>Divide</b>：取中間那個點的 x 當分割線，左半、右半各 n/2 個點。</li>
+            <li><b>Conquer</b>：遞迴求出左半最近距離 δL、右半最近距離 δR，令 <b>δ = min(δL, δR)</b>。n ≤ 3 時直接兩兩比較。</li>
+            <li><b>Combine</b>：比 δ 更近的點對只可能「一點在左、一點在右」。這樣的兩點離分割線的水平距離都必須 &lt; δ（否則光 x 方向就超過 δ 了），所以只要看分割線左右各 δ、<b>總寬 2δ 的中間帶</b>。把帶內的點依 y 排好，每個點只和 y 比它大、而且 y 差 &lt; δ 的點比較。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="closest-pair-strip"></div>
+            <figcaption><b>圖 2</b>：左邊是中間帶（兩條虛線之間，寬 2δ），底色代表分組：左半（第 1 組）、右半（第 2 組），帶內的點外框標成比較中；帶外的點不可能和另一半的點距離 &lt; δ。右邊是帶內某一點（橘框）往上 δ 的 δ × 2δ 方框，切成 8 個 δ/2 × δ/2 的小格。</figcaption>
+          </figure>
+          <h3>為什麼每點最多比 7 個</h3>
+          <p>這是整個演算法的關鍵。看帶內一點 p 和它上方 y 差 &lt; δ 的點，它們都落在以 p 的 y 為底、高 δ、寬 2δ 的方框裡（圖 2 右）。把方框切成 8 個邊長 δ/2 的小正方形：每個小正方形完全落在左半或右半，而同一半的任兩點距離至少 δ；小正方形的對角線只有 δ/√2 ≈ 0.707δ &lt; δ，所以<b>每格最多 1 個點</b>，整個方框最多 8 個點。扣掉 p 自己，最多 7 個。所以不管帶內有多少點，比較次數都是 O(n)。</p>
+          <h3>時間：為什麼要依 y 合併</h3>
+          <p>如果每一層都重新把帶內的點依 y 排序，Combine 是 Θ(n log n)，T(n) = 2T(n/2) + Θ(n log n) = Θ(n log² n)。要做到 Θ(n log n)，就要避免在每一層排序：常見的兩種做法是一開始另外準備一份依 y 排好的陣列、切的時候照 x 分配到兩邊（保持 y 的順序），或是像下面的程式，讓遞迴回傳時順便「依 y 合併」（和 merge sort 一模一樣）。這樣 Combine 只剩 Θ(n)：</p>
+          <pre class="formula">T(n) = 2T(n/2) + Θ(n) = Θ(n log n)        （加上一開始依 x 排序的 Θ(n log n)）</pre>
+          <details class="code-fold">
+            <summary>看程式碼：closestRec()（回傳時依 y 合併）</summary>
+            <div class="code-block">
+              <div class="code-head">closestRec()：遞迴、依 y 合併、掃描中間帶</div>
+              <pre class="code">typedef struct { int x, y; } Point;
+
+long dist2(Point p, Point q) {          /* 距離的平方，全程用整數，不必開根號 */
+  long dx = p.x - q.x, dy = p.y - q.y;
+  return dx * dx + dy * dy;
+}
+
+long closestRec(Point p[], Point tmp[], int lo, int hi) {
+  int n = hi - lo + 1;
+  if (n &lt;= 3) {                         /* 小問題：兩兩比較 */
+    long best = -1;
+    for (int i = lo; i &lt;= hi; i++)
+      for (int j = i + 1; j &lt;= hi; j++)
+        if (best &lt; 0 || dist2(p[i], p[j]) &lt; best) best = dist2(p[i], p[j]);
+    for (int i = lo + 1; i &lt;= hi; i++)  /* 依 y 排好，讓上一層合併 */
+      for (int j = i; j &gt; lo &amp;&amp; p[j - 1].y &gt; p[j].y; j--) {
+        Point t = p[j]; p[j] = p[j - 1]; p[j - 1] = t;
+      }
+    return best &lt; 0 ? 0x7fffffffL : best;
+  }
+  int mid = (lo + hi) / 2;
+  int midX = p[mid].x;                  /* 分割線 x = midX */
+  long dl = closestRec(p, tmp, lo, mid);
+  long dr = closestRec(p, tmp, mid + 1, hi);
+  long d = dl &lt; dr ? dl : dr;           /* δ² = min(δL², δR²) */
+  int i = lo, j = mid + 1, k = lo;      /* 兩半依 y 合併 */
+  while (i &lt;= mid &amp;&amp; j &lt;= hi) tmp[k++] = p[i].y &lt;= p[j].y ? p[i++] : p[j++];
+  while (i &lt;= mid) tmp[k++] = p[i++];
+  while (j &lt;= hi) tmp[k++] = p[j++];
+  memcpy(p + lo, tmp + lo, n * sizeof(Point));
+  int m = 0;
+  for (i = lo; i &lt;= hi; i++) {          /* 帶狀區：|x − midX| &lt; δ，依 y 排好 */
+    long dx = p[i].x - midX;
+    if (dx * dx &lt; d) tmp[m++] = p[i];
+  }
+  for (i = 0; i &lt; m; i++)               /* 每點只和 y 差 &lt; δ 的後面幾點比（最多 7 個） */
+    for (j = i + 1; j &lt; m &amp;&amp; (long)(tmp[j].y - tmp[i].y) * (tmp[j].y - tmp[i].y) &lt; d; j++)
+      if (dist2(tmp[i], tmp[j]) &lt; d) d = dist2(tmp[i], tmp[j]);
+  return d;
+}</pre>
+            </div>
+          </details>
+          <p>程式全程用距離的平方比較，不必開根號，也不會有浮點誤差；帶內的迴圈條件 (y 差)² &lt; d 一旦不成立就停，所以內層最多跑 7 次。程式用 2000 組隨機點和暴力法比對過，結果完全一致。</p>
+        </div>
+        <div class="viz" data-viz="closest-pair-lab"></div>
+      </section>
+
+      <section id="karatsuba">
+        <h2>Karatsuba 整數乘法：4 次乘法省成 3 次</h2>
+        <div class="panel prose">
+          <p>兩個 n 位數直式相乘要做 n² 次「一位數 × 一位數」。<span class="term">Karatsuba Multiplication<small>（Karatsuba 乘法）</small></span>把兩個數各切成高低兩半，令 m = ⌊n/2⌋：</p>
+          <pre class="formula">x = a·10^m + b,   y = c·10^m + d
+x·y = ac·10^(2m) + (ad + bc)·10^m + bd</pre>
+          <p>直接算要 ac、ad、bc、bd 四次乘法，T(n) = 4T(n/2) + Θ(n) = Θ(n²)，一點也沒變快。Karatsuba 的觀察是：我們其實不需要 ad 和 bc 各自的值，只需要它們的<b>和</b>，而</p>
+          <pre class="formula">(a + b)(c + d) = ac + ad + bc + bd
+⇒ ad + bc = (a + b)(c + d) − ac − bd</pre>
+          <p>ac、bd 本來就要算，所以只多一次乘法 (a + b)(c + d)，總共 <b>3 次</b>。加減法和「乘 10<sup>m</sup>」（只是移位）都是 Θ(n)：</p>
+          <pre class="formula">T(n) = 3T(n/2) + Θ(n) = Θ(n^(log₂3)) ≈ Θ(n^1.585)</pre>
+          <p>例：1234 × 5678，m = 2，a = 12、b = 34、c = 56、d = 78。ac = 672、bd = 2652、(a + b)(c + d) = 46 × 134 = 6164，所以 ad + bc = 6164 − 672 − 2652 = 2840。答案 = 672 × 10⁴ + 2840 × 10² + 2652 = 7006652，和直接相乘相同。n = 2<sup>10</sup> 位數時，3<sup>10</sup> = 59049 次一位數乘法對上直式的 4<sup>10</sup> ≈ 10⁶ 次，少了約 18 倍。（a + b 可能多出一位，例如 56 + 78 = 134，所以實際次數會比 3 的次方多一點，不影響漸近結果。）</p>
+          <details class="code-fold">
+            <summary>看程式碼：karatsuba()</summary>
+            <div class="code-block">
+              <div class="code-head">karatsuba()：用 long long 示範（位數不能太多）</div>
+              <pre class="code">long long karatsuba(long long x, long long y) {
+  if (x &lt; 10 || y &lt; 10) { mulCount++; return x * y; }   /* 有一個是一位數：直接乘 */
+  int n = digits(x) &gt; digits(y) ? digits(x) : digits(y);
+  int m = n / 2;
+  long long p = 1;
+  for (int i = 0; i &lt; m; i++) p *= 10;  /* p = 10^m */
+  long long a = x / p, b = x % p;       /* x = a·10^m + b */
+  long long c = y / p, d = y % p;       /* y = c·10^m + d */
+  long long ac = karatsuba(a, c);
+  long long bd = karatsuba(b, d);
+  long long mid = karatsuba(a + b, c + d) - ac - bd;   /* = ad + bc，只多一次乘法 */
+  return ac * p * p + mid * p + bd;     /* 乘 10^m 只是移位，不算乘法 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="strassen">
+        <h2>Strassen 矩陣乘法：8 次乘法省成 7 次</h2>
+        <div class="panel prose">
+          <p>把 n × n 矩陣各切成四塊 (n/2) × (n/2)，C<sub>11</sub> = A<sub>11</sub>B<sub>11</sub> + A<sub>12</sub>B<sub>21</sub> 等四個式子共需 <b>8 次</b>區塊乘法加 4 次區塊加法，T(n) = 8T(n/2) + Θ(n²) = Θ(n³)，和直接三層迴圈一樣。<span class="term">Strassen's Algorithm<small>（Strassen 演算法）</small></span>和 Karatsuba 同一個精神：多做一些加減法，換來少一次乘法。它的 7 個乘積如下（<b>考試幾乎不會要你背公式</b>，重點是「7 次乘法、18 次加減」和遞迴式）：</p>
+          <pre class="formula">M1 = (A11 + A22)(B11 + B22)        C11 = M1 + M4 − M5 + M7
+M2 = (A21 + A22) B11               C12 = M3 + M5
+M3 = A11 (B12 − B22)               C21 = M2 + M4
+M4 = A22 (B21 − B11)               C22 = M1 − M2 + M3 + M6
+M5 = (A11 + A12) B22
+M6 = (A21 − A11)(B11 + B12)
+M7 = (A12 − A22)(B21 + B22)</pre>
+          <p>7 次 (n/2) × (n/2) 乘法，加上 10 + 8 = 18 次 (n/2) × (n/2) 的加減（每次 Θ(n²)）：</p>
+          <pre class="formula">T(n) = 7T(n/2) + Θ(n²) = Θ(n^(log₂7)) ≈ Θ(n^2.807)</pre>
+          <p>指數從 3 降到 2.807，看起來只差 0.193，但 n = 2<sup>10</sup> 時 n³ / n<sup>2.807</sup> = 2<sup>1.93</sup> ≈ 3.8 倍，n 越大差越多。實務上因為常數大（18 次加減）、數值穩定性較差，矩陣不夠大時反而比較慢，通常遞迴到某個大小就改回一般乘法。</p>
+          <details class="code-fold">
+            <summary>看程式碼：strassen2x2()（驗證 7 個乘積）</summary>
+            <div class="code-block">
+              <div class="code-head">strassen2x2()：2 × 2 純量版本，和一般乘法比對過</div>
+              <pre class="code">void strassen2x2(const long A[2][2], const long B[2][2], long C[2][2]) {
+  long m1 = (A[0][0] + A[1][1]) * (B[0][0] + B[1][1]);
+  long m2 = (A[1][0] + A[1][1]) * B[0][0];
+  long m3 = A[0][0] * (B[0][1] - B[1][1]);
+  long m4 = A[1][1] * (B[1][0] - B[0][0]);
+  long m5 = (A[0][0] + A[0][1]) * B[1][1];
+  long m6 = (A[1][0] - A[0][0]) * (B[0][0] + B[0][1]);
+  long m7 = (A[0][1] - A[1][1]) * (B[1][0] + B[1][1]);
+  C[0][0] = m1 + m4 - m5 + m7;
+  C[0][1] = m3 + m5;
+  C[1][0] = m2 + m4;
+  C[1][1] = m1 - m2 + m3 + m6;
+}</pre>
+            </div>
+          </details>
+          <h3>推廣：切成 k × k 塊、用 m 次乘法</h3>
+          <p>只要能把 k × k 個區塊的乘法用 m 次區塊乘法（加上常數次加減）做完，就得到</p>
+          <pre class="formula">T(n) = m · T(n/k) + Θ(n²)  ⇒  T(n) = Θ(n^(log_k m))        （只要 log_k m &gt; 2）</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>切法</th><th>乘法次數 m</th><th>指數 log<sub>k</sub> m</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>2 × 2</td><td>8</td><td>3</td><td>一般分塊，沒有變快</td></tr>
+                <tr><td>2 × 2</td><td>7</td><td>log₂7 ≈ 2.807</td><td>Strassen</td></tr>
+                <tr><td>4 × 4</td><td>49 = 7²</td><td>log₄49 = log₂7</td><td>Strassen 套兩層，指數一樣</td></tr>
+                <tr><td>4 × 4</td><td>47</td><td>log₄47 ≈ 2.777</td><td>比 Strassen 好</td></tr>
+                <tr><td>3 × 3</td><td>23</td><td>log₃23 ≈ 2.854</td><td>比 Strassen 差</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最常見的錯誤是底數用錯：切成 4 × 4 塊，子問題大小是 n/4，指數是 log<sub>4</sub> m 而不是 log<sub>2</sub> m。另一種題型是給一段遞迴程式，要你自己數它呼叫了幾次 n/2 的子問題，再寫遞迴式；這時候不要看到「四塊」就反射寫 8T(n/2)，要一行一行數遞迴呼叫。</p>
+        </div>
+      </section>
+
+      <section id="inversions">
+        <h2>Counting Inversions：merge sort 順便數</h2>
+        <div class="panel prose">
+          <p><span class="term">Inversion<small>（逆序對）</small></span>是一對位置 i &lt; j 但 a[i] &gt; a[j] 的元素，逆序數衡量陣列「有多亂」：已排序是 0、完全反序是 n(n − 1)/2。分治的切法和 maximum subarray 完全一樣：逆序對分成「兩個都在左半」「兩個都在右半」「一左一右」，前兩種遞迴，第三種在 merge 時數：右半的元素被先拿走時，左半剩下的元素全都比它大，一次加上剩下的個數。合併仍是 Θ(n)，所以 T(n) = 2T(n/2) + Θ(n) = Θ(n log n)。完整的說明、例子和程式在 <a href="../../data-structures/sorting/merge-sort.html#inversions">Merge Sort 的「延伸：計算逆序數」</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：<b>「左半＋右半＋跨中間」</b>是分治處理「一段區間或一對元素」問題的共同模板。maximum subarray、closest pair、counting inversions 都是它，差別只在跨中間那部分怎麼在 Θ(n) 內算完。</p></div>
+        </div>
+      </section>
+
+      <section id="monge">
+        <h2>Monge Array：利用單調性的分治</h2>
+        <div class="panel prose">
+          <p>m × n 的實數矩陣 A 如果對任意列 i &lt; k、欄 j &lt; ℓ 都滿足</p>
+          <pre class="formula">A[i, j] + A[k, ℓ] ≤ A[i, ℓ] + A[k, j]        （左上 + 右下 ≤ 右上 + 左下）</pre>
+          <p>就叫 <span class="term">Monge Array<small>（Monge 陣列）</small></span>。考試常考的三個性質：</p>
+          <ol>
+            <li><b>只要檢查相鄰兩列</b>（i, i + 1）就夠：(i, k) 的不等式可以拆成 (i, i+1)、(i+1, i+2)、…、(k−1, k) 的相鄰不等式，相加時中間項互相抵消。甚至只檢查相鄰兩列、相鄰兩欄就夠（欄方向同理）。反過來，只檢查隔一列 (i, i + 2) 是不夠的，完全沒看到相鄰列的關係。</li>
+            <li><b>每列最左邊最小值的欄位 f(i) 隨列數不遞減</b>：f(1) ≤ f(2) ≤ … ≤ f(m)。反證：若 i &lt; k 卻 f(k) &lt; f(i)，取 j = f(k)、ℓ = f(i)，Monge 不等式配合「兩列的最小值」定義會推出矛盾。</li>
+            <li><b>分治求所有 f(i)</b>：先遞迴求出偶數列的 f，奇數列 2t + 1 的 f 一定夾在 f(2t) 和 f(2t + 2) 之間，所有奇數列合計只要掃 O(m + n) 格。T(m) = T(m/2) + O(m + n)，總共 O(m + n log m)，比逐列掃描的 O(mn) 快。</li>
+          </ol>
+          <p>這和前面的問題一樣是「先處理一半，再用某個性質把另一半在線性時間內補完」；不同的是這裡只遞迴一次（a = 1），省下的工作量來自單調性。</p>
+        </div>
+      </section>
+
+      <section id="technique">
+        <h2>分治、DP、Greedy 怎麼分辨</h2>
+        <div class="panel prose">
+          <p>考試常出「下列演算法各屬於哪一種設計技巧」的題目。判斷的依據是子問題的長相：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>技巧</th><th>子問題</th><th>典型例子</th></tr></thead>
+              <tbody>
+                <tr><td>Divide and Conquer</td><td>切成幾個<b>互不重疊</b>的子問題，各解一次再合併</td><td>merge sort、quick sort、binary search、Strassen、Karatsuba、closest pair、maximum subarray（分治版）</td></tr>
+                <tr><td>Dynamic Programming</td><td>子問題<b>重疊</b>，同一個子問題會被用很多次，所以記表</td><td>LCS、矩陣鏈乘法、Floyd-Warshall、optimal BST、0/1 背包、Kadane</td></tr>
+                <tr><td>Greedy</td><td>每一步做一個當下最好的選擇，<b>不回頭</b>，只剩一個子問題</td><td>activity selection、Huffman、Kruskal / Prim、Dijkstra</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>分辨分治和 DP 的方法：畫出遞迴樹，如果同一個子問題（同樣的參數）出現很多次，就該用 DP 記起來（例如直接遞迴算 LCS 會重複算同一對前綴，見 <a href="../dynamic-programming/longest-common-subsequence.html#overlap">LCS 的重疊子問題</a>）；分治的子問題是切開的區間，彼此不重疊，不用記表。分辨 greedy 和 DP：greedy 不需要「試所有選擇再取最好」，它能證明某個選擇一定安全（見 <a href="../greedy/activity-selection.html#greedy-vs-dp">Greedy 和 DP 的差別</a>）。heap sort（反覆用資料結構取最大值）、Ford-Fulkerson（反覆找增廣路徑）這類通常不歸入三者，歸類題會把它們放在「其他」，但不同教材可能有不同說法，作答時要看選項整體是否一致。</p>
+          <p>同一個問題可以有不同技巧的解法：maximum subarray 有分治版和 DP 版（Kadane）；選擇問題的 median of medians 是分治、randomized select 也是分治（只往一邊遞迴）。歸類題問的是「這個演算法」用了什麼技巧，不是「這個問題」。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>從程式或描述寫遞迴式並求 Θ</td><td>很常考</td><td>一行一行數遞迴呼叫（a）→ 看子問題縮小幾倍（b）→ 合併成本 f(n) → 套主定理</td><td><a class="q-link" href="#q-ncku-113-software-11">例題</a> <a class="q-link" href="#q-al-maximum-subarray-02">例題</a> <a class="q-link" href="#q-al-maximum-subarray-03">例題</a></td></tr>
+                <tr><td>切塊矩陣乘法的指數</td><td>常考</td><td>k × k 塊、m 次乘法 → T(n) = mT(n/k) + Θ(n²) → log<sub>k</sub> m，和 log₂7 比大小</td><td><a class="q-link" href="#q-ntu-115-software-3">例題</a> <a class="q-link" href="#q-al-maximum-subarray-08">例題</a></td></tr>
+                <tr><td>設計分治演算法並分析（最大最小、最大子陣列、最近點對）</td><td>常考</td><td>寫出切法 → 說明跨中間的部分怎麼在 Θ(n) 或 Θ(1) 內處理 → 正確性（答案只有幾種位置）→ 遞迴式與答案</td><td><a class="q-link" href="#q-nycu-112-software-19">例題</a> <a class="q-link" href="#q-al-maximum-subarray-04">例題</a> <a class="q-link" href="#q-al-maximum-subarray-06">例題</a> <a class="q-link" href="#q-al-maximum-subarray-07">例題</a></td></tr>
+                <tr><td>最大子陣列追蹤（分治的三個候選、Kadane）</td><td>偶爾</td><td>分治：先寫左半、右半答案，再從 mid 往左、mid + 1 往右掃；Kadane：cur &lt; 0 就重來</td><td><a class="q-link" href="#q-nycu-112-software-19">例題</a> <a class="q-link" href="#q-al-maximum-subarray-01">例題</a> <a class="q-link" href="#q-al-maximum-subarray-05">例題</a></td></tr>
+                <tr><td>演算法歸類（分治、DP、greedy、其他）</td><td>常考</td><td>看子問題重不重疊、要不要試所有選擇；歸類的是演算法不是問題</td><td><a class="q-link" href="#q-nycu-111-software-39">例題</a> <a class="q-link" href="#q-al-maximum-subarray-09">例題</a></td></tr>
+                <tr><td>Monge array 的性質</td><td>偶爾</td><td>相鄰列（甚至相鄰欄）檢查即可；leftmost min 欄位不遞減；分治 O(m + n log m)</td><td><a class="q-link" href="#q-nycu-114-software-2">例題</a> <a class="q-link" href="#q-al-maximum-subarray-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 跨中點的右段加起來是負的，就不要右段</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 跨中點的候選一定包含 a[mid] 和 a[mid+1]，leftSum、rightSum 的初值是 a[mid]、a[mid+1]，不是 0；不划算時它會輸給左右半的候選</span> <a class="q-link" href="#q-al-maximum-subarray-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Kadane 遇到負數就重來；全負數時答案是 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是「目前的 cur &lt; 0」才重來，不是 a[i] &lt; 0；子陣列至少一個元素時，全負數的答案是最大的那個元素</span> <a class="q-link" href="#q-al-maximum-subarray-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 分治找最大最小，任何 n 從中間切都是 ⌈3n/2⌉ − 2 次</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 n 是 2 的冪次時才剛好；n = 6、12 從中間切會多 1、2 次，要讓左半是偶數個，或改用兩兩配對</span> <a class="q-link" href="#q-al-maximum-subarray-06">例題</a> <a class="q-link" href="#q-nycu-112-software-19">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> closest pair 的中間帶寬 δ，帶內每一對都要比，最壞 Θ(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 帶寬 2δ（分割線左右各 δ）；依 y 排好後每點最多比後面 7 個，Combine 是 Θ(n)</span> <a class="q-link" href="#q-al-maximum-subarray-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> closest pair 每層把帶內的點重新依 y 排序，也是 Θ(n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那樣 Combine 是 Θ(n log n)，總共 Θ(n log² n)；要預先排好或回傳時依 y 合併</span> <a class="q-link" href="#q-al-maximum-subarray-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 矩陣切成四塊，所以一定是 8T(n/2)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> a 是實際的遞迴呼叫次數，要一行一行數；7 次呼叫就是 7T(n/2) = Θ(n<sup>lg 7</sup>)</span> <a class="q-link" href="#q-ncku-113-software-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 4 × 4 塊用 47 次乘法，指數是 log₂47</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 子問題大小是 n/4，指數是 log₄47 ≈ 2.777</span> <a class="q-link" href="#q-ntu-115-software-3">例題</a> <a class="q-link" href="#q-al-maximum-subarray-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 驗證 Monge 只要檢查隔一列的 (i, i + 2)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要檢查相鄰兩列 (i, i + 1)，其他列的不等式都可以由相鄰的相加得到</span> <a class="q-link" href="#q-nycu-114-software-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Strassen 記了很多中間結果，所以是 DP</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 7 個子問題互不重疊、各算一次，是分治；Floyd-Warshall、LCS、optimal BST 才是 DP</span> <a class="q-link" href="#q-nycu-111-software-39">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="maximum-subarray"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz-core.js?v=8b26e0dc"></script>
+  <script src="../../../assets/js/viz/algorithms/maximum-subarray.js?v=8b26e0dc"></script>
+</body>
+</html>
