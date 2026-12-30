@@ -130,13 +130,13 @@
     const n = 5, cw = 36, chh = 34, x0 = 40, y0 = 40;
     const nodes = gridNodes("d", x0, y0, n, n, cw, chh, (r, c) => {
       const k = triK("tri", "row", n, r + 1, c + 1);
-      return k < 0 ? { label: "0", state: "ghost" } : { label: String(k), state: r === 2 && c === 3 ? "found" : r < 2 ? "visited" : r === 2 && c < 3 ? "active" : "default" };
+      return k < 0 ? { label: "0", state: "ghost" } : { label: String(k), state: r === 2 && c === 3 ? "found" : "default", tone: r < 2 ? "g1" : r === 2 && c < 3 ? "g2" : undefined };
     });
     const labels = [];
     for (let k = 0; k < 3 * n - 2; k++) {
       let ii = 0, jj = 0;
       for (let r = 1; r <= n; r++) for (let c = 1; c <= n; c++) if (triK("tri", "row", n, r, c) === k) { ii = r; jj = c; }
-      nodes.push({ id: "b" + k, shape: "box", x: 260 + (k % 13) * 34, y: 118, w: 30, h: 30, label: String(k), sub: `${ii},${jj}`, state: k === 7 ? "found" : k < 5 ? "visited" : k < 7 ? "active" : "default" });
+      nodes.push({ id: "b" + k, shape: "box", x: 260 + (k % 13) * 34, y: 118, w: 30, h: 30, label: String(k), sub: `${ii},${jj}`, state: k === 7 ? "found" : "default", tone: k < 5 ? "g1" : k < 7 ? "g2" : undefined });
     }
     labels.push({ id: "h1", x: 260 + 6 * 34, y: 36, text: "b[0..12]：一列一列排進來，共 3n − 2 = 13 個", cls: "title" });
     labels.push({ id: "h2", x: 260 + 6 * 34, y: 180, text: "(3, 4)：前面 5 + 2 = 7 個 → k = 7", cls: "strong" });
@@ -151,7 +151,7 @@
     const nodes = gridNodes("g", x0, y0, n, n, cw, chh, (r, c) => {
       if (r + c > n - 1) return { label: "", state: "ghost" };
       const d = r + c;
-      return { label: String(kOf(r, c)), state: r === 2 && c === 1 ? "found" : d < 3 ? "visited" : d === 3 && r < 2 ? "active" : "default" };
+      return { label: String(kOf(r, c)), state: r === 2 && c === 1 ? "found" : "default", tone: d < 3 ? "g1" : d === 3 && r < 2 ? "g2" : undefined };
     });
     const labels = [];
     for (let r = 0; r < n; r++) labels.push({ id: "r" + r, x: x0 - 18, y: y0 + r * chh + chh / 2, text: `i=${r}` });
@@ -172,7 +172,7 @@
     const player = new Player(root, {
       title: "Array Address 多維陣列位址計算",
       width: 760, height: 460, wide: true, code: CODE.rowMajor2D,
-      legend: [["visited", "前面的整列／整行（三維：整頁／整片）"], ["compare", "三維：這一頁（片）裡前面的整列（行）"], ["active", "同一列（行）前面的元素"], ["new", "要找的元素"], ["found", "算出位址"]],
+      legend: [["g1", "前面的整列／整行（三維：整頁／整片）"], ["g2", "二維：同一列（行）前面的元素；三維：這一頁（片）裡前面的整列（行）"], ["g3", "三維：同一列（行）前面的元素"], ["new", "要找的元素"], ["found", "算出位址"]],
     });
 
     let order = "row";
@@ -281,7 +281,8 @@
       // 每個 level 的計數
       const units = ord.map((d, t) => ord.slice(t + 1).reduce((a, dd) => a * size[dd], 1));
       const counts = ord.map((d) => target[d] - lo[d]);
-      const levelState = D === 2 ? ["visited", "active"] : ["visited", "compare", "active"];
+      // 「前面的元素」依層分組：第 0 層（整列／整頁）、第 1 層……，是分組不是狀態，用分組色（CLAUDE.md 9.4）
+      const levelTone = ["g1", "g2", "g3"];
       const unitName = D === 2
         ? (order === "row" ? ["整列", "個"] : ["整行", "個"])
         : (order === "row" ? ["整頁", "整列", "個"] : ["整片", "整行", "個"]);
@@ -300,16 +301,16 @@
         const nodes = [], labels = [];
         cells.forEach((c) => {
           const lv = levelOf(c);
-          let state = "default";
+          let state = "default", tone;
           if (lv === -2 && done) state = "found";
           else if (lv === -2 && shownLevel >= 0) state = "new";
-          else if (lv >= 0 && lv <= shownLevel) state = levelState[lv];
+          else if (lv >= 0 && lv <= shownLevel) tone = levelTone[lv];
           const off = offOf(c);
           const p = pos[key(c)];
-          nodes.push({ id: "g" + key(c), shape: "box", x: p.x, y: p.y, w: cw - 4, h: chh - 4, label: String(off), state });
+          nodes.push({ id: "g" + key(c), shape: "box", x: p.x, y: p.y, w: cw - 4, h: chh - 4, label: String(off), state, tone });
           const mr = Math.floor(off / PER), mc = off % PER;
           const sub = off === tOff && done ? String(alpha + off * w) : mc === 0 ? String(alpha + off * w) : "";
-          nodes.push({ id: "m" + off, shape: "box", x: mx0 + mc * mcw + mcw / 2, y: memTop + mr * 56 + 16, w: mcw - 4, h: 30, label: String(off), state, sub });
+          nodes.push({ id: "m" + off, shape: "box", x: mx0 + mc * mcw + mcw / 2, y: memTop + mr * 56 + 16, w: mcw - 4, h: 30, label: String(off), state, tone, sub });
         });
         // 表頭
         if (D === 2) {
@@ -383,7 +384,7 @@
     const player = new Player(root, {
       title: "Special Matrices 特殊矩陣壓縮成一維",
       width: 720, height: 520, wide: true, code: CODE.lowerRow,
-      legend: [["visited", "前面的整列／整行"], ["active", "同一列（行）前面的元素"], ["found", "要找的元素"], ["new", "剛排入"], ["ghost", "不存（固定是 0）"]],
+      legend: [["g1", "前面的整列／整行"], ["g2", "同一列（行）前面的元素"], ["compare", "要查的格子"], ["found", "算出索引"], ["new", "剛排入"], ["ghost", "不存（固定是 0）"]],
     });
     const TYPES = ["lower", "upper", "tri", "sym"];
     const TNAME = { lower: "下三角", upper: "上三角", tri: "三對角", sym: "對稱（存下三角）" };
@@ -454,7 +455,7 @@
     }
 
     function makeFrame(n, L, st, caption, line, info, filled) {
-      const nodes = [], labels = [];
+      const nodes = [], labels = [], tn = st.tone || {};   // tone：前面的整列／同列前面兩組（分組色，CLAUDE.md 9.4）
       const ij = {};
       for (let i = 1; i <= n; i++)
         for (let j = 1; j <= n; j++) {
@@ -467,12 +468,12 @@
           }
           ij[k] = [i, j];
           const show = filled === undefined || k < filled;
-          nodes.push({ id: `g${i}-${j}`, shape: "box", x, y, w: L.cw - 4, h: L.cw - 4, label: show ? String(k) : "", state: st.grid[`${i}-${j}`] || "default" });
+          nodes.push({ id: `g${i}-${j}`, shape: "box", x, y, w: L.cw - 4, h: L.cw - 4, label: show ? String(k) : "", state: st.grid[`${i}-${j}`] || "default", tone: tn[`${i}-${j}`] });
         }
       for (let k = 0; k < L.cnt; k++) {
         if (filled !== undefined && k >= filled) continue;
         const [i, j] = ij[k];
-        nodes.push({ id: "m" + k, shape: "box", x: 30 + (k % L.PER) * L.mcw + L.mcw / 2, y: L.memTop + Math.floor(k / L.PER) * 66 + 16, w: L.mcw - 3, h: 32, label: `${i},${j}`, sub: `[${k}]`, state: st.grid[`${i}-${j}`] || (filled !== undefined && k === filled - 1 ? "new" : "default") });
+        nodes.push({ id: "m" + k, shape: "box", x: 30 + (k % L.PER) * L.mcw + L.mcw / 2, y: L.memTop + Math.floor(k / L.PER) * 66 + 16, w: L.mcw - 3, h: 32, label: `${i},${j}`, sub: `[${k}]`, state: st.grid[`${i}-${j}`] || (filled !== undefined && k === filled - 1 ? "new" : "default"), tone: tn[`${i}-${j}`] });
       }
       for (let v = 1; v <= n; v++) {
         labels.push({ id: "rh" + v, x: L.gx0 - 10, y: L.gy0 + (v - 1) * L.cw + L.cw / 2, text: `${v}`, anchor: "end" });
@@ -545,14 +546,16 @@
         }
         return per.length ? per.join(" + ") + " = " + before.length : "0";
       })();
-      const g1 = {}; before.forEach((k) => (g1[k] = "visited")); g1[`${i}-${j}`] = "compare";
-      r.push(makeFrame(n, L, { grid: g1 }, tMajor === 1 ? `(${i}, ${j}) 在第 1 ${line}，前面沒有整${line}。` : `第 1 ～ ${tMajor - 1} ${line}都排在它前面，每${line}存的個數是 ${sumTxt.split(" = ")[0]}，共 ${before.length} 個。`, lnBefore, [{ text: `前面整${line}：${sumTxt}`, cls: "" }]));
-      const g2 = Object.assign({}, g1); inLine.forEach((k) => (g2[k] = "active"));
-      r.push(makeFrame(n, L, { grid: g2 }, inLine.length ? `同一${line}裡，(${i}, ${j}) 前面還存了 ${inLine.length} 個（橘色）。` : `(${i}, ${j}) 是這一${line}第一個存的元素，同${line}前面沒有別的。`, lnRet, [{ text: `前面整${line}：${sumTxt}`, cls: "" }, { text: `同${line}前面：${inLine.length} 個` }]));
+      const t1 = {}; before.forEach((k) => (t1[k] = "g1"));
+      const g1 = { [`${i}-${j}`]: "compare" };
+      r.push(makeFrame(n, L, { grid: g1, tone: t1 }, tMajor === 1 ? `(${i}, ${j}) 在第 1 ${line}，前面沒有整${line}。` : `第 1 ～ ${tMajor - 1} ${line}都排在它前面，每${line}存的個數是 ${sumTxt.split(" = ")[0]}，共 ${before.length} 個。`, lnBefore, [{ text: `前面整${line}：${sumTxt}`, cls: "" }]));
+      const t2 = Object.assign({}, t1); inLine.forEach((k) => (t2[k] = "g2"));
+      const g2 = g1;
+      r.push(makeFrame(n, L, { grid: g2, tone: t2 }, inLine.length ? `同一${line}裡，(${i}, ${j}) 前面還存了 ${inLine.length} 個（圖例「同一列（行）前面」的顏色）。` : `(${i}, ${j}) 是這一${line}第一個存的元素，同${line}前面沒有別的。`, lnRet, [{ text: `前面整${line}：${sumTxt}`, cls: "" }, { text: `同${line}前面：${inLine.length} 個` }]));
       const k = before.length + inLine.length;
-      const g3 = Object.assign({}, g2); g3[`${i}-${j}`] = "found";
+      const g3 = { [`${i}-${j}`]: "found" };
       const sub = substitute(n, i, j);
-      r.push(makeFrame(n, L, { grid: g3 }, `k = ${before.length} + ${inLine.length} = <b>${k}</b>，和公式 ${esc(fk)} 代入的結果一樣：${esc(sub)}。位址就是 α + ${k}·w。`, lnRet, [{ text: `前面整${line}：${sumTxt}` }, { text: `同${line}前面：${inLine.length} 個` }, { text: sub, cls: "strong" }]));
+      r.push(makeFrame(n, L, { grid: g3, tone: t2 }, `k = ${before.length} + ${inLine.length} = <b>${k}</b>，和公式 ${esc(fk)} 代入的結果一樣：${esc(sub)}。位址就是 α + ${k}·w。`, lnRet, [{ text: `前面整${line}：${sumTxt}` }, { text: `同${line}前面：${inLine.length} 個` }, { text: sub, cls: "strong" }]));
       return r.frames;
     }
 

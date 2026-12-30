@@ -107,7 +107,7 @@
 
   const MODES = ["superscalar", "fine", "coarse", "smt"];
   const MODE_NAME = { superscalar: "Superscalar（單執行緒）", fine: "Fine-grained", coarse: "Coarse-grained", smt: "SMT" };
-  const TSTATE = ["compare", "active", "new", "visited"];
+  const TTONE = ["g1", "g2", "g3", "g4"];   // 每個 thread 一種分組色（CLAUDE.md 9.4），不借用狀態色
   const TN = (t) => "ABCD"[t];
   const MAXC = 64, MAXSHOW = 40, MAXG = 12;
   const EMPTY = -1, SWITCH = -2;
@@ -308,12 +308,12 @@
       const u = r.filter((x) => x >= 0).length, sw = r[0] === SWITCH;
       out.labels.push({ id: `${opt.p || ""}cl${c}`, x: bx + 30, y, text: String(c + 1), cls: c === upto - 1 && opt.cur ? "warn" : "", anchor: "end" });
       r.forEach((t, s) => {
-        let st, label = "";
-        if (t >= 0) { st = TSTATE[t]; label = TN(t); }
+        let st, label = "", tone;
+        if (t >= 0) { st = "default"; tone = TTONE[t]; label = TN(t); }
         else if (sw) st = "muted";
         else if (u === 0) st = "removed";
         else st = "ghost";
-        out.nodes.push({ id: `${opt.p || ""}g${c}-${s}`, shape: "box", x: bx + 44 + s * cw + cw / 2, y, w: cw - 4, h: RH - 6, label, state: st });
+        out.nodes.push({ id: `${opt.p || ""}g${c}-${s}`, shape: "box", x: bx + 44 + s * cw + cw / 2, y, w: cw - 4, h: RH - 6, label, state: st, tone });
       });
       if (!opt.noNote) {
         const note = sw ? "切換" : u === 0 ? "垂直 " + width : u < width ? "水平 " + (width - u) : "";
@@ -327,7 +327,7 @@
     const player = new Player(root, {
       title: "Issue Slot 多執行緒模擬器",
       width: 760, height: 520, code: CODE, wide: true,
-      legend: [["compare", "thread A"], ["active", "thread B"], ["new", "thread C"], ["visited", "thread D"],
+      legend: [["g1", "thread A"], ["g2", "thread B"], ["g3", "thread C"], ["g4", "thread D"],
         ["ghost", "水平浪費：這個 cycle 有發，但沒填滿"], ["removed", "垂直浪費：整個 cycle 都空"], ["muted", "coarse 切換 thread、清空管線"]],
     });
 
@@ -390,7 +390,7 @@
           const s = snap ? snap[ti] : null;
           t.raw.forEach((v, j) => {
             const g = t.owner[j];
-            let state = "default";
+            let state = "default", tone;
             if (v === 0) {
               // 停頓：照真實時間經過；superscalar 還沒輪到的 thread 不會經過
               let pass = false;
@@ -405,9 +405,9 @@
               state = pass ? "muted" : "ghost";
             } else if (s) {
               if (g < s.next) state = "muted";
-              else if (g === s.next && s.started) state = TSTATE[ti];
-            } else if (g === 0 && (md !== "superscalar" || ti === 0)) state = TSTATE[ti];
-            out.nodes.push({ id: `s${ti}-${j}`, shape: "box", x: SX + j * (BW + 4) + BW / 2, y, w: BW, h: 22, label: String(v), state });
+              else if (g === s.next && s.started) tone = TTONE[ti];
+            } else if (g === 0 && (md !== "superscalar" || ti === 0)) tone = TTONE[ti];
+            out.nodes.push({ id: `s${ti}-${j}`, shape: "box", x: SX + j * (BW + 4) + BW / 2, y, w: BW, h: 22, label: String(v), state, tone });
           });
           let stTxt;
           if (!s) stTxt = md === "superscalar" && ti > 0 ? "等前面的 thread 做完" : `第一組 cycle ${1 + t.gap[0]} 可發`;

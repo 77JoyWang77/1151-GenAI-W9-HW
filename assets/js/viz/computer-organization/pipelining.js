@@ -261,18 +261,18 @@
   figure("pipelining-laundry", () => {
     const nodes = [], labels = [], X0 = 96, PX = 1.75, RH = 30;
     const tx = (t) => X0 + t * PX;
-    const dur = [30, 40, 20], nm = ["洗", "烘", "摺"], st = ["compare", "active", "found"];
+    const dur = [30, 40, 20], nm = ["洗", "烘", "摺"], tn = ["g1", "g2", "g3"];   // 洗／烘／摺是三種階段（分組），用分組色（CLAUDE.md 9.4）
     labels.push({ id: "ta", x: 16, y: 22, text: "(a) 一籃做完再做下一籃：4 × 90 = 360 分鐘", cls: "strong", anchor: "start" });
     for (let k = 0; k < 4; k++) {
       let t = k * 90;
       labels.push({ id: "la" + k, x: 16, y: 54 + k * RH, text: "第 " + (k + 1) + " 籃", anchor: "start" });
-      dur.forEach((d, s) => { nodes.push(box(`a${k}_${s}`, nm[s], tx(t + d / 2), 54 + k * RH, d * PX - 3, st[s], 24)); t += d; });
+      dur.forEach((d, s) => { nodes.push(Object.assign(box(`a${k}_${s}`, nm[s], tx(t + d / 2), 54 + k * RH, d * PX - 3, "default", 24), { tone: tn[s] })); t += d; });
     }
     const Y2 = 210;
     labels.push({ id: "tb", x: 16, y: Y2 - 32, text: "(b) 管線：每一步 40 分鐘（等最慢的烘衣機），(3 + 4 − 1) × 40 = 240 分鐘", cls: "strong", anchor: "start" });
     for (let k = 0; k < 4; k++) {
       labels.push({ id: "lb" + k, x: 16, y: Y2 + k * RH, text: "第 " + (k + 1) + " 籃", anchor: "start" });
-      dur.forEach((d, s) => { const t = (k + s) * 40; nodes.push(box(`b${k}_${s}`, nm[s], tx(t + d / 2), Y2 + k * RH, d * PX - 3, st[s], 24)); });
+      dur.forEach((d, s) => { const t = (k + s) * 40; nodes.push(Object.assign(box(`b${k}_${s}`, nm[s], tx(t + d / 2), Y2 + k * RH, d * PX - 3, "default", 24), { tone: tn[s] })); });
     }
     [0, 120, 240, 360].forEach((t) => labels.push({ id: "ax" + t, x: tx(t), y: Y2 + 4 * RH + 4, text: t + " 分", anchor: "middle" }));
     labels.push({ id: "note", x: tx(360), y: Y2 + 40, text: "洗和摺做完後要空等到 40 分鐘才能交棒", cls: "warn", anchor: "end" });

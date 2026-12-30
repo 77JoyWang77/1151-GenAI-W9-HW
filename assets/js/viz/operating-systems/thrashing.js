@@ -562,7 +562,7 @@
       let x = BX;
       a.forEach((v, i) => {
         const w = v * sc;
-        nodes.push({ id: `b${k}_${i}`, label: `P${i + 1}: ${v}`, shape: "box", x: x + w / 2, y, w: w - 2, h: 34, state: ["compare", "active", "new"][i] });
+        nodes.push({ id: `b${k}_${i}`, label: `P${i + 1}: ${v}`, shape: "box", x: x + w / 2, y, w: w - 2, h: 34, tone: ["g1", "g2", "g3"][i], state: "default" }); // P1～P3 是不同行程（分組），用分組色
         x += w;
       });
       if (x < BX + BW - 1) {
@@ -630,7 +630,7 @@
     ref.forEach((p, k) => {
       const inA = k >= 5 && k <= 9, inB = k >= 15 && k <= 19;
       labels.push({ id: "t" + k, x: bx(k), y: 44, text: String(k + 1) });
-      nodes.push({ id: "r" + k, label: String(p), shape: "box", x: bx(k), y: 76, w: 28, h: 32, state: inA ? "compare" : inB ? "active" : "default" });
+      nodes.push({ id: "r" + k, label: String(p), shape: "box", x: bx(k), y: 76, w: 28, h: 32, tone: inA ? "g1" : inB ? "g2" : undefined, state: "default" }); // 兩個視窗是兩組，用分組色
     });
     labels.push({ id: "tt", x: 20, y: 18, text: "參考串列（上方是時間 t），Δ = 5", cls: "title", anchor: "start" });
     labels.push({ id: "a", x: (bx(5) + bx(9)) / 2, y: 112, text: "t6～t10 的視窗", cls: "strong" });

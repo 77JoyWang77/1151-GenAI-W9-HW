@@ -114,9 +114,17 @@
     const maxL = Math.max(0, ...lev), cols = {};
     lev.forEach((l, c) => (cols[l] = cols[l] || []).push(c));
     const step = maxL ? (x1 - x0) / maxL : 0, pos = [];
+    // 修 bug：同一層元件太多時（例如 8 個孤立頂點），直排會讓框和下方的 sub 文字互相貼住。
+    // 每個框連 sub 約佔 58px 高，超過可放的列數就在這一層內分成多個小欄，橫向錯開。
+    const ROWH = 58, perCol = Math.max(1, Math.floor((y1 - y0) / ROWH));
     Object.keys(cols).forEach((l) => {
-      const cs = cols[l], gap = (y1 - y0) / cs.length;
-      cs.forEach((c, i) => (pos[c] = [maxL ? x0 + l * step : (x0 + x1) / 2, Math.round(y0 + gap * (i + 0.5))]));
+      const cs = cols[l], nsub = Math.ceil(cs.length / perCol), rows = Math.ceil(cs.length / nsub);
+      const gap = (y1 - y0) / rows, sw = nsub > 1 ? Math.min(110, (maxL ? step : x1 - x0) / nsub) : 0;   // 小欄間距：不超出這一層可用的寬度
+      const half = ((nsub - 1) * sw) / 2, cx = Math.min(x1 - half, Math.max(x0 + half, maxL ? x0 + l * step : (x0 + x1) / 2));   // 最左、最右層的小欄往內收，不超出畫面
+      cs.forEach((c, i) => {
+        const sc = Math.floor(i / rows), r = i % rows;
+        pos[c] = [Math.round(cx + (sc - (nsub - 1) / 2) * sw), Math.round(y0 + gap * (r + 0.5))];
+      });
     });
     return pos;
   }

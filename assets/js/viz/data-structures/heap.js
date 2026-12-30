@@ -263,8 +263,9 @@
   figure("heap-build-cost", () => {
     const vals = new Array(15).fill("");
     const depth = (i) => Math.floor(Math.log2(i));
-    const { nodes, edges } = heapTree(vals, 250, 40, 56, 440, "x", (i) => ["active", "compare", "visited", "muted"][depth(i)]);
-    nodes.forEach((n2) => (n2.r = 14));
+    const { nodes, edges } = heapTree(vals, 250, 40, 56, 440, "x");
+    // 每一層是一組（分組色，CLAUDE.md 9.4），不是狀態
+    nodes.forEach((n2, k) => { n2.r = 14; n2.tone = ["g1", "g2", "g3", "g4"][depth(k + 1)]; });
     return {
       width: 680, height: 260, nodes, edges,
       labels: [

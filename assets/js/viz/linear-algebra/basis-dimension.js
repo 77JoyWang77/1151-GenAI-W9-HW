@@ -343,9 +343,9 @@
   figure("basis-sum-intersection", () => {
     const nodes = [], labels = [];
     const xs = [110, 160, 260, 310, 360, 460, 510];
-    const lab = ["u1", "u2", "w1", "w2", "w3", "x1", "x2"], st = ["compare", "compare", "found", "found", "found", "active", "active"];
-    xs.forEach((x, i) => nodes.push(B("b" + i, lab[i], x, 120, st[i], 44, 34)));
-    nodes.push(B("U", "", 235, 62, "compare", 300, 8), B("W", "", 385, 178, "active", 300, 8));
+    const lab = ["u1", "u2", "w1", "w2", "w3", "x1", "x2"], tn = ["g5", "g5", "g1", "g1", "g1", "g2", "g2"]; // u／w／x 三組向量用分組色
+    xs.forEach((x, i) => nodes.push({ ...B("b" + i, lab[i], x, 120, "default", 44, 34), tone: tn[i] }));
+    nodes.push({ ...B("U", "", 235, 62, "default", 300, 8), tone: "g5" }, { ...B("W", "", 385, 178, "default", 300, 8), tone: "g2" });
     labels.push(
       { id: "tU", x: 235, y: 36, text: "U 的基底（dim U = 5）", cls: "strong" },
       { id: "tW", x: 385, y: 204, text: "W 的基底（dim W = 5）", cls: "strong" },

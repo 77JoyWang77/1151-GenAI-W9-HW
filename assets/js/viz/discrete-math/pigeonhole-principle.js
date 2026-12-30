@@ -425,7 +425,7 @@
     }
     for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
       const adj = j - i === 1 || j - i === 4;
-      edges.push({ from: "a" + i, to: "a" + j, state: adj ? "found" : "active", dashed: !adj });
+      edges.push({ from: "a" + i, to: "a" + j, tone: adj ? "g5" : "g2", dashed: !adj }); // 邊的兩種顏色是分類（認識／陌生），用分組色
     }
     labels.push({ id: "ta", x: CX, y: 24, cls: "strong", text: "(a) 5 人：沒有同色三角形" });
     // (b)
@@ -434,14 +434,14 @@
     const others = [["X", 550, 50], ["Y", 630, 110], ["Z", 550, 170], ["U", 340, 200], ["V", 450, 215]];
     others.forEach(([t, x, y], i) => {
       nodes.push({ id: "b" + t, shape: "circle", r: 15, x, y, label: t, state: i < 3 ? "compare" : "default" });
-      edges.push({ from: "A", to: "b" + t, state: i < 3 ? "found" : "active", dashed: i >= 3 });
+      edges.push({ from: "A", to: "b" + t, tone: i < 3 ? "g5" : "g2", dashed: i >= 3 });
     });
     edges.push({ from: "bX", to: "bY", state: "muted", dashed: true });
     edges.push({ from: "bY", to: "bZ", state: "muted", dashed: true });
     edges.push({ from: "bX", to: "bZ", state: "muted", dashed: true });
     labels.push({ id: "tb", x: 480, y: 22, cls: "strong", text: "(b) 6 人：固定 A" });
     labels.push({ id: "tb2", x: 615, y: 205, text: "X、Y、Z 同色" });
-    labels.push({ id: "lg", x: 320, y: 252, text: "實線綠 = 認識，虛線橘 = 陌生；⌈5/2⌉ = 3 條同色" });
+    labels.push({ id: "lg", x: 320, y: 252, text: "實線靛 = 認識，虛線粉紅 = 陌生；⌈5/2⌉ = 3 條同色" });
     return { width: 680, height: 270, nodes, labels, edges };
   });
 
@@ -453,7 +453,7 @@
     a.forEach((v, i) => {
       const blk = Math.floor(i / 3);
       nodes.push({ id: "e" + i, shape: "box", w: 44, h: 34, x: 70 + i * 56 + blk * 24, y: 90, label: String(v),
-        state: ["compare", "active", "new"][blk], sub: `(${inc[i]},${dec[i]})` });
+        tone: ["g1", "g2", "g3"][blk], state: "default", sub: `(${inc[i]},${dec[i]})` });
     });
     labels.push({ id: "t", x: 340, y: 30, cls: "strong", text: "3 段，段內遞減、段與段之間遞增" });
     labels.push({ id: "b1", x: 340, y: 150, text: "遞增最多每段取 1 個 → 長 3；遞減只能在同一段 → 長 3" });

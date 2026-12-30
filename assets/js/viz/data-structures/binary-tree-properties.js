@@ -49,22 +49,22 @@
     const player = new Player(root, {
       title: "Array Representation 陣列表示法",
       width: W, height: H, code: CODE,
-      legend: [["active", "正在處理 / 編號超過 n"], ["compare", "父節點 / 分支度 2"], ["found", "葉子 / 完成"], ["new", "分支度 1"], ["removed", "空洞"]],
+      legend: [["active", "正在處理 / 編號超過 n"], ["compare", "父節點"], ["found", "完成（編號在 1～n 內）"], ["removed", "空洞"], ["g1", "分支度 0（葉子）"], ["g2", "分支度 1"], ["g3", "分支度 2"]],
     });
 
     let a = [];      // a[1..size]，null 代表空位
     let size = 0;
 
     function frame(caption, line, opt = {}) {
-      const st = opt.st || {}, upto = opt.upto == null ? size : opt.upto;
+      const st = opt.st || {}, tn = opt.tone || {}, upto = opt.upto == null ? size : opt.upto;
       const nodes = [], edges = [], labels = [], pointers = [];
       for (let i = 1; i <= size; i++) {
         const p = tpos(i), s = st[i];
         nodes.push({ id: "slot" + i, shape: "box", x: AX(i), y: AY, w: 38, h: 34, state: "ghost" });
         labels.push({ id: "ix" + i, x: AX(i), y: AY + 32, text: `[${i}]` });
         if (i <= upto && a[i] !== null) {
-          nodes.push({ id: "t" + i, label: a[i], x: p.x, y: p.y, r: 19, state: s || "default" });
-          nodes.push({ id: "a" + i, label: a[i], shape: "box", x: AX(i), y: AY, w: 36, h: 32, state: s || "default" });
+          nodes.push({ id: "t" + i, label: a[i], x: p.x, y: p.y, r: 19, state: s || "default", tone: tn[i] });
+          nodes.push({ id: "a" + i, label: a[i], shape: "box", x: AX(i), y: AY, w: 36, h: 32, state: s || "default", tone: tn[i] });
           if (i > 1) edges.push({ from: "t" + Math.floor(i / 2), to: "t" + i, state: s === "active" ? "compare" : "default" });
         } else if (i <= upto || s === "removed") {
           nodes.push({ id: "h" + i, label: "", x: p.x, y: p.y, r: 15, state: s === "removed" ? "removed" : "ghost" });
@@ -99,11 +99,11 @@
         if (a[i] === null) continue;
         n++; h = Math.max(h, Math.floor(Math.log2(i)) + 1);
         const d = (2 * i <= size && a[2 * i] !== null) + (2 * i + 1 <= size && a[2 * i + 1] !== null);
-        deg[i] = ["found", "new", "compare"][d]; cnt[d]++;
+        deg[i] = ["g1", "g2", "g3"][d]; cnt[d]++; // 分支度是分類，用分組色（CLAUDE.md 9.4）
       }
-      r.push(frame(`數每個節點的分支度（有幾個子節點）：綠色葉子 n0 = ${cnt[0]}、紫色 n1 = ${cnt[1]}、藍色 n2 = ${cnt[2]}。n0 = n2 + 1 → ${cnt[0]} = ${cnt[2]} + 1，${cnt[0] === cnt[2] + 1 ? "成立" : "不成立（不應該發生）"}。`, [at("int d = (t->left != NULL)"), at("cnt[d]++;")], { st: deg, notes: [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`] }));
+      r.push(frame(`數每個節點的分支度（有幾個子節點），同一種分支度用同一種底色（見圖例）：葉子 n0 = ${cnt[0]}、n1 = ${cnt[1]}、n2 = ${cnt[2]}。n0 = n2 + 1 → ${cnt[0]} = ${cnt[2]} + 1，${cnt[0] === cnt[2] + 1 ? "成立" : "不成立（不應該發生）"}。`, [at("int d = (t->left != NULL)"), at("cnt[d]++;")], { tone: deg, notes: [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`] }));
       const notes = [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`, `高度 = ${h}，最多可放 2^${h} − 1 = ${2 ** h - 1} 個節點`];
-      r.push(frame(`最深的節點在第 ${h} 層，高度是 ${h}。高度 ${h} 的二元樹最多 ${2 ** h - 1} 個節點，這棵有 ${n} 個。陣列用了 ${size} 格，其中 ${size - n} 格是空位。`, null, { st: deg, notes }));
+      r.push(frame(`最深的節點在第 ${h} 層，高度是 ${h}。高度 ${h} 的二元樹最多 ${2 ** h - 1} 個節點，這棵有 ${n} 個。陣列用了 ${size} 格，其中 ${size - n} 格是空位。`, null, { tone: deg, notes }));
       // 完全二元樹：1..n 都要有節點
       let hole = 0;
       for (let i = 1; i <= n; i++) if (a[i] === null) { hole = i; break; }
@@ -175,12 +175,14 @@
   figure("btp-terms", () => {
     const vals = ["A", "B", "C", "D", "E", null, "F", null, null, "G", "H"];
     const leaf = { 4: 1, 7: 1, 10: 1, 11: 1 };
-    const T = tree(vals, 300, 40, 58, 440, "n", (i) => (i === 1 ? "active" : leaf[i] ? "found" : i === 3 ? "new" : "default"));
+    const T = tree(vals, 300, 40, 58, 440, "n", (i) => (i === 1 ? "active" : "default"));
+    // 葉子、分支度 1 是分類，用分組色（和動畫的圖例一致：g1 = 分支度 0、g2 = 分支度 1）
+    T.nodes.forEach((n) => { const i = +n.id.slice(1); if (leaf[i]) n.tone = "g1"; else if (i === 3) n.tone = "g2"; });
     const labels = [1, 2, 3, 4].map((lv) => ({ id: "lv" + lv, x: 40, y: 40 + (lv - 1) * 58, text: `第 ${lv} 層`, anchor: "start" }));
     labels.push(
       { id: "r", x: 360, y: 40, text: "← 根 root", anchor: "start" },
       { id: "c", x: 530, y: 98, text: "C 只有右子：分支度 1", anchor: "middle" },
-      { id: "l", x: 560, y: 214, text: "綠色：葉子（分支度 0）", anchor: "end" },
+      { id: "l", x: 560, y: 214, text: "D、F、G、H：葉子（分支度 0）", anchor: "end" },
       { id: "h", x: 600, y: 156, text: "高度 = 4", anchor: "end", cls: "strong" },
     );
     return { width: 640, height: 240, nodes: T.nodes, edges: T.edges, labels };
