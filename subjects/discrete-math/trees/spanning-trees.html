@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trees and Spanning Trees 樹與生成樹 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="樹的等價定義、m 元樹公式、Cayley 公式、矩陣樹定理、Prüfer 序列與 MST 性質。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=035c2584">
+  <script src="../../../assets/js/theme.js?v=035c2584"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="trees" data-chno="8" data-topic="discrete-math/trees/spanning-trees" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch8 Trees 樹 › Trees and Spanning Trees 樹與生成樹</nav>
+      <div class="topic-head">
+        <h1>Trees and Spanning Trees 樹與生成樹<small>最省邊的連通圖：性質、計數與最小生成樹</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch8 Trees</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">tree</span>
+          <span class="chip">m-ary tree</span>
+          <span class="chip">Cayley's formula</span>
+          <span class="chip">matrix-tree theorem</span>
+          <span class="chip">Prüfer sequence</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要學樹：最省邊的連通方式</h2>
+        <div class="panel prose">
+          <p>假設要用網路線把 n 台電腦連起來，讓任兩台都能互通。最少要幾條線？線少到什麼程度就一定會斷？答案是 n − 1 條，而且剛好 n − 1 條又全部連通的接法，一定長得像一棵「樹」：沒有任何多餘的環。這一頁就是在研究這種結構。</p>
+          <p>樹在資工裡無所不在：檔案系統的資料夾、運算式的語法樹、決策樹、Huffman 編碼樹、資料結構裡的二元樹與 heap，都是樹。資料結構課比較關心「怎麼存、怎麼走訪」（見 <a href="../../data-structures/tree/binary-tree-properties.html#properties">Binary Tree 二元樹的性質</a>）；離散數學關心的是：</p>
+          <ul>
+            <li><b>定義與性質</b>：樹有好幾種等價的說法，考題常要你證明其中一個推出另一個。</li>
+            <li><b>數量關係</b>：m 元樹的頂點、內部節點、葉子之間的公式，以及樹高的上下界。</li>
+            <li><b>生成樹</b>：一張連通圖裡「挑 n − 1 條邊連通所有點」有幾種挑法，要用 Cayley 公式、Matrix-Tree Theorem、Prüfer 序列這些計數工具。</li>
+            <li><b>最小生成樹</b>的數學性質（cut property、cycle property），演算法本身在資料結構頁。</li>
+          </ul>
+          <p>圖論的基本名詞（度數、路徑、環、連通）在 <a href="../graphs/graph-basics.html#degree">Graph Basics 圖的基本概念</a> 和 <a href="../graphs/connectivity.html#walks-paths">Connectivity 連通性</a> 已經講過，這裡直接使用。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>樹的定義與五種等價說法</h2>
+        <div class="panel prose">
+          <p>一個無向簡單圖如果<b>連通</b>而且<b>沒有環</b>，就叫 <span class="term">Tree<small>（樹）</small></span>。沒有環但不一定連通的圖叫 <span class="term">Forest<small>（森林）</small></span>，它的每個連通元件都是一棵樹。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-tree-or-not"></div>
+            <figcaption><b>圖 1</b>：三張都有 6 個頂點的圖。(a) 連通又沒有環，是樹，邊數剛好 5；(b) 多了一條 d–e，形成環 b–d–e（紅），不是樹；(c) 少了 a–c，斷成兩塊，是由 2 棵樹組成的森林。</figcaption>
+          </figure>
+          <p>考試最常用的是下面這個定理：只要湊齊其中<b>任何一條</b>，就能推出其他全部。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>樹的等價定義</b>：G 是有 n 個頂點的簡單圖，下列敘述互相等價：<br>(1) G 連通而且沒有環。<br>(2) G 的任兩個頂點之間<b>恰好有一條</b>路徑。<br>(3) G 連通，而且有 n − 1 條邊。<br>(4) G 沒有環，而且有 n − 1 條邊。<br>(5) G 沒有環，但任意加一條新邊就會產生<b>恰好一個</b>環（極大無環）。<br>(6) G 連通，但拿掉任何一條邊就不連通（極小連通，每條邊都是橋）。</p></div>
+          <h3>證明的骨幹</h3>
+          <p>先證一個引理，它是後面所有歸納法的起點：</p>
+          <p><b>引理：n ≥ 2 的樹至少有兩片葉子</b>（<span class="term">Leaf<small>（葉子）</small></span>：度數 1 的頂點）。取樹裡最長的一條路徑 v<sub>0</sub> v<sub>1</sub> … v<sub>k</sub>。如果端點 v<sub>0</sub> 還有 v<sub>1</sub> 以外的鄰居 w：w 在路徑上就形成環，w 不在路徑上就能把路徑延長，兩種都矛盾。所以 v<sub>0</sub> 是葉子，同理 v<sub>k</sub> 也是。</p>
+          <ul>
+            <li><b>(1) ⇒ (2)</b>：連通保證至少一條路徑。若 u 到 v 有兩條不同的路徑，從它們第一次分開的點走到第一次重新相遇的點，兩段合起來就是一個環，矛盾。</li>
+            <li><b>(2) ⇒ (1)</b>：有路徑所以連通；若有環，環上任兩點就有兩條路徑（順時針、逆時針），矛盾。</li>
+            <li><b>(1) ⇒ (3)、(4)</b>：對 n 歸納。n = 1 時 0 條邊。n ≥ 2 時拔掉一片葉子（引理保證有），剩下的圖仍連通無環、有 n − 1 個點，由歸納假設有 n − 2 條邊，加回葉子那一條就是 n − 1。</li>
+            <li><b>(3) ⇒ (1)</b>：若連通但有環，就不斷從環上拿掉一條邊（拿掉環上的邊不會破壞連通），直到沒有環，得到一棵 n 個點的樹，它有 n − 1 條邊；但原本只有 n − 1 條、又至少拿掉了一條，矛盾。</li>
+            <li><b>(4) ⇒ (1)</b>：無環的圖是森林，設有 c 個元件，第 i 個元件是 n<sub>i</sub> 個點的樹，邊數 Σ(n<sub>i</sub> − 1) = n − c。題目說邊數是 n − 1，所以 c = 1，連通。</li>
+            <li><b>(1) ⇔ (5)、(6)</b>：加入新邊 uv，原本 u 到 v 恰一條路徑，配上 uv 就是恰一個環；拿掉邊 uv，u 到 v 唯一的路徑斷了，所以不連通。反方向也類似。</li>
+          </ul>
+          <p>考題問「判斷 G 是不是樹」時，最快的組合是 (3)：數邊數是否為 n − 1，再確認連通（DFS 一次）。<b>只有邊數 n − 1 不夠</b>：三角形加一個孤立點也是 4 個點 3 條邊。</p>
+          <details class="code-fold">
+            <summary>看程式碼：isTree()（連通 + n − 1 條邊）</summary>
+            <div class="code-block">
+              <div class="code-head">isTree()：用等價定義 (3) 判斷</div>
+              <pre class="code">int seen[N];
+void dfs(int v) {
+  seen[v] = 1;
+  for (int u = 1; u &lt;= n; u++)
+    if (g[v][u] &amp;&amp; !seen[u]) dfs(u);
+}
+
+int edgeCount(void) {
+  int e = 0;
+  for (int u = 1; u &lt;= n; u++)
+    for (int v = u + 1; v &lt;= n; v++) e += g[u][v];
+  return e;
+}
+
+int isTree(void) {                             /* 等價定義：連通 + 邊數 n − 1 */
+  if (edgeCount() != n - 1) return 0;
+  memset(seen, 0, sizeof seen);
+  dfs(1);
+  for (int v = 1; v &lt;= n; v++)
+    if (!seen[v]) return 0;                    /* 有點走不到：不連通 */
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="forest-leaves">
+        <h2>森林的元件數與葉子個數</h2>
+        <div class="panel prose">
+          <p>上面 (4) ⇒ (1) 的證明順便得到一個很好用的公式：</p>
+          <pre class="formula">森林：元件數 c = n − e        （每棵樹貢獻「點數 − 1」條邊）</pre>
+          <p>例如 20 個點、15 條邊的森林是 20 − 15 = 5 棵樹；要接成一棵樹還要再加 4 條邊。這個式子對一般的圖是不等式：任何圖都有 c ≥ n − e，等號成立 ⇔ 沒有環（每多一條「多餘的」邊就多一個環）。</p>
+          <h3>從度數算葉子數</h3>
+          <p>樹有 n − 1 條邊，由握手定理度數和是 2(n − 1)。兩邊同減 2n，得到 Σ(deg(v) − 2) = −2。度數 1 的點每個貢獻 −1、度數 2 的貢獻 0，移項就是：</p>
+          <pre class="formula">l = 2 + Σ_{deg(v) ≥ 3} (deg(v) − 2)</pre>
+          <ul>
+            <li>每個度數 ≥ 3 的點都會「多製造」deg − 2 片葉子；只有度數 1、2 的樹就是一條路徑，剛好 2 片葉子。</li>
+            <li>例子：一棵樹有 2 個度數 4、3 個度數 3 的點，其餘都是葉子，則 l = 2 + 2·2 + 3·1 = 9，總共 14 個頂點。</li>
+            <li>反過來檢查度數序列能不能是樹：n 個正整數的和必須<b>恰好是 2(n − 1)</b>，而且每個 ≥ 1；滿足這兩個條件就一定存在這樣的樹（可以用 Prüfer 序列直接造出來，見後面）。</li>
+          </ul>
+          <h3>非同構的樹有幾種</h3>
+          <p>不看標號、只看形狀時，n 個點的樹有幾種？小的 n 要背得出來（同構的定義見 <a href="../graphs/graph-basics.html#isomorphism">圖的同構</a>）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th></tr></thead>
+              <tbody>
+                <tr><td>非同構的（無根）樹</td><td>1</td><td>1</td><td>1</td><td>2</td><td>3</td><td>6</td><td>11</td></tr>
+                <tr><td>非同構的有根樹</td><td>1</td><td>1</td><td>2</td><td>4</td><td>9</td><td>20</td><td>48</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>n = 4 的無根樹是「路徑」和「星形 K<sub>1,3</sub>」兩種；5 點三種是路徑、星形 K<sub>1,4</sub>、以及一個度數 3 的點接一條長度 2 的尾巴。手畫時依「最大度數」分類，就不會漏也不會重複。有根樹因為根的位置不同而變多：4 點的有根樹是 4 種（一直線、根下一點再分兩叉、根分兩叉其中一叉再接一點、根直接有三個子節點）。</p>
+        </div>
+      </section>
+
+      <section id="rooted-trees">
+        <h2>有根樹與 m 元樹的術語</h2>
+        <div class="panel prose">
+          <p>在樹裡指定一個頂點當 <span class="term">Root<small>（根）</small></span>，每條邊就有了「往下」的方向，這叫 <span class="term">Rooted Tree<small>（有根樹）</small></span>。因為任兩點恰有一條路徑，從根到每個點的路徑是唯一的，所以下列名詞都定義得很清楚：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-rooted-terms"></div>
+            <figcaption><b>圖 2</b>：以 a 為根（橘）的有根樹。綠色是葉子，青色的邊是以 b 為根的子樹；根在 level 0，最深的 h、i 在 level 3，所以樹高是 3。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名詞</th><th>意思（以圖 2 為例）</th></tr></thead>
+              <tbody>
+                <tr><td>parent / child（父／子）</td><td>從根往下的路徑上，v 前一個點是 v 的 parent：b 的 parent 是 a，b 的 children 是 e、f</td></tr>
+                <tr><td>sibling（兄弟）</td><td>同一個 parent 的點：b、c、d</td></tr>
+                <tr><td>ancestor / descendant（祖先／子孫）</td><td>從根到 v 路徑上的點（不含 v）是 v 的祖先：h 的祖先是 f、b、a</td></tr>
+                <tr><td>leaf / internal vertex（葉子／內部節點）</td><td>沒有子節點的是葉子（c、e、g、h、i）；有子節點的是內部節點（a、b、d、f），根只要有子節點也算內部節點</td></tr>
+                <tr><td>subtree（子樹）</td><td>以 v 為根、包含 v 和它所有子孫的樹</td></tr>
+                <tr><td>level（階層）、height（高度）</td><td>v 的 level = 根到 v 的路徑長度（根是 0）；樹高 h = 最大的 level</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意兩個慣例上的差別：本頁和多數離散數學題目<b>根的 level 是 0</b>，只有一個點的樹高度是 0；資料結構有些題目把根算第 1 層（見 <a href="../../data-structures/tree/binary-tree-properties.html#properties">二元樹的性質</a>）。題目沒說時，用「根是 level 0」並在答案註明。</p>
+          <h3>m 元樹</h3>
+          <ul>
+            <li><span class="term">m-ary Tree<small>（m 元樹）</small></span>：每個內部節點<b>最多</b> m 個子節點。m = 2 就是二元樹。</li>
+            <li><span class="term">Full m-ary Tree<small>（完滿 m 元樹）</small></span>：每個內部節點<b>恰好</b> m 個子節點。</li>
+            <li><span class="term">Balanced<small>（平衡）</small></span>：所有葉子都在第 h 或 h − 1 層。所有葉子都在第 h 層的 full m-ary tree 叫 complete（或 perfect）m-ary tree，不同書的叫法不一樣，看題目的定義。</li>
+            <li><span class="term">Ordered Rooted Tree<small>（有序有根樹）</small></span>：子節點有左右順序，例如運算式樹；走訪方式見 <a href="../../data-structures/tree/binary-tree-traversal.html">Binary Tree Traversal 二元樹走訪</a>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="m-ary">
+        <h2>m 元樹的節點數公式與高度界</h2>
+        <div class="panel prose">
+          <p>full m-ary tree 只有三個未知數：總頂點數 n、內部節點數 i、葉子數 l。兩個關係式就能互相換算：</p>
+          <pre class="formula">n = m·i + 1      （除了根，每個點都是某個內部節點的子節點）
+n = i + l        （每個點不是內部節點就是葉子）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-full-ternary"></div>
+            <figcaption><b>圖 3</b>：一棵 full 3-ary tree，3 個內部節點（藍）各有恰好 3 個子節點。除了根以外的 9 個點都是「某個內部節點的子節點」，所以 n = 3·3 + 1 = 10，葉子 l = 10 − 3 = 7。</figcaption>
+          </figure>
+          <p>給定其中一個量，另外兩個都能算出來（考古題常把這張表拆成五個選項，逐一判斷對錯）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>已知</th><th>i</th><th>l</th><th>n</th></tr></thead>
+              <tbody>
+                <tr><td>n 個頂點</td><td>(n − 1)/m</td><td>[(m − 1)n + 1]/m</td><td>—</td></tr>
+                <tr><td>i 個內部節點</td><td>—</td><td>(m − 1)i + 1</td><td>mi + 1</td></tr>
+                <tr><td>l 片葉子</td><td>(l − 1)/(m − 1)</td><td>—</td><td>(ml − 1)/(m − 1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>直覺版：從只有根的樹開始（1 片葉子），每次把一片葉子展開成 m 個子節點，內部節點 +1、葉子淨增 m − 1。展開 i 次之後就是 l = 1 + (m − 1)i。m = 2 時就是熟悉的「full binary tree 的葉子比內部節點多 1」，所以 50 片葉子的 full binary tree 有 49 + 50 = 99 個頂點，而且頂點數一定是奇數。</p>
+          <p><b>應用</b>：單淘汰賽每場刷掉一人，64 位選手要比 63 場，就是 full binary tree 的 l = 64、i = 63；連鎖信每人寄給 4 個人（full 4-ary tree），若最後有 100 人收到信卻沒寄出（l = 100），寄出過的人 i = (100 − 1)/3 = 33，總共 n = 133 人看過這封信。</p>
+          <h3>樹高的上下界</h3>
+          <p>高度 h 的 m 元樹，第 k 層最多 m<sup>k</sup> 個點，所以：</p>
+          <pre class="formula">葉子數  l ≤ m^h                        ⇒  h ≥ ⌈log_m l⌉
+頂點數  n ≤ 1 + m + … + m^h = (m^(h+1) − 1)/(m − 1)</pre>
+          <ul>
+            <li>full 而且 balanced 的 m 元樹，等號接近成立：<b>h = ⌈log<sub>m</sub> l⌉</b>。</li>
+            <li>例子：101 個頂點的 full binary tree 最矮多高？高 5 最多 2<sup>6</sup> − 1 = 63 個點，不夠；高 6 最多 127 個點，所以最小高度是 <b>6</b>。最高則可以是 (101 − 1)/2 = 50（每層只展開一個點）。</li>
+            <li>這個下界就是「比較排序至少 ⌈log<sub>2</sub> n!⌉ 次比較」的來源：決策樹是二元樹、葉子至少 n! 片。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="spanning-tree">
+        <h2>生成樹：存在性與 DFS／BFS 建法</h2>
+        <div class="panel prose">
+          <p>G 的一個子圖如果<b>包含 G 的所有頂點</b>而且是一棵樹，就叫 G 的 <span class="term">Spanning Tree<small>（生成樹）</small></span>。它是「用最少的邊把所有點連起來」的方法，邊數一定是 n − 1。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定理</b>：G 有生成樹 ⇔ G 連通。</p></div>
+          <p><b>證明</b>：(⇐) G 連通時，只要 G 還有環，就從環上拿掉一條邊；拿掉環上的邊不會讓圖斷開（環的另一側還連著），而邊數有限，最後一定沒有環，剩下的就是連通無環、包含所有頂點的生成樹。(⇒) 生成樹本身連通，G 比它多一些邊，當然也連通。</p>
+          <p>不連通的圖可以在每個元件各取一棵生成樹，合起來叫 <span class="term">Spanning Forest<small>（生成森林）</small></span>，邊數是 n − c。「拿掉多少條邊才能讓 G 變成生成森林」= e − n + c，這個數叫 G 的 <span class="term">Cyclomatic Number<small>（環數、circuit rank）</small></span>，也是 G 有多少個「獨立的環」。</p>
+          <h3>用 DFS、BFS 建生成樹</h3>
+          <p>上面的「拆環」是證明用的；實際上建生成樹是反過來「長」：從任一點出發走訪全圖，每走到一個新頂點，就把走過去的那條邊收進來。DFS 收到的是 DFS 樹、BFS 收到的是 BFS 樹，兩者都是 n − 1 條邊的生成樹。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-dfs-bfs"></div>
+            <figcaption><b>圖 4</b>：同一張圖 G（6 點 8 邊），相鄰點依字母順序、從 a 出發。(b) DFS 一路往深處走，得到一條長路徑 a–b–c–e–d–f；(c) BFS 一層一層擴張，得到又矮又寬的樹。綠色是樹邊，灰色虛線是沒被收進來的 8 − 5 = 3 條邊。</figcaption>
+          </figure>
+          <ul>
+            <li>DFS 樹的非樹邊一定連到祖先（back edge），所以 DFS 樹常用來找環、找割點。</li>
+            <li>BFS 樹中根到每個點的路徑就是<b>最短路徑</b>（以邊數計），所以在「以同一點為根」的生成樹中，BFS 樹的高度最小。</li>
+            <li>走訪的細節、程式和複雜度 O(n + e) 在 <a href="../../data-structures/graph/bfs-dfs.html#spanning-tree">BFS 與 DFS：BFS 樹與 DFS 樹</a>，這裡不重複。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="counting-small">
+        <h2>數生成樹：小圖、橋與割點</h2>
+        <div class="panel prose">
+          <p>用 τ(G) 表示 G 的生成樹個數（這裡的頂點都有標號，形狀一樣但用的邊不同就算不同棵）。先看幾個可以直接推的例子：</p>
+          <ul>
+            <li><b>樹本身</b>：τ = 1，唯一的生成樹就是自己。</li>
+            <li><b>環 C<sub>n</sub></b>：n 條邊拿掉任一條就是一條路徑，τ(C<sub>n</sub>) = <b>n</b>。拿掉兩條就斷了，所以只能拿一條。</li>
+            <li><b>K<sub>4</sub></b>：生成樹只有兩種形狀。星形有 4 種（中心是哪一點）；路徑有 4!/2 = 12 種（4 個點的排列，正反算同一條）。共 16 種。</li>
+            <li><b>K<sub>2,3</sub></b>：兩邊 {a, b}、{x, y, z}。4 條邊都要碰到 x、y、z，度數和 4 = 1 + 1 + 2，所以恰好一個點同時連 a、b（3 種），另兩點各自選 a 或 b（4 種），τ = 12。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-k4-all"></div>
+            <figcaption><b>圖 5</b>：K<sub>4</sub> 的全部 16 棵生成樹。藍色是 4 棵星形，綠色是 12 條路徑；16 = 4<sup>4−2</sup>，正是下一節 Cayley 公式的 n = 4。</figcaption>
+          </figure>
+          <h3>橋一定要選，割點讓答案相乘</h3>
+          <p>大一點的圖不要硬算，先找結構：</p>
+          <ul>
+            <li><span class="term">Bridge<small>（橋）</small></span>：拿掉就不連通的邊（定義見 <a href="../graphs/connectivity.html#cut-vertex-bridge">割點與橋</a>）。每棵生成樹都<b>必須</b>包含所有的橋，否則兩邊接不起來。所以把橋拿掉，兩邊各自獨立選生成樹，τ(G) = τ(G<sub>1</sub>) × τ(G<sub>2</sub>)。</li>
+            <li><span class="term">Cut Vertex<small>（割點）</small></span>：在割點把圖拆開的各個區塊（block）彼此沒有共用的邊，生成樹在每一塊裡各選一棵，合起來不會有環、也一定連通，所以也是<b>相乘</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-blocks"></div>
+            <figcaption><b>圖 6</b>：(a) 兩個三角形共用割點 3（橘），每個三角形有 3 種拿法，τ = 3 × 3 = 9；(b) 兩個三角形用橋 3–4 相連，橋一定要選，τ 也是 3 × 3 = 9，不是 3 + 3，也不用再乘 2。</figcaption>
+          </figure>
+          <p>考古題的 dumbbell 圖（K<sub>n</sub> 和 K<sub>m</sub> 用一條橋相連）就是這樣：τ = n<sup>n−2</sup> · m<sup>m−2</sup>。正方形四角各掛一個區塊的那題，也是先找出 4 個割點，把 20 個點的圖拆成 5 塊相乘，不必算 19 × 19 的行列式。</p>
+          <h3>刪除–收縮遞迴</h3>
+          <p>對任一條非迴圈的邊 e，生成樹分成「不含 e」和「含 e」兩類：</p>
+          <pre class="formula">τ(G) = τ(G − e) + τ(G / e)</pre>
+          <p>G − e 是拿掉 e；G / e 是把 e 的兩端<b>縮成一點</b>（可能產生重邊，重邊要保留，因為選哪一條算不同棵）。例如 K<sub>4</sub>：拿掉一條邊剩 8 棵，含那條邊的也是 8 棵（6 條邊對稱，每棵 3 條邊，16 × 3 / 6 = 8），合計 16。這個式子手算很慢，但證明題常用它做歸納。</p>
+        </div>
+      </section>
+
+      <section id="matrix-tree">
+        <h2>Matrix-Tree Theorem：用行列式數生成樹</h2>
+        <div class="panel prose">
+          <p>一般的圖沒有漂亮的結構可以拆時，就用 <span class="term">Kirchhoff's Matrix-Tree Theorem<small>（矩陣樹定理）</small></span>：把圖寫成一個矩陣，生成樹個數就是一個行列式。</p>
+          <p>先定義 G 的 <span class="term">Laplacian Matrix<small>（拉普拉斯矩陣）</small></span> L = D − A：D 是對角線放度數的對角矩陣，A 是相鄰矩陣。也就是</p>
+          <pre class="formula">L[u][u] = deg(u)
+L[u][v] = −1   若 u、v 相鄰（有 k 條重邊就是 −k）
+L[u][v] = 0    其他</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>Matrix-Tree Theorem</b>：刪掉 L 的第 i 列與第 i 行（任選一個 i），剩下的 (n − 1) × (n − 1) 矩陣的行列式就是 τ(G)。換句話說，L 的任何一個 cofactor 都等於 τ(G)。</p></div>
+          <p>為什麼要刪一列一行？L 每一列加起來都是 0（度數減掉每個鄰居的 1），所以全 1 向量在 L 的零空間裡，det L 一定是 0，不能直接用。刪掉一列一行之後才有意義，而且刪哪一個都一樣。</p>
+          <h3>例子：K<sub>4</sub></h3>
+          <p>K<sub>4</sub> 每點度數 3、任兩點相鄰，L 的對角線是 3、其他全是 −1。刪第 4 列第 4 行：</p>
+          <pre class="formula">| 3  −1  −1 |
+|−1   3  −1 |  = 3(9 − 1) − (−1)(−3 − 1) + (−1)(1 + 3)
+|−1  −1   3 |  = 24 − 4 − 4 = 16</pre>
+          <p>和圖 5 數出來的 16 一樣。對 K<sub>n</sub> 做同樣的計算，(n − 1) × (n − 1) 的矩陣是 nI − J（J 是全 1 矩陣），特徵值是 n（n − 2 重）和 1，行列式是 n<sup>n−2</sup>，這就是 Cayley 公式的一種證明。行列式的算法（列運算、cofactor 展開）見 <a href="../../linear-algebra/determinants/determinant-properties.html#row-operations">Determinant 行列式的性質</a>。</p>
+          <p>手算時，3 × 3 用公式展開，4 × 4 以上先做列運算把一行消成只剩一個非零項再展開。程式裡則用整數版的高斯消去（Bareiss 演算法）：每一步 a[i][j] ← (主元·a[i][j] − a[i][k]·a[k][j]) / 上一個主元，這個除法保證整除，全程都是整數，不會有浮點誤差。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Laplacian、行列式與 spanningTreeCount()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="建 L、刪列行">
+                <div class="code-head">buildLaplacian() 與 spanningTreeCount()：刪第 skip 列行後取行列式</div>
+                <pre class="code">long long L[N][N];
+void buildLaplacian(void) {                    /* L = D − A */
+  for (int u = 1; u &lt;= n; u++) {
+    L[u][u] = 0;
+    for (int v = 1; v &lt;= n; v++)
+      if (v != u) {
+        L[u][v] = -g[u][v];                    /* 相鄰就填 −1 */
+        L[u][u] += g[u][v];                    /* 對角線累加成度數 */
+      }
+  }
+}
+
+long long spanningTreeCount(int skip) {        /* 刪掉第 skip 列與第 skip 行，取行列式 */
+  long long a[N][N];
+  int r = 0;
+  if (n == 1) return 1;                        /* 單一頂點：唯一的生成樹就是它自己 */
+  buildLaplacian();
+  for (int u = 1; u &lt;= n; u++) {
+    if (u == skip) continue;
+    int c = 0;
+    for (int v = 1; v &lt;= n; v++)
+      if (v != skip) a[r][c++] = L[u][v];
+    r++;
+  }
+  return det(a, n - 1);
+}</pre>
+              </div>
+              <div class="code-block" data-tab="det（Bareiss）">
+                <div class="code-head">det()：整數消去，每次除法都整除</div>
+                <pre class="code">long long det(long long a[N][N], int m) {      /* Bareiss 整數消去：每次除法都整除 */
+  long long prev = 1;
+  int sign = 1;
+  for (int k = 0; k &lt; m - 1; k++) {
+    if (a[k][k] == 0) {                        /* 主元是 0：往下找一列交換 */
+      int r = k + 1;
+      while (r &lt; m &amp;&amp; a[r][k] == 0) r++;
+      if (r == m) return 0;                    /* 這一行往下全是 0：行列式為 0 */
+      for (int j = 0; j &lt; m; j++) { long long t = a[k][j]; a[k][j] = a[r][j]; a[r][j] = t; }
+      sign = -sign;                            /* 交換兩列，行列式變號 */
+    }
+    for (int i = k + 1; i &lt; m; i++) {
+      for (int j = k + 1; j &lt; m; j++)
+        a[i][j] = (a[k][k] * a[i][j] - a[i][k] * a[k][j]) / prev;
+      a[i][k] = 0;
+    }
+    prev = a[k][k];
+  }
+  return sign * a[m - 1][m - 1];
+}</pre>
+              </div>
+              <div class="code-block" data-tab="暴力列舉驗算">
+                <div class="code-head">countByEnumeration()：挑 n − 1 條邊，用 union-find 檢查沒有環</div>
+                <pre class="code">void listEdges(void) {
+  ne = 0;
+  for (int u = 1; u &lt;= n; u++)
+    for (int v = u + 1; v &lt;= n; v++)
+      if (g[u][v]) { eu[ne] = u; ev[ne] = v; ne++; }
+}
+
+int parent[N];
+int findRoot(int x) { while (parent[x] != x) x = parent[x]; return x; }
+
+int isSpanningTree(const int pick[]) {         /* pick 裡是 n − 1 條邊的編號 */
+  for (int v = 1; v &lt;= n; v++) parent[v] = v;
+  for (int i = 0; i &lt; n - 1; i++) {
+    int a = findRoot(eu[pick[i]]), b = findRoot(ev[pick[i]]);
+    if (a == b) return 0;                      /* 兩端已經連通：這條邊會成環 */
+    parent[a] = b;
+  }
+  return 1;                                    /* n − 1 條邊都沒成環 ⇒ 是生成樹 */
+}
+
+long long countByEnumeration(int pick[], int k, int from) {   /* 從 ne 條邊挑 n − 1 條 */
+  if (k == n - 1) return isSpanningTree(pick);
+  long long total = 0;
+  for (int i = from; i &lt; ne; i++) {
+    pick[k] = i;
+    total += countByEnumeration(pick, k + 1, i + 1);
+  }
+  return total;
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入最多 5 個點的圖，看 Laplacian 一列一列填好、刪掉一列一行、消去成上三角，最後右下角就是 τ(G)；也可以改「刪第幾列行」確認答案都一樣。按「列舉生成樹」會用暴力法（從所有邊挑 n − 1 條、檢查無環）一棵一棵畫出來，數量不超過 16 時逐一顯示。</p>
+        </div>
+        <div class="viz" data-viz="matrix-tree"></div>
+        <div class="panel prose">
+          <h3>常見圖的生成樹個數</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖</th><th>τ(G)</th><th>例子</th></tr></thead>
+              <tbody>
+                <tr><td>樹</td><td>1</td><td>—</td></tr>
+                <tr><td>環 C<sub>n</sub></td><td>n</td><td>C<sub>7</sub>：7</td></tr>
+                <tr><td>完全圖 K<sub>n</sub></td><td>n<sup>n−2</sup></td><td>K<sub>4</sub>：16，K<sub>5</sub>：125</td></tr>
+                <tr><td>完全二分圖 K<sub>m,n</sub></td><td>m<sup>n−1</sup> n<sup>m−1</sup></td><td>K<sub>2,3</sub>：12，K<sub>3,3</sub>：81</td></tr>
+                <tr><td>K<sub>4</sub> − e</td><td>8</td><td>16 棵中不含 e 的一半</td></tr>
+                <tr><td>輪圖 W<sub>4</sub>（中心 + C<sub>4</sub>）</td><td>45</td><td>W<sub>5</sub>：121</td></tr>
+                <tr><td>立方體 Q<sub>3</sub></td><td>384</td><td>—</td></tr>
+                <tr><td>K<sub>n</sub>、K<sub>m</sub> 用橋相連</td><td>n<sup>n−2</sup> m<sup>m−2</sup></td><td>(3, 5)：3 × 125 = 375</td></tr>
+                <tr><td>不連通</td><td>0</td><td>行列式為 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>表中的數字都用程式（Matrix-Tree Theorem 和暴力列舉兩種方法）驗算過。</p>
+        </div>
+      </section>
+
+      <section id="cayley">
+        <h2>Cayley 公式：n 個標號點的樹有 nⁿ⁻² 棵</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Cayley's Formula<small>（Cayley 公式）</small></span></b>：頂點標號為 1, 2, …, n 的樹共有 <b>n<sup>n−2</sup></b> 棵。等價的說法：完全圖 K<sub>n</sub> 有 n<sup>n−2</sup> 棵生成樹。</p></div>
+          <p>兩種說法是同一件事：標號 1～n 的任何一棵樹，它的每條邊都是 K<sub>n</sub> 的邊，所以就是 K<sub>n</sub> 的一棵生成樹；反過來也一樣。</p>
+          <ul>
+            <li>n = 3：3 棵（三條路徑，中間點各不同），3<sup>1</sup> = 3。</li>
+            <li>n = 4：16 棵，見圖 5。n = 5：125 棵，n = 6：1296 棵。</li>
+            <li><b>和「非同構的樹」完全不同</b>：4 個點的樹形狀只有 2 種，但加上標號後有 16 棵。題目說「labeled」「vertices are distinguishable」「each vertex has a unique id」時用 n<sup>n−2</sup>；問「non-isomorphic」時查前面的表。</li>
+          </ul>
+          <p>Cayley 公式有很多證明：Matrix-Tree Theorem 算 K<sub>n</sub> 的行列式是一種，最常考的是下一節的 Prüfer 序列：它把每棵樹對應到一個長度 n − 2、每一項有 n 種選擇的序列，而且是一一對應，所以棵數 = 序列數 = n<sup>n−2</sup>。</p>
+        </div>
+      </section>
+
+      <section id="prufer">
+        <h2>Prüfer 序列：樹與序列的一一對應</h2>
+        <div class="panel prose">
+          <p><span class="term">Prüfer Sequence<small>（普呂弗序列）</small></span>把一棵標號 1～n 的樹（n ≥ 3）編成長度 n − 2 的整數序列。</p>
+          <h3>編碼：反覆拔掉編號最小的葉子</h3>
+          <ol>
+            <li>找出目前<b>編號最小的葉子</b>。</li>
+            <li>把它<b>唯一的鄰居</b>寫進序列（記鄰居，不是葉子本身）。</li>
+            <li>把這片葉子連同它的邊刪掉。重複到只剩 2 個點為止，共做 n − 2 次。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-prufer-example"></div>
+            <figcaption><b>圖 7</b>：7 個點的樹依「最小的葉子先拔」的順序。1、2 拔完後 3 變成葉子，而且比 5 小，所以第 3 次拔 3；最後剩 6、7（綠）就停，序列是 (3, 3, 4, 4, 6)。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>次</th><th>目前的葉子</th><th>拔掉</th><th>寫下鄰居</th><th>序列</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>1, 2, 5, 7</td><td>1</td><td>3</td><td>(3)</td></tr>
+                <tr><td>2</td><td>2, 5, 7</td><td>2</td><td>3</td><td>(3, 3)</td></tr>
+                <tr><td>3</td><td>3, 5, 7</td><td>3</td><td>4</td><td>(3, 3, 4)</td></tr>
+                <tr><td>4</td><td>5, 7</td><td>5</td><td>4</td><td>(3, 3, 4, 4)</td></tr>
+                <tr><td>5</td><td>4, 7</td><td>4</td><td>6</td><td>(3, 3, 4, 4, 6)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>觀察：每個點在序列中出現的次數 = <b>度數 − 1</b>。3 的度數是 3，出現 2 次；4 的度數 3，出現 2 次；6 的度數 2，出現 1 次；葉子 1、2、5、7 一次都不出現。原因是一個點每失去一個鄰居（那個鄰居被當葉子拔掉）就被寫一次，直到它自己變成葉子被拔、或留到最後，總共被寫 deg − 1 次。最大的編號 n 永遠不會被拔（每次都有比它小的葉子可選），所以序列的最後一項一定是 n 的鄰居，最後剩下的兩點中一定有 n。</p>
+          <h3>解碼：反過來接回去</h3>
+          <ol>
+            <li>由序列長度得到 n = 長度 + 2。每個點的度數 = 在序列中出現的次數 + 1。</li>
+            <li>依序讀序列的每一項 a：找出目前<b>度數為 1 的最小頂點</b> v，接上邊 v–a，然後 v 的度數歸零（用完了）、a 的度數減 1。</li>
+            <li>序列讀完後，剩下恰好兩個度數為 1 的點，把它們連起來。</li>
+          </ol>
+          <p>第 2 步的關鍵是「度數為 1」= 這個點在<b>剩下的序列</b>中不再出現，也就是編碼時那一刻的葉子，所以解碼每一步都精確地重現了編碼時拔掉的是誰。這也證明了：不同的樹給出不同的序列（編碼是一對一），而任何一個長度 n − 2、每項在 1～n 的序列都能解出一棵樹（編碼是映成），所以兩邊一樣多：</p>
+          <pre class="formula">#(標號 1～n 的樹) = #(長度 n − 2、每項 1～n 的序列) = n^(n−2)</pre>
+          <details class="code-fold">
+            <summary>看程式碼：pruferEncode() 與 pruferDecode()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="編碼">
+                <div class="code-head">pruferEncode()：拔最小的葉子，記下鄰居</div>
+                <pre class="code">int pruferEncode(int seq[]) {                  /* 回傳長度 n − 2；做完 g 只剩最後一條邊 */
+  int deg[N], len = 0;
+  for (int v = 1; v &lt;= n; v++) {
+    deg[v] = 0;
+    for (int u = 1; u &lt;= n; u++) deg[v] += g[v][u];
+  }
+  for (int step = 0; step &lt; n - 2; step++) {
+    int leaf = 1;
+    while (deg[leaf] != 1) leaf++;             /* 編號最小的葉子 */
+    int nb = 1;
+    while (!g[leaf][nb]) nb++;                 /* 葉子唯一的鄰居 */
+    seq[len++] = nb;                           /* 記下鄰居，不是葉子本身 */
+    g[leaf][nb] = g[nb][leaf] = 0;             /* 拔掉這片葉子 */
+    deg[leaf] = 0;
+    deg[nb]--;
+  }
+  return len;
+}</pre>
+              </div>
+              <div class="code-block" data-tab="解碼">
+                <div class="code-head">pruferDecode()：最小的 deg = 1 頂點接到序列的下一項</div>
+                <pre class="code">void pruferDecode(const int seq[], int len) {  /* 長度 len 的序列 → n = len + 2 個點的樹 */
+  int deg[N];
+  clearGraph(len + 2);
+  for (int v = 1; v &lt;= n; v++) deg[v] = 1;
+  for (int i = 0; i &lt; len; i++) deg[seq[i]]++; /* 出現 k 次的點，度數是 k + 1 */
+  for (int i = 0; i &lt; len; i++) {
+    int leaf = 1;
+    while (deg[leaf] != 1) leaf++;             /* 目前編號最小的葉子 */
+    addEdge(leaf, seq[i]);
+    deg[leaf]--;                               /* 葉子接好了，之後不再出現 */
+    deg[seq[i]]--;                             /* seq[i] 少一個待接的位置 */
+  }
+  int u = 1;
+  while (deg[u] != 1) u++;
+  int v = u + 1;
+  while (deg[v] != 1) v++;
+  addEdge(u, v);                               /* 最後剩兩個點，連起來 */
+}</pre>
+              </div>
+            </div>
+          </details>
+          <p>動畫可以輸入一棵樹（邊列表，最多 9 個點）按「編碼」，看每一步拔哪片葉子、下方 deg 列怎麼變；或輸入序列按「解碼」，看樹一條邊一條邊接回來。</p>
+        </div>
+        <div class="viz" data-viz="prufer"></div>
+        <div class="panel prose">
+          <h3>用 Prüfer 序列數「指定度數」的樹</h3>
+          <p>既然 deg(v) − 1 = v 在序列中出現的次數，「頂點 1～n 的度數分別是 d<sub>1</sub>, …, d<sub>n</sub> 的樹有幾棵」就等於「長度 n − 2 的序列中，1 出現 d<sub>1</sub> − 1 次、2 出現 d<sub>2</sub> − 1 次……的排列數」，是一個多項式係數：</p>
+          <pre class="formula">#(樹) = (n − 2)! / [(d₁ − 1)! (d₂ − 1)! ⋯ (dₙ − 1)!]      （要求 Σ dᵢ = 2(n − 1)）</pre>
+          <ul>
+            <li>例子：10 個點，度數三個 3、兩個 2、五個 1（和為 18 = 2 × 9），棵數 = 8! / (2! · 2! · 2!) = 40320 / 8 = 5040。</li>
+            <li><b>先檢查度數和</b>：若和不是 2(n − 1)，這種樹不存在，答案是 0。考古題就出過度數和 19 的 10 點樹（照字面不存在）。</li>
+            <li>只限制一個點的度數：頂點 1 度數恰為 k 的標號樹 = C(n − 2, k − 1)·(n − 1)<sup>n−1−k</sup>（挑 k − 1 個位置放 1，其餘位置放另外 n − 1 個數字）。例如 n = 7、k = 3：C(5, 2) × 6<sup>3</sup> = 2160。頂點 1 是葉子的則有 (n − 1)<sup>n−2</sup> 棵。</li>
+            <li>星形：中心度數 n − 1，序列全是中心，只有 1 種序列，每個中心 1 棵，共 n 棵星形；路徑：序列各項都不同（每個內部點出現 1 次），共 n!/2 條。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：treesWithDegrees()（多項式係數）</summary>
+            <div class="code-block">
+              <div class="code-head">treesWithDegrees()：(n − 2)! / Π(dᵢ − 1)!，用連乘組合數避免溢位</div>
+              <pre class="code">long long choose(int a, int b) {
+  long long c = 1;
+  for (int j = 1; j &lt;= b; j++) c = c * (a - b + j) / j;
+  return c;
+}
+
+long long treesWithDegrees(const int d[], int m) {   /* (m − 2)! / Π (d_i − 1)! */
+  int sum = 0, rem = m - 2;
+  long long r = 1;
+  for (int i = 0; i &lt; m; i++) {
+    if (d[i] &lt; 1) return 0;
+    sum += d[i];
+  }
+  if (sum != 2 * (m - 1)) return 0;            /* 度數和必須是 2(n − 1) */
+  for (int i = 0; i &lt; m; i++) {
+    r *= choose(rem, d[i] - 1);                /* 從剩下的位置挑 d_i − 1 格放頂點 i */
+    rem -= d[i] - 1;
+  }
+  return r;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="mst">
+        <h2>最小生成樹的數學性質：cut 與 cycle property</h2>
+        <div class="panel prose">
+          <p>每條邊有權重 w(e) 時，權重總和最小的生成樹叫 <span class="term">Minimum Spanning Tree<small>（最小生成樹，MST）</small></span>。連通圖一定有 MST（生成樹有限多棵，總有一棵最小），但可能不只一棵。Kruskal、Prim 怎麼做、複雜度多少，見資料結構的 <a href="../../data-structures/graph/minimum-spanning-tree.html#kruskal">Kruskal</a> 與 <a href="../../data-structures/graph/minimum-spanning-tree.html#prim">Prim</a>；這裡只講它們為什麼對，以及考題常要證的性質。</p>
+          <p>把頂點分成 S 與 V − S 兩群叫一個 <span class="term">Cut<small>（切割）</small></span>，一端在 S、一端在 V − S 的邊叫跨越這個切割的邊。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="spanning-trees-mst-cut"></div>
+            <figcaption><b>圖 8</b>：S = {a, b, c}（青）與 V − S = {d, e, f}。跨越切割的邊是權重 6、3、7 這三條（藍、綠），其中最輕的 c–e（3，綠）一定出現在某一棵 MST 中，因為任何生成樹都至少要有一條跨越的邊把兩群接起來。</figcaption>
+          </figure>
+          <ul>
+            <li><b>Cut property</b>：對任意切割，跨越它的邊中權重最小的那條 e 一定屬於<b>某一棵</b> MST；如果 e 是<b>嚴格</b>最小，它屬於<b>每一棵</b> MST。</li>
+            <li><b>Cycle property</b>：環上權重<b>嚴格最大</b>的邊不屬於任何 MST。</li>
+          </ul>
+          <h3>交換論證（exchange argument）</h3>
+          <p>這兩個性質和考古題「最輕的邊一定在某棵 MST 裡」都用同一個技巧證明。以「(u, v) 是全圖最輕的邊 ⇒ (u, v) 屬於某棵 MST」為例：</p>
+          <ol>
+            <li>取任一棵 MST T。若 (u, v) ∈ T 就證完了。</li>
+            <li>否則把 (u, v) 加進 T。T 中 u 到 v 本來就有唯一的路徑，加上 (u, v) 形成<b>恰好一個環</b>（等價定義 (5)）。</li>
+            <li>環上另取一條邊 e ≠ (u, v)，令 T′ = T − e + (u, v)。拿掉環上的邊不會斷，邊數仍是 n − 1，所以 T′ 是生成樹。</li>
+            <li>w(u, v) ≤ w(e)，所以 w(T′) ≤ w(T)；T 已經最小，所以 w(T′) = w(T)，T′ 也是 MST，而且含 (u, v)。</li>
+          </ol>
+          <p>cut property 的證明一樣：環上一定有另一條邊跨越同一個切割，把它換掉；cycle property 反過來，把那條最重的邊換成環上另一條跨越的邊，會得到更輕的樹而矛盾。Kruskal「由小到大收、會成環就跳過」和 Prim「每次收跨越 (已選, 未選) 切割的最輕邊」分別就是 cycle property 和 cut property 的直接應用（詳見 <a href="../../data-structures/graph/minimum-spanning-tree.html#cut-cycle">cut property 與 cycle property</a>）。</p>
+          <h3>幾個結論</h3>
+          <ul>
+            <li><b>權重都不同 ⇒ MST 唯一</b>（MST 唯一性的完整討論見 <a href="../../data-structures/graph/minimum-spanning-tree.html#uniqueness">MST 唯一性</a>）。</li>
+            <li>題目只說「some MST」時，不能證成「every MST」：權重相同時，最輕的邊可能不在某些 MST 裡。</li>
+            <li>所有邊權重都是 1 時，任何生成樹都是 MST，成本 = n − 1。例如超立方體 Q<sub>4</sub> 有 16 個點，MST 成本是 15。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>樹的基本數量：邊數、元件數、由度數求葉子</td><td>很常考</td><td>樹 e = n − 1、森林 c = n − e；度數和 = 2(n − 1)，或直接用 l = 2 + Σ(deg − 2)</td><td><a class="q-link" href="#q-ccu-113-math-9">例題</a> <a class="q-link" href="#q-dm-spanning-trees-01">例題</a> <a class="q-link" href="#q-dm-spanning-trees-04">例題</a></td></tr>
+                <tr><td>m 元樹的節點關係與高度</td><td>很常考</td><td>寫下 n = mi + 1、n = i + l 兩式互推；高度用 l ≤ m<sup>h</sup>、n ≤ (m<sup>h+1</sup> − 1)/(m − 1)</td><td><a class="q-link" href="#q-ncu-111-math-5">例題</a> <a class="q-link" href="#q-ccu-113-math-9">例題</a> <a class="q-link" href="#q-dm-spanning-trees-03">例題</a></td></tr>
+                <tr><td>樹的等價定義、葉子數的證明</td><td>常考</td><td>用最長路徑證兩片葉子；n − 1 邊用拔葉子歸納；無環 + n − 1 邊用森林 c = n − e</td><td><a class="q-link" href="#q-ccu-113-math-9">例題</a> <a class="q-link" href="#q-dm-spanning-trees-02">例題</a> <a class="q-link" href="#q-dm-spanning-trees-09">例題</a></td></tr>
+                <tr><td>特殊圖的生成樹個數（橋、割點、C<sub>n</sub>、K<sub>n</sub>）</td><td>很常考</td><td>先找橋與割點把圖拆塊，各塊的 τ 相乘；C<sub>n</sub> = n、K<sub>n</sub> = n<sup>n−2</sup>、K<sub>m,n</sub> = m<sup>n−1</sup>n<sup>m−1</sup></td><td><a class="q-link" href="#q-nycu-112-math-9-2">例題</a> <a class="q-link" href="#q-ncku-110-math-1-a">例題</a> <a class="q-link" href="#q-dm-spanning-trees-07">例題</a></td></tr>
+                <tr><td>Matrix-Tree Theorem 計算</td><td>常考</td><td>寫 L = D − A，刪任一列行，3 × 3 直接展開、更大先列運算；不連通時行列式為 0</td><td><a class="q-link" href="#q-ncku-110-math-1-a">例題</a> <a class="q-link" href="#q-dm-spanning-trees-06">例題</a></td></tr>
+                <tr><td>Prüfer 編碼／解碼、指定度數的樹計數</td><td>常考</td><td>編碼拔最小葉子記鄰居；解碼取最小的 deg = 1 點；計數用 (n − 2)!/Π(d<sub>i</sub> − 1)!，先檢查度數和</td><td><a class="q-link" href="#q-ncku-113-math-5">例題</a> <a class="q-link" href="#q-dm-spanning-trees-05">例題</a> <a class="q-link" href="#q-dm-spanning-trees-08">例題</a></td></tr>
+                <tr><td>MST 性質的證明（cut／cycle property、交換論證）</td><td>常考</td><td>假設某 MST 不含（或含）該邊，加邊成環或拿邊成兩塊，換一條邊得到不更重（或更輕）的樹</td><td><a class="q-link" href="#q-ncku-111-math-2">例題</a> <a class="q-link" href="#q-ccu-113-math-9">例題</a> <a class="q-link" href="#q-dm-spanning-trees-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 n − 1 條邊的圖就是樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 還要「連通」或「無環」其中一個；三角形加孤立點也有 n − 1 條邊</span> <a class="q-link" href="#q-dm-spanning-trees-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 森林邊數少於 n − 1，所以算不出有幾棵樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 森林的元件數 c = n − e，直接相減</span> <a class="q-link" href="#q-dm-spanning-trees-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> full m-ary tree 的 n、i、l 要畫圖數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要 n = mi + 1 和 n = i + l 兩式就能互推，五個公式都從這裡來</span> <a class="q-link" href="#q-ncu-111-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> full binary tree 的高度用根在第 1 層算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 離散題目多以根為 level 0：101 個點最小高度是 6（2<sup>7</sup> − 1 = 127 ≥ 101）</span> <a class="q-link" href="#q-ccu-113-math-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 橋的兩邊生成樹個數相加，或再乘 2（選不選橋）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 橋一定要選，兩邊獨立，所以相乘</span> <a class="q-link" href="#q-nycu-112-math-9-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 20 個點的圖就硬算 19 × 19 行列式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先找割點，把圖拆成區塊，各塊的生成樹數相乘</span> <a class="q-link" href="#q-ncku-110-math-1-a">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 直接算 det L</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> L 每列和為 0，det L = 0；要刪掉一列一行（任一個都可以）再取行列式</span> <a class="q-link" href="#q-dm-spanning-trees-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Prüfer 編碼記下被拔掉的葉子</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 記的是葉子的鄰居；每個點出現 deg − 1 次，葉子不出現</span> <a class="q-link" href="#q-dm-spanning-trees-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 給了度數就直接套多項式係數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先檢查度數和是否為 2(n − 1)，不是就沒有這種樹</span> <a class="q-link" href="#q-ncku-113-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 指定某點度數的樹，用「挑鄰居 × 剩下的點形成樹」計算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用 Prüfer 序列：該點恰好出現 deg − 1 次，其餘位置任填</span> <a class="q-link" href="#q-dm-spanning-trees-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最輕的邊一定在每一棵 MST 裡</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 權重有相同時只能保證「某一棵」MST 含它；嚴格最輕才是每一棵</span> <a class="q-link" href="#q-ncku-111-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 環上最重的邊一定不在 MST 裡</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要「嚴格」最重；和別的邊同重時，可能有 MST 含它</span> <a class="q-link" href="#q-dm-spanning-trees-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="spanning-trees"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=035c2584"></script>
+  <script src="../../../assets/js/viz-core.js?v=035c2584"></script>
+  <script src="../../../assets/js/viz/discrete-math/spanning-trees.js?v=035c2584"></script>
+</body>
+</html>

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Array Address & Special Matrices 陣列位址與特殊矩陣 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="多維陣列的 row-major／column-major 位址公式、反推起始位址，以及三角、對稱、三對角矩陣壓縮成一維的索引。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=035c2584">
+  <script src="../../../assets/js/theme.js?v=035c2584"></script>
+</head>
+<body data-subject="data-structures" data-chapter="arrays" data-chno="2" data-topic="data-structures/arrays/array-address" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch2 Arrays and Structures 陣列與結構 › Array Address &amp; Special Matrices 陣列位址與特殊矩陣</nav>
+      <div class="topic-head">
+        <h1>Array Address &amp; Special Matrices 陣列位址與特殊矩陣<small>下標怎麼換成位址：row-major、column-major 與三角、三對角矩陣的壓縮</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Arrays and Structures</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">row-major</span>
+          <span class="chip">column-major</span>
+          <span class="chip">三角矩陣</span>
+          <span class="chip">三對角矩陣</span>
+          <span class="chip">指標</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼要算位址：記憶體只有一維</h2>
+        <div class="panel prose">
+          <p>寫程式時我們把陣列想成一排格子、一張表格，甚至一疊表格；可是記憶體只是一條很長的 byte 序列，每個 byte 有一個編號（位址）。編譯器能讓 <code>A[i][j]</code> 在 O(1) 時間內取到資料，靠的就是一條<b>把下標換成位址的公式</b>：只要知道陣列從哪裡開始、每格多大、前面有幾格，就能直接算出位址，不必從頭數過去。這也是陣列和鏈結串列最大的差別：串列要一個一個往後走，陣列可以<b>隨機存取</b>。</p>
+          <p>考試會給你一個宣告（各維的下界、上界）、每個元素的大小，以及第一個元素的位址，問某個元素在哪裡；或反過來，給兩個元素的位址，要你推回起始位址或元素大小。所有題型的核心只有一句話：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>位址 = 起始位址 + （前面有幾個元素）× 每個元素的大小</b>。整個主題都是在練習「前面有幾個元素」怎麼數。</p></div>
+          <h3>一維陣列</h3>
+          <p>宣告 <code>A[l..u]</code>（下標從 l 到 u），每個元素佔 w 個 byte，第一個元素 A[l] 的位址叫做 <span class="term">Base Address<small>（起始位址）</small></span>，記為 α。A[i] 前面有 A[l]、A[l+1]、……、A[i−1]，共 i − l 個元素，所以：</p>
+          <pre class="formula">Loc(A[i]) = α + (i − l) · w
+元素總數 = u − l + 1        陣列總共佔 (u − l + 1) · w 個 byte</pre>
+          <p>C 語言的陣列下標一律從 0 開始（l = 0），公式就簡化成 α + i·w，這也是為什麼 C 的下標從 0 開始：下標剛好就是「前面有幾個元素」。考題常用 Pascal 風格的任意下界，例如 <code>A[3..10]</code> 有 10 − 3 + 1 = 8 個元素（不是 7 個），A[10] 前面有 10 − 3 = 7 個，若 α = 1000、w = 4，A[10] 在 1000 + 7 × 4 = 1028。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-1d"></div>
+            <figcaption><b>圖 1</b>：int a[7] 從位址 100 開始，每格 4 bytes。a[5] 前面有 5 個元素（青色），所以位址是 100 + 5 × 4 = 120；格子下方是每個元素的位址，每往右一格加 4。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：addr1D()：一維陣列的位址</summary>
+            <div class="code-block">
+              <div class="code-head">addr1D()：一維陣列的位址</div>
+              <pre class="code">/* A[l..u]，每個元素 w bytes，A[l] 在 alpha */
+long addr1D(long alpha, int w, int l, int i) {
+  return alpha + (long)(i - l) * w;    /* 前面有 i - l 個元素 */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="two-dim">
+        <h2>二維陣列：row-major 與 column-major</h2>
+        <div class="panel prose">
+          <p>二維陣列 <code>A[l1..u1][l2..u2]</code> 有 n1 = u1 − l1 + 1 列、n2 = u2 − l2 + 1 行。要把這張表格塞進一維的記憶體，有兩種排法：</p>
+          <ul>
+            <li><span class="term">Row-major Order<small>（以列為主）</small></span>：第一列從左到右排完，再排第二列。C、C++、Java、Python（NumPy 預設）都是這樣。</li>
+            <li><span class="term">Column-major Order<small>（以行為主）</small></span>：第一行從上到下排完，再排第二行。Fortran、MATLAB 是這樣。</li>
+          </ul>
+          <p>用「前面有幾個元素」來數 A[i][j]：</p>
+          <ul>
+            <li><b>row-major</b>：它上面有 i − l1 <b>整列</b>，每列 n2 個；同一列裡左邊還有 j − l2 個。</li>
+            <li><b>column-major</b>：它左邊有 j − l2 <b>整行</b>，每行 n1 個；同一行裡上面還有 i − l1 個。</li>
+          </ul>
+          <pre class="formula">row-major：    Loc(A[i][j]) = α + [ (i − l1) · n2 + (j − l2) ] · w      n2 = u2 − l2 + 1
+column-major： Loc(A[i][j]) = α + [ (j − l2) · n1 + (i − l1) ] · w      n1 = u1 − l1 + 1</pre>
+          <p>注意兩個公式各自<b>有一個上界用不到</b>：row-major 只需要每列多長（n2），第一維的上界 u1 只決定總共有幾列，不影響 A[i][j] 前面有幾個；column-major 則用不到 u2。考題會故意問「計算位址時哪個參數不需要」，或者只給部分上界。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-row-col"></div>
+            <figcaption><b>圖 2</b>：同一個 A[1..3][1..4]，格子裡的數字是它在記憶體中排第幾個（從 0 算）。(a) row-major 時 A[3][2] 前面有 2 整列 × 4 + 1 = 9 個；(b) column-major 時前面有 1 整行 × 3 + 2 = 5 個。青色是排在它前面的元素。</figcaption>
+          </figure>
+          <h3>例子：下界是負數的陣列</h3>
+          <p>宣告 <code>A[−2..4][3..9]</code>，每個元素 2 bytes，α = 1000，求 A[1][5]。先算大小：n1 = 4 − (−2) + 1 = 7 列，n2 = 9 − 3 + 1 = 7 行，共 49 個元素。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>存法</th><th>前面的整列／整行</th><th>同列／同行前面</th><th>前面共幾個</th><th>位址</th></tr></thead>
+              <tbody>
+                <tr><td>row-major</td><td>i − l1 = 1 − (−2) = 3 列，3 × 7 = 21</td><td>j − l2 = 5 − 3 = 2</td><td>23</td><td>1000 + 23 × 2 = 1046</td></tr>
+                <tr><td>column-major</td><td>j − l2 = 2 行，2 × 7 = 14</td><td>i − l1 = 3</td><td>17</td><td>1000 + 17 × 2 = 1034</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最常見的錯是忘了減下界（直接拿 i = 1 乘 7），或是把每列的個數寫成 u2 − l2 = 6（少了 +1）。這兩種錯都會讓答案差一整列或一整格，選擇題通常就在誘答選項裡等你。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rowMajor2D() / colMajor2D()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="row-major"><div class="code-head">rowMajor2D()：以列為主</div><pre class="code">/* A[l1..u1][l2..u2]，以列為主（row-major）；不需要 u1 */
+long rowMajor2D(long alpha, int w, int l1, int l2, int u2, int i, int j) {
+  int n2 = u2 - l2 + 1;                /* 每一列有幾個元素 */
+  long before = (long)(i - l1) * n2;   /* 前面有 i - l1 整列 */
+  before += j - l2;                    /* 同一列前面還有 j - l2 個 */
+  return alpha + before * w;
+}</pre></div>
+              <div class="code-block" data-tab="column-major"><div class="code-head">colMajor2D()：以行為主</div><pre class="code">/* A[l1..u1][l2..u2]，以行為主（column-major）；不需要 u2 */
+long colMajor2D(long alpha, int w, int l1, int u1, int l2, int i, int j) {
+  int n1 = u1 - l1 + 1;                /* 每一行有幾個元素 */
+  long before = (long)(j - l2) * n1;   /* 前面有 j - l2 整行 */
+  before += i - l1;                    /* 同一行前面還有 i - l1 個 */
+  return alpha + before * w;
+}</pre></div>
+            </div>
+          </details>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：<b>row-major 是最右邊的下標變得最快</b>（同一列的 j 連在一起），column-major 是最左邊的下標變得最快。三維以上也照這個規則推。</p></div>
+        </div>
+      </section>
+
+      <section id="n-dim">
+        <h2>三維與 n 維的推廣</h2>
+        <div class="panel prose">
+          <p>三維陣列 <code>A[l1..u1][l2..u2][l3..u3]</code> 可以想成 n1 頁、每頁 n2 × n3 的表格。row-major 時最右邊的 k 變得最快，所以先排完一列、再排完一頁、最後才換下一頁。A[i][j][k] 前面有：</p>
+          <ol>
+            <li>i − l1 <b>整頁</b>，每頁 n2 · n3 個；</li>
+            <li>這一頁裡 j − l2 <b>整列</b>，每列 n3 個；</li>
+            <li>這一列裡 k − l3 個。</li>
+          </ol>
+          <pre class="formula">row-major：    α + [ (i − l1)·n2·n3 + (j − l2)·n3 + (k − l3) ] · w
+column-major： α + [ (k − l3)·n1·n2 + (j − l2)·n1 + (i − l1) ] · w</pre>
+          <p>column-major 正好倒過來：最左邊的 i 變得最快，先排完 i，再換 j，最後換 k。同樣地，row-major 用不到 u1、column-major 用不到 u3。</p>
+          <p>例子：<code>A[1..2][1..3][1..4]</code>（共 2 × 3 × 4 = 24 個），求 A[2][3][1] 前面有幾個。row-major：1 頁 × 12 + 2 列 × 4 + 0 = 20，也就是倒數第 4 個（第 20 ～ 23 個是最後一列）。column-major：k − 1 = 0 片、j − 1 = 2 行 × 2 + (i − 1) = 1，共 5 個。同一個元素在兩種存法下的位置差很多，作答前一定要看清楚題目用哪一種。</p>
+          <h3>n 維：一層一層乘進去</h3>
+          <p>推到 n 維，row-major 的偏移量是 Σ (i<sub>d</sub> − l<sub>d</sub>) × (後面各維大小的乘積)。實作時不必算一堆乘積，可以用 Horner 法則從第一維往後累積：每多看一維，就把目前的偏移量乘上這一維的大小，再加上這一維的偏移。</p>
+          <pre class="formula">off = 0
+for d = 1..n:   off = off × n_d + (i_d − l_d)
+Loc = α + off × w</pre>
+          <p>用三維驗證：((i − l1)·n2 + (j − l2))·n3 + (k − l3) 展開正是上面的公式。總共只做 n 次乘法和 n 次加法，所以多維陣列的存取仍然是 O(1)（維度數是常數）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：rowMajor3D() / colMajor3D() / rowMajorND()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="三維 row-major"><div class="code-head">rowMajor3D()：三維以列為主</div><pre class="code">/* A[l1..u1][l2..u2][l3..u3]，row-major：最右邊的下標變得最快；不需要 u1 */
+long rowMajor3D(long alpha, int w, int l1, int l2, int u2, int l3, int u3,
+                int i, int j, int k) {
+  int n2 = u2 - l2 + 1, n3 = u3 - l3 + 1;
+  long before = (long)(i - l1) * n2 * n3;  /* 前面有 i - l1 整頁 */
+  before += (long)(j - l2) * n3;           /* 這一頁前面有 j - l2 整列 */
+  before += k - l3;                        /* 這一列前面還有 k - l3 個 */
+  return alpha + before * w;
+}</pre></div>
+              <div class="code-block" data-tab="三維 column-major"><div class="code-head">colMajor3D()：三維以行為主</div><pre class="code">/* column-major：最左邊的下標變得最快；不需要 u3 */
+long colMajor3D(long alpha, int w, int l1, int u1, int l2, int u2, int l3,
+                int i, int j, int k) {
+  int n1 = u1 - l1 + 1, n2 = u2 - l2 + 1;
+  long before = (long)(k - l3) * n1 * n2;  /* 前面有 k - l3 整片 */
+  before += (long)(j - l2) * n1;           /* 這一片前面有 j - l2 整行 */
+  before += i - l1;                        /* 這一行前面還有 i - l1 個 */
+  return alpha + before * w;
+}</pre></div>
+              <div class="code-block" data-tab="n 維"><div class="code-head">rowMajorND()：n 維以列為主（Horner 形式）</div><pre class="code">/* n 維 row-major：lo[d]..hi[d] 是第 d 維的範圍，idx[d] 是下標 */
+long rowMajorND(long alpha, int w, int n, const int lo[], const int hi[], const int idx[]) {
+  long off = 0;
+  for (int d = 0; d &lt; n; d++)
+    off = off * (hi[d] - lo[d] + 1) + (idx[d] - lo[d]);   /* 先乘這一維的大小，再加偏移 */
+  return alpha + off * w;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入宣告（二維或三維，各維用逗號分開，例如 <code>1..3, 1..4</code>）、要找的下標、元素大小 w 和起始位址 α，切換 row-major / column-major，看「前面有幾個元素」怎麼一層一層數出來；上半部是邏輯上的格子，下半部是記憶體中的實際排列。</p>
+        </div>
+        <div class="viz" data-viz="aa-calc"></div>
+      </section>
+
+      <section id="reverse">
+        <h2>反推題型：由兩個位址求起始位址與元素大小</h2>
+        <div class="panel prose">
+          <p>另一種常見問法是倒過來：告訴你兩個元素的位址，要你求 α、w，或判斷是 row-major 還是 column-major。關鍵是：<b>兩個位址相減，α 就消掉了</b>，剩下「兩者之間差幾個元素 × w」。</p>
+          <h3>例一：求 w 與 α</h3>
+          <p><code>A[1..10][1..15]</code> 以 row-major 存放，已知 A[2][3] 在 1068、A[5][7] 在 1264，求 w 與 A[1][1] 的位址。</p>
+          <ol>
+            <li>每列 n2 = 15 個。A[2][3] 前面有 1 × 15 + 2 = 17 個；A[5][7] 前面有 4 × 15 + 6 = 66 個。</li>
+            <li>兩者相差 66 − 17 = 49 個元素，位址相差 1264 − 1068 = 196，所以 w = 196 / 49 = 4。</li>
+            <li>α = 1068 − 17 × 4 = 1000。之後任何元素都能算，例如 A[8][10] = 1000 + (7 × 15 + 9) × 4 = 1456。</li>
+          </ol>
+          <h3>例二：判斷存法</h3>
+          <p>8 × 10 的陣列 <code>A[0..7][0..9]</code>，w = 4，已知 A[2][3] 在 1092、A[4][1] 在 1164，但不知道是哪一種存法。把兩種假設都算一次：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>假設</th><th>A[2][3] 前面</th><th>A[4][1] 前面</th><th>位址應相差</th><th>和題目比較</th></tr></thead>
+              <tbody>
+                <tr><td>row-major</td><td>2 × 10 + 3 = 23</td><td>4 × 10 + 1 = 41</td><td>(41 − 23) × 4 = +72</td><td>1164 − 1092 = 72，相符</td></tr>
+                <tr><td>column-major</td><td>3 × 8 + 2 = 26</td><td>1 × 8 + 4 = 12</td><td>(12 − 26) × 4 = −56</td><td>不符（A[4][1] 應該在比較前面）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以是 row-major，α = 1092 − 23 × 4 = 1000。這類題目的通用解法是：<b>把未知數（α、w、甚至某一維的大小）設成變數，寫出兩條位址方程式，相減解出來</b>；若有兩種存法可選，就兩種都試，只有一種會得到合理的整數解。</p>
+        </div>
+      </section>
+
+      <section id="c-pointer">
+        <h2>C 語言：a[i][j] 與 *(*(a + i) + j)</h2>
+        <div class="panel prose">
+          <p>C 的二維陣列是 row-major，而且下標從 0 開始。陣列名稱在運算式中會退化成指標（這件事在 <a href="../others/c-cpp-programming.html#array-vs-pointer">C/C++ 程式設計的「陣列名稱與指標的差別」</a>講過，這裡只看二維的部分）。<code>int a[5][5]</code> 是「5 個元素的陣列，每個元素是 5 個 int 的陣列」，所以 a 退化後指向的是<b>一整列</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算式</th><th>型別</th><th>+1 跳多遠</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td><code>a + i</code></td><td><code>int (*)[5]</code>（指向一列）</td><td>一整列 = 5 個 int</td><td>第 i 列的開頭</td></tr>
+                <tr><td><code>*(a + i)</code>，即 <code>a[i]</code></td><td><code>int *</code>（退化後）</td><td>1 個 int</td><td>第 i 列第 0 個元素的位址</td></tr>
+                <tr><td><code>*(a + i) + j</code></td><td><code>int *</code></td><td>1 個 int</td><td>&amp;a[i][j]</td></tr>
+                <tr><td><code>*(*(a + i) + j)</code></td><td><code>int</code></td><td>—</td><td>a[i][j] 本身</td></tr>
+                <tr><td><code>*a + k</code></td><td><code>int *</code></td><td>1 個 int</td><td>從 a[0][0] 往後 k 個 int</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>規則是 <code>x[k]</code> 完全等於 <code>*(x + k)</code>，所以 <code>a[i][j]</code> = <code>*(a[i] + j)</code> = <code>*(*(a + i) + j)</code> = <code>(*(a + i))[j]</code>，四種寫法都指同一格。另外因為 row-major 而且整個陣列連續，a[i][j] 也等於從 a[0][0] 往後數 i × 5 + j 個 int，也就是 <code>*(*a + i*5 + j)</code>。</p>
+          <p>考題最愛的陷阱是 <b><code>*arr + 3</code> 和 <code>*(arr + 3)</code></b>：前者先取 *arr（指向 arr[0][0] 的 int *），再加 3 只跳 3 個 int，得到 arr[0][3] 的位址；後者先跳 3 整列，得到第 3 列。差一對括號，位置就差了 12 個 int。所以 <code>(*arr + 3)[2]</code> 是從 arr[0][3] 再往後 2 個，也就是第 5 個 int，等於 arr[1][0]，不是 arr[3][2]。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-pointer"></div>
+            <figcaption><b>圖 3</b>：int arr[5][5]，格子裡是它從 arr[0][0] 起算的第幾個 int（row-major 的偏移）。arr + 3 跳到第 3 列（藍色），arr[3][2] 是第 3 × 5 + 2 = 17 個（綠）；*arr + 3 只跳到 arr[0][3]（橘），再 [2] 就落在 arr[1][0]（紅）。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：pointerDemo()：四種寫法取到哪一格</summary>
+            <div class="code-block">
+              <div class="code-head">pointerDemo()：四種寫法取到哪一格</div>
+              <pre class="code">void pointerDemo(void) {
+  int arr[5][5];
+  for (int i = 0; i &lt; 5; i++)
+    for (int j = 0; j &lt; 5; j++)
+      arr[i][j] = 10 * i + j;            /* 值就是「列號、行號」，方便看出取到哪一格 */
+  int a = *(*arr + 17);                  /* *arr 指向 arr[0][0]，往後 17 個 int */
+  int b = (*(arr + 3))[2];               /* arr + 3 跳過 3 整列，再取第 2 個 */
+  int c = *(*(arr + 3) + 2);             /* 和 b 一樣，只是把 [2] 寫成 *( + 2) */
+  int d = (*arr + 3)[2];                 /* *arr + 3 指向 arr[0][3]，再往後 2 個是 arr[1][0] */
+  printf("%d %d %d %d\n", a, b, c, d);   /* 32 32 32 10 */
+}</pre>
+            </div>
+          </details>
+          <p>還有一個延伸觀念：二維陣列當函式參數時，要寫成 <code>void f(int a[][5], int rows)</code>，<b>第一維可以省略、第二維不行</b>。原因就是 row-major 的位址公式：算 a[i][j] 需要知道每列幾個（5），卻不需要知道總共幾列。這和「row-major 用不到 u1」是同一件事。</p>
+        </div>
+      </section>
+
+      <section id="triangular">
+        <h2>三角矩陣：只存一半</h2>
+        <div class="panel prose">
+          <p>很多矩陣有大片固定是 0 的區域。<span class="term">Lower Triangular Matrix<small>（下三角矩陣）</small></span>是 i &lt; j 的元素全為 0（只有對角線和它下方有值），<span class="term">Upper Triangular Matrix<small>（上三角矩陣）</small></span>則是 i &gt; j 全為 0。n × n 的三角矩陣有值的部分是 1 + 2 + … + n = <b>n(n + 1)/2</b> 個，存成 n² 的二維陣列等於浪費了 n(n − 1)/2 格；n = 1000 時要存 500,500 個而不是 1,000,000 個，省下將近一半。</p>
+          <p>做法是把有值的元素依序排進一維陣列 b[]，再用公式從 (i, j) 算出索引 k。以下 i、j 從 1 開始（考題最常見），k 從 0 開始，<b>k 就等於 (i, j) 前面存了幾個元素</b>，位址是 α + k·w；若題目的 b[] 從 1 開始，k 再加 1 即可。</p>
+          <h3>推導：下三角、以列為主</h3>
+          <p>第 1 列存 1 個、第 2 列存 2 個、……、第 r 列存 r 個。(i, j) 前面有第 1 ～ i − 1 列，共 1 + 2 + … + (i − 1) = i(i − 1)/2 個；同一列從 (i, 1) 開始，前面還有 j − 1 個。所以 k = i(i − 1)/2 + (j − 1)。</p>
+          <h3>推導：下三角、以行為主</h3>
+          <p>第 1 行存 n 個（(1,1) 到 (n,1)）、第 2 行存 n − 1 個、……。(i, j) 前面有第 1 ～ j − 1 行，共 n + (n − 1) + … + (n − j + 2) = (j − 1)n − (j − 1)(j − 2)/2 個；同一行從對角線 (j, j) 開始，前面還有 i − j 個。</p>
+          <p>上三角的兩個公式用同樣的方法推，結果整理如下（每一列都可以用「前面的整列／整行 + 同列／同行前面」重新推出來，不必死背）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>矩陣</th><th>存法</th><th>前面的整列／整行</th><th>同列／同行前面</th><th>k（從 0 算）</th></tr></thead>
+              <tbody>
+                <tr><td>下三角 i ≥ j</td><td>以列為主</td><td>1 + 2 + … + (i − 1)</td><td>j − 1</td><td>i(i − 1)/2 + (j − 1)</td></tr>
+                <tr><td>下三角 i ≥ j</td><td>以行為主</td><td>n + (n − 1) + … （j − 1 項）</td><td>i − j</td><td>(j − 1)n − (j − 1)(j − 2)/2 + (i − j)</td></tr>
+                <tr><td>上三角 i ≤ j</td><td>以列為主</td><td>n + (n − 1) + … （i − 1 項）</td><td>j − i</td><td>(i − 1)n − (i − 1)(i − 2)/2 + (j − i)</td></tr>
+                <tr><td>上三角 i ≤ j</td><td>以行為主</td><td>1 + 2 + … + (j − 1)</td><td>i − 1</td><td>j(j − 1)/2 + (i − 1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>用 n = 4 驗算：下三角以列為主的 (4, 2) 是 4·3/2 + 1 = 7；上三角以行為主的 (2, 4) 是 4·3/2 + 1 = 7，一模一樣。這不是巧合：上三角轉置就變成下三角，「以行為主」轉置就變成「以列為主」，所以<b>下三角以列為主 ＝ 上三角以行為主（i、j 對調）</b>，下三角以行為主 ＝ 上三角以列為主。記住兩個公式就能推出四個。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-triangular"></div>
+            <figcaption><b>圖 4</b>：n = 4 的四種存法，格子裡是索引 k，灰色虛線格固定是 0、不存。橘色是 (a)(b) 的 (4, 2) 與 (c)(d) 的 (2, 4)，四種存法的索引分別是 7、6、6、7。(a) 和 (d) 的編號互為轉置，(b) 和 (c) 也是。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：三角矩陣的四種索引公式</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="下三角・列"><div class="code-head">lowerRow()：下三角、以列為主</div><pre class="code">/* 下三角（i &gt;= j），以列為主 */
+int lowerRow(int i, int j) {
+  int before = i * (i - 1) / 2;        /* 第 1 ~ i-1 列共 1 + 2 + ... + (i-1) 個 */
+  return before + (j - 1);             /* 這一列前面還有 j - 1 個 */
+}</pre></div>
+              <div class="code-block" data-tab="下三角・行"><div class="code-head">lowerCol()：下三角、以行為主</div><pre class="code">/* 下三角（i &gt;= j），以行為主 */
+int lowerCol(int n, int i, int j) {
+  int before = (j - 1) * n - (j - 1) * (j - 2) / 2;   /* 第 1 ~ j-1 行共 n + (n-1) + ... 個 */
+  return before + (i - j);             /* 這一行從 (j, j) 開始，前面還有 i - j 個 */
+}</pre></div>
+              <div class="code-block" data-tab="上三角・列"><div class="code-head">upperRow()：上三角、以列為主</div><pre class="code">/* 上三角（i &lt;= j），以列為主 */
+int upperRow(int n, int i, int j) {
+  int before = (i - 1) * n - (i - 1) * (i - 2) / 2;   /* 第 1 ~ i-1 列共 n + (n-1) + ... 個 */
+  return before + (j - i);             /* 這一列從 (i, i) 開始，前面還有 j - i 個 */
+}</pre></div>
+              <div class="code-block" data-tab="上三角・行"><div class="code-head">upperCol()：上三角、以行為主</div><pre class="code">/* 上三角（i &lt;= j），以行為主 */
+int upperCol(int i, int j) {
+  int before = j * (j - 1) / 2;        /* 第 1 ~ j-1 行共 1 + 2 + ... + (j-1) 個 */
+  return before + (i - 1);             /* 這一行前面還有 i - 1 個 */
+}</pre></div>
+              <div class="code-block" data-tab="讀取"><div class="code-head">lowerGet()：讀取下三角矩陣</div><pre class="code">/* 讀取下三角矩陣：上三角的部分一律是 0，不必存 */
+int lowerGet(const int b[], int i, int j) {
+  if (i &lt; j) return 0;
+  return b[lowerRow(i, j)];
+}</pre></div>
+            </div>
+          </details>
+          <p>如果對角線也固定（例如無向圖的相鄰矩陣對角線全是 0），可以只存 i &lt; j 的嚴格上三角，共 n(n − 1)/2 格；公式的推法完全一樣，只是每列少一格。這個應用在 <a href="../graph/graph-representation.html#adjacency-matrix">Graph Representation 圖的表示法的相鄰矩陣</a>一節有實例。</p>
+        </div>
+      </section>
+
+      <section id="symmetric">
+        <h2>對稱矩陣：存一半、查的時候對調</h2>
+        <div class="panel prose">
+          <p><span class="term">Symmetric Matrix<small>（對稱矩陣）</small></span>滿足 a(i, j) = a(j, i)，例如無向圖的相鄰矩陣、距離表。它的上三角和下三角內容一樣，所以只要存其中一半（含對角線），一樣是 n(n + 1)/2 格。</p>
+          <p>和三角矩陣不同的是，對稱矩陣沒有存的那一半<b>不是 0</b>，而是另一半的鏡像。所以讀取時：若要讀的 (i, j) 落在沒存的那一半，就先把 i、j 對調，再套三角矩陣的公式。例如只存下三角（以列為主）、n = 4，讀 (2, 4) 時改讀 (4, 2)，k = 7。</p>
+          <details class="code-fold">
+            <summary>看程式碼：symGet()：對稱矩陣的讀取</summary>
+            <div class="code-block">
+              <div class="code-head">symGet()：只存下三角的對稱矩陣</div>
+              <pre class="code">/* 對稱矩陣只存下三角：要讀上三角的 (i, j) 時，改讀 (j, i) */
+int symGet(const int b[], int i, int j) {
+  if (i &lt; j) { int t = i; i = j; j = t; }
+  return b[lowerRow(i, j)];
+}</pre>
+            </div>
+          </details>
+          <p>考題有時會問「存上三角、以列為主」的對稱矩陣，讀 (i, j)（i &gt; j）的索引：同樣先對調成 (j, i)，再用上三角以列為主的公式。也可以利用上一節的轉置關係：存上三角以列為主，等於存下三角以行為主。</p>
+        </div>
+      </section>
+
+      <section id="band">
+        <h2>三對角矩陣與帶狀矩陣</h2>
+        <div class="panel prose">
+          <p><span class="term">Tridiagonal Matrix<small>（三對角矩陣）</small></span>只有主對角線和它上下各一條對角線有值，也就是 |i − j| ≤ 1 的元素，其他都是 0。解微分方程、樣條插值常常得到這種矩陣。它是 <span class="term">Band Matrix<small>（帶狀矩陣）</small></span>最常考的特例。</p>
+          <h3>有幾個元素：3n − 2</h3>
+          <p>主對角線 n 個、上下兩條各 n − 1 個，共 n + 2(n − 1) = <b>3n − 2</b> 個。用列來數也一樣：第 1 列和第 n 列各 2 個（只有對角線和一邊），中間 n − 2 列各 3 個，2 + 3(n − 2) + 2 = 3n − 2。n = 100 時只要存 298 個，原本要 10,000 個，不到 3%。</p>
+          <h3>索引公式（以列為主）</h3>
+          <p>第 1 列前面沒有元素；i ≥ 2 時，前面有第 1 列的 2 個加上第 2 ～ i − 1 列各 3 個，共 2 + 3(i − 2) = 3i − 4 個。第 i 列（i ≥ 2）存的第一個元素是 (i, i − 1)，所以同一列前面還有 j − (i − 1) 個：</p>
+          <pre class="formula">k = (3i − 4) + (j − i + 1) = 2i + j − 3        （i、j 從 1 開始，k 從 0 開始，|i − j| ≤ 1）
+以行為主：k = i + 2j − 3                        （把 i、j 對調）</pre>
+          <p>i = 1 時公式也成立：(1, 1) 得 0、(1, 2) 得 1。驗算最後一個 (n, n)：2n + n − 3 = 3n − 3，正好是最後一個索引（共 3n − 2 個）。若題目的 b[] 從 1 開始，就是 2i + j − 2。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-tridiagonal"></div>
+            <figcaption><b>圖 5</b>：5 × 5 的三對角矩陣以列為主排進 b[0..12]。(3, 4) 前面有第 1、2 列的 2 + 3 = 5 個（青色），同一列前面還有 (3, 2)、(3, 3) 兩個（橘色），所以 k = 7，和 2·3 + 4 − 3 = 7 相符。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：triRow() / triCol() / triGet()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="以列為主"><div class="code-head">triRow()：三對角、以列為主</div><pre class="code">/* 三對角（|i - j| &lt;= 1），以列為主，共 3n - 2 個 */
+int triRow(int i, int j) {
+  int before = (i == 1) ? 0 : 3 * i - 4;   /* 第 1 列 2 個，第 2 ~ i-1 列各 3 個 */
+  int first = (i == 1) ? 1 : i - 1;        /* 這一列第一個存的是第 first 行 */
+  return before + (j - first);             /* 化簡後就是 2i + j - 3 */
+}</pre></div>
+              <div class="code-block" data-tab="以行為主"><div class="code-head">triCol()：三對角、以行為主</div><pre class="code">/* 三對角，以行為主（把 triRow 的 i、j 對調） */
+int triCol(int i, int j) {
+  return i + 2 * j - 3;
+}</pre></div>
+              <div class="code-block" data-tab="讀取"><div class="code-head">triGet()：讀取三對角矩陣</div><pre class="code">/* 讀取三對角矩陣：帶狀以外都是 0 */
+int triGet(const int b[], int i, int j) {
+  if (abs(i - j) &gt; 1) return 0;
+  return b[triRow(i, j)];
+}</pre></div>
+            </div>
+          </details>
+          <h3>一般的帶狀矩陣</h3>
+          <p>若有值的範圍是 |i − j| ≤ b（主對角線上下各 b 條），元素個數是 n(2b + 1) − b(b + 1)：先假設每列都有 2b + 1 個，再扣掉靠近左上、右下角被矩陣邊界切掉的部分（上下各 1 + 2 + … + b = b(b + 1)/2 個）。b = 1 時就是 3 × n − 2 = 3n − 2。索引公式一樣用「前面幾列 + 同列前面幾個」推，只是前 b 列要分開算。</p>
+          <p>下面的動畫可以選上三角、下三角、三對角或對稱矩陣，切換以列為主／以行為主；按「逐格排入」看每一格怎麼依序放進 b[]，按「查 (i, j)」看索引怎麼數出來，並和公式代入的結果對照。</p>
+        </div>
+        <div class="viz" data-viz="aa-special"></div>
+      </section>
+
+      <section id="other-orders">
+        <h2>其他排列：一樣數「前面有幾個」</h2>
+        <div class="panel prose">
+          <p>考題偶爾會給一種沒看過的排列方式（沿斜線編號、一圈一圈繞、ㄱ 字形一層一層填），要你寫出 (i, j) 對應的位置或值。不要慌，方法和三角矩陣完全一樣：</p>
+          <ol>
+            <li>找出排列是「一組一組」進行的：每一組是什麼（一列、一條斜線、一層）？用哪個量可以判斷 (i, j) 在第幾組？</li>
+            <li>算出<b>前面各組總共幾個</b>（通常是等差數列求和）。</li>
+            <li>算出<b>同一組裡前面還有幾個</b>，注意每組的方向是否會交替（奇數組、偶數組相反）。</li>
+            <li>用幾個表格裡的值驗算。</li>
+          </ol>
+          <p>例：把左上三角（i + j ≤ n − 1，下標從 0 開始）沿著斜線 i + j = d 依序編號，每條斜線由上往下（i 從 0 到 d）。第 d 條斜線有 d + 1 個，前面的斜線共 1 + 2 + … + d = d(d + 1)/2 個；同一條斜線上 (i, j) 前面有 i 個，所以 k = d(d + 1)/2 + i，d = i + j。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="aa-diagonal-order"></div>
+            <figcaption><b>圖 6</b>：沿斜線 i + j = d 編號。(2, 1) 在 d = 3 的斜線上，前面 d = 0、1、2 三條斜線共 1 + 2 + 3 = 6 個（青色），同一條斜線上方還有 (0, 3)、(1, 2) 兩個（橘色），k = 6 + 2 = 8。</figcaption>
+          </figure>
+          <p>一層一層填的「ㄱ 字形」也一樣：令 k = max(i, j)，第 k 層有 2k + 1 個，前面 k 層共 1 + 3 + 5 + … = k² 個；再看這一層從哪一端開始填、方向是否隨 k 的奇偶交替，就能寫出公式（考古題的練習在下方題庫）。</p>
+        </div>
+      </section>
+
+      <section id="sparse">
+        <h2>稀疏矩陣：簡單帶過</h2>
+        <div class="panel prose">
+          <p>三角矩陣、三對角矩陣的 0 都在<b>固定位置</b>，所以能用公式算索引。如果 0 很多但位置不規則，例如 1000 × 1000 的矩陣只有 3000 個非零元素，就叫做 <span class="term">Sparse Matrix<small>（稀疏矩陣）</small></span>。這時沒有公式可用，常見做法是只記下每個非零元素的 (列, 行, 值) 三元組，依列、行排序存成陣列：3000 個三元組約 9000 個整數，比 1,000,000 格少了 99%。代價是不能 O(1) 直接取 a[i][j]，要搜尋三元組。</p>
+          <p>三元組表示法、快速轉置與矩陣相乘會在 Sparse Matrices and Polynomials 稀疏矩陣與多項式（籌備中）詳細說明。判斷用哪一種的原則：<b>0 的位置有規律就用公式壓縮，沒有規律才用三元組</b>。</p>
+        </div>
+      </section>
+
+      <section id="summary">
+        <h2>公式總整理</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>前面有幾個元素（偏移量）</th><th>元素總數</th></tr></thead>
+              <tbody>
+                <tr><td>一維 A[l..u]</td><td>i − l</td><td>u − l + 1</td></tr>
+                <tr><td>二維 row-major</td><td>(i − l1)·n2 + (j − l2)</td><td>n1·n2</td></tr>
+                <tr><td>二維 column-major</td><td>(j − l2)·n1 + (i − l1)</td><td>n1·n2</td></tr>
+                <tr><td>三維 row-major</td><td>(i − l1)·n2·n3 + (j − l2)·n3 + (k − l3)</td><td>n1·n2·n3</td></tr>
+                <tr><td>三維 column-major</td><td>(k − l3)·n1·n2 + (j − l2)·n1 + (i − l1)</td><td>n1·n2·n3</td></tr>
+                <tr><td>下三角・列（＝上三角・行，i、j 對調）</td><td>i(i − 1)/2 + (j − 1)</td><td>n(n + 1)/2</td></tr>
+                <tr><td>下三角・行（＝上三角・列，i、j 對調）</td><td>(j − 1)n − (j − 1)(j − 2)/2 + (i − j)</td><td>n(n + 1)/2</td></tr>
+                <tr><td>三對角・列</td><td>2i + j − 3</td><td>3n − 2</td></tr>
+                <tr><td>三對角・行</td><td>i + 2j − 3</td><td>3n − 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>表中 n<sub>d</sub> = u<sub>d</sub> − l<sub>d</sub> + 1；特殊矩陣的 i、j 從 1 開始、索引從 0 開始。位址一律是 α + 偏移量 × w。所有公式的計算都只要常數次乘加，所以存取都是 O(1)；壓縮的好處在空間：三角矩陣省約一半，三對角從 n² 降到 3n − 2。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>多維陣列位址：代公式或反推 α、w、存法</td><td>很常考</td><td>先算各維大小 u − l + 1；數「前面幾整列（頁）＋同列前面幾個」；反推時兩個位址相減消去 α，兩種存法都試</td><td><a class="q-link" href="#q-ds-array-address-01">例題</a> <a class="q-link" href="#q-ds-array-address-04">例題</a> <a class="q-link" href="#q-ds-array-address-07">例題</a> <a class="q-link" href="#q-ds-array-address-05">例題</a> <a class="q-link" href="#q-ds-array-address-08">例題</a> <a class="q-link" href="#q-ncu-111-software-6">例題</a></td></tr>
+                <tr><td>C 語言二維陣列的指標寫法</td><td>常考</td><td>把 x[k] 改寫成 *(x + k)；分清楚 a + i 跳一列、*a + k 跳一個元素；全部換成「從 a[0][0] 起第幾個」比較</td><td><a class="q-link" href="#q-ds-array-address-03">例題</a> <a class="q-link" href="#q-ncu-110-software-5">例題</a> <a class="q-link" href="#q-ncu-111-software-6">例題</a></td></tr>
+                <tr><td>三角、對稱、三對角矩陣壓縮：元素數與索引</td><td>常考</td><td>先確認存哪一半、以列或以行、下標從 0 或 1 起算；用「前面幾列（行）的等差和＋同列前面幾個」推公式，再代一兩格驗算</td><td><a class="q-link" href="#q-ds-array-address-02">例題</a> <a class="q-link" href="#q-ds-array-address-06">例題</a> <a class="q-link" href="#q-ds-array-address-09">例題</a> <a class="q-link" href="#q-ds-array-address-10">例題</a> <a class="q-link" href="#q-nsysu-113-software-2">例題</a></td></tr>
+                <tr><td>依排列規律寫出索引或值的公式</td><td>偶爾</td><td>找出「組」（列、斜線、層）與判斷第幾組的量；前面各組的總數＋組內偏移；注意方向是否奇偶交替</td><td><a class="q-link" href="#q-nsysu-113-software-2">例題</a> <a class="q-link" href="#q-ds-array-address-10">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A[i][j] 前面有 i·n2 + j 個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 下界不是 0 時要先減下界：(i − l1)·n2 + (j − l2)</span> <a class="q-link" href="#q-ds-array-address-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A[−3..4] 這一維有 4 − (−3) = 7 個</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 個數是上界 − 下界 + 1 = 8，少了 +1 會差一整列</span> <a class="q-link" href="#q-ds-array-address-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個上界都會用到</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> row-major 用不到第一維的上界，column-major 用不到最後一維的上界</span> <a class="q-link" href="#q-ds-array-address-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 位址差就是元素個數差</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 位址差 = 元素個數差 × w，反推 w 時要用位址差除以個數差</span> <a class="q-link" href="#q-ds-array-address-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> *arr + 3 和 *(arr + 3) 一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> *arr + 3 只跳 3 個 int（arr[0][3]），*(arr + 3) 跳 3 整列（第 3 列）</span> <a class="q-link" href="#q-ncu-110-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三角矩陣背一個公式就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 存上或下三角、以列或以行、下標從 0 或 1 起算，公式都不同；用「前面幾列＋同列前面」現場推</span> <a class="q-link" href="#q-ds-array-address-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 三對角矩陣有 3n 個元素</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第 1 列和第 n 列只有 2 個，共 3n − 2 個</span> <a class="q-link" href="#q-ds-array-address-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 對稱矩陣沒存的那一半是 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒存的部分是另一半的鏡像，讀取時要把 i、j 對調</span> <a class="q-link" href="#q-ds-array-address-02">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="array-address"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=035c2584"></script>
+  <script src="../../../assets/js/viz-core.js?v=035c2584"></script>
+  <script src="../../../assets/js/viz/data-structures/array-address.js?v=035c2584"></script>
+</body>
+</html>

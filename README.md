@@ -8,18 +8,20 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 31 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 33 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 24 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 17 個），已完成 22 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 23 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 20 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
 | 主題 | 互動動畫 |
 |---|---|
+| Complexity Analysis（複雜度分析） | 演算法五特性、空間複雜度、step count、逐行數迴圈、最好最差平均、成長等級與執行時間；動畫統計每行執行次數 |
 | Recursion（遞迴） | 內建 Fibonacci、河內塔、印前印後、Ackermann、兩次遞迴等範例，逐步長出遞迴樹並同步 push／pop 呼叫堆疊（顯示參數與目前進度），累計輸出、呼叫次數、目前與最大深度，Fibonacci 重算子問題時特別標出 |
+| Array Address & Special Matrices（陣列位址與特殊矩陣） | 一維到 n 維位址公式、反推 α 與 w、C 指標寫法、三角/對稱/三對角壓縮；動畫畫出邏輯格子與記憶體排列 |
 | Stack（堆疊） | push / pop / peek；中序轉後序（isp / icp 寫法） |
 | Circular Queue（環狀佇列） | 佇列畫成一個環：enqueue / dequeue / 放到滿，可切換「犧牲一格／多記 count」 |
 | Singly Linked List（單向鏈結串列） | insertSorted / insertFront / delete / search，看得到 prev、cur 怎麼移動、每條 link 怎麼改；reverse 用三個指標把箭頭逐一反過來 |
@@ -101,6 +103,7 @@
 | Connectivity（連通性） | walk/path、連通元件、割點與橋、κ ≤ λ ≤ δ、強弱連通、A^k 數 walk；動畫找割點橋與計算 κ λ δ |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
+| Trees and Spanning Trees（樹與生成樹） | 樹的等價定義、m 元樹節點數、生成樹計數、matrix-tree theorem、Cayley、Prüfer、MST 性質；動畫 Prüfer 與 Laplacian |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 | GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
 
