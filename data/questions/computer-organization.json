@@ -860,7 +860,8 @@
     {
       "id": "ncu-112-hardware-6",
       "topics": [
-        "cache-performance"
+        "cache-performance",
+        "memory-technology"
       ],
       "level": "exam",
       "type": "選擇",
@@ -1051,7 +1052,8 @@
     {
       "id": "ncu-113-hardware-3",
       "topics": [
-        "cache-performance"
+        "cache-performance",
+        "memory-technology"
       ],
       "level": "exam",
       "type": "選擇",
@@ -1323,7 +1325,8 @@
     {
       "id": "ncu-114-hardware-3",
       "topics": [
-        "cache-performance"
+        "cache-performance",
+        "memory-technology"
       ],
       "level": "exam",
       "type": "選擇",
@@ -1792,7 +1795,8 @@
       "id": "ncu-115-hardware-10",
       "topics": [
         "multiprocessors",
-        "cache-performance"
+        "cache-performance",
+        "memory-technology"
       ],
       "level": "exam",
       "type": "選擇",
@@ -10681,6 +10685,151 @@
       "question": "五級管線改用以下做法：任何一級偵測到例外時，只在這條指令的管線暫存器設一個「有例外」位元，並關掉它之後的寫入（RegWrite、MemWrite 變 0）；等這條指令走到 MEM 才真正處理：flush 它和它後面的指令、寫入 EPC 與 Cause。證明這個做法一定是 precise exception，而且處理的一定是程式順序最早的例外。（假設只有 MEM 寫記憶體、只有 WB 寫暫存器，WB 在週期的前半寫入。）",
       "answer": "走到 MEM 時，前面的指令最遠在 WB、這個週期就寫完；後面的指令都還沒到 MEM，沒寫過記憶體和暫存器；有例外的指令自己的寫入被關掉。每週期只有一條指令在 MEM，所以依程式順序處理",
       "explanation": "<p>設出錯指令是 i，它在第 t 週期位於 MEM。</p><ol><li><b>i 之前的指令都完成</b>：五級管線依序前進，i − 1 在第 t 週期最遠只在 WB（有 stall 時只會更前面），這個週期就寫回；更早的已經離開管線。所以處理時 i 之前的指令都已經（或在這個週期）完成。</li><li><b>i 和之後的都沒改狀態</b>：會改狀態的只有 MEM（寫記憶體）和 WB（寫暫存器）。i 的寫入已經被關掉；i + 1 最遠在 EX，還沒到 MEM、WB，什麼都沒寫。flush 之後它們永遠不會寫。所以處理時的狀態正好是「做到 i 之前為止」，就是 precise exception。</li><li><b>處理的是最早的例外</b>：每個週期只有一條指令在 MEM，指令依程式順序進入 MEM；如果更早的指令 j &lt; i 也有例外，j 會更早到 MEM，在那時就被處理，並把 i 一起 flush。所以第一次被處理的一定是程式順序最早有例外的那一條，比它晚的例外記錄都被清掉。</li></ol><p>代價是溢位這類在 EX 就知道的例外要晚一個週期才處理，多 flush 一條指令（本頁動畫切到「記錄到 MEM 才處理」可以比較）。</p>"
+    },
+    {
+      "id": "co-memory-technology-01",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "關於 DRAM 為什麼需要 refresh，下列何者正確？",
+      "choices": [
+        "(A) 因為每次讀取都會破壞資料，refresh 就是讀後寫回，所以沒有讀取的 row 不用 refresh",
+        "(B) 因為 cell 的電容會漏電，經過 retention time 後就分不出 0 與 1，所以每個 row 都要定期讀出再寫回",
+        "(C) 因為 SRAM 的 inverter 會互相干擾，DRAM 沿用同樣的電路所以也要 refresh",
+        "(D) 因為 DRAM 是非揮發性記憶體，refresh 是為了在斷電後恢復資料"
+      ],
+      "answer": "(B)",
+      "explanation": "<p>DRAM 的 cell 是 1 個電晶體加 1 個電容，用電容上的電荷代表 1 或 0。電荷會慢慢漏掉，所以不管有沒有被讀，<b>每個 row 都要在 retention time（常見 64 ms）內 refresh 一次</b>。</p><ul><li>(A) 混淆了兩件事：讀取確實會破壞 cell 的電荷（destructive read），但那是靠「讀完立刻寫回」解決；refresh 是為了漏電，沒被讀的 row 也要做。</li><li>(C) SRAM 用互鎖的 inverter，有電就保持，根本不需要 refresh；DRAM 也不是用 inverter 存資料。</li><li>(D) DRAM 是揮發性的，斷電資料就沒了，refresh 救不回來。</li></ul>"
+    },
+    {
+      "id": "co-memory-technology-02",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "basic",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "某 DRAM 的 CL = 15、tRCD = 15、tRP = 15（cycles），採用 open-page policy。對某個 bank 的一次讀取，下列敘述何者正確？",
+      "choices": [
+        "(A) row buffer hit 時資料已在 row buffer 裡，0 cycle 就能拿到",
+        "(B) row buffer 是空的時候要 precharge + RAS + CAS，共 45 cycles",
+        "(C) row buffer 開著別的 row 時要 precharge + RAS + CAS，共 45 cycles",
+        "(D) 三種情況都一樣是 30 cycles，因為 RAS 和 CAS 都一定要送"
+      ],
+      "answer": "(C)",
+      "explanation": "<p>依 row buffer 的狀態分三種：</p><div class=\"table-scroll\"><table><tr><th>情況</th><th>要做的事</th><th>cycles</th></tr><tr><td>hit</td><td>CAS</td><td>15</td></tr><tr><td>empty（已 precharge）</td><td>RAS → CAS</td><td>15 + 15 = 30</td></tr><tr><td>conflict（開著別的 row）</td><td>precharge → RAS → CAS</td><td>15 + 15 + 15 = 45</td></tr></table></div><ul><li>(A) 命中仍要送 CAS 從 row buffer 選 column，要付 CL = 15。</li><li>(B) row buffer 已經是空的，不必 precharge，是 30 不是 45。</li><li>(D) hit 時不必再送 RAS。</li></ul><p>命中和衝突差了 3 倍，這就是 open-page 想賭命中的原因。</p>"
+    },
+    {
+      "id": "co-memory-technology-03",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "basic",
+      "type": "填空",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一條 DDR4-3200 的記憶體模組，資料匯流排 64 bits。(1) 它的 I/O 時脈是 ____ MHz；(2) 每個時脈傳 ____ 次資料；(3) 峰值頻寬是 ____ GB/s。",
+      "answer": "(1) 1600 MHz　(2) 2 次　(3) 25.6 GB/s",
+      "explanation": "<p>DDR 的「3200」是每秒傳輸次數 3200 MT/s，不是時脈。DDR 在上升緣和下降緣各傳一次，所以時脈 = 3200 ÷ 2 = <b>1600 MHz</b>，每個時脈 <b>2 次</b>。</p><p>頻寬 = 匯流排寬度 × 每秒傳輸次數 = 64 ÷ 8 bytes × 3200 × 10<sup>6</sup> = 8 × 3.2 × 10<sup>9</sup> = <b>25.6 GB/s</b>（程式驗算：bandwidthGBs(64, 1600, 2) = 25.6）。</p><p>常見錯誤：把 3200 當成時脈再乘 2，得到 51.2 GB/s，多算了一倍。</p>"
+    },
+    {
+      "id": "co-memory-technology-04",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "advanced",
+      "type": "追蹤",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>DRAM 有 4 個 bank、每個 row 8 個 column。位址的拆法：col = addr % 8，bank = (addr / 8) % 4，row = addr / 32（整數除法）。CL = tRCD = tRP = 3 cycles，一開始所有 bank 都已 precharge，一次只服務一個請求。</p><p>位址序列：8, 9, 40, 10, 12, 72, 13</p><p>(1) 採用 open-page，逐一寫出每次是 hit、empty 還是 conflict，以及總 cycle 數。<br>(2) 採用 close-page（每次用完立刻 precharge，precharge 不算進延遲），總 cycle 數是多少？<br>(3) 哪個策略比較快？為什麼這串位址對 open-page 不利？</p>",
+      "answer": "(1) empty, hit, conflict, conflict, hit, conflict, conflict，共 48 cycles　(2) 42 cycles　(3) close-page 較快",
+      "explanation": "<p>先拆位址：7 個位址全部落在 <b>bank 1</b>（8～15 是 bank 1 row 0；40 = 5 × 8 → bank 1 row 1；72 = 9 × 8 → bank 1 row 2）。hit = 3、empty = 6、conflict = 9。</p><div class=\"table-scroll\"><table><tr><th>addr</th><th>bank / row / col</th><th>open-page 前 row buffer</th><th>情況</th><th>cycles</th><th>累計</th></tr><tr><td>8</td><td>1 / 0 / 0</td><td>空</td><td>empty</td><td>6</td><td>6</td></tr><tr><td>9</td><td>1 / 0 / 1</td><td>row 0</td><td>hit</td><td>3</td><td>9</td></tr><tr><td>40</td><td>1 / 1 / 0</td><td>row 0</td><td>conflict</td><td>9</td><td>18</td></tr><tr><td>10</td><td>1 / 0 / 2</td><td>row 1</td><td>conflict</td><td>9</td><td>27</td></tr><tr><td>12</td><td>1 / 0 / 4</td><td>row 0</td><td>hit</td><td>3</td><td>30</td></tr><tr><td>72</td><td>1 / 2 / 0</td><td>row 0</td><td>conflict</td><td>9</td><td>39</td></tr><tr><td>13</td><td>1 / 0 / 5</td><td>row 2</td><td>conflict</td><td>9</td><td>48</td></tr></table></div><p>(1) open-page 共 <b>48 cycles</b>。</p><p>(2) close-page 每次都是 empty：7 × 6 = <b>42 cycles</b>。</p><p>(3) close-page 快 6 cycles。原因是同一個 bank 裡 row 0 和其他 row 交替出現，7 次只有 2 次命中，命中率 2/7 ≈ 29%，低於損益平衡點 tRP ÷ (tRP + tRCD) = 50%；4 次衝突各多付 3 cycles 的 precharge，命中省下的 2 × 3 = 6 抵不過 4 × 3 = 12。（程式 runSequence() 驗算結果相同。）</p>"
+    },
+    {
+      "id": "co-memory-technology-05",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "advanced",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "一台電腦有 2 個 channel，每個 channel 接一條 DDR4-2400、64-bit 的模組。(1) 系統的峰值頻寬是多少 GB/s？(2) 一個 64-byte 的快取區塊從一個 channel 傳過來，資料傳輸本身要幾次傳輸、多少 ns？(3) 若改成 DDR4-3200，第 (2) 小題的時間變多少？這代表 miss penalty 也同比例縮短嗎？",
+      "answer": "(1) 38.4 GB/s　(2) 8 次、約 3.33 ns　(3) 2.5 ns；不代表，miss penalty 主要是 tRCD + CL 的延遲",
+      "explanation": "<p><b>(1)</b> 一個 channel：8 bytes × 2400 MT/s = 19.2 GB/s；兩個 channel 獨立，相加得 <b>38.4 GB/s</b>。</p><p><b>(2)</b> 每次傳 8 bytes，64 ÷ 8 = <b>8 次</b>（剛好是一次 burst length 8）。DDR4-2400 的時脈是 1200 MHz，每週期 2 次，8 次要 4 個週期 = 4 ÷ 1.2 GHz ≈ <b>3.33 ns</b>。</p><p><b>(3)</b> DDR4-3200：時脈 1600 MHz，4 個週期 = 2.5 ns。傳輸時間少了 25%，但整個 miss penalty 還包含 precharge、activate（tRCD）、CAS latency，這幾段加起來是數十 ns，而且以 ns 計算時幾乎不隨世代變短。所以頻寬提高主要幫的是「傳得多」，對單次 miss 的延遲幫助有限。（程式驗算：bandwidthGBs(64, 1200, 2) × 2 = 38.4；8 ÷ 2 ÷ 1200 MHz = 3.333 ns。）</p>"
+    },
+    {
+      "id": "co-memory-technology-06",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "advanced",
+      "type": "選擇",
+      "source": {
+        "kind": "original"
+      },
+      "question": "（複選）關於 Flash 記憶體，下列哪些敘述正確？",
+      "choices": [
+        "(A) NOR Flash 可以隨機讀取單一 word，適合存放開機韌體並直接在上面執行",
+        "(B) NAND Flash 密度較高、每 bit 較便宜，是 SSD 的主要材料",
+        "(C) Flash 可以像 DRAM 一樣直接覆寫任意一個 byte，不需要先抹除",
+        "(D) 每個 block 的抹寫次數有限，所以控制器要做 wear leveling 把寫入分散",
+        "(E) Flash 是揮發性記憶體，所以需要像 DRAM 一樣定期 refresh"
+      ],
+      "answer": "(A)(B)(D)",
+      "explanation": "<ul><li>(A) 正確：NOR 的 cell 並聯到 bit line，可個別讀取，能 execute in place。</li><li>(B) 正確：NAND 把多個 cell 串成一串，省面積，密度高、便宜。</li><li>(C) 錯誤：Flash 寫入只能把 bit 從 1 變 0，要寫回 1 必須先抹除，而且抹除是以 block（很多 page）為單位。</li><li>(D) 正確：抹寫次數有限，wear leveling 讓各 block 磨損平均。</li><li>(E) 錯誤：Flash 用浮動閘極把電荷困住，是非揮發性的，斷電資料仍在，不需要 DRAM 式的 refresh。</li></ul>"
+    },
+    {
+      "id": "co-memory-technology-07",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>某記憶體系統有 2 個 channel，每個 channel 1 個 rank，每個 rank 16 個 bank，每個 bank 有 64K（2<sup>16</sup>）個 row。每個 row 每 32 ms 要 refresh 一次；每個 refresh 命令佔用該 channel 的 command bus 4 ns，佔用該 bank 50 ns。</p><p>(1) 每個 channel 的 command bus 有多少比例的時間被 refresh 佔用？<br>(2) 每個 bank 有多少比例的時間被 refresh 佔用？<br>(3) 溫度升高使 refresh 間隔縮短為 16 ms，(1)(2) 變成多少？<br>(4) 若在 32 ms 間隔下，經測試發現 75% 的 row 可以撐到 128 ms，讓它們改用 128 ms 間隔，command bus 佔用率降低多少（1 − 新 ÷ 舊）？</p>",
+      "answer": "(1) 13.1072%　(2) 10.24%　(3) 26.2144%、20.48%　(4) 降低 56.25%",
+      "explanation": "<p><b>(1)</b> 每個 channel 有自己的 command bus，只算這個 channel 的 row：16 × 2<sup>16</sup> = 2<sup>20</sup> 個。32 ms 內佔用 2<sup>20</sup> × 4 ns = 4,194,304 ns ≈ 4.194 ms，佔用率 = 4.194304 ÷ 32 = <b>13.1072%</b>。（不能把 2 個 channel 的 row 一起算，否則會得到 26.2%，多算一倍。）</p><p><b>(2)</b> 每個 bank 只 refresh 自己的 2<sup>16</sup> 個 row：2<sup>16</sup> × 50 ns = 3,276,800 ns = 3.2768 ms，÷ 32 ms = <b>10.24%</b>。</p><p><b>(3)</b> 次數不變、時間減半，佔用率加倍：<b>26.2144%</b>、<b>20.48%</b>。也就是高溫時每 4～5 個 cycle 就有 1 個 command bus 週期花在 refresh 上。</p><p><b>(4)</b> 以 128 ms 為觀察時間：25% 的 row 要 128 ÷ 32 = 4 次，75% 的 row 1 次。平均 0.25 × 4 + 0.75 × 1 = 1.75 次，原本 4 次，新 ÷ 舊 = 1.75 ÷ 4 = 0.4375，降低 1 − 0.4375 = <b>56.25%</b>（新佔用率 13.1072% × 0.4375 ≈ 5.73%）。注意不是降低 75%：那 75% 的 row 仍要 refresh，只是從 4 次變 1 次。</p><p>（程式驗算：refreshUtil(16 × 65536, 4, 32) = 13.1072%、refreshUtil(65536, 50, 32) = 10.24%。）</p>"
+    },
+    {
+      "id": "co-memory-technology-08",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "exam",
+      "type": "證明",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>DRAM 的 CL、tRCD、tRP 都以 ns 計。open-page 下，假設沒有命中 row buffer 的存取都是 row 衝突；close-page 下每次存取都是 RAS + CAS（precharge 在閒置時完成，不算進延遲）。令 row buffer 命中率為 h。</p><p>(1) 寫出兩種策略的平均存取延遲，並證明 open-page 比較快的充要條件是 h &gt; tRP ÷ (tRP + tRCD)。<br>(2) 若 CL = tRCD = tRP = 15 ns，h = 0.7 和 h = 0.4 時各是哪個策略比較快？平均延遲各是多少？</p>",
+      "answer": "(1) open = h·CL + (1 − h)(tRP + tRCD + CL)，close = tRCD + CL，open 較快 ⇔ h > tRP / (tRP + tRCD)　(2) 門檻 0.5；h = 0.7：open 24 ns < close 30 ns；h = 0.4：open 33 ns > close 30 ns",
+      "explanation": "<p><b>(1)</b> open-page：命中只付 CL，否則付 tRP + tRCD + CL：</p><pre class=\"formula\">open  = h·CL + (1 − h)(tRP + tRCD + CL) = CL + (1 − h)(tRP + tRCD)\nclose = tRCD + CL</pre><p>open &lt; close ⇔ CL + (1 − h)(tRP + tRCD) &lt; tRCD + CL ⇔ (1 − h)(tRP + tRCD) &lt; tRCD ⇔ 1 − h &lt; tRCD ÷ (tRP + tRCD) ⇔ <b>h &gt; tRP ÷ (tRP + tRCD)</b>。每一步都是同加同減或除以正數，所以是充要條件。</p><p>直觀解釋：open-page 每次命中省下 tRCD，每次沒命中多付 tRP，命中的比例要夠高才划算。</p><p><b>(2)</b> 門檻 = 15 ÷ 30 = 0.5。close = 30 ns。</p><ul><li>h = 0.7：open = 15 + 0.3 × 30 = <b>24 ns</b>，比 close 的 30 ns 快 20%。</li><li>h = 0.4：open = 15 + 0.6 × 30 = <b>33 ns</b>，比 close 慢 10%，這時 close-page 較好。</li></ul><p>（程式 openPageAvg()、closePageAvg()、breakEvenHitRate() 驗算結果相同。）</p>"
+    },
+    {
+      "id": "co-memory-technology-09",
+      "topics": [
+        "memory-technology"
+      ],
+      "level": "exam",
+      "type": "計算",
+      "source": {
+        "kind": "original"
+      },
+      "question": "<p>一個 rank 由 8 顆 x8 的 DRAM 晶片組成，共同提供 64-bit 的資料匯流排。每顆晶片有 8 個 bank，每個 bank 有 64K（2<sup>16</sup>）個 row、每個 row 有 1K（2<sup>10</sup>）個 column，每個 column 存 8 bits（x8）。系統是 byte-addressable。</p><p>(1) 每顆晶片的容量是多少 MiB？這個 rank 共多少 GiB？<br>(2) 這個 rank 需要幾位元的實體位址？依「row | bank | column | byte offset」的順序寫出各欄位的位元數。<br>(3) 對這個 rank 開一個 row 時，8 顆晶片的 row buffer 合起來有多少 bytes？<br>(4) 循序讀取一大段連續位址時，平均每幾個 bytes 會遇到一次 row buffer 不命中？</p>",
+      "answer": "(1) 512 MiB、4 GiB　(2) 32 位：row 16、bank 3、column 10、offset 3　(3) 8 KiB　(4) 每 8 KiB 一次",
+      "explanation": "<p><b>(1)</b> 一顆晶片 = 8 banks × 2<sup>16</sup> rows × 2<sup>10</sup> columns × 8 bits = 2<sup>3+16+10+3</sup> = 2<sup>32</sup> bits = 2<sup>29</sup> bytes = <b>512 MiB</b>。8 顆 = 2<sup>32</sup> bytes = <b>4 GiB</b>。</p><p><b>(2)</b> 8 顆晶片同時各出 8 bits，一次傳 8 bytes，所以低 3 位是匯流排內的 byte offset；column 2<sup>10</sup> → 10 位；bank 8 → 3 位；row 2<sup>16</sup> → 16 位。共 16 + 3 + 10 + 3 = <b>32 位</b>，對得上 4 GiB = 2<sup>32</sup> bytes。</p><p><b>(3)</b> 每顆晶片的一個 row = 2<sup>10</sup> × 8 bits = 1 KiB，8 顆一起開 → <b>8 KiB</b>（也就是 2<sup>10</sup> 個 column × 8 bytes）。</p><p><b>(4)</b> column 和 byte offset 在最低的 13 位，連續位址會先走完同一個 row 的 2<sup>13</sup> = 8 KiB，才換到下一個 bank 或 row。所以約每 <b>8 KiB</b> 才有一次不命中（換到另一個 bank 時是 empty 而不是 conflict），其餘都是 row buffer hit。這就是把 column 放在低位元的好處。</p>"
     }
   ]
 }

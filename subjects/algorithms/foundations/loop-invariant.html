@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loop Invariants and Correctness 迴圈不變量與正確性 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="正確性的意義、不變量三步驟與歸納法、insertion sort、二分搜尋、partition、gcd、Horner 與終止證明">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=bb20a33e">
+  <script src="../../../assets/js/theme.js?v=bb20a33e"></script>
+</head>
+<body data-subject="algorithms" data-chapter="foundations" data-chno="1" data-topic="algorithms/foundations/loop-invariant" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch1 Foundations 演算法基礎 › Loop Invariants and Correctness 迴圈不變量與正確性</nav>
+      <div class="topic-head">
+        <h1>Loop Invariants and Correctness 迴圈不變量與正確性<small>先證答案對（不變量三步驟），再證一定會停（遞減量）</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Foundations</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">loop invariant</span>
+          <span class="chip">correctness</span>
+          <span class="chip">binary search</span>
+          <span class="chip">partition</span>
+          <span class="chip">variant</span>
+        </div>
+      </div>
+
+      <section id="correctness">
+        <h2>演算法正確性：partial correctness 與 termination</h2>
+        <div class="panel prose">
+          <p>寫完一個演算法，最常見的「驗證」是丟幾組測資看看輸出對不對。可是測資只能證明「這幾組是對的」：insertion sort 若把外圈寫成 <code>i &lt; n - 1</code>，輸入 1 2 3 4 照樣輸出正確，輸入 5 2 4 6 1 3 才會露出最後一個 3 沒有排進去。考題問「這段程式為什麼正確」「哪個是它的不變量」，要的是對<b>所有合法輸入</b>都成立的論證，而不是一組例子。</p>
+          <p>一個演算法「正確」要先講清楚對誰正確。我們用兩個條件描述它的規格：</p>
+          <ul>
+            <li><span class="term">Precondition<small>（前置條件）</small></span>：呼叫前輸入必須滿足的條件。例如二分搜尋要求陣列已排序、Euclid 演算法要求 a、b 不同時為 0。</li>
+            <li><span class="term">Postcondition<small>（後置條件）</small></span>：結束時輸出必須滿足的條件。例如排序的後置條件是「a[0..n−1] 由小到大，而且是原本那些元素的重新排列」。</li>
+          </ul>
+          <p>正確性就是「前置條件成立 ⇒ 執行完後置條件成立」，習慣寫成 {P} S {Q}。前置條件不成立時演算法做什麼都不算錯：二分搜尋在沒排序的陣列上找不到東西，是呼叫的人違約。不過前置條件也不是隨便寫的裝飾，證明裡一定會用到它，用不到的前置條件可以刪掉。</p>
+          <p>「執行完」這三個字還要分開處理，於是有兩種正確：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名稱</th><th>意思</th><th>怎麼證明</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Partial Correctness<small>（部分正確）</small></span></td><td><b>若</b>程式停下來，輸出一定滿足後置條件</td><td>Loop invariant（迴圈）、歸納法（遞迴）</td></tr>
+                <tr><td><span class="term">Termination<small>（終止）</small></span></td><td>對每個滿足前置條件的輸入，程式都會在有限步內停下來</td><td>找一個每圈嚴格遞減的非負整數（variant）</td></tr>
+                <tr><td><span class="term">Total Correctness<small>（完全正確）</small></span></td><td>partial correctness + termination</td><td>兩個都證</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>把兩件事分開的好處是各用各的工具。一個永遠跑不完的程式在定義上是 partially correct 的（它從來沒有輸出錯的答案），所以只證 partial correctness 是不夠的；反過來，會停但答案錯的程式也不行。這一頁的主角 <span class="term">Loop Invariant<small>（迴圈不變量）</small></span>負責第一件事，<a href="#termination">Variant Function</a> 負責第二件事。時間複雜度回答「跑多快」，用的是 <a href="../asymptotic-notation.html">Asymptotic Notation 漸近符號</a>；這一頁回答的是另一半「答案對不對」。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>Total correctness = partial correctness + termination。</b>證明迴圈時要交出兩樣東西：一個不變量（答案對），一個遞減量（一定會停）。</p></div>
+        </div>
+      </section>
+
+      <section id="three-steps">
+        <h2>三步驟：Initialization、Maintenance、Termination</h2>
+        <div class="panel prose">
+          <p>Loop invariant 是一個關於程式變數的命題 I，要求在<b>每一次檢查迴圈條件的時刻</b>都成立：第一次進迴圈前、每跑完一圈回到條件判斷時、最後條件不成立要離開時。只要證明下面三件事，就知道離開迴圈時 I 成立，再配合「迴圈條件不成立」推出想要的結論。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="loop-invariant-checkpoints"></div>
+            <figcaption><b>圖 1</b>：綠色圓圈是每次檢查迴圈條件 B 的時刻，不變量 I 在每個圓圈都要成立。Initialization 管第一個圓圈，Maintenance 管「一個圓圈 ⇒ 下一個圓圈」，Termination 管最後一個圓圈之後推出後置條件。</figcaption>
+          </figure>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>要證明什麼</th><th>對應數學歸納法</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Initialization<small>（初始化）</small></span></td><td>第一次檢查條件前 I 成立（通常用前置條件與初值）</td><td>基底 P(0)</td></tr>
+                <tr><td><span class="term">Maintenance<small>（維持）</small></span></td><td>若某一圈開始時 I 成立且條件 B 為真，跑完這一圈後 I 仍成立</td><td>歸納步驟 P(k) ⇒ P(k + 1)</td></tr>
+                <tr><td><span class="term">Termination<small>（終止）</small></span></td><td>離開時 I 成立且 B 為假，由 I ∧ ¬B 推出後置條件</td><td>歸納法沒有這一步：只需要歸納到迴圈實際跑的有限次</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以 loop invariant 本質上就是<b>對「第幾次檢查條件」做數學歸納</b>，歸納法本身的寫法見 <a href="../../discrete-math/induction/mathematical-induction.html#loop-invariant">離散數學的「迴圈不變量與程式正確性」</a>。Termination 這一步的名字容易誤會：它說的是「迴圈結束時能推出結論」，不是「迴圈會結束」；後者要另外用 <a href="#termination">variant</a> 證明。有些寫法把兩件事都放進 termination 步驟，考試時兩樣都寫就不會被扣分。</p>
+          <p>另一個常被忽略的細節：不變量只要求在檢查點成立，<b>迴圈本體執行到一半時可以暫時不成立</b>。例如 Lomuto partition 在 <code>i++</code> 之後、<code>swap</code> 之前，a[i] 可能大於 pivot，交換完才恢復。</p>
+
+          <h3>第一個例子：找最大值</h3>
+          <p>前置條件 n ≥ 1，後置條件「回傳 max(a[0..n−1])」。程式用 best 記住目前看過的最大值，i 是下一個要看的位置，不變量就是把這句話寫成式子：</p>
+          <pre class="formula">I：best = max(a[0..i−1])</pre>
+          <ul>
+            <li><b>Initialization</b>：進迴圈前 best = a[0]、i = 1，max(a[0..0]) = a[0]，成立。</li>
+            <li><b>Maintenance</b>：設這圈開始時 best = max(a[0..i−1])。若 a[i] &gt; best，best 改成 a[i]，它比前 i 個都大，是 max(a[0..i])；否則 a[i] ≤ best，best 仍是 max(a[0..i])。i 加 1 後 best = max(a[0..i−1]) 對新的 i 成立。</li>
+            <li><b>Termination</b>：條件 i &lt; n 不成立時 i = n（i 從 1 開始每次加 1，不會跳過 n），代入得 best = max(a[0..n−1])，正是後置條件。</li>
+            <li><b>會停</b>：n − i 每圈減 1，從 n − 1 減到 0 就停，共 n − 1 圈。</li>
+          </ul>
+          <p>注意 termination 用到了「i 剛好等於 n」，而不只是「i ≥ n」。如果迴圈寫成 <code>i += 2</code>，結束時 i 可能是 n + 1，就要另外處理。這種「離開時變數到底是多少」的細節，正是 off-by-one 錯誤的來源。</p>
+          <details class="code-fold">
+            <summary>看程式碼：findMax()：不變量寫在註解裡</summary>
+            <div class="code-block">
+              <div class="code-head">findMax()：每圈開始時 best = max(a[0..i-1])</div>
+              <pre class="code">int findMax(const int a[], int n) {
+  int best = a[0];
+  for (int i = 1; i &lt; n; i++) {   /* 不變量：best = max(a[0..i-1]) */
+    if (a[i] &gt; best)
+      best = a[i];
+  }
+  return best;                    /* 結束時 i = n：best = max(a[0..n-1]) */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="insertion-sort">
+        <h2>Insertion Sort：前 i 個已排序，而且是原本那些元素</h2>
+        <div class="panel prose">
+          <p>Insertion sort 的做法是把 a[i] 往左插進前面排好的部分，流程與追蹤見 <a href="../../data-structures/sorting/elementary-sorts.html#insertion">Insertion Sort：把每個元素插進前面排好的部分</a>，這裡只看它為什麼對。外圈的不變量是：</p>
+          <pre class="formula">I：a[0..i−1] 已排序，而且是原本 a[0..i−1] 那些元素的重新排列</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="loop-invariant-insertion"></div>
+            <figcaption><b>圖 2</b>：輸入 5 2 4 6 1 3。黃色（第 1 區）是已排序區，灰藍色是還沒處理的部分。i = 3 開始時前三格是原本的 5 2 4 排好後的 2 4 5；插入 6 後已排序區長一格，不變量對 i = 4 成立。</figcaption>
+          </figure>
+          <ul>
+            <li><b>Initialization</b>：i = 1，a[0..0] 只有一個元素，一定是排好的，也就是原本的 a[0]。</li>
+            <li><b>Maintenance</b>：設 a[0..i−1] 已排序。內圈把比 key = a[i] 大的元素各往右移一格，停在第一個 a[j] ≤ key（或 j = −1）的地方，key 放進 a[j + 1]。這時 a[0..j] ≤ key &lt; a[j + 2..i]，兩邊各自本來就排好，所以 a[0..i] 已排序；元素只被搬動、沒有被複製或丟掉，所以仍是原本前 i + 1 個元素。i 加 1 後成立。</li>
+            <li><b>Termination</b>：i = n 時，a[0..n−1] 已排序且是原本的全部元素，正是排序的後置條件。</li>
+          </ul>
+          <p>不變量的後半句「而且是原本那些元素」常被省略，但它不可少：一段把每一格都寫成 a[0] 的程式，結果也「已排序」。排序的後置條件本來就有兩半，不變量也要有兩半。</p>
+          <p>另外，這個不變量<b>不是</b>「a[0..i−1] 是全體最小的 i 個元素」，那是 selection sort 的不變量。insertion sort 從來沒看過 a[i..n−1]，不可能知道前面是不是最小的；例如上圖 i = 3 時前三格是 2 4 5，但全體最小的三個是 1 2 3。</p>
+          <h3>內圈也有自己的不變量</h3>
+          <p>要把 maintenance 證得更嚴謹，可以替內圈 <code>while (j &gt;= 0 &amp;&amp; a[j] &gt; key)</code> 再寫一個不變量：「a[j + 2..i] 的元素都 &gt; key，而且 a[0..j] 和 a[j + 2..i] 依序接起來就是原本排好的 a[0..i − 1]，a[j + 1] 是空出來的洞」。內圈結束時 j = −1 或 a[j] ≤ key，兩種情況 key 放進洞 a[j + 1] 都剛好排好。考試通常只要求外圈，但遇到「證明內圈正確」的題目就是這樣巢狀地做。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insertionSort()（正確版／錯誤版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="正確版"><div class="code-head">insertionSort()：外圈不變量 a[0..i-1] 已排序</div><pre class="code">void insertionSort(int a[], int n) {
+  for (int i = 1; i &lt; n; i++) {   /* 不變量：a[0..i-1] 已排序，且是原本的前 i 個元素 */
+    int key = a[i];
+    int j = i - 1;
+    while (j &gt;= 0 &amp;&amp; a[j] &gt; key) {  /* 內圈：a[j+1..i] 都 &gt; key */
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="錯誤版：上界少一格"><div class="code-head">insertionSortBuggy()：i &lt; n - 1，終止步驟推不出結論</div><pre class="code">void insertionSortBuggy(int a[], int n) {
+  for (int i = 1; i &lt; n - 1; i++) {   /* 錯：結束時 i = n - 1，不變量只保證 a[0..n-2] */
+    int key = a[i];
+    int j = i - 1;
+    while (j &gt;= 0 &amp;&amp; a[j] &gt; key) {
+      a[j + 1] = a[j];
+      j--;
+    }
+    a[j + 1] = key;
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>錯誤版每一圈的不變量都成立，壞在 termination：結束時 i = n − 1，代入只得到「a[0..n−2] 已排序」，推不出整個陣列已排序。這就是開頭說的「測資剛好沒抓到」的例子。</p>
+        </div>
+      </section>
+
+      <section id="binary-search">
+        <h2>二分搜尋：目標若存在，一定在 [lo, hi]</h2>
+        <div class="panel prose">
+          <p>二分搜尋的流程、兩種邊界慣例與 lower_bound 等變形見 <a href="../../data-structures/sorting/binary-search.html#how-it-works">Binary Search 二分搜尋</a>。它是 loop invariant 最常被考的地方，因為 <code>&lt;</code> 還是 <code>&lt;=</code>、<code>mid</code> 還是 <code>mid − 1</code> 差一個字就錯，而判斷對錯最可靠的方法就是寫出不變量。閉區間版本的不變量：</p>
+          <pre class="formula">I：若 x 在 a[0..n−1] 裡，則 x 在 a[lo..hi] 裡
+variant：hi − lo + 1（候選範圍的格數）</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="loop-invariant-binary"></div>
+            <figcaption><b>圖 3</b>：搜尋 x = 11。黃色是候選範圍 a[lo..hi]，淡灰色是已經被證明不可能是 x 的部分。不變量只說「x 若存在就在黃色裡」，不保證 x 一定存在。</figcaption>
+          </figure>
+          <ul>
+            <li><b>Initialization</b>：lo = 0、hi = n − 1，範圍是整個陣列，成立。</li>
+            <li><b>Maintenance</b>：若 a[mid] == x 直接回傳，正確。若 a[mid] &lt; x，因為陣列已排序（前置條件在這裡用到），a[lo..mid] 都 ≤ a[mid] &lt; x，x 若存在只可能在 a[mid + 1..hi]，令 lo = mid + 1 仍成立。a[mid] &gt; x 時對稱，令 hi = mid − 1。</li>
+            <li><b>Termination</b>：條件 lo ≤ hi 不成立時範圍是空的。不變量說 x 若存在就在空範圍裡，不可能，所以 x 不存在，回傳 −1 正確。</li>
+            <li><b>會停</b>：每圈 mid 落在 [lo, hi] 裡，新範圍不含 mid，hi − lo + 1 至少減 1（其實約減半），是非負整數，所以一定會停。</li>
+          </ul>
+          <h3>Off-by-one：不變量成立，不代表程式正確</h3>
+          <p>把 <code>hi = mid - 1</code> 寫成 <code>hi = mid</code> 時，不變量其實<b>仍然成立</b>（只是少丟一格），壞的是 variant：走到 lo = hi = mid 而 a[mid] &gt; x 時，hi = mid 讓範圍完全不變，下一圈一模一樣，死迴圈。所以「找出不變量」只證明了 partial correctness，終止一定要另外檢查。常見錯誤與它們壞在哪一步：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>錯誤寫法（閉區間）</th><th>後果</th><th>壞在哪一步</th></tr></thead>
+              <tbody>
+                <tr><td><code>hi = mid</code> 或 <code>lo = mid</code></td><td>lo = hi 時範圍不變，死迴圈</td><td>variant 沒有嚴格遞減</td></tr>
+                <tr><td><code>while (lo &lt; hi)</code></td><td>剩一格時沒比就離開，漏找</td><td>Termination：lo = hi 時範圍不是空的，推不出「x 不存在」</td></tr>
+                <tr><td>a[mid] &lt; x 時寫 <code>hi = mid - 1</code></td><td>丟掉答案所在的那一半</td><td>Maintenance：不變量被破壞</td></tr>
+                <tr><td><code>lo = 1</code>（陣列從 0 開始）</td><td>a[0] 永遠不會被比到</td><td>Initialization：一開始範圍就沒包含整個陣列</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>半開區間 [lo, hi) 也行，只要不變量改成「x 若存在就在 a[lo..hi−1]」，每一行跟著它走：初值 hi = n、條件 lo &lt; hi、更新 hi = mid。兩種慣例的對照表見 <a href="../../data-structures/sorting/binary-search.html#boundaries">邊界的兩種慣例</a>。</p>
+          <h3>變形：找分界點，mid 取上整還是下整</h3>
+          <p>考題更常出的是「找最後一個正數」「找第一個 ≥ x 的位置」這種<b>找分界點</b>的二分搜尋。陣列前 p 個是正數、其餘是負數，要求 p。不變量把答案夾在兩個指標中間：</p>
+          <pre class="formula">寫法一（lo = mid + 1、hi = mid）：A[0..lo−1] 全正、A[hi..n−1] 全負，所以 lo ≤ p ≤ hi
+寫法二（left = m、right = m − 1）：left ≤ p ≤ right（p 是最後一個正數的位置）</pre>
+          <p>兩種寫法的終止條件都是兩個指標相遇，這時不變量直接夾出答案。關鍵在 variant：寫法二的 <code>left = m</code> 沒有排除 m，如果 m 取下整，left + 1 = right 時 m = left，範圍不變就死迴圈；所以 m 必須取<b>上整</b> ⌈(left + right)/2⌉，保證 m &gt; left。反過來，寫法一的 <code>hi = mid</code> 要求 mid &lt; hi，mid 必須取<b>下整</b>。口訣：<b>哪一邊寫成 = mid，mid 就要往另一邊取整</b>。</p>
+          <p>判斷選項時要逐一檢查三步驟，特別是邊界：例如「left + 1 ≤ p ≤ right」在 p = 1 時初始化就不成立，「left ≤ p ≤ right − 1」在 p = n 時不成立，這類選項用極端值一試就能刪掉。</p>
+          <details class="code-fold">
+            <summary>看程式碼：binarySearch()（正確版／錯誤版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="正確版"><div class="code-head">binarySearch()：閉區間，variant 是 hi - lo + 1</div><pre class="code">int binarySearch(const int a[], int n, int x) {
+  int lo = 0, hi = n - 1;
+  while (lo &lt;= hi) {              /* 不變量：x 若在 a 裡，一定在 a[lo..hi]；variant：hi - lo + 1 */
+    int mid = lo + (hi - lo) / 2;
+    if (a[mid] == x)
+      return mid;
+    else if (a[mid] &lt; x)
+      lo = mid + 1;                 /* a[lo..mid] 都 &lt; x，可以丟掉 */
+    else
+      hi = mid - 1;                 /* a[mid..hi] 都 &gt; x，可以丟掉 */
+  }
+  return -1;                      /* lo &gt; hi：範圍空了，x 不在陣列裡 */
+}</pre></div>
+              <div class="code-block" data-tab="錯誤版：hi = mid"><div class="code-head">binarySearchBuggy()：不變量仍成立，但可能死迴圈</div><pre class="code">int binarySearchBuggy(const int a[], int n, int x) {
+  int lo = 0, hi = n - 1;
+  while (lo &lt;= hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (a[mid] == x)
+      return mid;
+    else if (a[mid] &lt; x)
+      lo = mid + 1;
+    else
+      hi = mid;                     /* 錯：不變量仍成立，但 variant 可能不變 */
+  }
+  return -1;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="partition">
+        <h2>Lomuto Partition：四個區間</h2>
+        <div class="panel prose">
+          <p>Quick sort 的 partition 有好幾種寫法，各自的追蹤與比較見 <a href="../../data-structures/sorting/quick-sort.html#lomuto-hoare">另外兩種 partition：Lomuto 與 Hoare 原版</a>。Lomuto 版特別適合用不變量理解，因為它的兩個指標把陣列切成四段，每段的性質就是不變量：</p>
+          <pre class="formula">pivot = a[hi]；每圈開始（檢查 j &lt; hi）時：
+  a[lo..i]     ≤ pivot        第 1 區
+  a[i+1..j−1]  &gt; pivot        第 2 區
+  a[j..hi−1]   還沒處理         沒有限制
+  a[hi]        = pivot</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="loop-invariant-lomuto"></div>
+            <figcaption><b>圖 4</b>：黃色是第 1 區（≤ pivot）、粉紅色是第 2 區（&gt; pivot）、灰藍色是未處理區，橘框是 pivot。j 每走一格，未處理區就少一格，兩個已處理區的性質保持不變。</figcaption>
+          </figure>
+          <ul>
+            <li><b>Initialization</b>：i = lo − 1、j = lo，第 1 區 a[lo..lo−1] 和第 2 區 a[lo..lo−1] 都是空的，空集合的「每個元素都 ≤ pivot」自動成立。</li>
+            <li><b>Maintenance</b>：看 a[j]。若 a[j] &gt; pivot，只要 j 加 1，a[j] 就併進第 2 區的尾端，第 2 區仍然全 &gt; pivot。若 a[j] ≤ pivot，i 先加 1，a[i] 原本是第 2 區的第一格（&gt; pivot，第 2 區為空時就是 a[j] 自己），和 a[j] 交換後：a[i] ≤ pivot 接在第 1 區尾端，被換走的那個 &gt; pivot 的元素到了 a[j]，j 加 1 後正好是第 2 區的最後一格。兩種情況四個區間都保持。</li>
+            <li><b>Termination</b>：j = hi 時未處理區 a[hi..hi−1] 是空的，a[lo..hi−1] 只剩第 1、2 區。把 pivot 和第 2 區的第一格 a[i + 1] 交換，得到後置條件 a[lo..p−1] ≤ a[p] &lt; a[p+1..hi]，其中 p = i + 1。</li>
+            <li><b>會停</b>：variant hi − j 每圈減 1。</li>
+          </ul>
+          <p>終止步驟告訴我們為什麼最後是 <code>swap(&amp;a[i + 1], &amp;a[hi])</code> 而不是 a[i]：a[i] 屬於第 1 區，換過去會讓一個 ≤ pivot 的元素跑到 pivot 右邊。要寫出這行，看不變量比背程式可靠。</p>
+          <p>錯誤版把 i 初始化成 lo：等於沒有檢查就宣稱 a[lo] ≤ pivot。maintenance 的論證完全沒變，所以每一步看起來都「對」，但只要 a[lo] &gt; pivot，初始化就不成立，最後 a[lo] 留在 pivot 左邊。三個步驟缺一不可，這個例子就是缺了基底的歸納。</p>
+          <details class="code-fold">
+            <summary>看程式碼：lomutoPartition()（正確版／錯誤版）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="正確版"><div class="code-head">lomutoPartition()：四個區間的不變量</div><pre class="code">int lomutoPartition(int a[], int lo, int hi) {
+  int pivot = a[hi];
+  int i = lo - 1;                 /* a[lo..i] 是 &lt;= pivot 區，一開始是空的 */
+  for (int j = lo; j &lt; hi; j++) { /* 不變量：a[lo..i] &lt;= pivot、a[i+1..j-1] &gt; pivot、a[hi] = pivot */
+    if (a[j] &lt;= pivot) {
+      i++;
+      swap(&amp;a[i], &amp;a[j]);
+    }
+  }
+  swap(&amp;a[i + 1], &amp;a[hi]);        /* 結束時 j = hi：把 pivot 放到兩區中間 */
+  return i + 1;
+}</pre></div>
+              <div class="code-block" data-tab="錯誤版：i = lo"><div class="code-head">lomutoPartitionBuggy()：初始化時不變量就不成立</div><pre class="code">int lomutoPartitionBuggy(int a[], int lo, int hi) {
+  int pivot = a[hi];
+  int i = lo;                     /* 錯：初始化時不變量就不成立 */
+  for (int j = lo + 1; j &lt; hi; j++) {
+    if (a[j] &lt;= pivot) {
+      i++;
+      swap(&amp;a[i], &amp;a[j]);
+    }
+  }
+  swap(&amp;a[i + 1], &amp;a[hi]);
+  return i + 1;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="demo">
+        <h2>動手操作：逐圈檢查不變量</h2>
+        <div class="panel prose">
+          <p>選一個演算法、輸入陣列（2～8 個整數），每一圈開始時畫面會用分組色標出不變量涉及的區間，上方寫出不變量，並<b>實際檢查</b>它是否成立；違反的元素用紅框標出。二分搜尋會先把陣列排好（那是它的前置條件），右邊的小框輸入目標 x。</p>
+          <p>打開「錯誤版本」可以看到三種錯各壞在不同的步驟：insertion sort 外圈上界少一格（termination 推不出結論）、二分搜尋 hi = mid（variant 不再遞減，死迴圈，用 x = 4 試試）、Lomuto 把 i 初始化成 lo（initialization 就不成立，第一個數要比 pivot 大才看得出來）。</p>
+        </div>
+        <div class="viz" data-viz="loop-invariant-lab"></div>
+      </section>
+
+      <section id="more-examples">
+        <h2>更多例子：Euclid gcd 與 Horner 求值</h2>
+        <div class="panel prose">
+          <h3>Euclid gcd：不變的是答案本身</h3>
+          <p>Euclid 演算法反覆把 (a, b) 換成 (b, a mod b)，遞迴寫法見 <a href="../../data-structures/basic-concepts/recursion.html#more-examples">更多經典例子：GCD、Ackermann、排列</a>。迴圈版的不變量很特別：a、b 一直在變，但它們的最大公因數不變。</p>
+          <pre class="formula">I：gcd(a, b) = gcd(a₀, b₀)        variant：b</pre>
+          <ul>
+            <li><b>Initialization</b>：a = a₀、b = b₀，成立。</li>
+            <li><b>Maintenance</b>：靠引理 gcd(a, b) = gcd(b, a mod b)（b &gt; 0）：寫 a = qb + r，同時整除 a、b 的數一定整除 r = a − qb，同時整除 b、r 的數一定整除 a = qb + r，兩組公因數完全相同。</li>
+            <li><b>Termination</b>：b = 0 時 gcd(a, 0) = a，回傳 a 正確。</li>
+            <li><b>會停</b>：新的 b = a mod b &lt; 舊的 b，非負整數嚴格遞減。</li>
+          </ul>
+          <p>例如 gcd(252, 198)：(252, 198) → (198, 54) → (54, 36) → (36, 18) → (18, 0)，4 圈後回傳 18。這種「把問題換成答案相同、但比較小的問題」的不變量，在減法版 gcd、快速冪（r · b<sup>e</sup> 不變）裡也看得到。</p>
+          <details class="code-fold">
+            <summary>看程式碼：gcd()：迴圈版</summary>
+            <div class="code-block">
+              <div class="code-head">gcd()：不變量 gcd(a, b) = gcd(a0, b0)</div>
+              <pre class="code">int gcd(int a, int b) {
+  while (b != 0) {                /* 不變量：gcd(a, b) = gcd(a0, b0)；variant：b */
+    int r = a % b;
+    a = b;
+    b = r;
+  }
+  return a;                       /* b = 0：gcd(a, 0) = a */
+}</pre>
+            </div>
+          </details>
+
+          <h3>Horner 求值：已經算好的那一段多項式</h3>
+          <p>求 p(x) = c₀ + c₁x + … + cₙxⁿ，Horner 法從最高次往下做 y = y·x + cᵢ，只要 n 次乘法，推導與比較見 <a href="../../data-structures/arrays/sparse-matrix.html#poly-eval">多項式求值：Horner 法與點值表示</a>。不變量描述「y 目前是哪一段多項式的值」：</p>
+          <pre class="formula">每圈開始（檢查 i ≥ 0）時：y = c[i+1] + c[i+2]·x + … + c[n]·x^(n−i−1)</pre>
+          <ul>
+            <li><b>Initialization</b>：i = n 時右邊是空的和，等於 0，而 y = 0。</li>
+            <li><b>Maintenance</b>：y·x + c[i] = c[i] + c[i+1]·x + … + c[n]·x^(n−i)，正好是把 i 換成 i − 1 的式子。</li>
+            <li><b>Termination</b>：i = −1 時 y = c[0] + c[1]x + … + c[n]xⁿ = p(x)。</li>
+          </ul>
+          <p>例如 p(x) = 5 − 3x + 2x³ 在 x = 3：y = 0 → 2 → 6 → 15 → 50，而 5 − 9 + 54 = 50。把 x 換成 2、係數換成 0/1，就是「二進位字串轉整數」的迴圈，不變量是「y = 已讀入的前幾位所代表的數」。</p>
+          <details class="code-fold">
+            <summary>看程式碼：horner()</summary>
+            <div class="code-block">
+              <div class="code-head">horner()：y 是 c[i+1..n] 那一段的值</div>
+              <pre class="code">long horner(const int c[], int n, long x) {
+  long y = 0;
+  for (int i = n; i &gt;= 0; i--)    /* 不變量：y = c[i+1] + c[i+2]x + ... + c[n]x^(n-i-1) */
+    y = y * x + c[i];
+  return y;                       /* 結束時 i = -1：y = c[0] + c[1]x + ... + c[n]x^n */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="finding-invariants">
+        <h2>怎麼找出好的不變量</h2>
+        <div class="panel prose">
+          <p>考試最難的不是驗證別人給的不變量，而是自己寫出一個。不變量要同時滿足兩個互相拉扯的要求：<b>夠弱</b>，一開始就成立、每圈都保得住；<b>夠強</b>，配上 ¬B 能推出後置條件。「true」永遠是不變量，但什麼都推不出來；「陣列已經排好」推得出結論，但一開始就不成立。好的不變量在中間。</p>
+          <h3>從後置條件倒推</h3>
+          <p>最實用的方法是<b>從要證明的結論倒推</b>：寫下後置條件，看迴圈結束時哪個變數等於哪個常數，把常數換回變數。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>演算法</th><th>後置條件</th><th>結束時</th><th>把常數換成變數 → 不變量</th></tr></thead>
+              <tbody>
+                <tr><td>找最大值</td><td>best = max(a[0..n−1])</td><td>i = n</td><td>best = max(a[0..i−1])</td></tr>
+                <tr><td>Insertion sort</td><td>a[0..n−1] 已排序</td><td>i = n</td><td>a[0..i−1] 已排序</td></tr>
+                <tr><td>Horner</td><td>y = Σ c[k]x<sup>k</sup>（k = 0..n）</td><td>i = −1</td><td>y = Σ c[k]x<sup>k−i−1</sup>（k = i+1..n）</td></tr>
+                <tr><td>二分搜尋</td><td>回傳 −1 ⇒ x 不在 a[0..n−1]</td><td>範圍空了</td><td>x 若在，就在 a[lo..hi]（把整個陣列換成 [lo, hi]）</td></tr>
+                <tr><td>Partition</td><td>a[lo..p−1] ≤ pivot &lt; a[p+1..hi]</td><td>j = hi</td><td>把「整段」換成「已處理的部分」，多一個未處理區</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>其他常用技巧：</p>
+          <ul>
+            <li><b>問「這個變數代表什麼」</b>：每個變數都有一個意思（best 是看過的最大值、i 是 ≤ pivot 區的尾端），把意思寫成式子就是不變量的一部分。</li>
+            <li><b>保住「不變的量」</b>：gcd(a, b)、r · b<sup>e</sup> 這種每圈都一樣的值，等於初值就是不變量。</li>
+            <li><b>維持失敗時加強</b>：如果 maintenance 證不過，通常是不變量少了資訊，像 insertion sort 少了「是原本那些元素」就推不出 permutation。把需要的事實加進去，再重證一次。</li>
+            <li><b>用極端值測</b>：不變量要在第一圈（例如 p = 1、空區間）和最後一圈都成立，選擇題用邊界值代入最快刪掉錯的選項。</li>
+          </ul>
+          <h3>例子：由 0/1 字串建出排列</h3>
+          <p>給長度 n − 1 的 0/1 字串 S，要建出 0..n−1 的排列 P，使 S[i] = 1 時 P[i] &lt; P[i+1]、S[i] = 0 時 P[i] &gt; P[i+1]。一種做法是先數出 0 的個數 z，從 left = right = z 開始，遇到 1 就放 ++right，遇到 0 就放 −−left。為什麼一定會得到合法的排列？寫出不變量：</p>
+          <pre class="formula">處理完 k 個字元後：已放的 k + 1 個數恰好是 left, left+1, …, right（連續、不重複），
+                  而且 0 ≤ left、right ≤ n − 1，前 k 個大小關係都符合 S</pre>
+          <p>遇到 1 放 right + 1，比目前所有數都大，所以比前一個大；遇到 0 放 left − 1，比所有數都小，所以比前一個小；區間仍然連續。0 共 z 個，left 最低只到 z − z = 0；1 共 n − 1 − z 個，right 最高到 n − 1。結束時 k = n − 1，已放的 n 個數恰好是 0..n−1，任何字串都有解，時間 O(n)。這是「用不變量說明構造法一定成功」的典型考法。</p>
+        </div>
+      </section>
+
+      <section id="termination">
+        <h2>用 Variant Function 證明終止</h2>
+        <div class="panel prose">
+          <p><span class="term">Variant Function<small>（變動函數，也叫 ranking function）</small></span>是一個由程式變數算出的整數 v，滿足兩個條件：</p>
+          <ol>
+            <li>只要迴圈條件成立，v ≥ 0（有下界）。</li>
+            <li>每跑一圈，v 至少減少 1（嚴格遞減）。</li>
+          </ol>
+          <p>非負整數不可能無限遞減下去（這就是 <a href="../../discrete-math/induction/mathematical-induction.html#well-ordering">良序原理</a>），所以迴圈最多跑 v 的初值那麼多圈。順帶也得到圈數的上界，常常就是時間複雜度的來源。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>迴圈</th><th>variant</th><th>每圈減少</th><th>得到的圈數</th></tr></thead>
+              <tbody>
+                <tr><td>for (i = 1; i &lt; n; i++)</td><td>n − i</td><td>1</td><td>n − 1 圈</td></tr>
+                <tr><td>二分搜尋（閉區間）</td><td>hi − lo + 1</td><td>約一半</td><td>最多 ⌊log₂ n⌋ + 1 圈</td></tr>
+                <tr><td>Lomuto partition</td><td>hi − j</td><td>1</td><td>hi − lo 圈，比較次數也是這麼多</td></tr>
+                <tr><td>Euclid gcd</td><td>b</td><td>變成 a mod b &lt; b</td><td>O(log min(a, b)) 圈（每兩圈 a 至少減半）</td></tr>
+                <tr><td>快速冪 while (e &gt; 0) e /= 2</td><td>e</td><td>變成 ⌊e/2⌋</td><td>⌊log₂ n⌋ + 1 圈</td></tr>
+                <tr><td>減法版 gcd while (x != y)</td><td>x + y</td><td>min(x, y) ≥ 1</td><td>要靠不變量 x, y &gt; 0 才保證減少</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列說明 variant 的證明常常要借用不變量：減法版 gcd 每圈減掉 min(x, y)，只有在 x、y 都是正數時才 ≥ 1；若允許 x = 0，y −= 0 永遠不變，程式不會停。所以終止和部分正確不是完全獨立的，寫證明時可以先證不變量，再在終止證明裡使用它。</p>
+          <p>回到二分搜尋的錯誤版：hi = mid 時，lo = hi 的那一圈 hi − lo + 1 從 1 變成 1，條件 2 不成立，variant 論證失敗，這就是死迴圈的數學原因。<b>二分搜尋類的題目，檢查每個分支是否真的讓範圍嚴格變小，比追蹤一大堆例子快得多。</b></p>
+          <p>不是每個迴圈都找得到 variant。例如 Collatz 迴圈 <code>while (n != 1) n = (n % 2) ? 3 * n + 1 : n / 2;</code> 是否對所有正整數都會停，至今仍是未解的數學問題。一般來說，判斷任意程式會不會停是不可判定的（halting problem），所以終止證明要針對具體的程式找具體的理由。</p>
+        </div>
+      </section>
+
+      <section id="recursion">
+        <h2>遞迴演算法：用強歸納證明</h2>
+        <div class="panel prose">
+          <p>遞迴沒有迴圈，正確性改成<b>對輸入大小做強歸納</b>（<a href="../../discrete-math/induction/mathematical-induction.html#strong-induction">強歸納法</a>）：</p>
+          <ol>
+            <li><b>基底</b>：最小的輸入（遞迴的終止條件）直接回傳正確答案。</li>
+            <li><b>歸納步驟</b>：假設所有比 n 小的輸入，遞迴呼叫都回傳正確答案；證明大小為 n 時，這一層用子問題的答案組出正確的結果。</li>
+            <li><b>終止</b>：每次遞迴呼叫的參數都嚴格變小（這也是一種 variant），所以遞迴深度有限。</li>
+          </ol>
+          <p>以快速冪 powerRec(x, n) 為例：n = 0 回傳 1 = x⁰；n &gt; 0 時 ⌊n/2⌋ &lt; n，由歸納假設 half = x<sup>⌊n/2⌋</sup>，n 是偶數時 half² = xⁿ，奇數時 half²·x = x<sup>2⌊n/2⌋+1</sup> = xⁿ。Merge sort、quick sort、分治法的正確性都是同一個模式：「子問題算對 ＋ 合併步驟對 ⇒ 整個對」；合併步驟本身若是迴圈（例如 merge），再用 loop invariant 證明。Greedy 與圖論演算法也常把正確性寫成某種不變量，例如 <a href="../graph-algorithms/dijkstra.html#correctness">Dijkstra 的「取出時 d 已是最短距離」</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：powerRec()：對 n 做強歸納</summary>
+            <div class="code-block">
+              <div class="code-head">powerRec()：遞迴快速冪</div>
+              <pre class="code">long powerRec(long x, int n) {
+  if (n == 0)
+    return 1;                     /* 基底：x^0 = 1 */
+  long half = powerRec(x, n / 2); /* n/2 &lt; n：歸納假設保證 half = x^(n/2) */
+  if (n % 2 == 0)
+    return half * half;
+  return half * half * x;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>從選項選出正確的 loop invariant</td><td>常考</td><td>逐一代入三步驟；先用極端值（第一圈、p = 1、p = n、空區間）刪選項；再看能否和 ¬B 推出結論</td><td><a class="q-link" href="#q-ntu-111-software-10">例題</a> <a class="q-link" href="#q-al-loop-invariant-03">例題</a> <a class="q-link" href="#q-al-loop-invariant-09">例題</a></td></tr>
+                <tr><td>二分搜尋類的邊界、mid 取整、死迴圈</td><td>常考</td><td>寫出「答案在 [lo, hi]」的不變量；檢查每個分支 variant 是否嚴格變小；「= mid」的那一邊決定 mid 往另一邊取整</td><td><a class="q-link" href="#q-ntu-111-software-10">例題</a> <a class="q-link" href="#q-al-loop-invariant-06">例題</a> <a class="q-link" href="#q-al-loop-invariant-09">例題</a></td></tr>
+                <tr><td>用不變量說明構造／演算法一定成功，再追蹤輸出</td><td>偶爾</td><td>找出每個變數的意義（已用的數是連續區間、y 是已讀部分的值）；用不變量回答「任何輸入都有解嗎」；再照程式追蹤</td><td><a class="q-link" href="#q-nycu-114-software-3">例題</a> <a class="q-link" href="#q-al-loop-invariant-04">例題</a> <a class="q-link" href="#q-al-loop-invariant-05">例題</a></td></tr>
+                <tr><td>寫出三步驟的正確性證明</td><td>偶爾</td><td>從後置條件倒推不變量；Initialization 用初值與前置條件；Maintenance 分情況；Termination 用 I ∧ ¬B</td><td><a class="q-link" href="#q-ntu-111-software-10">例題</a> <a class="q-link" href="#q-al-loop-invariant-08">例題</a> <a class="q-link" href="#q-al-loop-invariant-10">例題</a></td></tr>
+                <tr><td>證明終止、算圈數</td><td>偶爾</td><td>找有下界、每圈至少減 1 的整數；需要時借用不變量（x, y &gt; 0）；圈數上界順便給出複雜度</td><td><a class="q-link" href="#q-nycu-114-software-3">例題</a> <a class="q-link" href="#q-al-loop-invariant-07">例題</a> <a class="q-link" href="#q-al-loop-invariant-08">例題</a></td></tr>
+                <tr><td>正確性觀念（partial／total、三步驟對應歸納法）</td><td>偶爾</td><td>Total = partial + termination；不變量只在檢查點成立；遞迴用強歸納</td><td><a class="q-link" href="#q-ntu-111-software-10">例題</a> <a class="q-link" href="#q-al-loop-invariant-01">例題</a> <a class="q-link" href="#q-al-loop-invariant-02">例題</a> <a class="q-link" href="#q-al-loop-invariant-11">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 程式沒有輸出錯誤答案，就是正確的</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 永遠不停的程式也「沒輸出錯答案」；total correctness 還要證明會停</span> <a class="q-link" href="#q-al-loop-invariant-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 找到成立的不變量，迴圈就一定正確</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 二分搜尋寫 hi = mid 時不變量仍成立，卻會死迴圈；終止要另外用 variant 檢查</span> <a class="q-link" href="#q-al-loop-invariant-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「找最後一個正數」的二分搜尋，m 取上整或下整都一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 寫成 left = m 時 m 要取上整，否則 left + 1 = right 時卡住；寫成 hi = mid 時要取下整</span> <a class="q-link" href="#q-ntu-111-software-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 不變量 left + 1 ≤ p ≤ right 看起來更精確，所以更好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 初始時 p 可能等於 left，初始化就不成立；選項要用邊界值檢查</span> <a class="q-link" href="#q-ntu-111-software-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Insertion sort 的不變量是「前 i 個是最小的 i 個」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是 selection sort；insertion sort 只保證前 i 個是原本前 i 個排好的結果</span> <a class="q-link" href="#q-al-loop-invariant-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 不變量必須在迴圈本體的每一行都成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只在每次檢查迴圈條件時成立，本體中途可以暫時被破壞</span> <a class="q-link" href="#q-al-loop-invariant-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 維持步驟證得過，初始化隨便寫就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒有基底的歸納什麼都證明不了：Lomuto 把 i 設成 lo，維持照樣成立，結果卻錯</span> <a class="q-link" href="#q-al-loop-invariant-11">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 構造式的程式只要追蹤幾組輸出就能判斷「有沒有輸入會失敗」</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 「任何輸入都有解」要用不變量證明，例如已放的數一直是連續區間 [left, right]</span> <a class="q-link" href="#q-nycu-114-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每圈數字都變小，所以迴圈一定會停</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要指出是哪個量、它是非負整數、每圈至少減 1；x = 0 時減法版 gcd 的 x + y 不會變小</span> <a class="q-link" href="#q-al-loop-invariant-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 快速冪的不變量寫「r 是 x 的某次方」就夠了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 太弱，推不出 r = x<sup>n</sup>；要寫 r · b<sup>e</sup> = x<sup>n</sup></span> <a class="q-link" href="#q-al-loop-invariant-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="loop-invariant"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz-core.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz/algorithms/loop-invariant.js?v=bb20a33e"></script>
+</body>
+</html>

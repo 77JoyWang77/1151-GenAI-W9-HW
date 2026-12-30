@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Systems of Linear Differential Equations 線性微分方程組 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="用特徵值與矩陣指數解 x′ = Ax：對角化、重根、複數根、高階 ODE、相平面與穩定性。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=bb20a33e">
+  <script src="../../../assets/js/theme.js?v=bb20a33e"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="eigenvalues" data-chno="6" data-topic="linear-algebra/eigenvalues/linear-differential-equations" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch6 Eigenvalues 特徵值 › Systems of Linear Differential Equations 線性微分方程組</nav>
+      <div class="topic-head">
+        <h1>Systems of Linear Differential Equations 線性微分方程組<small>x′ = Ax：特徵值決定解的形狀、矩陣指數 eᴬᵗ 與相平面上的穩定性</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch6 Eigenvalues</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">x′ = Ax</span>
+          <span class="chip">eᴬᵗ</span>
+          <span class="chip">phase plane</span>
+          <span class="chip">stability</span>
+          <span class="chip">companion matrix</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要線性微分方程組</h2>
+        <div class="panel prose">
+          <p>只有一個未知函數的 x′ = ax 很好解：x(t) = e<sup>at</sup>x(0)。a &lt; 0 就指數衰減，a &gt; 0 就指數成長。麻煩的是真實系統很少只有一個量：兩個互相流通的水槽、彈簧的位置和速度、兩種族群的數量，每個量的變化率都和<b>別的量</b>有關。</p>
+          <p>以圖 1 的兩個水槽為例。每個槽每單位時間流失 2 倍的存量，其中一半流進另一槽、一半流出系統：</p>
+          <pre class="formula">x₁′ = −2x₁ +  x₂
+x₂′ =   x₁ − 2x₂          寫成矩陣：x′ = Ax，A = [−2 1; 1 −2]</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lde-tanks"></div>
+            <figcaption><b>圖 1</b>：兩個互相流通的水槽。x<sub>1</sub>′ 裡出現 x<sub>2</sub>、x<sub>2</sub>′ 裡出現 x<sub>1</sub>，兩條方程式綁在一起（耦合），不能各自用 e<sup>at</sup> 解。</figcaption>
+          </figure>
+          <p>這就是 <span class="term">System of Linear Differential Equations<small>（線性微分方程組）</small></span>：x(t) = (x<sub>1</sub>(t), …, x<sub>n</sub>(t)) 是未知的向量函數，A 是固定的 n×n 常數矩陣，</p>
+          <pre class="formula">x′(t) = A x(t)，  x(0) = x₀            （一階、線性、常係數、齊次）</pre>
+          <p>A 的非對角元素就是「耦合」。如果 A 是對角矩陣，每條方程式各自獨立，n 個 e<sup>λt</sup> 就解完了。所以整個主題的核心想法只有一個：<b>換一組座標，讓 A 變成對角矩陣</b>，這正是特徵值與對角化在做的事。這一頁要回答：</p>
+          <ul>
+            <li>可對角化時，解為什麼是 Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub>，係數怎麼用初值決定？</li>
+            <li><span class="term">Matrix Exponential<small>（矩陣指數）</small></span> e<sup>At</sup> 是什麼、有哪些性質？</li>
+            <li>重根不能對角化、特徵值是複數時，解長什麼樣子？</li>
+            <li>高階的單一方程式（例如 y″ + 2y′ + 5y = 0）怎麼變成 x′ = Ax？</li>
+            <li>不用真的解，怎麼從特徵值看出 x(t) 會不會趨近 0（穩定性）？</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="diagonalizable">
+        <h2>可對角化：拆成特徵向量的組合</h2>
+        <div class="panel prose">
+          <h3>先猜一個解：e<sup>λt</sup>v</h3>
+          <p>模仿一維的 e<sup>at</sup>，猜 x(t) = e<sup>λt</sup>v（v 是固定的非零向量）。代進去：左邊 x′ = λe<sup>λt</sup>v，右邊 Ax = e<sup>λt</sup>Av。e<sup>λt</sup> 永遠不是 0，兩邊相等 ⟺ <b>Av = λv</b>。所以：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 每一組特徵對 (λ, v) 都給出一個解 x(t) = e<sup>λt</sup>v。從 v 方向出發的解永遠留在這條直線上，只做 e<sup>λt</sup> 倍的伸縮。求特徵值與特徵向量的方法見 <a href="eigenvalues-eigenvectors.html#characteristic-polynomial">特徵多項式</a> 與 <a href="eigenvalues-eigenvectors.html#eigenspace">求特徵向量</a>。</p></div>
+          <h3>疊加：一般解</h3>
+          <p>x′ = Ax 是線性的：x、y 是解，c<sub>1</sub>x + c<sub>2</sub>y 也是解，所以解集合是一個向量空間。更進一步，n×n 系統的解空間剛好是 <b>n 維</b>（初值 x(0) 可以任意取 ℝ<sup>n</sup> 中的向量，而且初值決定唯一的解）。如果 A 有 n 個線性獨立的特徵向量 v<sub>1</sub>, …, v<sub>n</sub>（也就是 A 可以對角化），這 n 個解 e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub> 就是解空間的基底：</p>
+          <pre class="formula">x(t) = c₁e^(λ₁t)v₁ + c₂e^(λ₂t)v₂ + ⋯ + cₙe^(λₙt)vₙ</pre>
+          <p>代 t = 0（e<sup>0</sup> = 1）得 c<sub>1</sub>v<sub>1</sub> + ⋯ + c<sub>n</sub>v<sub>n</sub> = x(0)，也就是 <b>Pc = x(0)</b>、P = [v<sub>1</sub> ⋯ v<sub>n</sub>]。係數 c 是 x(0) 在特徵向量基底下的座標，要解方程組，不是直接抄 x(0) 的分量。</p>
+          <h3>為什麼行得通：換座標解耦</h3>
+          <p>A = PDP<sup>−1</sup>（見 <a href="diagonalization.html#definition">對角化的定義</a>）。令 x = Py，代進 x′ = Ax 得 Py′ = PDP<sup>−1</sup>Py = PDy，兩邊左乘 P<sup>−1</sup>：</p>
+          <pre class="formula">y′ = Dy   ⟺   y₁′ = λ₁y₁，y₂′ = λ₂y₂，…   （每條各自獨立）
+yᵢ(t) = cᵢe^(λᵢt)   ⇒   x = Py = Σ cᵢe^(λᵢt)vᵢ</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lde-decouple"></div>
+            <figcaption><b>圖 2</b>：直接解 x′ = Ax 很難（虛線），因為方程式互相牽連。先用 x = Py 換到特徵向量座標，y′ = Dy 每條各自是一維問題，解完再用 P 換回來。係數 c = y(0) = P<sup>−1</sup>x(0)。</figcaption>
+          </figure>
+          <h3>例子：圖 1 的水槽</h3>
+          <p>A = [−2 1; 1 −2]，初值 x(0) = (3, 1)（槽 1 有 3 單位、槽 2 有 1 單位）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>計算</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>特徵方程式</td><td>λ<sup>2</sup> − (tr A)λ + det A = λ<sup>2</sup> + 4λ + 3 = (λ + 1)(λ + 3)</td><td>λ<sub>1</sub> = −1、λ<sub>2</sub> = −3</td></tr>
+                <tr><td>λ<sub>1</sub> = −1</td><td>A + I = [−1 1; 1 −1]，第 1 列 −v<sub>1</sub> + v<sub>2</sub> = 0</td><td>v<sub>1</sub> = (1, 1)</td></tr>
+                <tr><td>λ<sub>2</sub> = −3</td><td>A + 3I = [1 1; 1 1]，第 1 列 v<sub>1</sub> + v<sub>2</sub> = 0</td><td>v<sub>2</sub> = (1, −1)</td></tr>
+                <tr><td>一般解</td><td>c<sub>1</sub>e<sup>−t</sup>(1, 1) + c<sub>2</sub>e<sup>−3t</sup>(1, −1)</td><td></td></tr>
+                <tr><td>用初值</td><td>c<sub>1</sub> + c<sub>2</sub> = 3、c<sub>1</sub> − c<sub>2</sub> = 1</td><td>c<sub>1</sub> = 2、c<sub>2</sub> = 1</td></tr>
+                <tr><td>答案</td><td>x<sub>1</sub> = 2e<sup>−t</sup> + e<sup>−3t</sup>、x<sub>2</sub> = 2e<sup>−t</sup> − e<sup>−3t</sup></td><td>t = 0 得 (3, 1)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個特徵方向都有物理意義：x<sub>1</sub> + x<sub>2</sub> = 4e<sup>−t</sup> 是總量，只因為「流出系統」而以速率 1 衰減；x<sub>1</sub> − x<sub>2</sub> = 2e<sup>−3t</sup> 是兩槽的差，因為互相流通再多一份拉平的效果，衰減速率是 3。t = 1 時差距只剩 2e<sup>−3</sup> ≈ 0.10，總量還有 4e<sup>−1</sup> ≈ 1.47：兩槽很快變得一樣多，之後一起慢慢流光。<b>衰減最慢（實部最大）的特徵值決定長期行為</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：eigvec2() / solveCoef()：特徵向量與用初值解係數</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="eigvec2()">
+                <div class="code-head">eigvec2()：解 (A − λI)v = 0</div>
+                <pre class="code">void eigvec2(long long A[2][2], long long lam, long long v[2]) {   /* 解 (A − λI)v = 0，λ 是整數特徵值 */
+  long long a = A[0][0] - lam, b = A[0][1], c = A[1][0], d = A[1][1] - lam;
+  if (a != 0 || b != 0) { v[0] = b; v[1] = -a; }   /* 第 1 列 (a, b) 不全為 0：取 v = (b, −a)，a·b + b·(−a) = 0 */
+  else if (c != 0 || d != 0) { v[0] = d; v[1] = -c; }   /* 第 1 列全 0：改用第 2 列 */
+  else { v[0] = 1; v[1] = 0; }                 /* A − λI = 0：每個方向都是特徵向量 */
+  long long g = gcdll(v[0], v[1]);
+  v[0] /= g; v[1] /= g;
+  if (v[0] &lt; 0 || (v[0] == 0 &amp;&amp; v[1] &lt; 0)) { v[0] = -v[0]; v[1] = -v[1]; }   /* 約分並讓第一個非零分量為正 */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="solveCoef()">
+                <div class="code-head">solveCoef()：解 c₁v₁ + c₂v₂ = x(0)</div>
+                <pre class="code">int solveCoef(long long v1[2], long long v2[2], long long x0[2], Frac c[2]) {   /* 解 c₁v₁ + c₂v₂ = x(0)（Cramer） */
+  long long D = v1[0] * v2[1] - v2[0] * v1[1]; /* det P，P = [v₁ v₂] */
+  if (D == 0) return 0;                        /* v₁、v₂ 平行：特徵向量不夠，不能這樣寫 */
+  c[0] = frac(x0[0] * v2[1] - v2[0] * x0[1], D);
+  c[1] = frac(v1[0] * x0[1] - x0[0] * v1[1], D);
+  return 1;                                    /* x(t) = c₁e^{λ₁t}v₁ + c₂e^{λ₂t}v₂ */
+}</pre>
+              </div>
+              <div class="code-block" data-tab="eigen2()">
+                <div class="code-head">eigen2()：用判別式分三種情況</div>
+                <pre class="code">Eig eigen2(long long A[2][2]) {
+  Eig e;
+  e.tr = A[0][0] + A[1][1];
+  e.det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+  e.disc = e.tr * e.tr - 4 * e.det;            /* 判別式決定是哪一種情況 */
+  e.l1 = e.l2 = 0;
+  if (e.disc &gt; 0) {
+    long long s = isqrtll(e.disc);
+    if (s * s == e.disc) { e.kind = 0; e.l1 = (e.tr + s) / 2; e.l2 = (e.tr - s) / 2; }   /* 整數矩陣的有理特徵值一定是整數 */
+    else e.kind = 1;                           /* λ = (tr ± √disc)/2 是無理數 */
+  } else if (e.disc == 0) {
+    e.kind = 2; e.l1 = e.l2 = e.tr / 2;        /* disc = 0 ⇒ tr² = 4det，tr 是偶數 */
+  } else e.kind = 3;                           /* λ = α ± βi，α = tr/2，β = √(−disc)/2 */
+  return e;
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="matrix-exponential">
+        <h2>矩陣指數 eᴬᵗ 與它的性質</h2>
+        <div class="panel prose">
+          <h3>定義與 x(t) = e<sup>At</sup>x(0)</h3>
+          <p>把 e<sup>x</sup> 的冪級數搬到矩陣上：</p>
+          <pre class="formula">eᴬᵗ = I + At + (At)²/2! + (At)³/3! + ⋯      （對任何方陣、任何 t 都收斂）</pre>
+          <p>逐項對 t 微分：d/dt (A<sup>k</sup>t<sup>k</sup>/k!) = A·A<sup>k−1</sup>t<sup>k−1</sup>/(k − 1)!，加起來 <b>d/dt e<sup>At</sup> = Ae<sup>At</sup></b>，而且 t = 0 時 e<sup>A·0</sup> = I。所以 x(t) = e<sup>At</sup>x(0) 同時滿足 x′ = Ax 和初值，這就是<b>唯一</b>的解。前一節的 Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub> 只是把它展開：</p>
+          <pre class="formula">A = PDP⁻¹  ⇒  eᴬᵗ = P eᴰᵗ P⁻¹ = P·diag(e^(λ₁t), …, e^(λₙt))·P⁻¹
+x(t) = P eᴰᵗ (P⁻¹x₀) = P eᴰᵗ c = Σ cᵢe^(λᵢt)vᵢ</pre>
+          <p>只要 x(t) 時用 Pc = x(0) 解 c 比較快；要整個 e<sup>At</sup>（或 e<sup>A</sup>）時才需要 P<sup>−1</sup>。另一種不用特徵向量的算法是 Cayley–Hamilton 餘式插值，已在 <a href="cayley-hamilton.html#matrix-functions">矩陣函數：Aⁿ、eᴬ 與 x′ = Ax</a> 講過，這裡不重複。</p>
+          <h3>常用性質</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>為什麼</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td>e<sup>A·0</sup> = I，d/dt e<sup>At</sup> = Ae<sup>At</sup> = e<sup>At</sup>A</td><td>逐項微分；A 和自己的冪次可交換</td><td>x(t) = e<sup>At</sup>x<sub>0</sub> 是解</td></tr>
+                <tr><td>e<sup>A(t+s)</sup> = e<sup>At</sup>e<sup>As</sup></td><td>At 和 As 可交換</td><td>先走 s 再走 t，等於直接走 t + s</td></tr>
+                <tr><td>(e<sup>At</sup>)<sup>−1</sup> = e<sup>−At</sup></td><td>上一列取 s = −t</td><td>e<sup>At</sup> <b>永遠可逆</b>；往過去推 x(−t)</td></tr>
+                <tr><td>e<sup>At</sup> 的特徵值是 e<sup>λ<sub>i</sub>t</sup>，特徵向量和 A 相同</td><td>Av = λv ⇒ A<sup>k</sup>v = λ<sup>k</sup>v，逐項相加</td><td>算 det、trace、判斷正定</td></tr>
+                <tr><td>det e<sup>At</sup> = e<sup>t·tr A</sup></td><td>Π e<sup>λ<sub>i</sub>t</sup> = e<sup>t Σλ<sub>i</sub></sup></td><td>Wronskian 的公式（見<a href="#higher-order">高階 ODE</a>）</td></tr>
+                <tr><td>e<sup>A+B</sup> = e<sup>A</sup>e<sup>B</sup> <b>只在 AB = BA 時保證成立</b></td><td>可交換才能用二項式定理展開 (A + B)<sup>k</sup></td><td>拆成「好算的部分」，例如 λI + N</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>e<sup>A+B</sup> ≠ e<sup>A</sup>e<sup>B</sup> 的反例</b>：A = [0 1; 0 0]、B = [0 0; 1 0]，A<sup>2</sup> = B<sup>2</sup> = 0，所以 e<sup>A</sup> = I + A、e<sup>B</sup> = I + B，e<sup>A</sup>e<sup>B</sup> = [2 1; 1 1]；但 A + B = [0 1; 1 0] 滿足 (A + B)<sup>2</sup> = I，e<sup>A+B</sup> = cosh 1·I + sinh 1·(A + B) ≈ [1.543 1.175; 1.175 1.543]，連 trace（3 vs 3.086）都不同。原因是 AB = [1 0; 0 0] ≠ BA = [0 0; 0 1]。</p>
+          <h3>特殊結構：不用對角化就能算</h3>
+          <ul>
+            <li><b>冪零</b>（N<sup>k</sup> = 0）：級數只剩有限項，e<sup>N</sup> = I + N + ⋯ + N<sup>k−1</sup>/(k − 1)!。例如上面的 e<sup>A</sup> = I + A。</li>
+            <li><b>冪等</b>（C<sup>2</sup> = C，特徵值只有 0、1）：C<sup>k</sup> = C，e<sup>C</sup> = I + C(1 + 1/2! + 1/3! + ⋯) = <b>I + (e − 1)C</b>。<a class="q-link" href="#q-nycu-112-math-2-2">例題</a></li>
+            <li><b>對稱</b>：A = QDQ<sup>T</sup>（<a href="symmetric-matrices.html#spectral-theorem">譜定理</a>）⇒ e<sup>A</sup> = Qe<sup>D</sup>Q<sup>T</sup> 仍然對稱，特徵值 e<sup>λ<sub>i</sub></sup> &gt; 0，所以 e<sup>A</sup> 一定<b>正定</b>，不管 A 本身正不正定。<a class="q-link" href="#q-ncku-111-math-8">例題</a></li>
+            <li><b>反對稱的旋轉生成</b>：A = [0 −1; 1 0]，A<sup>2</sup> = −I，偶次項給 cos、奇次項給 sin：e<sup>At</sup> = [cos t −sin t; sin t cos t]，正好是旋轉 t 弧度的矩陣。這預告了下一節「複數特徵值 ⇒ 旋轉」。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="repeated">
+        <h2>不能對角化：重根多出 t 乘指數</h2>
+        <div class="panel prose">
+          <p>A 不能對角化時，特徵向量不夠 n 個，Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub> 湊不出所有初值。2×2 只有一種情況：特徵值 λ 是<b>二重根</b>，但 A − λI ≠ 0（rank 1，只有一個特徵向量）。判斷方法見 <a href="diagonalization.html#criterion">代數重數與幾何重數</a>。</p>
+          <h3>e<sup>At</sup> = e<sup>λt</sup>(I + tN)</h3>
+          <p>令 <b>N = A − λI</b>。特徵多項式是 (x − λ)<sup>2</sup>，由 Cayley–Hamilton 定理 (A − λI)<sup>2</sup> = 0，也就是 <b>N<sup>2</sup> = 0</b>。A = λI + N，而 λI 和任何矩陣可交換，所以可以拆開：</p>
+          <pre class="formula">eᴬᵗ = e^(λt I)·eᴺᵗ = e^(λt)(I + tN + t²N²/2! + ⋯) = e^(λt)(I + tN)</pre>
+          <p>例子：A = [3 1; −1 1]，tr = 4、det = 4，λ = 2 二重根。N = A − 2I = [1 1; −1 −1]，rank 1，N<sup>2</sup> = 0：</p>
+          <pre class="formula">eᴬᵗ = e²ᵗ[1 + t   t ; −t   1 − t]
+x(0) = (1, 0)  ⇒  x(t) = e²ᵗ(1 + t, −t)</pre>
+          <p>和 Cayley–Hamilton 頁用插值 r(2) = e<sup>2t</sup>、r′(2) = te<sup>2t</sup> 算出來的結果一樣（<a class="q-link" href="#q-la-cayley-hamilton-07">例題</a>）。<b>「t 乘指數」的項 te<sup>λt</sup> 是重根不能對角化的標誌</b>，和一維二階方程式 y″ − 4y′ + 4y = 0 的解 c<sub>1</sub>e<sup>2t</sup> + c<sub>2</sub>te<sup>2t</sup> 是同一件事。</p>
+          <h3>直接用初值寫出 x(t)</h3>
+          <p>只要 x(t) 時更快：x(t) = e<sup>λt</sup>(x<sub>0</sub> + t·Nx<sub>0</sub>)。也可以從「解的形狀是 e<sup>λt</sup>(u + t·w)」反推：t = 0 得 u = x<sub>0</sub>；x′(0) = λu + w 又等於 Ax<sub>0</sub>，所以 w = (A − λI)x<sub>0</sub>。上例 w = Nx<sub>0</sub> = (1, −1)，x(t) = e<sup>2t</sup>[(1, 0) + t(1, −1)]，相同。</p>
+          <ul>
+            <li>若 x<sub>0</sub> 剛好是特徵向量，Nx<sub>0</sub> = 0，t 項消失，軌跡是直線。</li>
+            <li>若 A = λI（重根但可對角化），N = 0，x(t) = e<sup>λt</sup>x<sub>0</sub>，每條軌跡都是射線。</li>
+            <li>另一種寫法是找 <span class="term">Generalized Eigenvector<small>（廣義特徵向量）</small></span> w 使 (A − λI)w = v，解為 e<sup>λt</sup>v 與 e<sup>λt</sup>(tv + w)。n×n 的一般情形要用 Jordan Canonical Form Jordan 標準式（籌備中），e<sup>At</sup> 會出現 t<sup>2</sup>e<sup>λt</sup>/2!、… 等項。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：repeatedCoef()：重根時 x(t) = e^(λt)(x₀ + t·w)</summary>
+            <div class="code-block">
+              <div class="code-head">repeatedCoef()：w = (A − λI)x₀</div>
+              <pre class="code">void repeatedCoef(long long A[2][2], long long lam, long long x0[2], long long w[2]) {   /* 重根：x(t) = e^{λt}(x₀ + t·w) */
+  w[0] = (A[0][0] - lam) * x0[0] + A[0][1] * x0[1];   /* w = (A − λI)x₀：由 x′(0) = Ax₀ = λx₀ + w 得到 */
+  w[1] = A[1][0] * x0[0] + (A[1][1] - lam) * x0[1];
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="complex">
+        <h2>複數特徵值：振盪解</h2>
+        <div class="panel prose">
+          <p>實矩陣的特徵方程式判別式 &lt; 0 時，特徵值是一對共軛複數 λ = α ± βi（β &gt; 0），特徵向量也是共軛的複數向量 v = a ± ib。e<sup>λt</sup>v 仍然是解，只是是複數值。用 <span class="term">Euler's Formula<small>（尤拉公式）</small></span> e<sup>iθ</sup> = cos θ + i sin θ 展開：</p>
+          <pre class="formula">e⁽ᵅ⁺ᵝⁱ⁾ᵗ(a + ib) = eᵅᵗ(cos βt + i sin βt)(a + ib)
+                    = eᵅᵗ(a cos βt − b sin βt)  +  i·eᵅᵗ(a sin βt + b cos βt)</pre>
+          <p>A 是實矩陣，所以 x 是解 ⇒ 實部、虛部各自都是解（把 x′ = Ax 拆成實部與虛部兩條等式）。這兩個實數解線性獨立，一般解是</p>
+          <pre class="formula">x(t) = c₁eᵅᵗ(a cos βt − b sin βt) + c₂eᵅᵗ(a sin βt + b cos βt)</pre>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 只要用一個特徵值 α + βi 就夠了，共軛的 α − βi 給出同樣兩個實數解。<b>α 決定振幅</b>（e<sup>αt</sup> 衰減或放大），<b>β 決定旋轉的角速度</b>（週期 2π/β）。</p></div>
+          <h3>例子：A = [0 1; −5 −2]，x(0) = (1, 0)</h3>
+          <p>tr = −2、det = 5，λ<sup>2</sup> + 2λ + 5 = 0，λ = −1 ± 2i。λ = −1 + 2i 時 A − λI = [1 − 2i, 1; −5, −1 − 2i]，第 1 列 (1 − 2i)v<sub>1</sub> + v<sub>2</sub> = 0，取 v = (1, −1 + 2i)，也就是 a = (1, −1)、b = (0, 2)。代 t = 0：c<sub>1</sub>a + c<sub>2</sub>b = (1, 0) ⇒ c<sub>1</sub> = 1、c<sub>2</sub> = 1/2：</p>
+          <pre class="formula">x(t) = e⁻ᵗ[(1, −1)cos 2t − (0, 2)sin 2t] + ½e⁻ᵗ[(1, −1)sin 2t + (0, 2)cos 2t]
+     = e⁻ᵗ( cos 2t + ½ sin 2t ,  −(5/2) sin 2t )</pre>
+          <p>振幅 e<sup>−t</sup> 每過 1 個單位時間剩約 37%，同時以週期 π 旋轉：軌跡是往原點捲進去的螺線。</p>
+          <h3>捷徑：2×2 的 e<sup>At</sup> 一次寫完</h3>
+          <p>令 α = tr A / 2、N = A − αI。N 的 trace 是 0，由 Cayley–Hamilton N<sup>2</sup> = −det(N)·I = δI，δ = (判別式)/4。e<sup>At</sup> = e<sup>αt</sup>e<sup>Nt</sup>，而 e<sup>Nt</sup> 的偶次項全是 δ<sup>k</sup>I、奇次項全是 δ<sup>k</sup>N，所以</p>
+          <pre class="formula">eᴬᵗ = eᵅᵗ[ f(t)·I + g(t)·(A − αI) ]
+  δ &gt; 0（相異實根 α ± m，m = √δ）：f = cosh mt，g = sinh(mt)/m
+  δ = 0（重根）                    ：f = 1，    g = t
+  δ &lt; 0（複數根 α ± βi，β = √−δ）：f = cos βt，g = sin(βt)/β</pre>
+          <p>複數根時 x(t) = e<sup>αt</sup>[cos βt·x<sub>0</sub> + (sin βt/β)(A − αI)x<sub>0</sub>]，完全不用算複數特徵向量。上例 α = −1、β = 2，(A + I)x<sub>0</sub> = (1, −5)，x(t) = e<sup>−t</sup>[cos 2t·(1, 0) + ½ sin 2t·(1, −5)]，和上面相同（程式驗算）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：expAt() / complexCoef()：2×2 的 eᴬᵗ 封閉式</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="expAt()">
+                <div class="code-head">expAt()：三種情況共用一個公式</div>
+                <pre class="code">void expAt(double A[2][2], double t, double R[2][2]) {   /* e^{At} = e^{αt}[f(t)·I + g(t)·(A − αI)] */
+  double al = (A[0][0] + A[1][1]) / 2;         /* α = tr/2 */
+  double dl = (A[0][0] - al) * (A[0][0] - al) + A[0][1] * A[1][0];   /* N = A − αI 滿足 N² = dl·I，dl = disc/4 */
+  double f, g;
+  if (dl &gt; 1e-12) { double m = sqrt(dl); f = cosh(m * t); g = sinh(m * t) / m; }        /* 相異實根 α ± m */
+  else if (dl &lt; -1e-12) { double m = sqrt(-dl); f = cos(m * t); g = sin(m * t) / m; }  /* 複數根 α ± mi */
+  else { f = 1; g = t; }                       /* 重根：N² = 0，級數只剩 I + tN */
+  double s = exp(al * t);
+  for (int i = 0; i &lt; 2; i++)
+    for (int j = 0; j &lt; 2; j++)
+      R[i][j] = s * ((i == j) * f + g * (A[i][j] - (i == j) * al));
+}</pre>
+              </div>
+              <div class="code-block" data-tab="complexCoef()">
+                <div class="code-head">complexCoef()：w = (A − αI)x₀</div>
+                <pre class="code">void complexCoef(long long A[2][2], long long x0[2], Frac w[2]) {   /* 複數根：x(t) = e^{αt}[cos βt·x₀ + (sin βt / β)·w] */
+  Frac al = frac(A[0][0] + A[1][1], 2);        /* α = tr/2 */
+  Frac x = frac(x0[0], 1), y = frac(x0[1], 1);
+  w[0] = fadd(fmul(fsub(frac(A[0][0], 1), al), x), fmul(frac(A[0][1], 1), y));   /* w = (A − αI)x₀：由 x′(0) = Ax₀ = αx₀ + w 得到 */
+  w[1] = fadd(fmul(frac(A[1][0], 1), x), fmul(fsub(frac(A[1][1], 1), al), y));
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="higher-order">
+        <h2>高階 ODE 轉成一階系統</h2>
+        <div class="panel prose">
+          <p>二階方程式 y″ + py′ + qy = 0（例如有阻尼的彈簧）也能寫成 x′ = Ax：把 y 和它的導數排成向量 <b>x = (y, y′)</b>，</p>
+          <pre class="formula">x₁′ = y′  = x₂
+x₂′ = y″ = −qy − py′ = −qx₁ − px₂        ⇒   A = [0 1; −q −p]</pre>
+          <p>這種矩陣叫 <span class="term">Companion Matrix<small>（友矩陣）</small></span>：前面幾列是「下一階導數」的 0、1，最後一列是原方程式係數<b>移項後加負號</b>。它的特徵多項式 det(λI − A) = λ<sup>2</sup> + pλ + q，正好是原方程式的特徵方程式，所以兩種解法得到的指數完全一樣；而且特徵向量一定是 (1, λ)（第 2 個分量是第 1 個的導數）。</p>
+          <p><b>例子</b>：y″ + 2y′ + 5y = 0、y(0) = 1、y′(0) = 0 ⇒ A = [0 1; −5 −2]、x(0) = (1, 0)，就是上一節的例子。取第 1 個分量：<b>y(t) = e<sup>−t</sup>(cos 2t + ½ sin 2t)</b>，一個逐漸停下來的振動。</p>
+          <h3>n 階的一般形式</h3>
+          <p>y<sup>(n)</sup> + a<sub>n−1</sub>y<sup>(n−1)</sup> + ⋯ + a<sub>1</sub>y′ + a<sub>0</sub>y = 0，令 x = (y, y′, …, y<sup>(n−1)</sup>)：</p>
+          <pre class="formula">     [  0    1    0   ⋯    0     ]
+     [  0    0    1   ⋯    0     ]
+C =  [  ⋮              ⋱         ]       det(λI − C) = λⁿ + aₙ₋₁λⁿ⁻¹ + ⋯ + a₁λ + a₀
+     [ −a₀  −a₁  −a₂  ⋯  −aₙ₋₁  ]</pre>
+          <p>例如 y‴ − 6y″ + 11y′ − 6y = 0 的 C = [0 1 0; 0 0 1; 6 −11 6]，特徵值 1、2、3，y = c<sub>1</sub>e<sup>t</sup> + c<sub>2</sub>e<sup>2t</sup> + c<sub>3</sub>e<sup>3t</sup>。</p>
+          <h3>和 Wronskian 的關係</h3>
+          <p>y<sub>1</sub>、y<sub>2</sub> 是 y″ + py′ + qy = 0 的兩個解，對應的系統解是 (y<sub>1</sub>, y<sub>1</sub>′)、(y<sub>2</sub>, y<sub>2</sub>′)，排成矩陣的行列式就是 Wronskian W = y<sub>1</sub>y<sub>2</sub>′ − y<sub>2</sub>y<sub>1</sub>′（定義見 <a href="../vector-spaces/linear-independence.html#functions">函數空間：Wronskian 與代值法</a>）。這個矩陣等於 e<sup>At</sup>·(t = 0 時的矩陣)，用 det e<sup>At</sup> = e<sup>t·tr A</sup>：</p>
+          <pre class="formula">W(t) = W(0)·e^(t·tr A) = W(0)·e⁻ᵖᵗ</pre>
+          <p>指數永遠不是 0，所以 <b>W 不是處處為 0，就是處處不為 0</b>：解的 Wronskian 只要在一點不為 0，兩個解就線性獨立。這解釋了為什麼 Wronskian 判斷「同一個方程式的解」時特別好用。</p>
+          <details class="code-fold">
+            <summary>看程式碼：companion()：n 階 ODE 的友矩陣</summary>
+            <div class="code-block">
+              <div class="code-head">companion()：x = (y, y′, …, y⁽ⁿ⁻¹⁾)</div>
+              <pre class="code">void companion(int n, long long a[], long long C[MAXN][MAXN]) {   /* y⁽ⁿ⁾ + a_{n−1}y⁽ⁿ⁻¹⁾ + ⋯ + a₀y = 0，x = (y, y′, …, y⁽ⁿ⁻¹⁾) */
+  for (int i = 0; i &lt; n; i++)
+    for (int j = 0; j &lt; n; j++) C[i][j] = (j == i + 1);   /* 前 n − 1 列：x_i′ = x_{i+1}（下一階導數） */
+  for (int j = 0; j &lt; n; j++) C[n - 1][j] = -a[j];        /* 最後一列：y⁽ⁿ⁾ = −a₀y − a₁y′ − ⋯ − a_{n−1}y⁽ⁿ⁻¹⁾ */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="stability">
+        <h2>相平面與穩定性</h2>
+        <div class="panel prose">
+          <p>x = 0 永遠是 x′ = Ax 的解，叫做 <span class="term">Equilibrium<small>（平衡點）</small></span>。實務上常常不需要把解寫出來，只想知道：從任何初值出發，x(t) 會不會回到 0？每一項都長得像 t<sup>k</sup>e<sup>λt</sup>（不能對角化時才有 t<sup>k</sup>），而 |e<sup>λt</sup>| = e<sup>(Re λ)t</sup>，所以：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>所有特徵值的實部都 &lt; 0 ⟺ 每一個解都 x(t) → 0</b>（<span class="term">Asymptotically Stable<small>（漸近穩定）</small></span>）。有任何一個特徵值實部 &gt; 0 就不穩定。實部 = 0 的特徵值（例如 ±βi）不會讓解趨近 0：可對角化時解有界（週期振盪），不可對角化時 t 項會讓解發散。</p></div>
+          <p>t<sup>k</sup> 不影響結論，因為指數衰減一定贏多項式成長：Re λ &lt; 0 時 t<sup>k</sup>e<sup>λt</sup> → 0。</p>
+          <h3>2×2：只看 tr 和 det</h3>
+          <p>λ<sub>1</sub> + λ<sub>2</sub> = tr A、λ<sub>1</sub>λ<sub>2</sub> = det A、判別式 = tr<sup>2</sup> − 4det，三個數就決定原點的類型。把 (x<sub>1</sub>(t), x<sub>2</sub>(t)) 畫在平面上（<span class="term">Phase Plane<small>（相平面）</small></span>），不同初值的軌跡合起來就是「流場」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>條件</th><th>特徵值</th><th>類型</th><th>穩定性</th></tr></thead>
+              <tbody>
+                <tr><td>det &lt; 0</td><td>一正一負的實數</td><td>鞍點：只有負特徵值方向上的初值會進入原點</td><td>不穩定</td></tr>
+                <tr><td>det &gt; 0、判別式 &gt; 0</td><td>同號的相異實數</td><td>節點：沿特徵方向進出</td><td>tr &lt; 0 漸近穩定；tr &gt; 0 不穩定</td></tr>
+                <tr><td>det &gt; 0、判別式 = 0</td><td>重根 λ = tr/2</td><td>重根節點（A = λI 時是星形）</td><td>tr &lt; 0 漸近穩定；tr &gt; 0 不穩定</td></tr>
+                <tr><td>判別式 &lt; 0、tr ≠ 0</td><td>α ± βi，α = tr/2</td><td>螺旋：一邊轉一邊縮小或放大</td><td>tr &lt; 0 漸近穩定；tr &gt; 0 不穩定</td></tr>
+                <tr><td>tr = 0、det &gt; 0</td><td>±βi</td><td>中心：封閉曲線（週期解）</td><td>有界，但不趨近 0</td></tr>
+                <tr><td>det = 0</td><td>有一個是 0</td><td>一整條直線都是平衡點</td><td>不是漸近穩定</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lde-portraits"></div>
+            <figcaption><b>圖 3</b>：六種典型的相平面。黃、粉紅色帶是兩個特徵方向（分組色：第 1、第 2 個特徵向量），灰線是不同初值的軌跡，箭頭是時間前進的方向。(a)(b)(c) 的軌跡沿特徵方向進出；(d)(e) 沒有實數特徵向量，只會旋轉；(f) 只有一個特徵方向，軌跡最後都貼著它進入原點。</figcaption>
+          </figure>
+          <p>節點的軌跡為什麼會「貼著」某個方向進入原點？以圖 3(a) 為例，x(t) = c<sub>1</sub>e<sup>−t</sup>v<sub>1</sub> + c<sub>2</sub>e<sup>−3t</sup>v<sub>2</sub>，e<sup>−3t</sup> 衰減得快，很快就只剩 e<sup>−t</sup>v<sub>1</sub>：<b>最後是沿著衰減最慢（|λ| 最小）的特徵方向進入原點</b>。鞍點正好相反，除了 c<sub>1</sub> = 0 的那條直線，全部被正特徵值的方向帶走。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lde-tr-det"></div>
+            <figcaption><b>圖 4</b>：tr–det 平面上的分類。藍色拋物線 det = tr<sup>2</sup>/4 是判別式 = 0（重根）；上方是螺旋、下方到 tr 軸之間是節點、tr 軸下方是鞍點；綠色的正 det 軸是中心。穩定區就是左上那一塊：<b>tr &lt; 0 且 det &gt; 0</b>。</figcaption>
+          </figure>
+          <p>下面的動畫可以輸入任意 2×2 整數矩陣和初值，逐步看特徵值 → 特徵向量 → 一般解 → 用初值解係數 → 判斷類型 → 畫出軌跡。</p>
+          <details class="code-fold">
+            <summary>看程式碼：phaseType()：原點的類型與穩定性</summary>
+            <div class="code-block">
+              <div class="code-head">phaseType()：用 tr、det、判別式分類</div>
+              <pre class="code">const char *phaseType(Eig e) {                 /* 原點（平衡點）的類型與穩定性 */
+  if (e.det &lt; 0) return "鞍點（不穩定）";      /* det = λ₁λ₂ &lt; 0：一正一負的實特徵值 */
+  if (e.det == 0) return "退化：有特徵值 0，一整條直線都是平衡點";
+  if (e.disc &lt; 0) {                            /* 複數根：繞著原點轉 */
+    if (e.tr &lt; 0) return "穩定螺旋（漸近穩定）";
+    if (e.tr &gt; 0) return "不穩定螺旋";
+    return "中心（有界，但不趨近 0）";          /* 純虛數特徵值：週期解 */
+  }
+  if (e.disc == 0) return e.tr &lt; 0 ? "穩定的重根節點（漸近穩定）" : "不穩定的重根節點";
+  if (e.tr &lt; 0) return "穩定節點（漸近穩定）"; /* 兩個實根都 &lt; 0 */
+  return "不穩定節點";                         /* 兩個實根都 &gt; 0 */
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="lde-solve"></div>
+      </section>
+
+      <section id="discrete">
+        <h2>離散版本 xₖ₊₁ = Axₖ 的對照</h2>
+        <div class="panel prose">
+          <p>差分方程 x<sub>k+1</sub> = Ax<sub>k</sub> 的解是 x<sub>k</sub> = A<sup>k</sup>x<sub>0</sub>，用對角化算 A<sup>k</sup> 的方法見 <a href="diagonalization.html#powers">用對角化算 Aᵏ 與矩陣多項式</a> 和 <a href="diagonalization.html#recurrence">遞迴式：Fibonacci 與線性遞迴</a>。它和微分方程是同一套想法，只是把 e<sup>λt</sup> 換成 λ<sup>k</sup>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>連續 x′ = Ax</th><th>離散 x<sub>k+1</sub> = Ax<sub>k</sub></th></tr></thead>
+              <tbody>
+                <tr><td>解</td><td>x(t) = e<sup>At</sup>x<sub>0</sub></td><td>x<sub>k</sub> = A<sup>k</sup>x<sub>0</sub></td></tr>
+                <tr><td>可對角化時</td><td>Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub></td><td>Σ c<sub>i</sub>λ<sub>i</sub><sup>k</sup>v<sub>i</sub></td></tr>
+                <tr><td>係數</td><td colspan="2">兩者都是 c = P<sup>−1</sup>x<sub>0</sub></td></tr>
+                <tr><td>重根不可對角化</td><td>多出 te<sup>λt</sup></td><td>多出 kλ<sup>k−1</sup></td></tr>
+                <tr><td>全部趨近 0</td><td>所有 <b>Re λ &lt; 0</b></td><td>所有 <b>|λ| &lt; 1</b></td></tr>
+                <tr><td>長期由誰主導</td><td>實部最大的特徵值</td><td>絕對值最大的特徵值</td></tr>
+                <tr><td>特徵值 0</td><td>常數項：一整條平衡點</td><td>一步之後那個方向就消失</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩者的關係：每隔 1 個單位時間看一次連續系統，x(k) = (e<sup>A</sup>)<sup>k</sup>x<sub>0</sub>，就是矩陣 M = e<sup>A</sup> 的離散系統。M 的特徵值是 μ = e<sup>λ</sup>，|μ| = e<sup>Re λ</sup>，所以 Re λ &lt; 0 ⟺ |μ| &lt; 1，兩種穩定條件是同一件事在不同座標下的樣子。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="lde-cont-disc"></div>
+            <figcaption><b>圖 5</b>：左邊是連續系統的穩定區（虛軸左側），右邊是離散系統的穩定區（單位圓內）。μ = e<sup>λ</sup> 把左半平面送進單位圓：−1 ± 2i、−2 變成圓內的點（綠），1/2 變成 e<sup>1/2</sup> ≈ 1.65，在圓外（紅）。</figcaption>
+          </figure>
+          <p>但<b>同一個 A</b> 放在兩種系統裡，結論可能不同：特徵值 −2 的實部 &lt; 0（連續穩定），絕對值卻 &gt; 1（離散發散，正負交替地放大）。反過來，特徵值 1/2 在離散系統會衰減、在連續系統會成長。λ = 1 在離散系統會「留下來」（A<sup>k</sup> 收斂到投影矩陣），在連續系統則是 e<sup>t</sup> 發散。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>算 e<sup>A</sup>、e<sup>At</sup>，解 x′ = Ax 的初值問題（含高階 ODE 轉系統）</td><td>偶爾</td><td>先看特殊結構（冪等 e<sup>C</sup> = I + (e − 1)C、冪零級數有限項）→ 否則求特徵值，看判別式分情況：相異實根 Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub>、Pc = x(0)；重根 e<sup>λt</sup>(I + tN)；複數根 e<sup>αt</sup>[cos βt·I + (sin βt/β)(A − αI)] → 代 t = 0 檢查。高階 ODE 先令 x = (y, y′, …) 寫成友矩陣（最後一列 −a<sub>0</sub>, −a<sub>1</sub>, …）；每個 e<sup>λ<sub>i</sub>t</sup> 配自己的 v<sub>i</sub></td><td><a class="q-link" href="#q-nycu-112-math-2-2">例題</a> <a class="q-link" href="#q-la-cayley-hamilton-07">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-01">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-03">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-04">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-05">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-06">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-10">例題</a></td></tr>
+                <tr><td>e<sup>A</sup> 的性質證明（對稱、正定、可逆、det、e<sup>A+B</sup>）</td><td>偶爾</td><td>寫 e<sup>A</sup> = Pe<sup>D</sup>P<sup>−1</sup>（對稱用 Qe<sup>D</sup>Q<sup>T</sup>）→ 特徵值 e<sup>λ<sub>i</sub></sup> &gt; 0 → det e<sup>A</sup> = e<sup>tr A</sup> ≠ 0、對稱時正定；e<sup>A+B</sup> = e<sup>A</sup>e<sup>B</sup> 要 AB = BA，否則找冪零反例</td><td><a class="q-link" href="#q-ncku-111-math-8">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-08">例題</a></td></tr>
+                <tr><td>長期行為：穩定性、極限（連續 vs 離散）</td><td>偶爾</td><td>求特徵值 → 連續看 Re λ（2×2：tr &lt; 0 且 det &gt; 0），離散看 |λ|（λ = 1 留下投影，lim A<sup>k</sup> 存在）→ 含參數時把 tr、det、判別式寫成參數的不等式</td><td><a class="q-link" href="#q-nycu-112-math-2-2">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-02">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-07">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-09">例題</a></td></tr>
+                              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 一般解 Σ c<sub>i</sub>e<sup>λ<sub>i</sub>t</sup>v<sub>i</sub> 的係數直接取 c = x(0)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> c 是 x(0) 在特徵向量基底下的座標，要解 Pc = x(0)；寫完代 t = 0 檢查</span> <a class="q-link" href="#q-la-linear-differential-equations-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 解寫成 λ<sup>t</sup>v，或特徵值和特徵向量配錯</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 連續系統是 e<sup>λt</sup>v（λ<sup>k</sup> 是離散系統），每個 e<sup>λ<sub>i</sub>t</sup> 配自己的 v<sub>i</sub></span> <a class="q-link" href="#q-la-linear-differential-equations-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 重根時照樣寫 c<sub>1</sub>e<sup>λt</sup>v + c<sub>2</sub>e<sup>λt</sup>v</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先看 rank(A − λI)：不能對角化時要 e<sup>λt</sup>(I + tN)，解裡有 te<sup>λt</sup>；插值法要加導數條件</span> <a class="q-link" href="#q-la-linear-differential-equations-06">例題</a> <a class="q-link" href="#q-la-cayley-hamilton-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 複數特徵值只取 e<sup>λt</sup>v 的實部當全部的解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 實部和虛部<b>各自</b>是解，兩個合起來才是一般解；係數一樣用 x(0) 決定</span> <a class="q-link" href="#q-la-linear-differential-equations-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> e<sup>A+B</sup> = e<sup>A</sup>e<sup>B</sup> 永遠成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 AB = BA；e<sup>λI + N</sup> = e<sup>λ</sup>e<sup>N</sup> 能拆是因為 λI 和誰都可交換</span> <a class="q-link" href="#q-la-linear-differential-equations-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 2×2 只要 tr A &lt; 0（或只要 det A &gt; 0）就穩定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 tr &lt; 0 <b>且</b> det &gt; 0；tr &lt; 0 但 det &lt; 0 是鞍點</span> <a class="q-link" href="#q-la-linear-differential-equations-02">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 純虛數特徵值（中心）的解也會趨近 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Re λ = 0 時 |e<sup>λt</sup>| = 1，解在封閉曲線上繞，有界但不趨近 0，不是漸近穩定</span> <a class="q-link" href="#q-la-linear-differential-equations-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 離散系統 x<sub>k+1</sub> = Ax<sub>k</sub> 也看 Re λ &lt; 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 離散看 |λ| &lt; 1；λ = −2 對連續穩定、對離散發散；λ = 1 讓 A<sup>k</sup> 收斂到投影而不是 0</span> <a class="q-link" href="#q-la-linear-differential-equations-07">例題</a> <a class="q-link" href="#q-nycu-112-math-2-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A 對稱但有負特徵值，所以 e<sup>A</sup> 不是正定</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> e<sup>A</sup> 的特徵值是 e<sup>λ<sub>i</sub></sup>，永遠 &gt; 0；A 對稱 ⇒ e<sup>A</sup> 對稱且正定</span> <a class="q-link" href="#q-ncku-111-math-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 友矩陣最後一列直接抄原方程式係數 [q p]</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> y″ = −qy − py′，最後一列是 −q、−p；檢查 det(λI − A) 是否等於原特徵方程式</span> <a class="q-link" href="#q-la-linear-differential-equations-03">例題</a> <a class="q-link" href="#q-la-linear-differential-equations-10">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="linear-differential-equations"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz-core.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz/linear-algebra/linear-differential-equations.js?v=bb20a33e"></script>
+</body>
+</html>

@@ -9,11 +9,11 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 37 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 25 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 22 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 26 個 | Cormen 等《Introduction to Algorithms》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 23 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 26 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 22 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 23 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -61,6 +61,7 @@
 
 | 主題 | 互動動畫 |
 |---|---|
+| Loop Invariants and Correctness（迴圈不變量與正確性） | partial correctness 與 termination、三步驟、insertion sort/二分搜尋/Lomuto/gcd/Horner 的不變量、倒推不變量、variant function；動畫檢查不變量與錯誤版本 |
 | Asymptotic Notation（漸近符號） | 兩個動畫：從 28 個內建函數挑 f、g，在對數座標畫出兩條曲線與比值，逐步找出 c、n₀ 並判斷 O／Ω／Θ／o／ω（含不可比較的例子）；把一組函數用插入排序依成長速度排好，每次比較都列出 lg 式子的主項 |
 | Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
 | Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
@@ -147,6 +148,7 @@
 | Symmetric and Hermitian Matrices（對稱矩陣與譜定理） | 兩個動畫：輸入 2×2／3×3 對稱矩陣，逐步求特徵值與特徵空間、重根時正交化、單位化，組出 Q、Λ 並驗算 QᵀAQ = Λ 與譜分解；2×2 時看單位圓經 Qᵀ、Λ、Q 變成橢圓 |
 | Singular Value Decomposition（奇異值分解） | 兩個動畫：輸入 2×2／2×3／3×2 整數矩陣，逐步算 AᵀA、特徵值與 V、Σ、U＝Av/σ 並補齊 U，驗算 Σσuvᵀ＝A 並讀出四大子空間（整數特徵值時精確到根式）；2×2 時畫出單位圓經 Vᵀ 旋轉、Σ 拉伸、U 旋轉變成橢圓，標出 σ₁、σ₂ |
 | Quadratic Forms and Positive Definite Matrices（二次型與正定矩陣） | 兩個動畫：輸入 2×2／3×3 矩陣（可用分數），依序用 leading minors、pivot（LDLᵀ）、所有 principal minors、特徵值正負、Cholesky 判斷正定性並填出對照表；輸入 ax₁²+bx₁x₂+cx₂²，平分交叉項成矩陣，畫出主軸與 xᵀAx=1（橢圓／雙曲線／平行線） |
+| Systems of Linear Differential Equations（線性微分方程組） | x′ = Ax 解耦、eᴬᵗ 與性質、重根 e^{λt}(I+tN)、複數根振盪、companion matrix、相平面與穩定性、離散對照；動畫求解並畫軌跡 |
 
 ### 計算機組織已完成的主題
 
@@ -168,6 +170,7 @@
 | Control Hazards and Branch Prediction（控制危障與分支預測） | 兩個動畫：切換分支決定階段與 stall／predict-not-taken／predict-taken／delayed branch，逐週期看哪些指令被 flush；輸入 T/N 序列或迴圈次數，逐步看 1-bit、2-bit 預測器的狀態轉移與正確率 |
 | Exceptions（例外處理） | exception vs interrupt、EPC/Cause 與 handler 入口、vectored、datapath 加的控制訊號、precise exception、各級偵測、flush；動畫管線例外時序圖 |
 | Instruction-Level Parallelism（指令層級平行） | 兩個動畫：把 MIPS 迴圈排進雙發射的 ALU/branch 與 load/store 槽，先原樣排、再 loop unrolling＋register renaming 後重排，比較 IPC；Tomasulo＋ROB 逐 cycle 畫出 Issue／Execute／Write／Commit 狀態表並和依序執行比較 |
+| Memory Technology（記憶體技術） | SRAM vs DRAM、refresh 佔用率、channel/bank/row 組織、row buffer hit/empty/conflict、open/close page、DDR 頻寬、Flash；動畫 DRAM 存取時間 |
 | Cache Organization and Mapping（快取組織與映射） | 自己輸入位址序列、區塊數與區塊大小，切換直接映射／2-way／全關聯，逐步看每個位址落在哪個 set、命中或失誤、LRU 換掉誰 |
 | Cache Performance（快取效能） | 輸入 CPI、存取比例、miss rate、penalty（可加 L2），逐步展開 AMAT 與 CPI，長條圖比較各部分停頓 |
 | Virtual Memory and TLB（虛擬記憶體與 TLB） | 兩個動畫：輸入位址長度、頁大小、TLB 與快取組態，把一個虛擬位址逐步切成 VPN／offset、TLB 欄位、實體位址的快取欄位，判斷能不能 VIPT；輸入一串位址，模擬 TLB、頁表、快取的命中與 page fault |

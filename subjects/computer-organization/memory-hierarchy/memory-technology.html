@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Technology 記憶體技術 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="SRAM 與 DRAM 的差異、refresh 佔用率、row buffer 與開關頁策略、DDR 頻寬與 Flash。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=bb20a33e">
+  <script src="../../../assets/js/theme.js?v=bb20a33e"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="memory-hierarchy" data-chno="5" data-topic="computer-organization/memory-hierarchy/memory-technology" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch5 Memory Hierarchy 記憶體階層 › Memory Technology 記憶體技術</nav>
+      <div class="topic-head">
+        <h1>Memory Technology 記憶體技術<small>SRAM、DRAM、row buffer 與 DDR：主記憶體為什麼慢、怎麼變快</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Memory Hierarchy</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">SRAM</span>
+          <span class="chip">DRAM</span>
+          <span class="chip">refresh</span>
+          <span class="chip">row buffer</span>
+          <span class="chip">DDR</span>
+        </div>
+      </div>
+
+      <section id="why-tech">
+        <h2>為什麼要認識記憶體技術</h2>
+        <div class="panel prose">
+          <p>快取、主記憶體、SSD、硬碟組成的 <a href="cache-mapping.html#why-cache">Memory Hierarchy（記憶體階層）</a>之所以要分層，不是設計者喜歡複雜，而是<b>沒有一種記憶體同時又快、又大、又便宜</b>。每一層用的是不同的 <span class="term">Memory Technology<small>（記憶體技術）</small></span>：cache 用 SRAM、主記憶體用 DRAM、SSD 用 Flash、硬碟用磁性盤片。它們的速度、密度、價格差好幾個數量級，階層的形狀就是被這些物理特性逼出來的。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="memtech-hierarchy"></div>
+            <figcaption><b>圖 1</b>：記憶體階層的五種技術。左邊是存取時間的數量級，右邊是每 GB 成本的相對高低（只是示意，實際價格隨年份變動很大）。藍框的 DRAM 是這一頁的主角。</figcaption>
+          </figure>
+          <p>考題問到「記憶體技術」，通常是這三類：</p>
+          <ul>
+            <li><b>觀念比較</b>：SRAM 和 DRAM 在密度、功耗、成本、速度上的差別，以及差別的原因（記憶單元的結構）。</li>
+            <li><b>DRAM 的運作與計算</b>：refresh 佔掉多少時間、row buffer 命中與否的存取時間、channel／rank／bank 的數量計算。</li>
+            <li><b>頻寬</b>：DDR 每個時脈傳兩次、多 channel 怎麼把頻寬疊上去。</li>
+          </ul>
+          <p>快取怎麼組織、miss penalty 怎麼算，已經在 <a href="cache-mapping.html">Cache Organization and Mapping 快取組織與映射</a>和 <a href="cache-performance.html">Cache Performance 快取效能</a>講過；這一頁往下挖一層，看「那個 miss penalty 裡的 DRAM 存取時間」是怎麼來的。</p>
+        </div>
+      </section>
+
+      <section id="sram-dram">
+        <h2>SRAM 與 DRAM：一個 bit 怎麼存</h2>
+        <div class="panel prose">
+          <p>兩者都是 <span class="term">Volatile<small>（揮發性）</small></span>記憶體：斷電資料就沒了。差別全部來自<b>一個 bit 用什麼電路存</b>。</p>
+          <h3>SRAM：6 個電晶體互鎖</h3>
+          <p><span class="term">SRAM<small>（Static RAM，靜態隨機存取記憶體）</small></span>的一個 cell 由兩個首尾相接的 inverter（4 個電晶體）加上 2 個存取電晶體組成，共 6 個（6T）。兩個 inverter 互相「頂住」對方的輸出，只要有電，0 或 1 就一直保持下去，所以叫 static：<b>不需要 refresh</b>，讀取也不會破壞內容。</p>
+          <h3>DRAM：1 個電晶體加 1 個電容</h3>
+          <p><span class="term">DRAM<small>（Dynamic RAM，動態隨機存取記憶體）</small></span>的一個 cell 只有 1 個電晶體加 1 個電容（1T1C），用電容上「有沒有電荷」表示 1 或 0。電容很小，電荷會慢慢漏掉，過一段時間就分不出是 0 還是 1，所以要<b>定期讀出來再寫回去</b>，這叫 <span class="term">Refresh<small>（刷新）</small></span>；資料要靠一直補電才留得住，所以叫 dynamic。另外，讀取時電容的電荷會分享到 bit line 上，讀完 cell 裡的值就被破壞了（destructive read），每次讀取後也要寫回。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="memtech-cells"></div>
+            <figcaption><b>圖 2</b>：(a) SRAM cell：兩個互鎖的 inverter（藍）存資料，兩個存取電晶體 T（橘）由 word line 打開，接到成對的 bit line BL、BL'；(b) DRAM cell：1 個電晶體 T 加 1 個電容 C（紫），面積小很多，但電容會漏電。</figcaption>
+          </figure>
+          <p>從結構就能推出四個面向的比較，這是最常考的表：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>面向</th><th>SRAM（6T）</th><th>DRAM（1T1C）</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>Density（密度）</td><td>低</td><td>高</td><td>DRAM 一個 bit 只要 1 個電晶體加 1 個電容，同面積能放好幾倍的 bit</td></tr>
+                <tr><td>Cost（每 bit 成本）</td><td>高</td><td>低</td><td>密度高 → 同樣容量用的晶片面積小 → 便宜</td></tr>
+                <tr><td>Speed（速度）</td><td>快（數 ns 以內）</td><td>慢（數十 ns）</td><td>SRAM 由電晶體主動推 bit line；DRAM 要靠微小的電荷讓 sense amplifier 慢慢判斷，還要寫回</td></tr>
+                <tr><td>Power（功耗）</td><td>不用 refresh；但電晶體多，每 bit 的漏電（靜態功耗）較大</td><td>每 bit 靜態功耗低；但要一直 refresh，讀後還要寫回，會額外耗電</td><td>要說清楚比的是哪一種功耗</td></tr>
+                <tr><td>用途</td><td>cache、暫存器檔</td><td>主記憶體</td><td>快但貴的放小容量、靠近 CPU；便宜的放大容量</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話記憶：SRAM 用「電路」存（6T，快、貴、不用 refresh），DRAM 用「電荷」存（1T1C，密、便宜、要 refresh）。其他差別都從這裡推出來。</p></div>
+          <p>功耗這一項最容易寫錯：只寫「SRAM 比較省電」或「DRAM 比較省電」都不完整。比「每 bit 的靜態漏電」，6 個電晶體的 SRAM 比較大；比「維持資料要額外做的工作」，DRAM 要一直 refresh 比較吃虧。答題時把兩個角度都寫出來最安全。</p>
+        </div>
+      </section>
+
+      <section id="refresh">
+        <h2>Refresh：要多久做一次、佔掉多少時間</h2>
+        <div class="panel prose">
+          <p>每個 cell 能保住資料的最短時間叫 <span class="term">Retention Time<small>（保存時間）</small></span>，常見的規格是 64 ms。DRAM 的 refresh 以 <b>row</b> 為單位：memory controller 送一個 refresh 命令，某個 bank 裡的一整個 row 被讀進 row buffer 再寫回去。所以只要在 64 ms 內把每個 row 都輪過一次，資料就不會掉。</p>
+          <p>refresh 期間有兩個資源被佔住：</p>
+          <ul>
+            <li><b>Command bus</b>：送命令要佔用這個 channel 的命令匯流排一小段時間（例如 5 ns）。<b>每個 channel 有自己的 memory controller 和 command bus</b>，所以只算同一個 channel 裡的 row。</li>
+            <li><b>Bank</b>：被 refresh 的那個 bank 在這段時間（例如 40 ns）不能讀寫。每個 bank 只算<b>自己</b>的 row。</li>
+          </ul>
+          <pre class="formula">一個資源的 refresh 佔用率 = 共用它的 row 數 × 每次佔用時間 ÷ refresh 間隔
+
+command bus：row 數 = 這個 channel 裡所有 bank 的 row 加總
+bank       ：row 數 = 這個 bank 自己的 row 數</pre>
+          <h3>例子</h3>
+          <p>一個 channel 有 8 個 bank，每個 bank 32K（2<sup>15</sup>）個 row，間隔 64 ms，每次 refresh 佔用 command bus 5 ns、佔用 bank 40 ns：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>資源</th><th>64 ms 內要 refresh 幾次</th><th>被佔用的時間</th><th>佔用率</th></tr></thead>
+              <tbody>
+                <tr><td>command bus</td><td>8 × 2<sup>15</sup> = 2<sup>18</sup> = 262,144 次</td><td>2<sup>18</sup> × 5 ns ≈ 1.31 ms</td><td>1.31 ÷ 64 = <b>2.048%</b></td></tr>
+                <tr><td>每個 bank</td><td>2<sup>15</sup> = 32,768 次</td><td>2<sup>15</sup> × 40 ns ≈ 1.31 ms</td><td>1.31 ÷ 64 = <b>2.048%</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>意思是：每 100 個 cycle 裡大約有 2 個，command bus 和每個 bank 都在忙著 refresh，不能服務真正的讀寫。這兩個數字剛好相等只是巧合（8 × 5 = 40），不同題目要分開算。</p>
+          <h3>容量越大，refresh 越貴</h3>
+          <p>佔用率和 row 數成正比：容量加倍、row 數加倍，間隔不變，refresh 佔用率也跟著加倍。高溫時電容漏得更快，retention 變短，間隔縮成一半，佔用率又加倍。所以研究上有一個方向：大部分 row 其實撐得比 64 ms 久，只有少數「弱」的 row 需要頻繁 refresh。如果能分辨出來，讓撐得久的 row 用比較長的間隔：</p>
+          <pre class="formula">新 ÷ 舊 = 以最長間隔為觀察時間，平均每個 row 要 refresh 的次數 ÷ 原本的次數
+
+例：30% 的 row 仍是 64 ms、70% 的 row 改為 256 ms
+256 ms 內：0.3 × 4 + 0.7 × 1 = 1.9 次（原本 4 次）
+新 ÷ 舊 = 1.9 ÷ 4 = 0.475 → 佔用率少了 52.5%，不是 70%</pre>
+          <p>常見錯誤是直接說「70% 的 row 不用那麼常 refresh，所以少了 70%」；那 70% 的 row 並不是完全不 refresh，而是從 4 次變 1 次，只省了 3/4，0.7 × 3/4 = 52.5%。</p>
+          <details class="code-fold">
+            <summary>看程式碼：refreshUtil() 算 refresh 佔用率</summary>
+            <div class="code-block"><div class="code-head">refreshUtil()：row 數 × 每次佔用時間 ÷ 間隔</div><pre class="code">double refreshUtil(long rows, double busyNs, double intervalMs) {
+  double busy = rows * busyNs;            /* 一個間隔內被 refresh 佔用的時間（ns） */
+  return busy / (intervalMs * 1e6);       /* 除以間隔長度（ms 換成 ns） */
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="dram-organization">
+        <h2>DRAM 的組織：channel、rank、bank、row、column</h2>
+        <div class="panel prose">
+          <p>一條記憶體模組（DIMM）上看到的不是一個大陣列，而是一層一層的結構。由外到內：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層級</th><th>是什麼</th><th>同一層的多個單位能不能同時工作</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Channel<small>（通道）</small></span></td><td>一組獨立的匯流排（命令＋資料），由自己的 memory controller 控制</td><td>可以，各 channel 完全獨立，頻寬直接相加</td></tr>
+                <tr><td><span class="term">Rank<small>（列組）</small></span></td><td>同一個 channel 上，一起回應同一個命令的一組晶片（例如 8 顆 x8 晶片湊成 64 bits）</td><td>共用 channel 的匯流排，只能輪流用匯流排</td></tr>
+                <tr><td>Chip</td><td>一顆 DRAM 晶片，每次提供 4、8 或 16 bits（x4、x8、x16）</td><td>同一 rank 的晶片同步動作，各出一部分 bits</td></tr>
+                <tr><td><span class="term">Bank<small>（記憶庫）</small></span></td><td>晶片裡獨立的陣列，每個 bank 有自己的 row buffer</td><td>可以重疊：一個 bank 在 activate 時，另一個 bank 可以傳資料</td></tr>
+                <tr><td>Row／Column</td><td>bank 裡的二維陣列；一個 row 常見是數 KB</td><td>同一個 bank 一次只能開一個 row</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="memtech-dram-org"></div>
+            <figcaption><b>圖 3</b>：memory controller 底下有 2 個 channel，每個 channel 2 個 rank；展開其中一個 rank，是 8 顆 x8 晶片並排組成 64-bit 的資料寬度，每顆晶片裡有 8 個 bank（底色代表第幾個 bank）。</figcaption>
+          </figure>
+          <p>數量計算題就是把每一層相乘。例如 4 channels × 2 ranks × 8 banks × 32K rows，系統總共有 2<sup>2</sup> × 2<sup>1</sup> × 2<sup>3</sup> × 2<sup>15</sup> = 2<sup>21</sup> 個 row（這裡的 bank 是以 rank 為單位算，同一 rank 的 8 顆晶片同一個 bank 一起動作）。</p>
+          <h3>實體位址怎麼拆</h3>
+          <p>memory controller 把實體位址切成幾段，常見的切法（由高到低）：</p>
+          <pre class="formula">| row | bank | column | 匯流排內的 byte offset |</pre>
+          <p>以 1 個 rank、8 顆 x8 晶片、每顆 8 banks × 64K rows × 1K columns 為例：匯流排 64 bits = 8 bytes，byte offset 3 位；column 1K → 10 位；bank 8 → 3 位；row 64K → 16 位；共 32 位，可定址 2<sup>32</sup> bytes = 4 GiB，剛好等於 8 顆 × 512 MiB。把 bank 放在 column 上面，循序位址會先走完一個 row，再換下一個 bank，連續存取可以一直命中同一個 row buffer，又能把不同的 row 分散到不同 bank。</p>
+        </div>
+      </section>
+
+      <section id="row-buffer">
+        <h2>一次存取的過程：RAS、CAS 與 row buffer</h2>
+        <div class="panel prose">
+          <p>DRAM 的位址分兩次送，以節省接腳：先送 row 位址，再送 column 位址。對一個 bank 的讀取分成三個動作：</p>
+          <ol>
+            <li><b>Precharge</b>：如果這個 bank 已經開著別的 row，先把 row buffer 的內容寫回陣列並關掉，bit line 恢復到中間電壓。花 <b>tRP</b>。</li>
+            <li><b>Activate（RAS）</b>：送 <span class="term">RAS<small>（Row Address Strobe，列位址選通）</small></span>和 row 位址，整個 row（例如 8 KB）被 sense amplifier 讀進 <span class="term">Row Buffer<small>（列緩衝區）</small></span>。到可以送 column 位址為止花 <b>tRCD</b>。</li>
+            <li><b>Read（CAS）</b>：送 <span class="term">CAS<small>（Column Address Strobe，行位址選通）</small></span>和 column 位址，從 row buffer 裡選出要的那幾個 bytes 送上匯流排。到資料出現為止花 <b>CL</b>（CAS latency）。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="memtech-bank"></div>
+            <figcaption><b>圖 4</b>：一個 bank 的內部。RAS 讓 row decoder 選中 row 2（橘），整列讀進 row buffer（綠）；之後 CAS 只是在 row buffer 裡用 column mux 挑資料（藍）。只要 row 2 還開著，再讀 row 2 的其他 column 只要 CAS。</figcaption>
+          </figure>
+          <p>依照 row buffer 當時的狀態，一次讀取有三種情況：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>row buffer 的狀態</th><th>要做的事</th><th>時間</th></tr></thead>
+              <tbody>
+                <tr><td><b>Row buffer hit</b>（命中）</td><td>剛好開著要的 row</td><td>CAS</td><td>CL</td></tr>
+                <tr><td><b>Row buffer empty</b>（空）</td><td>已經 precharge，沒開任何 row</td><td>RAS → CAS</td><td>tRCD + CL</td></tr>
+                <tr><td><b>Row buffer conflict</b>（衝突）</td><td>開著別的 row</td><td>precharge → RAS → CAS</td><td>tRP + tRCD + CL</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>記憶體規格上的「CL-tRCD-tRP」三個數字（例如 16-18-18，單位是時脈週期）就是這三段時間。命中只要付 CL，衝突要付三段，差了約 3 倍。這也是為什麼 row buffer 像是 DRAM 內建的一個小快取：一整個 row 被讀出來後，同一個 row 的其他資料都能很快拿到（空間區域性）。</p>
+          <p>早期的 <span class="term">Fast Page Mode<small>（快速頁模式）</small></span> DRAM 就是利用這點：row 開著時，只要換 column 位址就能連續讀出同一個 row 的資料。現在的 DRAM 仍然保留這個概念。</p>
+          <h3>Open-page 與 close-page</h3>
+          <p>存取完一個 row 之後，memory controller 要決定 row buffer 要不要立刻關掉：</p>
+          <ul>
+            <li><span class="term">Open-page policy<small>（開頁策略）</small></span>：保持開著，賭下一次還會用同一個 row。賭對是 hit（只要 CL），賭錯是 conflict（三段都要付）。</li>
+            <li><span class="term">Close-page policy<small>（關頁策略）</small></span>：用完立刻 precharge，下一次一定是 empty（tRCD + CL）。沒有命中的好處，也不會有衝突的懲罰。</li>
+          </ul>
+          <p>哪個好取決於 row buffer 命中率 h。假設 open-page 沒命中時都是衝突：</p>
+          <pre class="formula">open-page 平均  = h × CL + (1 − h) × (tRP + tRCD + CL)
+close-page 平均 = tRCD + CL
+open-page 比較快 ⇔ (1 − h)(tRP + tRCD) &lt; tRCD ⇔ h &gt; tRP ÷ (tRP + tRCD)</pre>
+          <p>tRP 和 tRCD 差不多時，損益平衡點約在 h = 50%。單核心、循序存取多的程式命中率高，適合 open-page；多核心同時存取、位址很分散時，命中率低，close-page 反而穩定。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dramAccess() 一次存取的 cycle 數</summary>
+            <div class="code-block"><div class="code-head">dramAccess()：拆位址、判斷 hit／empty／conflict、依策略決定是否 precharge</div><pre class="code">Access dramAccess(int openRow[], unsigned addr, int openPage, Timing t) {
+  Access a;
+  a.col  = addr % COLS;                            /* 低位元：column */
+  a.bank = (addr / COLS) % BANKS;                  /* 中間位元：bank */
+  a.row  = addr / (COLS * BANKS);                  /* 高位元：row */
+  a.cycles = 0;
+  if (openRow[a.bank] == a.row) {                  /* row buffer 裡就是這個 row */
+    a.kind = HIT;
+    a.cycles = t.cas;                              /* 只要送 CAS 選 column */
+  } else {
+    a.kind = EMPTY;
+    if (openRow[a.bank] != NO_ROW) {               /* 開著別的 row：row 衝突 */
+      a.kind = CONFLICT;
+      a.cycles += t.rp;                            /* 先 precharge，把舊 row 寫回並關掉 */
+    }
+    a.cycles += t.rcd;                             /* RAS：把整個 row 讀進 row buffer */
+    a.cycles += t.cas;                             /* CAS：從 row buffer 選出 column */
+    openRow[a.bank] = a.row;
+  }
+  if (!openPage)                                   /* close-page：用完立刻 precharge */
+    openRow[a.bank] = NO_ROW;
+  return a;
+}</pre></div>
+          </details>
+          <p>下面的動畫用 4 個 bank、每個 bank 8 個 row、每個 row 8 個 column（位址 0～255），CL = 2、tRCD = 3、tRP = 3 cycles。為了看清楚每種情況的代價，一次只服務一個請求，不讓不同 bank 的動作重疊。可以比較「循序存取」（大多命中，open-page 大勝）和「同 bank 交替」（每次都衝突，close-page 比較快）。</p>
+        </div>
+        <div class="viz" data-viz="memtech-dram"></div>
+      </section>
+
+      <section id="sdram-ddr">
+        <h2>SDRAM、DDR 與頻寬計算</h2>
+        <div class="panel prose">
+          <p>早期 DRAM 是非同步的：CPU 送出控制訊號後，等規定的時間再去拿資料。<span class="term">SDRAM<small>（Synchronous DRAM，同步 DRAM）</small></span>改成跟著時脈動作，命令和資料都對齊時脈邊緣，memory controller 可以精確排程。它還支援 <span class="term">Burst<small>（突發傳輸）</small></span>：一個讀取命令之後，連續幾個時脈自動送出同一個 row 裡相鄰的資料，剛好對應一個快取區塊。</p>
+          <p><span class="term">DDR<small>（Double Data Rate，雙倍資料速率）</small></span> SDRAM 再往前一步：在時脈的<b>上升緣和下降緣</b>都傳資料，時脈頻率不變，每秒傳輸次數加倍。所以 DDR 的規格寫的是「每秒傳幾百萬次（MT/s）」，不是時脈頻率：DDR4-3200 的 I/O 時脈是 1600 MHz，每秒傳 3200 M 次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="memtech-ddr"></div>
+            <figcaption><b>圖 5</b>：同樣 4 個時脈週期，SDR（橘）在每個週期傳 1 筆資料，DDR（紫）在每個週期的上升緣和下降緣各傳 1 筆，共 8 筆。時脈沒有變快，是每個週期用得更滿。</figcaption>
+          </figure>
+          <pre class="formula">峰值頻寬 = 匯流排寬度（bytes）× 時脈頻率 × 每個時脈傳幾次
+         = 匯流排寬度（bytes）× 每秒傳輸次數（MT/s）</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>例子</th><th>計算</th><th>峰值頻寬</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>SDR，200 MHz，64 bits</td><td>8 B × 200 M × 1</td><td>1.6 GB/s</td><td>對照組</td></tr>
+                <tr><td>DDR4-3200，64 bits（一個 channel）</td><td>8 B × 1600 M × 2</td><td>25.6 GB/s</td><td>時脈 8 倍、每週期 2 次 → SDR 的 16 倍</td></tr>
+                <tr><td>DDR4-3200 雙 channel</td><td>25.6 × 2</td><td>51.2 GB/s</td><td>兩個 channel 獨立，頻寬直接相加</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>這是<b>峰值</b>：實際上還要扣掉 precharge、activate、refresh、讀寫切換的時間，row buffer 衝突多時差更多。頻寬和延遲是兩回事：DDR 讓資料「流得多」，但第一筆資料要等多久（tRCD + CL 的奈秒數）這些年幾乎沒有變短。</p>
+          <h3>提高頻寬的三種平行</h3>
+          <ul>
+            <li><b>Burst 與 DDR</b>：同一個 row 的連續資料一口氣送完。</li>
+            <li><b>Bank 平行與 interleaving</b>：把連續的區塊分到不同 bank，一個 bank 在 activate 時，另一個 bank 在傳資料，存取時間互相重疊。miss penalty 怎麼因此變短，見 <a href="cache-performance.html#miss-penalty">Cache Performance 快取效能：Miss penalty 從哪裡來</a>。但 bank 越多不一定越快，存取一直落在同一個 bank 時就沒有平行可言。</li>
+            <li><b>多 channel</b>：每個 channel 有自己的 controller 和匯流排，完全獨立，是最直接的倍增方式。</li>
+          </ul>
+          <p>GPU 用的 GDDR、HBM 也是 DRAM，只是為了頻寬犧牲了延遲和容量（匯流排更寬、時脈更高、直接焊在板上或和 GPU 封裝在一起），見 <a href="../parallel/multiprocessors.html#gpu">Multiprocessors and GPUs 多處理器與 GPU</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bandwidthGBs() 算峰值頻寬</summary>
+            <div class="code-block"><div class="code-head">bandwidthGBs()：bytes × 時脈 × 每個時脈傳幾次</div><pre class="code">double bandwidthGBs(int busBits, double clockMHz, int transfersPerClock) {
+  double bytesPerTransfer = busBits / 8.0;
+  double transfersPerSec = clockMHz * 1e6 * transfersPerClock;   /* MT/s × 10^6 */
+  return bytesPerTransfer * transfersPerSec / 1e9;
+}</pre></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="flash-disk">
+        <h2>Flash 與磁碟：非揮發性的下兩層</h2>
+        <div class="panel prose">
+          <p>SRAM、DRAM 斷電就忘記；要長久保存程式和檔案，需要 <span class="term">Non-volatile<small>（非揮發性）</small></span>儲存。同樣是「記憶體」，ROM、Flash、磁碟都屬於這一類，代價是慢很多：Flash 的讀取是數十 µs，磁碟是數 ms，比 DRAM 慢 3～5 個數量級，所以它們不會被當成 cache 或主記憶體使用。</p>
+          <h3>Flash：用浮動閘極存電荷</h3>
+          <p><span class="term">Flash Memory<small>（快閃記憶體）</small></span>是一種 EEPROM：電晶體多了一個被絕緣層包住的浮動閘極，把電荷「困」在裡面，斷電也不會跑掉。它有兩種排法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>NOR Flash</th><th>NAND Flash</th></tr></thead>
+              <tbody>
+                <tr><td>cell 的連接</td><td>每個 cell 並聯到 bit line，可個別存取</td><td>多個 cell 串聯成一串，以 page 為單位讀寫</td></tr>
+                <tr><td>讀取</td><td>可以隨機讀單一 word，能直接在上面執行程式（execute in place）</td><td>一次讀一整個 page（數 KB），隨機讀小資料不方便</td></tr>
+                <tr><td>密度與價格</td><td>密度低、每 bit 貴</td><td>密度高、每 bit 便宜</td></tr>
+                <tr><td>用途</td><td>開機程式、韌體（BIOS）</td><td>SSD、USB 隨身碟、記憶卡、手機儲存</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Flash 有兩個 DRAM 沒有的限制：</p>
+          <ul>
+            <li><b>寫入前要先抹除</b>：只能把 bit 從 1 寫成 0，要寫回 1 必須抹除，而抹除是以很大的 block（很多個 page）為單位，比寫入慢很多。所以 Flash 不能像 DRAM 一樣直接覆寫某個 byte。</li>
+            <li><b>抹寫次數有限</b>：每個 block 只能抹寫數千到數十萬次（依類型不同），之後絕緣層損壞就保不住電荷。控制器用 <span class="term">Wear Leveling<small>（磨損平均）</small></span>把寫入平均分散到所有 block，避免某些 block 先壞。</li>
+          </ul>
+          <p>SSD 怎麼用 FTL 做異地更新、garbage collection、寫入放大，以及為什麼 SSD 不需要尋道排程，見 <a href="../../operating-systems/storage/disk-scheduling.html#ssd">Disk Scheduling 磁碟排程：SSD 與 NVM</a>。</p>
+          <h3>磁碟</h3>
+          <p><span class="term">Magnetic Disk<small>（磁碟）</small></span>用旋轉的盤片和移動的讀寫頭存資料，存取時間由 seek、旋轉延遲、傳輸三段組成，總共是 ms 等級，是階層最底層、最便宜、容量最大的一層。三段時間怎麼算、作業系統怎麼排程讀寫請求，見 <a href="../../operating-systems/storage/disk-scheduling.html#access-time">Disk Scheduling 磁碟排程：存取時間</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 整理：揮發性的 SRAM、DRAM 放在上層求快；非揮發性的 Flash、磁碟放在下層求大和便宜。RAM 的「random access」指的是存取任何位置的時間差不多，不是指「可以寫入」；ROM 則是唯讀（或很難寫），斷電資料仍在。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>SRAM／DRAM（及 Flash）的比較</td><td>常考</td><td>先寫結構（6T vs 1T1C、浮動閘極），再逐項推出密度、成本、速度、功耗、是否 refresh；功耗寫出比較的角度</td><td><a class="q-link" href="#q-ccu-110-hardware-7">例題</a> <a class="q-link" href="#q-co-memory-technology-01">例題</a> <a class="q-link" href="#q-co-memory-technology-06">例題</a></td></tr>
+                <tr><td>Refresh 次數與 command bus 佔用率</td><td>常考</td><td>總 row 數 = 各層數量相乘；觀察時間 ÷ 間隔 = 每 row 次數；佔用率只算共用同一條 bus 的 row（每個 channel 分開）</td><td><a class="q-link" href="#q-nsysu-112-hardware-2">例題</a> <a class="q-link" href="#q-nsysu-114-hardware-1">例題</a> <a class="q-link" href="#q-co-memory-technology-07">例題</a></td></tr>
+                <tr><td>Bank 佔用率、retention 不同時的 refresh 減量</td><td>偶爾</td><td>bank 只算自己的 row × bank 忙碌時間；不同間隔的 row 用最長間隔當觀察時間，算加權平均次數再相比</td><td><a class="q-link" href="#q-nsysu-112-hardware-2">例題</a> <a class="q-link" href="#q-nsysu-114-hardware-1">例題</a> <a class="q-link" href="#q-co-memory-technology-07">例題</a></td></tr>
+                <tr><td>DRAM 組織：channel／rank／bank／row／column 的數量、容量與位址拆分</td><td>偶爾</td><td>每層數量相乘；容量 = row × column × 晶片寬度 × bank × 晶片數；位址位元 = 各層 log₂ 相加</td><td><a class="q-link" href="#q-nsysu-112-hardware-2">例題</a> <a class="q-link" href="#q-co-memory-technology-09">例題</a></td></tr>
+                <tr><td>Row buffer 命中與 open／close-page 存取時間</td><td>偶爾</td><td>拆出 bank 和 row；依 row buffer 狀態分成 hit（CL）、empty（tRCD + CL）、conflict（tRP + tRCD + CL）逐一加總；損益平衡 h = tRP ÷ (tRP + tRCD)</td><td><a class="q-link" href="#q-ncu-114-hardware-3">例題</a> <a class="q-link" href="#q-co-memory-technology-02">例題</a> <a class="q-link" href="#q-co-memory-technology-04">例題</a> <a class="q-link" href="#q-co-memory-technology-08">例題</a></td></tr>
+                <tr><td>DDR 與多 channel 的頻寬</td><td>偶爾</td><td>頻寬 = bytes × MT/s；DDR 的 MT/s 是 I/O 時脈 × 2；多 channel 各自獨立，頻寬相加</td><td><a class="q-link" href="#q-ncu-115-hardware-10">例題</a> <a class="q-link" href="#q-co-memory-technology-03">例題</a> <a class="q-link" href="#q-co-memory-technology-05">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DRAM 要 refresh 是因為讀取會破壞資料</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> refresh 是因為電容會漏電，就算不讀也要做；讀取破壞資料是另一件事，靠讀完立刻寫回解決</span> <a class="q-link" href="#q-co-memory-technology-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SRAM 一定比 DRAM 省電（或一定比較耗電）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每 bit 漏電 SRAM 比較大，維持資料的 refresh 則是 DRAM 吃虧；比較功耗要寫出角度</span> <a class="q-link" href="#q-ccu-110-hardware-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 算 command bus 佔用率時，把所有 channel 的 refresh 時間加起來除以總時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個 channel 有自己的 command bus，只算這個 channel 的 row；全部加起來會多算 channel 數倍</span> <a class="q-link" href="#q-nsysu-112-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> bank 佔用率用系統所有的 row 數去算</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一個 bank 只會被 refresh 自己的 row 佔住，row 數只算那個 bank 的</span> <a class="q-link" href="#q-nsysu-112-hardware-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 70% 的 row 改成 4 倍的間隔，refresh 就少 70%</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那 70% 仍要 refresh，只是次數變 1/4；要用加權平均次數比：(0.3 × 4 + 0.7 × 1) ÷ 4 = 0.475，少 52.5%</span> <a class="q-link" href="#q-nsysu-114-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> row buffer hit 時連 CAS 都不用送</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 命中只是省掉 precharge 和 RAS，仍要送 CAS 從 row buffer 選 column，付 CL</span> <a class="q-link" href="#q-co-memory-technology-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> open-page 一定比 close-page 快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 沒命中時 open-page 要多付 precharge；命中率低於 tRP ÷ (tRP + tRCD) 時 close-page 比較快</span> <a class="q-link" href="#q-co-memory-technology-04">例題</a> <a class="q-link" href="#q-co-memory-technology-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> DDR4-3200 的時脈是 3200 MHz</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 3200 是每秒傳輸次數（MT/s），I/O 時脈是 1600 MHz，上下緣各傳一次</span> <a class="q-link" href="#q-co-memory-technology-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 頻寬加倍，第一筆資料就會快一倍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 頻寬是單位時間傳多少，延遲是第一筆要等多久；DDR、多 channel 提高頻寬，不會縮短 tRCD + CL</span> <a class="q-link" href="#q-co-memory-technology-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Flash 和 DRAM 一樣可以直接覆寫某個 byte</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Flash 要先以 block 為單位抹除才能再寫，而且抹寫次數有限，所以需要 wear leveling</span> <a class="q-link" href="#q-co-memory-technology-06">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="memory-technology"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz-core.js?v=bb20a33e"></script>
+  <script src="../../../assets/js/viz/computer-organization/memory-technology.js?v=bb20a33e"></script>
+</body>
+</html>
