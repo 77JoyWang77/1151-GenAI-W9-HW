@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Languages, Grammars and Finite-State Machines 語言、文法與有限狀態機 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="語言運算、Chomsky 階層、Mealy／Moore 機設計、DFA、NFA 子集構造、化簡與 pumping lemma。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=406660df">
+  <script src="../../../assets/js/theme.js?v=406660df"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="modeling-computation" data-chno="12" data-topic="discrete-math/modeling-computation/finite-state-machines" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch12 Modeling Computation 計算模型 › Languages, Grammars and Finite-State Machines 語言、文法與有限狀態機</nav>
+      <div class="topic-head">
+        <h1>Languages, Grammars and Finite-State Machines 語言、文法與有限狀態機<small>字串與文法、Mealy／Moore 機、DFA、NFA 子集構造、化簡與 pumping lemma</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch12 Modeling Computation</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">Mealy / Moore</span>
+          <span class="chip">DFA</span>
+          <span class="chip">NFA</span>
+          <span class="chip">regular expression</span>
+          <span class="chip">pumping lemma</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要計算模型</h2>
+        <div class="panel prose">
+          <p>販賣機、紅綠燈、密碼鎖、網路協定、編譯器裡把原始碼切成 token 的掃描器，都有同一個特徵：它們只記得<b>有限</b>的資訊（「已經投了 10 元」「目前是綠燈」「已經輸入對兩碼」），每收到一個輸入就照固定規則換到下一個情況，必要時輸出一些東西。把「情況」抽象成 <span class="term">State<small>（狀態）</small></span>、把規則寫成表或圖，就得到 <span class="term">Finite-State Machine<small>（有限狀態機，FSM）</small></span>。</p>
+          <p>另一方面，「一台機器能判斷哪些字串」其實就是在定義一個字串的集合，也就是<b>語言</b>；而「用規則一步步產生字串」的 <span class="term">Grammar<small>（文法）</small></span> 是描述語言的另一種方式。這一頁把三件事串起來：</p>
+          <ul>
+            <li><b>語言與文法</b>：字母表、字串、語言的運算，文法怎麼產生字串，以及 Chomsky 把文法分成 type 0～3 的階層。</li>
+            <li><b>機器</b>：有輸出的 Mealy／Moore 機（考題最多的部分）、只回答「接受或拒絕」的 DFA、允許「猜」的 NFA，以及 NFA 怎麼轉成 DFA、DFA 怎麼化簡成最少狀態。</li>
+            <li><b>能力的邊界</b>：regular expression、regular grammar、有限自動機三者描述的是同一類語言（Kleene 定理）；用 pumping lemma 證明 {0<sup>n</sup>1<sup>n</sup>} 超出這類語言，最後簡短提到能力最強的 Turing machine。</li>
+          </ul>
+          <p>考研題目以<b>設計有輸出的有限狀態機</b>（填轉移、畫狀態圖）和<b>從機器結構計數</b>為主；NFA 轉 DFA、化簡、判斷語言是否 regular 則是較進階的考法。</p>
+        </div>
+      </section>
+
+      <section id="languages">
+        <h2>字母表、字串與語言</h2>
+        <div class="panel prose">
+          <p><span class="term">Alphabet<small>（字母表）</small></span> Σ（有些考卷寫 V 或 I）是一個非空的有限集合，例如 Σ = {0, 1}。Σ 上的 <span class="term">String<small>（字串，也叫 word）</small></span> 是 Σ 中符號排成的有限序列；長度記為 |w|（成大考卷寫成 ‖x‖）。長度 0 的字串叫 <span class="term">Empty String<small>（空字串）</small></span>，記為 λ（也有人寫 ε）。</p>
+          <ul>
+            <li>Σ<sup>n</sup>：長度恰好 n 的所有字串，|Σ<sup>n</sup>| = |Σ|<sup>n</sup>；Σ<sup>0</sup> = {λ}。</li>
+            <li>Σ* = Σ<sup>0</sup> ∪ Σ<sup>1</sup> ∪ Σ<sup>2</sup> ∪ ⋯：所有有限長度的字串。它是可數無限集合，但每個字串都是有限長（字串可以排成一列的證明見 <a href="../sets-functions/cardinality.html#closure">可數集合的運算</a>）。</li>
+            <li>Σ 上的 <span class="term">Language<small>（語言）</small></span> 就是 Σ* 的任意子集合，可以是有限的（{01, 10}）、無限的（所有以 1 結尾的字串）、空集合 ∅，或只含空字串的 {λ}。注意 ∅ ≠ {λ}：前者一個字串都沒有，後者有一個（長度 0 的）字串。</li>
+          </ul>
+          <h3>語言的運算</h3>
+          <p>語言是集合，所以 ∪、∩、補集都照常定義；另外有兩個字串特有的運算：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>運算</th><th>定義</th><th>例子（A = {0, 01}、B = {1, 10}）</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Concatenation<small>（連接）</small></span> AB</td><td>{xy | x ∈ A, y ∈ B}</td><td>AB = {01, 010, 011, 0110}；BA = {10, 101, 100, 1001}，一般 AB ≠ BA</td></tr>
+                <tr><td>次方 A<sup>n</sup></td><td>A<sup>0</sup> = {λ}，A<sup>n+1</sup> = A<sup>n</sup>A</td><td>A<sup>2</sup> = {00, 001, 010, 0101}，每次可以選<b>不同</b>的字串</td></tr>
+                <tr><td><span class="term">Kleene Star<small>（Kleene 閉包）</small></span> A*</td><td>A<sup>0</sup> ∪ A<sup>1</sup> ∪ A<sup>2</sup> ∪ ⋯</td><td>A* 是「由 0 和 01 接成的字串」，一定含 λ；0010 = 0·01·0 ∈ A*，0110 ∉ A*</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個常用的事實：∅A = A∅ = ∅（沒有東西可以接）、{λ}A = A；∅* = {λ}（取 0 次）；(A*)* = A*。考卷上 {0,1}*{11} 這種寫法就是連接：「任意字串後面接 11」，也就是<b>以 11 結尾</b>的字串。長度 ≤ n 的字串個數是 1 + 2 + ⋯ + 2<sup>n</sup> = 2<sup>n+1</sup> − 1（Σ = {0, 1}）。字串也可以遞迴定義（λ 是字串；w 是字串、a ∈ Σ 則 wa 是字串），長度、反轉這類性質用結構歸納法證明，見 <a href="../induction/mathematical-induction.html#recursive-definitions">遞迴定義</a>（<a class="q-link" href="#q-dm-finite-state-machines-01">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="grammars">
+        <h2>文法與 Chomsky 階層</h2>
+        <div class="panel prose">
+          <p>描述一個無限語言，不可能把字串一個個列出來；文法用有限條「替換規則」產生所有字串。<span class="term">Phrase-Structure Grammar<small>（片語結構文法）</small></span> G = (V, T, S, P)：</p>
+          <ul>
+            <li>V：<span class="term">Vocabulary<small>（字彙）</small></span>，所有符號；T ⊆ V 是 <span class="term">Terminal<small>（終端符號）</small></span>，會出現在最後的字串裡；N = V − T 是 <span class="term">Nonterminal<small>（非終端符號）</small></span>，只是中間的佔位符。</li>
+            <li>S ∈ N：起始符號。P：<span class="term">Production<small>（產生規則）</small></span>的集合，每條寫成 w<sub>0</sub> → w<sub>1</sub>，左邊至少含一個非終端符號。</li>
+          </ul>
+          <p>若字串 u = l w<sub>0</sub> r，而 w<sub>0</sub> → w<sub>1</sub> 是規則，就說 u <b>直接推導</b>出 l w<sub>1</sub> r，記為 u ⇒ l w<sub>1</sub> r；經過零次以上的推導記為 ⇒*。G 產生的語言 L(G) = {w ∈ T* | S ⇒* w}：只算<b>全部是終端符號</b>的字串。</p>
+          <p><b>例</b>：T = {0, 1}、P = {S → 0S1, S → 01}。S ⇒ 0S1 ⇒ 00S11 ⇒ 000111；用 n − 1 次第一條、最後用一次第二條，得到 0<sup>n</sup>1<sup>n</sup>，所以 L(G) = {0<sup>n</sup>1<sup>n</sup> | n ≥ 1}。再看 P = {S → 0S, S → 1A, S → 1, A → 1A, A → 1}：S 先吐出若干個 0，再轉到 A 吐出若干個 1，L(G) = {0<sup>m</sup>1<sup>n</sup> | m ≥ 0, n ≥ 1}。</p>
+          <h3>Chomsky 階層</h3>
+          <p>依產生規則的形式限制，文法分成四型，限制越多、能描述的語言越少：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>型</th><th>名稱</th><th>規則的限制</th><th>對應的機器</th></tr></thead>
+              <tbody>
+                <tr><td>Type 0</td><td>無限制文法</td><td>沒有限制（左邊含非終端符號即可）</td><td>Turing machine</td></tr>
+                <tr><td>Type 1</td><td><span class="term">Context-Sensitive<small>（上下文相關）</small></span></td><td>l A r → l w r，w 非空（只能在上下文 l、r 之間替換 A）；等價說法是每條規則右邊不比左邊短。可額外允許 S → λ（S 不出現在任何規則右邊時）</td><td>線性有界自動機</td></tr>
+                <tr><td>Type 2</td><td><span class="term">Context-Free<small>（上下文無關）</small></span></td><td>左邊是<b>單一個非終端符號</b>：A → w</td><td>下推自動機</td></tr>
+                <tr><td>Type 3</td><td><span class="term">Regular Grammar<small>（正規文法）</small></span></td><td>只能是 A → aB 或 A → a（a 是終端符號），另可有 S → λ</td><td>有限狀態自動機</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsm-chomsky"></div>
+            <figcaption><b>圖 1</b>：四型文法產生的語言一層包一層，每一層都嚴格比外層小；第二列是規則的形式，第三列是能辨識該類語言的機器，最下面是「屬於這一層、但不屬於內層」的典型例子。</figcaption>
+          </figure>
+          <p>上面第一個文法 S → 0S1 是 type 2（左邊只有 S），但不是 type 3（0S1 的非終端符號被夾在中間）。而且 {0<sup>n</sup>1<sup>n</sup>} 根本不是 regular（<a href="#pumping-lemma">pumping lemma</a> 那一節證明），所以<b>不存在</b>任何 type 3 文法產生它；第二個文法每條規則都是 A → aB 或 A → a，是 type 3。注意兩件事的差別：「這個文法不是 type 3」只是說這組規則的寫法不符合，「這個語言不是 regular」是說換什麼文法都不行（<a class="q-link" href="#q-dm-finite-state-machines-02">例題</a>）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>判型口訣</b>：先看左邊是不是單一非終端符號（是 → 至少 type 2），再看右邊是不是「一個終端符號 + 至多一個非終端符號」（是 → type 3）；左邊有多個符號時看右邊是否不比左邊短（是 → type 1）。答題時寫「最嚴格的那一型」。</p></div>
+        </div>
+      </section>
+
+      <section id="fsm-output">
+        <h2>有輸出的有限狀態機：Mealy 與 Moore</h2>
+        <div class="panel prose">
+          <p>有輸出的有限狀態機 M = (S, I, O, f, g, s<sub>0</sub>)：S 是有限的狀態集合、I 是輸入字母表、O 是輸出字母表、f: S × I → S 是 <span class="term">Transition Function<small>（轉移函數）</small></span>、g 是輸出函數、s<sub>0</sub> 是起始狀態。不同考卷符號不同，例如成大的題目寫成 M = (S, φ, σ, v, ω)，φ 是輸入字母表、σ 是輸出字母表、v 是下一狀態函數、ω 是輸出函數，意思完全一樣。依輸出函數綁在哪裡分成兩種：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th><span class="term">Mealy Machine<small>（Mealy 機）</small></span></th><th><span class="term">Moore Machine<small>（Moore 機）</small></span></th></tr></thead>
+              <tbody>
+                <tr><td>輸出函數</td><td>g: S × I → O，看「目前狀態＋這個輸入」</td><td>g: S → O，只看狀態</td></tr>
+                <tr><td>狀態圖上</td><td>寫在邊上：「輸入/輸出」或「輸入, 輸出」</td><td>寫在狀態上：「狀態/輸出」</td></tr>
+                <tr><td>輸入 n 個字元</td><td>輸出 n 個</td><td>輸出 n + 1 個（起始狀態先輸出一次；很多題目約定忽略它）</td></tr>
+                <tr><td>反應時間</td><td>讀到的當下就反映在輸出</td><td>要先走到新狀態才反映</td></tr>
+                <tr><td>狀態數</td><td>通常較少</td><td>常要多幾個狀態，把「這次要輸出什麼」存進狀態</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>機器可以畫成 <span class="term">State Diagram<small>（狀態圖）</small></span>（圓圈是狀態、箭頭是轉移、start 箭頭指向起始狀態），也可以寫成 <span class="term">State Table<small>（狀態表）</small></span>：每列一個狀態，欄位是「每個輸入下的下一狀態」與輸出。兩者資訊完全相同，考題常給一種要你畫另一種。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsm-mealy-moore"></div>
+            <figcaption><b>圖 2</b>：同一個工作「剛讀的和上一個都是 1 時輸出 1」。左邊 Mealy 機只要記「上一個是不是 1」，輸出 1 的是橘色那條邊 s1 讀 1；右邊 Moore 機輸出綁在狀態上，「上一個是 1、但這次輸出 0」（B）和「最後兩個是 11、這次輸出 1」（C，橘色）必須拆成兩個狀態，共 3 個。</figcaption>
+          </figure>
+          <p>以輸入 0110111 為例，Mealy 機輸出 0010011；Moore 機經過 A A B C A B C C，輸出 0·0010011（第一個 0 是起始狀態 A 的輸出）。兩種模型能力相同：Moore → Mealy 時，把每條邊的輸出設成「目標狀態的輸出」，狀態數不變；Mealy → Moore 時，新狀態是「(原狀態, 剛產生的輸出)」的組合，最多 |S| × |O| 個（<a class="q-link" href="#q-dm-finite-state-machines-06">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：mealyRun()：Mealy 機逐字輸出</summary>
+            <div class="code-block">
+              <div class="code-head">mealyRun()：Mealy 機逐字輸出</div>
+              <pre class="code">typedef struct {
+  int n, k;               /* 狀態數、輸入字母個數（輸入是 '0'～'k-1'） */
+  int next[MAXS][3];      /* next[s][x]：在 s 讀到 x 之後的狀態 */
+  int out[MAXS][3];       /* out[s][x]：這次轉移的輸出 */
+} Mealy;
+
+void mealyRun(const Mealy *m, const char *in, char *outStr) {
+  int s = 0;                                   /* 起始狀態 s0 */
+  int i;
+  for (i = 0; in[i] != '\0'; i++) {
+    int x = in[i] - '0';
+    outStr[i] = (char)('0' + m-&gt;out[s][x]);    /* 輸出看「目前狀態＋這個輸入」 */
+    s = m-&gt;next[s][x];
+  }
+  outStr[i] = '\0';                            /* 輸入 n 個字元，輸出 n 個 */
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：mooreRun()：Moore 機逐字輸出</summary>
+            <div class="code-block">
+              <div class="code-head">mooreRun()：Moore 機逐字輸出</div>
+              <pre class="code">typedef struct {
+  int n;
+  int next[MAXS][2];      /* next[s][c]：在 s 讀到 c 之後的狀態 */
+  int out[MAXS];          /* out[s]：狀態 s 的輸出（只和狀態有關） */
+} Moore;
+
+void mooreRun(const Moore *m, const char *in, char *outStr) {
+  int s = 0;
+  int i;
+  outStr[0] = (char)('0' + m-&gt;out[s]);         /* 起始狀態先輸出一次 */
+  for (i = 0; in[i] != '\0'; i++) {
+    s = m-&gt;next[s][in[i] - '0'];
+    outStr[i + 1] = (char)('0' + m-&gt;out[s]);   /* 輸出只看走到的新狀態 */
+  }
+  outStr[i + 1] = '\0';                        /* 輸入 n 個字元，輸出 n + 1 個 */
+}</pre>
+            </div>
+          </details>
+          <h3>設計方法：先決定「要記住什麼」</h3>
+          <p>設計題的核心只有一句：<b>每個狀態代表「為了之後的判斷，到目前為止需要記住的資訊」</b>。步驟：</p>
+          <ol>
+            <li>列出需要記的資訊：看過幾個 1（計數到上限即可）、最後一兩個字元、目前在流程的哪一步、是否已經失敗。</li>
+            <li>每一種可能的資訊給一個狀態，寫出它的意義。</li>
+            <li>每個狀態對<b>每一個</b>輸入符號都要有轉移（沒寫的轉移是常見扣分點）；輸出依 Mealy／Moore 寫在邊或狀態上。</li>
+            <li>拿幾個字串實際走一遍，特別是邊界：空字串、剛好達到條件、達到後再多讀幾個。</li>
+          </ol>
+          <p><b>例一（Mealy）</b>：輸入 {0, 1, 2}，輸出 1 ⇔ 到目前為止至少有三個 1。狀態 s<sub>1</sub>～s<sub>4</sub> 代表「看過 0、1、2、≥ 3 個 1」；讀 0 或 2 留在原地輸出 0，讀 1 前進一格；關鍵是 s<sub>3</sub> 讀 1 的那條邊：讀到第三個 1 的<b>當下</b>就要輸出 1（標「1, 1」），之後 s<sub>4</sub> 的所有自迴圈都輸出 1（<a class="q-link" href="#q-ncku-113-math-4">例題</a>）。</p>
+          <p><b>例二（Moore）</b>：電子鎖要求前兩個訊號是 11（否則進入永久鎖定），之後最後兩個訊號是 00 時開鎖。需要記：header 讀到第幾個、header 之後最後連續幾個 0（0、1、≥ 2）、是否已鎖定。所以狀態是 S0（剛開機）、S1（讀到一個 1）、S2（header 通過、結尾不是 0）、S3（結尾一個 0）、S4（結尾 00，開鎖，畫雙圈）、S5（永久鎖定：讀什麼都留在原地）。像 S5 這種「進去就出不來、永遠不輸出成功」的狀態叫 <span class="term">Dead State<small>（死狀態）</small></span>，題目說「之後的輸入全部忽略」時就需要它（<a class="q-link" href="#q-ncku-115-math-5">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="dfa">
+        <h2>有限狀態自動機 DFA：只回答接受或拒絕</h2>
+        <div class="panel prose">
+          <p>很多時候我們只想知道「這個字串符不符合規定」，不需要逐字輸出。把輸出換成「讀完時停在好狀態還是壞狀態」，就是 <span class="term">Deterministic Finite-State Automaton<small>（確定型有限狀態自動機，DFA）</small></span>：M = (S, I, f, s<sub>0</sub>, F)，其中 F ⊆ S 是 <span class="term">Accepting State<small>（接受狀態，也叫 final state）</small></span>的集合，狀態圖上畫雙圈。</p>
+          <ul>
+            <li><b>確定</b>的意思是：f 是函數，每個狀態對每個輸入符號<b>恰好一個</b>下一狀態，所以每個字串只有一條路。</li>
+            <li>把 f 推廣到字串：f(s, λ) = s、f(s, xa) = f(f(s, x), a)。字串 x 被接受 ⇔ f(s<sub>0</sub>, x) ∈ F。</li>
+            <li>M 辨識的語言 L(M) = {x ∈ I* | f(s<sub>0</sub>, x) ∈ F}。兩台 DFA 辨識相同語言就說它們 <b>equivalent（等價）</b>。</li>
+            <li>只看<b>讀完時</b>停在哪裡：中途經過接受狀態不算。λ 被接受 ⇔ s<sub>0</sub> ∈ F。</li>
+          </ul>
+          <p><b>例</b>：辨識「以 01 結尾」的字串。需要記「最後兩個字元和 01 吻合了多少」：q<sub>0</sub> = 還沒吻合（包含起始）、q<sub>1</sub> = 最後一個是 0、q<sub>2</sub> = 最後兩個是 01（接受）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>狀態</th><th>讀 0</th><th>讀 1</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>→ q<sub>0</sub></td><td>q<sub>1</sub></td><td>q<sub>0</sub></td><td>最後不是 0，也不是 01</td></tr>
+                <tr><td>q<sub>1</sub></td><td>q<sub>1</sub></td><td>q<sub>2</sub></td><td>最後一個是 0</td></tr>
+                <tr><td>* q<sub>2</sub></td><td>q<sub>1</sub></td><td>q<sub>0</sub></td><td>最後兩個是 01</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>讀 1001：q<sub>0</sub> →(1) q<sub>0</sub> →(0) q<sub>1</sub> →(0) q<sub>1</sub> →(1) q<sub>2</sub>，停在接受狀態，接受。q<sub>2</sub> 讀 0 回到 q<sub>1</sub> 而不是 q<sub>0</sub>：新的 0 本身就可能是下一個「01」的開頭，這種「失敗後退回哪裡」的思路和字串比對演算法建的自動機相同（Advanced String Matching 進階字串比對（籌備中））。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dfaRun()：照轉移表走完字串</summary>
+            <div class="code-block">
+              <div class="code-head">dfaRun()：照轉移表走完字串</div>
+              <pre class="code">typedef struct {
+  int n;                  /* 狀態數，編號 0..n-1，起始狀態是 0 */
+  int delta[MAXS][2];     /* delta[s][c]：在 s 讀到 c 之後的狀態 */
+  int accept[MAXS];       /* accept[s] = 1：s 是接受狀態 */
+} DFA;
+
+int dfaRun(const DFA *m, const char *w) {
+  int s = 0;                                   /* 從起始狀態 s0 出發 */
+  for (int i = 0; w[i] != '\0'; i++) {
+    int c = w[i] - '0';                        /* 字元 '0'／'1' 轉成 0／1 */
+    s = m-&gt;delta[s][c];                        /* 照轉移表走一步 */
+  }
+  return m-&gt;accept[s];                         /* 讀完停在接受狀態才接受 */
+}</pre>
+            </div>
+          </details>
+          <p>每個字元查一次表，執行時間 O(|w|)，與狀態數無關；記憶體只要轉移表 |S| × |I| 格。下面的動畫可以輸入自己的轉移表：每列寫一個狀態「讀 0 到哪、讀 1 到哪」，列之間用分號，例如「以 01 結尾」是 <code>1 0; 1 2; 1 0</code>，接受狀態寫 <code>2</code>。</p>
+        </div>
+        <div class="viz" data-viz="fsm-dfa-run"></div>
+      </section>
+
+      <section id="design">
+        <h2>設計 DFA 的技巧與計數</h2>
+        <div class="panel prose">
+          <h3>常見的狀態設計</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>條件</th><th>狀態記什麼</th><th>狀態數</th></tr></thead>
+              <tbody>
+                <tr><td>1 的個數是偶數</td><td>目前個數的奇偶</td><td>2</td></tr>
+                <tr><td>二進位數可被 k 整除</td><td>目前的值 mod k；接一個位元 c，餘數 r → (2r + c) mod k</td><td>k</td></tr>
+                <tr><td>以某個長度 m 的字串結尾</td><td>最後幾個字元和目標吻合了多少（0～m）</td><td>m + 1</td></tr>
+                <tr><td>不含子字串 11</td><td>上一個是不是 1，外加一個 dead state（出現 11 之後）</td><td>3</td></tr>
+                <tr><td>至少／恰好 k 個 1</td><td>目前個數，數到 k（恰好時再加一個「超過」）</td><td>k + 1 或 k + 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>補集</b>：把接受與不接受對調，就得到辨識補集 Σ* − L 的 DFA。前提是 DFA 是<b>完整</b>的（每個狀態每個符號都有轉移）；如果原本省略了通往 dead state 的邊，要先補上 dead state 再對調，否則那些字串會被漏掉（<a class="q-link" href="#q-dm-finite-state-machines-03">例題</a>）。<b>交集與聯集</b>：讓兩台 DFA 同時跑，新狀態是配對 (p, q)，讀 a 時各自走一步；交集取「兩邊都接受」的配對、聯集取「至少一邊接受」，狀態數最多 |S<sub>1</sub>| × |S<sub>2</sub>|。所以 regular 語言對補集、交集、聯集都封閉。</p>
+          <h3>用有輸出的機器「辨識」語言</h3>
+          <p>有些考卷用 Mealy 機辨識語言：約定輸出 1 ⇔ 「到目前為止讀到的字串」屬於該語言。例如 {0,1}*{11} ∪ {0,1}*{01}：結尾是 11 或 01，倒數第二個隨便，所以就是「長度至少 2 且最後一個是 1」。Mealy 機只要記「是否已讀過至少一個字元」：s<sub>0</sub>（起始）讀任何字元到 s<sub>1</sub> 輸出 0；s<sub>1</sub> 讀 0 輸出 0、讀 1 輸出 1，都留在 s<sub>1</sub>，<b>2 個狀態</b>（<a class="q-link" href="#q-nsysu-111-math-2">例題</a>）。同一個語言的 DFA 要 3 個狀態（還沒讀、讀了但最後不是 1 或只讀一個、長度 ≥ 2 且最後是 1），因為「這次接不接受」必須存在狀態裡，就像 Moore 機比 Mealy 機多狀態一樣。題目的集合寫法看起來怪時（例如 {0,0}* 這種重複元素），要先判斷是不是筆誤，兩種解讀都寫出來最保險（<a class="q-link" href="#q-nsysu-114-math-5">例題</a>）。</p>
+          <h3>計數：長度 n 的字串會停在哪裡</h3>
+          <p>「長度 n 的字串中，有幾個讓機器從 s<sub>0</sub> 停在 s」是常見的組合題。兩種做法：</p>
+          <ul>
+            <li><b>看懂結構直接算</b>：機器若是「讀 1 前進一格、讀 0 不動」的 k 個狀態的環，停在哪裡只看 1 的個數 mod k，答案是 Σ C(n, j)（j ≡ 目標 mod k）。例如 4 個狀態的環、n = 8，回到 s<sub>0</sub> 的有 C(8, 0) + C(8, 4) + C(8, 8) = 1 + 70 + 1 = 72 個，別漏掉全 0 和全 1（<a class="q-link" href="#q-ncku-114-math-1">例題</a>）；組合數的算法見 <a href="../counting/permutations-combinations.html#combinations">組合：C(n, r) 的常見用法</a>。</li>
+            <li><b>一般方法：逐長度推</b>：cnt<sub>k</sub>[s] = 長度 k、停在 s 的字串數。cnt<sub>0</sub>[s<sub>0</sub>] = 1，每多一個字元，把 cnt<sub>k</sub>[s] 加到 cnt<sub>k+1</sub>[f(s, c)]（每個 c 都加）。這等於把轉移寫成矩陣 A（A[s][t] = 讀一個字元從 s 到 t 的方法數）再算 A<sup>n</sup> 的第 s<sub>0</sub> 列；寫出 cnt 之間的關係也常得到遞迴關係（<a class="q-link" href="#q-dm-finite-state-machines-05">例題</a>）。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：countToState()：長度 len 的字串停在 target 的個數</summary>
+            <div class="code-block">
+              <div class="code-head">countToState()：長度 len 的字串停在 target 的個數</div>
+              <pre class="code">long long countToState(const DFA *m, int len, int target) {
+  long long cnt[MAXS] = {0}, nxt[MAXS];
+  cnt[0] = 1;                                  /* 長度 0：只有空字串，停在 s0 */
+  for (int k = 0; k &lt; len; k++) {
+    for (int s = 0; s &lt; m-&gt;n; s++) nxt[s] = 0;
+    for (int s = 0; s &lt; m-&gt;n; s++)
+      for (int c = 0; c &lt; 2; c++)
+        nxt[m-&gt;delta[s][c]] += cnt[s];         /* 停在 s 的字串後面接上 c */
+    for (int s = 0; s &lt; m-&gt;n; s++) cnt[s] = nxt[s];
+  }
+  return cnt[target];
+}</pre>
+            </div>
+          </details>
+          <p>時間 O(n · |S| · |I|)。驗算技巧：所有狀態的 cnt<sub>n</sub> 加起來一定是 |I|<sup>n</sup>（每個字串恰好停在一個狀態）。</p>
+        </div>
+      </section>
+
+      <section id="nfa">
+        <h2>NFA 與子集構造法</h2>
+        <div class="panel prose">
+          <p>設計「倒數第 2 個字元是 1」的 DFA 時，要一直記住最後兩個字元，有點麻煩；如果機器可以<b>猜</b>：「我覺得這個 1 就是倒數第 2 個」，然後檢查後面是不是剛好再一個字元，就簡單多了。允許猜的機器叫 <span class="term">Nondeterministic Finite-State Automaton<small>（非確定型有限狀態自動機，NFA）</small></span>：M = (S, I, f, s<sub>0</sub>, F)，差別只在 f: S × I → P(S)，讀一個符號可以到<b>一個集合</b>的狀態（可以是空集合，表示這條路走不下去）。</p>
+          <ul>
+            <li>字串 x 被接受 ⇔ <b>存在</b>一條讀完 x、停在 F 的路。其他路失敗或卡住都沒關係。</li>
+            <li>等價的看法：同時追蹤「目前可能在的所有狀態」，讀完時這個集合只要含一個接受狀態就接受。</li>
+            <li>有些定義另外允許 λ-轉移（不讀字元就換狀態）；處理方式是每一步再補上「不讀字元走得到的狀態」（λ-closure），其餘做法相同。</li>
+          </ul>
+          <h3>子集構造：NFA 轉 DFA</h3>
+          <p><b>定理</b>：每個 NFA 都有一台等價的 DFA，所以 NFA 沒有比 DFA 更強，只是比較好設計。做法就是把「目前可能在的狀態集合」當成 DFA 的狀態：</p>
+          <ol>
+            <li>DFA 的起始狀態 = {s<sub>0</sub>}。</li>
+            <li>對每個還沒處理的集合 T、每個符號 a：f′(T, a) = ⋃<sub>s ∈ T</sub> f(s, a)。結果若是沒出現過的集合，就成為新的 DFA 狀態，排進佇列。</li>
+            <li>直到沒有新集合為止。DFA 的接受狀態 = 含有任一個 NFA 接受狀態的集合。空集合 ∅ 若出現，就是 dead state。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsm-nfa-dfa"></div>
+            <figcaption><b>圖 3</b>：左邊「以 01 結尾」的 NFA，q0 讀 0 時可以留下或猜「這是倒數第二個」走橘色邊到 q1；右邊是子集構造的結果，每個 DFA 狀態下方寫出它代表的 NFA 狀態集合，含 q2 的 D2 是接受狀態。</figcaption>
+          </figure>
+          <p>以圖 3 為例：D0 = {q<sub>0</sub>}；讀 0 得 {q<sub>0</sub>, q<sub>1</sub>} = D1，讀 1 得 {q<sub>0</sub>}。D1 讀 0：q<sub>0</sub> → {q<sub>0</sub>, q<sub>1</sub>}、q<sub>1</sub> → ∅，聯集 D1；讀 1：{q<sub>0</sub>} ∪ {q<sub>2</sub>} = {q<sub>0</sub>, q<sub>2</sub>} = D2。D2 讀 0 得 D1、讀 1 得 D0。只有 3 個 DFA 狀態，雖然理論上有 2<sup>3</sup> = 8 個子集合，但 {q<sub>1</sub>}、∅ 這些從 D0 走不到，不用列（<a class="q-link" href="#q-dm-finite-state-machines-04">例題</a>）。先寫 NFA 再轉 DFA 也是設計「以某些字串結尾」這類機器的好方法，例如前面的 {0,1}*{11} ∪ {0,1}*{01}，NFA 在 q<sub>0</sub> 讀任何字元時猜「這是倒數第二個」，轉出來剛好 3 個 DFA 狀態（<a class="q-link" href="#q-nsysu-111-math-2">例題</a>）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：subsetConstruct()：集合用位元遮罩表示</summary>
+            <div class="code-block">
+              <div class="code-head">subsetConstruct()：集合用位元遮罩表示</div>
+              <pre class="code">typedef struct {
+  int n;                  /* 狀態數（≤ 4） */
+  unsigned move[MAXS][2]; /* move[s][c]：讀 c 可以到的狀態集合（位元遮罩） */
+  unsigned start;         /* 起始狀態集合 */
+  unsigned accept;        /* 接受狀態集合 */
+} NFA;
+
+unsigned stepSet(const NFA *a, unsigned T, int c) {
+  unsigned U = 0;
+  for (int s = 0; s &lt; a-&gt;n; s++)
+    if (T &amp; (1u &lt;&lt; s)) U |= a-&gt;move[s][c];     /* T 裡每個狀態能到的都收進來 */
+  return U;
+}
+
+int subsetConstruct(const NFA *a, DFA *d, unsigned set[]) {
+  int cnt = 0;
+  set[cnt++] = a-&gt;start;                       /* DFA 起始狀態 = NFA 的起始集合 */
+  for (int i = 0; i &lt; cnt; i++) {              /* 依序處理還沒填轉移的 DFA 狀態 */
+    for (int c = 0; c &lt; 2; c++) {
+      unsigned U = stepSet(a, set[i], c);
+      int j = 0;
+      while (j &lt; cnt &amp;&amp; set[j] != U) j++;      /* 這個集合出現過了嗎？ */
+      if (j == cnt) set[cnt++] = U;            /* 沒有：它成為新的 DFA 狀態 */
+      d-&gt;delta[i][c] = j;
+    }
+    d-&gt;accept[i] = (set[i] &amp; a-&gt;accept) != 0;  /* 含任一個 NFA 接受狀態就接受 */
+  }
+  d-&gt;n = cnt;
+  return cnt;
+}</pre>
+            </div>
+          </details>
+          <p><b>最壞情況</b>：n 個狀態的 NFA 可能轉出 2<sup>n</sup> 個 DFA 狀態，而且有時真的無法更少。「倒數第 k 個字元是 1」只要 k + 1 個狀態的 NFA，但任何 DFA 都至少要 2<sup>k</sup> 個狀態，因為它必須記住最後 k 個字元（<a class="q-link" href="#q-dm-finite-state-machines-10">例題</a>）。下面的動畫可以輸入自己的 NFA：每列「讀 0 的集合, 讀 1 的集合」，集合把編號連著寫（<code>01</code> 表示 {q<sub>0</sub>, q<sub>1</sub>}），空集合寫 <code>-</code>。</p>
+        </div>
+        <div class="viz" data-viz="fsm-subset"></div>
+      </section>
+
+      <section id="regular-expressions">
+        <h2>Regular Expression 與 Kleene 定理</h2>
+        <div class="panel prose">
+          <p><span class="term">Regular Expression<small>（正規表示式）</small></span>是描述語言的第三種方式，用遞迴定義：</p>
+          <ul>
+            <li>基底：∅（空語言）、λ（只含空字串的 {λ}）、每個 a ∈ I（語言 {a}）都是 regular expression。</li>
+            <li>若 A、B 是 regular expression，則 (AB)（連接）、(A ∪ B)（聯集，有些書寫 A + B 或 A | B）、A*（Kleene star）也是。</li>
+            <li>優先順序：* 最高，連接其次，∪ 最低。所以 01* 是 0(1*)，0 ∪ 1* 是 0 ∪ (1*)。</li>
+          </ul>
+          <p>regular expression 表示的語言叫 <span class="term">Regular Set<small>（正規集合，也叫 regular language）</small></span>。常見的寫法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>語言</th><th>regular expression</th></tr></thead>
+              <tbody>
+                <tr><td>以 01 結尾</td><td>(0 ∪ 1)*01</td></tr>
+                <tr><td>含子字串 11</td><td>(0 ∪ 1)*11(0 ∪ 1)*</td></tr>
+                <tr><td>先一些 0 再一些 1</td><td>0*1*（0、1 個數沒有關聯）</td></tr>
+                <tr><td>0 的個數是偶數</td><td>(1*01*0)*1*（每兩個 0 一組，中間夾任意個 1）</td></tr>
+                <tr><td>不含 11</td><td>(0 ∪ 10)*(λ ∪ 1)（每個 1 後面都跟著 0，最後可以多一個 1）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Kleene's Theorem<small>（Kleene 定理）</small></span>：一個集合是 regular set ⇔ 它能被某個有限狀態自動機辨識。再加上「regular set ⇔ 由某個 type 3 文法產生」，三種描述方式（regular expression、有限自動機、regular grammar）能力完全相同。</p></div>
+          <p><b>證明的想法</b>（考試通常只要會敘述）：(⇒) 對 regular expression 的結構歸納：∅、λ、a 各有一台小 NFA；兩台 NFA 可以「並聯」做出 ∪、「串聯」做出連接、「加回頭的邊」做出 *，最後用子集構造轉成 DFA。(⇐) 從自動機出發，逐一消去狀態，把邊上的標記換成 regular expression，最後剩起點到終點的一條式子。</p>
+          <p><b>自動機 ↔ regular grammar</b>：把每個狀態當成非終端符號，轉移 f(A, a) = B 寫成規則 A → aB；若 B 是接受狀態，再加一條 A → a；s<sub>0</sub> ∈ F 時加 S → λ。反過來，A → aB 就是 A 讀 a 走到 B 的轉移，A → a 是走到一個新的接受狀態。例如前一節的文法 S → 0S | 1A | 1、A → 1A | 1，對應的自動機是 S 讀 0 自迴圈、讀 1 到 A，A 讀 1 自迴圈，S、A 讀 1 都可以到接受狀態，正是 0*11*（<a class="q-link" href="#q-dm-finite-state-machines-02">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="minimization">
+        <h2>DFA 化簡：合併等價狀態</h2>
+        <div class="panel prose">
+          <p>同一個語言可以有很多台 DFA，設計時常常多做了幾個狀態。兩個狀態 s、t 如果「從它們出發，任何字串的接受結果都一樣」，就可以合併。精確地說：</p>
+          <ul>
+            <li>s、t 是 <b>k-等價</b>（s ≡<sub>k</sub> t）：對所有長度 ≤ k 的字串 x，f(s, x) ∈ F ⇔ f(t, x) ∈ F。</li>
+            <li>s、t <b>等價</b>：對所有 k 都 k-等價。這是一個等價關係，它的等價類就是化簡後的狀態（等價關係與分割的對應見 <a href="../relations/equivalence-relations.html#partition">分割</a>）。</li>
+            <li>反之，若存在字串 x 讓一個接受、一個拒絕，就說 x <b>區分</b>了 s、t，它們必須分開。</li>
+          </ul>
+          <p>關鍵性質：s ≡<sub>k+1</sub> t ⇔ s ≡<sub>k</sub> t，而且對每個符號 a，f(s, a) ≡<sub>k</sub> f(t, a)。所以可以一輪一輪細分：</p>
+          <ol>
+            <li>P<sub>0</sub>：分成「接受」和「不接受」兩組（0-等價）。</li>
+            <li>由 P<sub>k</sub> 求 P<sub>k+1</sub>：同一組裡的狀態，比較「讀每個符號各到哪一組」，不同的就拆開。</li>
+            <li>P<sub>k+1</sub> = P<sub>k</sub> 時停止：之後也不會再變。每一輪至少多一組，所以最多 n − 2 輪。</li>
+          </ol>
+          <p>每一輪的分割都是前一輪的細分（見 <a href="../relations/equivalence-relations.html#refinement">細分</a>），所以這個方法叫 <span class="term">Partition Refinement<small>（分割細分）</small></span>。化簡前要先刪掉從起始狀態走不到的狀態，它們不影響語言。</p>
+          <p><b>例</b>：A（起始）、B、C、D、E 五個狀態、E 接受，每個狀態讀 0 都到 B；讀 1 時 A → C、B → D、C → C、D → E、E → C。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>分割</th><th>為什麼這樣拆</th></tr></thead>
+              <tbody>
+                <tr><td>P<sub>0</sub></td><td>{A, B, C, D}、{E}</td><td>只看接受與否</td></tr>
+                <tr><td>P<sub>1</sub></td><td>{A, B, C}、{D}、{E}</td><td>D 讀 1 到 E（接受組），A、B、C 讀 1 都到不接受組</td></tr>
+                <tr><td>P<sub>2</sub></td><td>{A, C}、{B}、{D}、{E}</td><td>B 讀 1 到 D，A、C 讀 1 到 C（還在第一組），B 被分出去</td></tr>
+                <tr><td>P<sub>3</sub></td><td>{A, C}、{B}、{D}、{E}</td><td>A、C 讀 0 都到 B、讀 1 都到 C，沒有變化，停止</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsm-minimize"></div>
+            <figcaption><b>圖 4</b>：顏色代表最後的等價類（分組色，不是狀態色）：A 和 C 同色，合併成一個狀態 AC，其他各自一組。化簡後的 4 個狀態分別記住「和 011 吻合了 0、1、2、3 個字元」，這台機器辨識的是以 011 結尾的字串。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：minimize()：反覆細分直到組數不變</summary>
+            <div class="code-block">
+              <div class="code-head">minimize()：反覆細分直到組數不變</div>
+              <pre class="code">int minimize(const DFA *m, int cls[]) {
+  int groups = 0, seen[2] = {0, 0};
+  for (int s = 0; s &lt; m-&gt;n; s++) {
+    cls[s] = m-&gt;accept[s];                     /* 0-等價：接受／不接受兩組 */
+    if (!seen[cls[s]]) { seen[cls[s]] = 1; groups++; }
+  }
+  for (;;) {
+    int nc[MAXS], g = 0;
+    for (int s = 0; s &lt; m-&gt;n; s++) {
+      nc[s] = -1;
+      for (int t = 0; t &lt; s &amp;&amp; nc[s] &lt; 0; t++)
+        if (cls[t] == cls[s] &amp;&amp; cls[m-&gt;delta[t][0]] == cls[m-&gt;delta[s][0]]
+                             &amp;&amp; cls[m-&gt;delta[t][1]] == cls[m-&gt;delta[s][1]])
+          nc[s] = nc[t];                       /* 同組、讀 0 和讀 1 也到同組：留在一起 */
+      if (nc[s] &lt; 0) nc[s] = g++;              /* 和前面都分得開：開新的一組 */
+    }
+    memcpy(cls, nc, sizeof(int) * m-&gt;n);
+    if (g == groups) return g;                 /* 組數不再增加：k-等價 = (k+1)-等價 */
+    groups = g;
+  }
+}</pre>
+            </div>
+          </details>
+          <p>化簡後的 DFA 在「狀態重新命名」之下是唯一的，所以化簡也能用來判斷兩台 DFA 是否等價。要證明某語言「至少需要 m 個狀態」，就找出 m 個兩兩可以被區分的字串：它們讀完後一定停在不同狀態（<a class="q-link" href="#q-dm-finite-state-machines-07">例題</a>）。有輸出的機器化簡方法一樣，只是 P<sub>0</sub> 改成依「每個輸入的輸出」分組。考題上「{0,1}*{11} ∪ {0,1}*{01}」先化成「長度 ≥ 2 且結尾是 1」，就是在語言層次先做了化簡（<a class="q-link" href="#q-nsysu-111-math-2">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="pumping-lemma">
+        <h2>不是 regular 的語言：Pumping Lemma</h2>
+        <div class="panel prose">
+          <p>有限狀態機的記憶只有有限個狀態，所以凡是需要「記住一個沒有上限的數」的語言都超出它的能力，最典型的是 {0<sup>n</sup>1<sup>n</sup> | n ≥ 0}：讀完 0 之後要記得到底有幾個 0。直覺是：若 DFA 只有 p 個狀態，讀 0<sup>p</sup> 時經過 p + 1 個狀態，由 <a href="../counting/pigeonhole-principle.html#why">鴿籠原理</a> 一定有狀態重複，也就是走了一個迴圈，機器分不出 0<sup>i</sup> 和 0<sup>j</sup>（i ≠ j）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Pumping Lemma<small>（抽取引理）</small></span>：若 L 是 regular，則存在常數 p（可取 DFA 的狀態數），使得每個 w ∈ L 且 |w| ≥ p，都能寫成 w = xyz，滿足 (1) |xy| ≤ p、(2) |y| ≥ 1、(3) 對所有 i ≥ 0，xy<sup>i</sup>z ∈ L。</p></div>
+          <p><b>為什麼成立</b>：讀 w 的前 p 個字元時經過 p + 1 個狀態，必有重複。設第一次重複發生在讀完 x 和讀完 xy 時（同一個狀態 q），y 就是從 q 繞回 q 的那段迴圈，所以 |y| ≥ 1、|xy| ≤ p。迴圈可以繞 0 次、1 次、2 次……，最後都從 q 讀 z 走到同一個接受狀態，所以 xy<sup>i</sup>z 都被接受。</p>
+          <h3>證明 {0<sup>n</sup>1<sup>n</sup>} 不是 regular</h3>
+          <p>反證：假設 L = {0<sup>n</sup>1<sup>n</sup>} 是 regular，令 p 為 pumping lemma 的常數。取 w = 0<sup>p</sup>1<sup>p</sup> ∈ L，|w| = 2p ≥ p。對<b>任何</b>滿足 (1)(2) 的切法 w = xyz：因為 |xy| ≤ p，x、y 都落在前 p 個 0 裡，y = 0<sup>k</sup>，k ≥ 1。取 i = 2，xy<sup>2</sup>z = 0<sup>p+k</sup>1<sup>p</sup>，0 比 1 多 k 個，不在 L 裡，和 (3) 矛盾。所以 L 不是 regular。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fsm-pumping"></div>
+            <figcaption><b>圖 5</b>：p = 5 時 w = 0⁵1⁵。不管 y 怎麼切，|xy| ≤ 5 讓 y（橘色）只能是一段 0；把 y 重複兩次得到 7 個 0、5 個 1，不在語言裡。</figcaption>
+          </figure>
+          <p>寫證明的三個重點：(1) p 是<b>對方給的</b>，不能自己指定數值；(2) w 由你挑，要挑讓所有切法都失敗的（選 0<sup>p</sup>1<sup>p</sup> 而不是 (01)<sup>p</sup>）；(3) 要對<b>所有</b>滿足條件的切法推出矛盾，不能只示範一種切法。另外 pumping lemma 只是必要條件：滿足它不代表一定 regular，只能用來證明「不是」。也常配合封閉性：若 L ∩ 0*1* = {0<sup>n</sup>1<sup>n</sup>}，而 0*1* 是 regular，L 就不可能是 regular（<a class="q-link" href="#q-dm-finite-state-machines-08">例題</a>）。<b>有限語言一定是 regular</b>（把字串用 ∪ 接起來），所以 {0<sup>n</sup>1<sup>n</sup> | n ≤ 100} 是 regular；反過來，看起來要計數的語言也可能是 regular，判斷前先想想是否真的需要無限的記憶（<a class="q-link" href="#q-dm-finite-state-machines-09">例題</a>）。</p>
+          <h3>更強的機器：Turing machine</h3>
+          <p>{0<sup>n</sup>1<sup>n</sup>} 可以由 type 2 文法產生，對應的機器是多了一個 stack 的下推自動機。能力最強的模型是 <span class="term">Turing Machine<small>（圖靈機）</small></span>：有限狀態控制器加上一條無限長、可讀可寫、讀寫頭可左右移動的紙帶。它辨識的語言恰好是 type 0 文法產生的語言，而且一般相信所有「演算法能計算的東西」都能用 Turing machine 計算（Church–Turing thesis）。但仍有問題是 Turing machine 也解決不了的，例如判斷任意程式會不會停止的 halting problem；從可數性的角度看，機器只有可數多台，而 Σ 上的語言有不可數多個，所以一定有語言沒有機器能辨識（見 <a href="../sets-functions/cardinality.html#computability">存在不可計算的函數</a>）。複雜度理論裡的 P、NP 也是用 Turing machine 定義的（<a href="../../algorithms/np-completeness/p-np.html#class-p">P：多項式時間可以解</a>）。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Mealy 機設計：填轉移與輸出</td><td>很常考</td><td>寫出每個狀態「記住什麼」→ 每個狀態每個輸入都要有邊 → 輸出寫在邊上，達成條件的那條邊當下就輸出</td><td><a class="q-link" href="#q-ncku-113-math-4">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-06">例題</a></td></tr>
+                <tr><td>Moore 機設計：開鎖、偵測、lockout</td><td>常考</td><td>輸出綁在狀態，「要輸出 1 的情況」各自成狀態（雙圈）；「之後全部忽略」用 dead state；寫狀態表再畫圖</td><td><a class="q-link" href="#q-ncku-115-math-5">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-06">例題</a></td></tr>
+                <tr><td>辨識語言：以某字串結尾、含／不含某字串、mod k</td><td>很常考</td><td>先把語言化簡成白話（結尾 11 或 01 = 長度 ≥ 2 且最後是 1）→ 決定狀態 → 輸出 1 或接受狀態表示「目前前綴在語言裡」</td><td><a class="q-link" href="#q-nsysu-111-math-2">例題</a> <a class="q-link" href="#q-nsysu-114-math-5">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-03">例題</a></td></tr>
+                <tr><td>計數：長度 n 的字串停在某狀態</td><td>常考</td><td>看出結構（例如只看 1 的個數 mod k）→ ΣC(n, j)；看不出就逐長度 DP，最後檢查總和 = 2<sup>n</sup></td><td><a class="q-link" href="#q-ncku-114-math-1">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-05">例題</a></td></tr>
+                <tr><td>NFA 設計與子集構造轉 DFA</td><td>常考</td><td>NFA 用「猜」寫出結尾條件 → 從 {s<sub>0</sub>} 開始逐一算 ⋃f(s, a) → 只列走得到的集合 → 含接受狀態的集合接受</td><td><a class="q-link" href="#q-nsysu-111-math-2">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-04">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-10">例題</a></td></tr>
+                <tr><td>DFA 化簡、最少狀態數</td><td>偶爾</td><td>刪除走不到的狀態 → P<sub>0</sub> 分接受／不接受 → 每輪比較各符號到哪組 → 不變就停；下界用「兩兩可區分的字串」</td><td><a class="q-link" href="#q-nsysu-111-math-2">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-07">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-10">例題</a></td></tr>
+                <tr><td>語言運算、文法判型、regular expression、證明不是 regular</td><td>偶爾</td><td>連接與 Kleene star 照定義列；判型看左邊與右邊的形式；不是 regular 用 pumping lemma 取 0<sup>p</sup>1<sup>p</sup> 或用封閉性</td><td><a class="q-link" href="#q-nsysu-114-math-5">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-01">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-02">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-08">例題</a> <a class="q-link" href="#q-dm-finite-state-machines-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Mealy 機讀到第三個 1 時先走到下一個狀態，下一步才輸出 1</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Mealy 的輸出在轉移當下產生，讀到第三個 1 的那條邊就要標「1, 1」</span> <a class="q-link" href="#q-ncku-113-math-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Moore 機也可以把「開鎖」寫在某條邊上</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Moore 的輸出只看狀態，開鎖要做成獨立的狀態（雙圈）；「之後全部忽略」要有一個所有輸入都留在原地的 lockout（dead）狀態</span> <a class="q-link" href="#q-ncku-115-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 只畫題目提到的轉移，其他情況不用畫</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每個狀態對每個輸入符號都要有轉移；要取補集時更必須先補齊 dead state 再對調接受狀態</span> <a class="q-link" href="#q-dm-finite-state-machines-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 回到 s<sub>0</sub> 的字串只算 1 的個數是 4、8 的情況</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 0 個 1（全 0）和 n 個 1（n 是 4 的倍數時）也算，C(n, 0) 和 C(n, n) 最容易漏</span> <a class="q-link" href="#q-ncku-114-math-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 「結尾是 11 或 01」要分別偵測 11 和 01，做四五個狀態</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 先化簡語言：倒數第二個隨便，等於「長度 ≥ 2 且最後是 1」，Mealy 機 2 個狀態就夠</span> <a class="q-link" href="#q-nsysu-111-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> {0,1}*{00} 是「0、1 各重複幾次再接 00」之類的特殊意思</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 這是語言的連接：{0,1}* 是所有字串，後面接 00，就是以 00 結尾；卷上寫法可疑時兩種解讀都寫</span> <a class="q-link" href="#q-nsysu-114-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A<sup>2</sup> 是把 A 裡每個字串重複兩次；∅* = ∅</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> A<sup>2</sup> = AA，兩次可以選不同字串；∅* = {λ}，任何 A* 都含 λ</span> <a class="q-link" href="#q-dm-finite-state-machines-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> NFA 要所有路徑都走到接受狀態才接受；子集構造要把 2<sup>n</sup> 個子集合全部列出</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只要存在一條路接受就接受；子集構造只產生從 {s<sub>0</sub>} 走得到的集合</span> <a class="q-link" href="#q-dm-finite-state-machines-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 化簡時分完接受／不接受、拆一輪就停</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要反覆細分到某一輪完全沒變；兩個狀態第一輪同組，可能第二輪才被分開</span> <a class="q-link" href="#q-dm-finite-state-machines-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 pumping lemma 時自己選定 y = 0 或選 w = (01)<sup>p</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 切法要對所有滿足 |xy| ≤ p、|y| ≥ 1 的情況都推出矛盾；w 要選讓每種切法都失敗的 0<sup>p</sup>1<sup>p</sup></span> <a class="q-link" href="#q-dm-finite-state-machines-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有 0<sup>n</sup>1<sup>n</sup> 這種形式就不是 regular；看起來要計數就不是 regular</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n 有上限時是有限語言，一定 regular；「01 與 10 出現次數相等」其實只看頭尾字元，也是 regular</span> <a class="q-link" href="#q-dm-finite-state-machines-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 文法不是 type 3，所以它產生的語言不是 regular</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 判型是看規則的寫法，同一個 regular 語言也可能被非 type 3 的文法產生；要說語言不是 regular 得另外證明</span> <a class="q-link" href="#q-dm-finite-state-machines-02">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="finite-state-machines"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=406660df"></script>
+  <script src="../../../assets/js/viz-core.js?v=406660df"></script>
+  <script src="../../../assets/js/viz/discrete-math/finite-state-machines.js?v=406660df"></script>
+</body>
+</html>

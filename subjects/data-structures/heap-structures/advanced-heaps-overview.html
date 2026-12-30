@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advanced Heaps Overview 進階堆積總覽 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="雙端與可合併的 heap：min-max heap、deap、SMMH、skew、Fibonacci heap 與複雜度總表。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=406660df">
+  <script src="../../../assets/js/theme.js?v=406660df"></script>
+</head>
+<body data-subject="data-structures" data-chapter="heap-structures" data-chno="9" data-topic="data-structures/heap-structures/advanced-heaps-overview" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch9 Heap Structures 進階堆積 › Advanced Heaps Overview 進階堆積總覽</nav>
+      <div class="topic-head">
+        <h1>Advanced Heaps Overview 進階堆積總覽<small>雙端、可合併、可快速 decrease-key：binary heap 做不好的事，交給這幾種 heap</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch9 Heap Structures</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">min-max heap</span>
+          <span class="chip">deap</span>
+          <span class="chip">SMMH</span>
+          <span class="chip">skew heap</span>
+          <span class="chip">Fibonacci heap</span>
+        </div>
+      </div>
+
+      <section id="why-advanced">
+        <h2>為什麼需要進階 heap：binary heap 做不好的三件事</h2>
+        <div class="panel prose">
+          <p><a href="../tree/heap.html">Heap</a>（binary heap）已經是很好的 <span class="term">Priority Queue<small>（優先佇列）</small></span>：insert、delete-min 都是 <code>O(log n)</code>，用陣列存、常數很小。但只要需求多一點，它就不夠用了。考題裡的進階 heap，幾乎都是為了解決下面三種需求之一：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>需求</th><th>binary heap 的問題</th><th>對應的結構</th></tr></thead>
+              <tbody>
+                <tr><td><b>同時要最小和最大</b>：insert、find-min、find-max、delete-min、delete-max</td><td>min heap 的最大值可能在任何一片葉子，找最大要看完約 n / 2 個葉子，<code>O(n)</code></td><td>min-max heap、deap、SMMH、interval heap</td></tr>
+                <tr><td><b>合併兩個佇列</b>（meld）</td><td>兩個陣列只能串起來重建，<code>O(m + n)</code></td><td><a href="leftist-tree.html">leftist tree</a>、skew heap、binomial heap、Fibonacci heap</td></tr>
+                <tr><td><b>把某個 key 變小</b>（decrease-key），例如 Dijkstra、Prim</td><td>往上浮 <code>O(log n)</code>，做 E 次就是 <code>O(E log n)</code></td><td>Fibonacci heap：均攤 <code>O(1)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第一種需求叫 <span class="term">Double-Ended Priority Queue<small>（雙端優先佇列，DEPQ）</small></span>。例子：證券撮合要隨時看到最高買價與最低賣價；固定大小的快取要能取最重要的、也要能踢掉最不重要的；外部排序在記憶體裡同時維護最大與最小的區段。</p>
+          <p>最直覺的做法是開<b>兩個</b> heap，一個 min heap、一個 max heap，每個元素各放一份。這樣 find-min、find-max 都是 <code>O(1)</code>，但 delete-min 從 min heap 拿走一個元素後，還得在 max heap 裡找到同一個元素刪掉，所以兩份之間要互相記住對方的位置，每次交換都要同步更新，空間也變兩倍。下面三種雙端結構都只用<b>一個</b>陣列、每個元素只存一次，就能讓兩端都是 <code>O(1)</code> 查詢、<code>O(log n)</code> 刪除。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記法：<b>雙端</b>看 min-max heap、deap、SMMH；<b>meld</b> 看 leftist、skew、binomial、Fibonacci；<b>decrease-key</b> 看 Fibonacci。</p></div>
+        </div>
+      </section>
+
+      <section id="min-max-heap">
+        <h2>Min-Max Heap：min 層與 max 層輪流</h2>
+        <div class="panel prose">
+          <p><span class="term">Min-Max Heap<small>（最小最大堆積）</small></span>的形狀和 binary heap 一樣是完全二元樹，用陣列 h[1..n] 存，父節點 i / 2、子節點 2i、2i + 1。差別在順序條件：<b>層與層輪流</b>扮演 min 和 max 的角色。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：根在第 1 層。奇數層（1、3、5…）是 <b>min 層</b>，偶數層（2、4…）是 <b>max 層</b>。<br>min 層的節點 x：x ≤ 以 x 為根的子樹中<b>每一個</b>元素；max 層的節點 x：x ≥ 子樹中每一個元素。</p></div>
+          <p>位置 i 在第 ⌊log₂ i⌋ + 1 層，所以 h[1] 在 min 層、h[2..3] 在 max 層、h[4..7] 在 min 層、h[8..15] 在 max 層。直接推論：</p>
+          <ul>
+            <li><b>find-min</b>：根 h[1] 是整棵樹的最小值，<code>O(1)</code>。</li>
+            <li><b>find-max</b>：根的兩個子節點 h[2]、h[3] 各自是左右子樹的最大值，最大值是兩者中大的那個（n = 1 時是根，n = 2 時是 h[2]），比一次就好，<code>O(1)</code>。</li>
+            <li>容易誤會的地方：條件是「≤ <b>整棵子樹</b>」，不只是「≤ 子節點」。檢查一棵樹合不合法時，要拿每個節點和它<b>所有</b>祖先比：它必須 ≥ 每個 min 層的祖先、≤ 每個 max 層的祖先。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-minmax"></div>
+            <figcaption><b>圖 1</b>：一棵 12 個元素的 min-max heap，陣列是 2, 30, 50, 7, 5, 35, 40, 12, 20, 15, 9, 45。黃色是 min 層、粉紅色是 max 層（分組色，表示層的類型）。例如 h[4] = 7 在 min 層，子樹 12、20 都 ≥ 7；h[3] = 50 在 max 層，子樹 35、40、45 都 ≤ 50。同層之間沒有大小關係：max 層的 30 比另一邊 min 層的 35 還小也沒關係。</figcaption>
+          </figure>
+          <p>判斷題常見的寫法是「把陣列中兩個值交換，還是不是 min-max heap」。做法：先把陣列按層畫出來，標好每層是 min 還是 max，再只檢查交換到的那兩個位置，它們和各自的祖先、子孫比一次。被換到 min 層的值要 ≤ 新位置底下的所有子孫，被換到 max 層的值要 ≥ 它們，而且兩個值都要落在祖先限制的範圍內。</p>
+        </div>
+      </section>
+
+      <section id="min-max-insert">
+        <h2>insert：先看父節點，再隔層往上</h2>
+        <div class="panel prose">
+          <p>和 binary heap 一樣，新元素 x 先放在最後一格 h[n]，再往上調整。關鍵是：往上走時<b>只和同類的層比</b>，所以每次跳兩層（和祖父 i / 4 比）。至於走 min 層還是 max 層，由父節點決定：</p>
+          <ol>
+            <li>父節點 p 在 <b>min 層</b>（所以 x 在 max 層）：
+              <ul>
+                <li>x &lt; h[p]：x 比 min 層的父還小，不可能留在 max 層。和父交換，之後沿 <b>min 層</b>的祖先往上（verifyMin）。</li>
+                <li>x ≥ h[p]：所有 min 層的祖先都 ≤ h[p] ≤ x，不會被破壞；只要沿 <b>max 層</b>的祖先往上（verifyMax）。</li>
+              </ul>
+            </li>
+            <li>父節點 p 在 <b>max 層</b>（x 在 min 層）：對稱地，x &gt; h[p] 就和父交換、沿 max 層往上；否則沿 min 層往上。</li>
+            <li>verifyMin：只要 x 比祖父小就交換、跳兩層，直到比祖父大或到根。verifyMax 反過來。</li>
+          </ol>
+          <p>為什麼只要走一條路？第 1 步那次比較已經保證「另一種層」的祖先都沒問題，剩下的只有同類祖先之間的順序，和 binary heap 往上浮是一樣的道理，只是梯子的每一階是兩層。</p>
+          <h3>例子：依序 insert 20、5、40、12、9、35、50、7、30、15、2、45</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>insert</th><th>放在</th><th>父節點</th><th>判斷</th><th>之後的陣列</th></tr></thead>
+              <tbody>
+                <tr><td>20</td><td>h[1]</td><td>—</td><td>空的 heap，直接當根</td><td>20</td></tr>
+                <tr><td>5</td><td>h[2]</td><td>20（min）</td><td>5 &lt; 20，交換，走 min 層：已到根</td><td>5, 20</td></tr>
+                <tr><td>40</td><td>h[3]</td><td>5（min）</td><td>40 ≥ 5，走 max 層：沒有祖父，停</td><td>5, 20, 40</td></tr>
+                <tr><td>12、9、35</td><td>h[4..6]</td><td>max 層</td><td>都比父節點小，走 min 層：都 ≥ 祖父 5，停</td><td>5, 20, 40, 12, 9, 35</td></tr>
+                <tr><td>50</td><td>h[7]</td><td>40（max）</td><td>50 &gt; 40，交換，走 max 層：已到第 2 層</td><td>5, 20, 50, 12, 9, 35, 40</td></tr>
+                <tr><td>7</td><td>h[8]</td><td>12（min）</td><td>7 &lt; 12，交換到 h[4]，走 min 層：7 ≥ 祖父 5，停</td><td>5, 20, 50, 7, 9, 35, 40, 12</td></tr>
+                <tr><td>30</td><td>h[9]</td><td>7（min）</td><td>30 ≥ 7，走 max 層：30 &gt; 祖父 h[2] = 20，交換</td><td>5, 30, 50, 7, 9, 35, 40, 12, 20</td></tr>
+                <tr><td>15</td><td>h[10]</td><td>9（min）</td><td>15 ≥ 9，走 max 層：15 ≤ 祖父 30，停</td><td>5, 30, 50, 7, 9, 35, 40, 12, 20, 15</td></tr>
+                <tr><td>2</td><td>h[11]</td><td>9（min）</td><td>2 &lt; 9，交換到 h[5]，走 min 層：2 &lt; 祖父 5，再交換到根</td><td>2, 30, 50, 7, 5, 35, 40, 12, 20, 15, 9</td></tr>
+                <tr><td>45</td><td>h[12]</td><td>35（min）</td><td>45 ≥ 35，走 max 層：45 ≤ 祖父 50，停</td><td>2, 30, 50, 7, 5, 35, 40, 12, 20, 15, 9, 45</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後的結果就是圖 1。插入 30 那一列最容易寫錯：30 放在 min 層 7 的底下，比 7 大，所以它屬於 max 層這條梯子，要和祖父 20（max 層）比，而不是停在原地。往上最多跳 ⌊log₂ n⌋ / 2 次，加上一開始和父節點的那一次比較，insert 是 <code>O(log n)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：min-max heap 的 insert</summary>
+            <div class="code-block">
+              <div class="code-head">isMinLevel() / verifyMin() / verifyMax() / mmInsert()</div>
+              <pre class="code">int h[MAX + 1];                        /* h[1..n]，第 1 層（根）是 min 層 */
+int n = 0;
+
+int isMinLevel(int i) {                /* 第 1、3、5… 層是 min 層 */
+  int lv = 1;
+  while (i &gt; 1) { i /= 2; lv++; }
+  return lv % 2 == 1;
+}
+
+void verifyMin(int i) {                /* 沿 min 層的祖先（i / 4）往上 */
+  while (i / 4 &gt;= 1 &amp;&amp; h[i] &lt; h[i / 4]) {
+    swap(&amp;h[i], &amp;h[i / 4]);
+    i /= 4;
+  }
+}
+
+void verifyMax(int i) {                /* 沿 max 層的祖先（i / 4）往上 */
+  while (i / 4 &gt;= 1 &amp;&amp; h[i] &gt; h[i / 4]) {
+    swap(&amp;h[i], &amp;h[i / 4]);
+    i /= 4;
+  }
+}
+
+void mmInsert(int x) {
+  if (n == MAX) { printf("Heap Full\n"); exit(1); }
+  h[++n] = x;                          /* 先放在最後一個位置 */
+  int i = n, p = n / 2;
+  if (p == 0) return;                  /* 第一個元素直接當根 */
+  if (isMinLevel(p)) {                 /* 父節點在 min 層 */
+    if (h[i] &lt; h[p]) { swap(&amp;h[i], &amp;h[p]); verifyMin(p); }
+    else verifyMax(i);
+  } else {                             /* 父節點在 max 層 */
+    if (h[i] &gt; h[p]) { swap(&amp;h[i], &amp;h[p]); verifyMax(p); }
+    else verifyMin(i);
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="min-max-delete">
+        <h2>delete-min 與 delete-max：拿最後一個補洞，往下跳兩層</h2>
+        <div class="panel prose">
+          <p><b>delete-min</b>：最小值在根。和 binary heap 一樣，把最後一個元素 x 搬到根、n 減 1，再往下調整（trickle down）。不同的是，min 層節點要 ≤ 整棵子樹，所以要從它的<b>子節點和孫節點</b>（最多 6 個）裡找最小的 m：</p>
+          <ol>
+            <li>沒有子節點：停。</li>
+            <li>h[m] ≥ x：子孫都不比 x 小，x 留在這裡，停。</li>
+            <li>否則交換 x 和 h[m]，再分兩種情況：
+              <ul>
+                <li>m 是<b>子節點</b>（在 max 層）：代表孫節點都不比它小，交換後就合法，停。</li>
+                <li>m 是<b>孫節點</b>（在 min 層）：x 被換到 m，它的父節點 m / 2 在 max 層；如果 x 比 h[m / 2] 大就再交換一次，然後從 m 繼續往下。</li>
+              </ul>
+            </li>
+          </ol>
+          <p><b>delete-max</b>：最大值在 h[2] 或 h[3]（比一次），把最後一個元素補到那裡，用完全對稱的方法往下調整：找子孫中最大的，比 x 大就交換，換到孫節點時再和 min 層的父比。</p>
+          <h3>例子：對圖 1 做 delete-min</h3>
+          <ol>
+            <li>取出根 2，最後一個元素 45 搬到根，陣列變成 45, 30, 50, 7, 5, 35, 40, 12, 20, 15, 9。</li>
+            <li>根的子孫 h[2..7] 是 30、50、7、5、35、40，最小的是 h[5] = 5（孫節點）。5 &lt; 45，交換：5 到根，45 到 h[5]。</li>
+            <li>45 的父 h[2] = 30 在 max 層，45 &gt; 30，再交換：h[2] = 45、h[5] = 30。</li>
+            <li>從 h[5] 繼續：子節點 h[10] = 15、h[11] = 9，沒有孫節點，最小的是 9（子節點）。9 &lt; 30，交換後停。</li>
+          </ol>
+          <p>結果是 5, 45, 50, 7, 9, 35, 40, 12, 20, 15, 30。接著做 delete-max：h[2] = 45、h[3] = 50，取出 50，最後一個元素 30 補到 h[3]；h[3] 的子孫是 35、40，最大的 40 &gt; 30 且是子節點，交換後停，得到 5, 45, 40, 7, 9, 35, 30, 12, 20, 15。每次往下跳兩層、每層看 6 個值，delete-min、delete-max 都是 <code>O(log n)</code>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：delete-min／delete-max</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="delete-min"><div class="code-head">pickDesc() / trickleDownMin() / deleteMin()</div><pre class="code">int pickDesc(int i, int wantMin) {
+  int c[6] = {2 * i, 2 * i + 1, 4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3};
+  int best = c[0];
+  for (int k = 1; k &lt; 6 &amp;&amp; c[k] &lt;= n; k++)
+    if (wantMin ? h[c[k]] &lt; h[best] : h[c[k]] &gt; h[best]) best = c[k];
+  return best;
+}
+
+void trickleDownMin(int i) {
+  while (2 * i &lt;= n) {                 /* 還有子節點 */
+    int m = pickDesc(i, 1);
+    if (h[m] &gt;= h[i]) break;           /* 子孫都不比它小，停 */
+    swap(&amp;h[m], &amp;h[i]);
+    if (m &lt; 4 * i) break;              /* m 是子節點（max 層的葉子），停 */
+    if (h[m] &gt; h[m / 2]) swap(&amp;h[m], &amp;h[m / 2]);  /* 換下去的值比 max 層的父節點大 */
+    i = m;                             /* m 是孫節點，繼續往下 */
+  }
+}
+
+int deleteMin(void) {
+  if (n == 0) { printf("Heap Empty\n"); exit(1); }
+  int top = h[1];                      /* 最小值在根 */
+  h[1] = h[n--];                       /* 最後一個移到根 */
+  if (n &gt; 0) trickleDownMin(1);
+  return top;
+}</pre></div>
+              <div class="code-block" data-tab="delete-max"><div class="code-head">trickleDownMax() / deleteMax()</div><pre class="code">void trickleDownMax(int i) {
+  while (2 * i &lt;= n) {
+    int m = pickDesc(i, 0);
+    if (h[m] &lt;= h[i]) break;           /* 子孫都不比它大，停 */
+    swap(&amp;h[m], &amp;h[i]);
+    if (m &lt; 4 * i) break;
+    if (h[m] &lt; h[m / 2]) swap(&amp;h[m], &amp;h[m / 2]);  /* 換下去的值比 min 層的父節點小 */
+    i = m;
+  }
+}
+
+int deleteMax(void) {
+  if (n == 0) { printf("Heap Empty\n"); exit(1); }
+  int m = 1;                           /* 只有一個元素時最大值就是根 */
+  if (n &gt;= 2) m = (n &gt;= 3 &amp;&amp; h[3] &gt; h[2]) ? 3 : 2;  /* 否則在根的兩個子節點之一 */
+  int top = h[m];
+  h[m] = h[n--];
+  if (m &lt;= n) trickleDownMax(m);
+  return top;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="viz" data-viz="min-max-heap"></div>
+      </section>
+
+      <section id="deap">
+        <h2>Deap：左邊 min heap、右邊 max heap</h2>
+        <div class="panel prose">
+          <p><span class="term">Deap<small>（雙堆積，double-ended heap）</small></span>也是一棵完全二元樹，但<b>根是空的</b>：根的左子樹是一個 min heap，右子樹是一個 max heap。兩邊之間再加一個條件，讓左邊每個元素都不大於右邊對應的元素：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 對左子樹（min heap）中的每個位置 i，令 j = i + 2<sup>⌊log₂ i⌋ − 1</sup>（右子樹中同一層、同一個相對位置）；如果 j &gt; n，改用 j = ⌊j / 2⌋（對應位置的父節點）。要求 <b>h[i] ≤ h[j]</b>。（陣列用 h[2..n]，n 是最後一個元素的位置。）</p></div>
+          <p>陣列從 h[2] 開始：h[2] 是 min heap 的根，也就是全體最小值；h[3] 是 max heap 的根，也就是全體最大值（只有一個元素時只有 h[2]）。所以 find-min、find-max 都是 <code>O(1)</code>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-deap"></div>
+            <figcaption><b>圖 2</b>：依序 insert 5、45、10、8、25、40、15、19、9、30、20 得到的 deap，方括號是陣列位置。黃色是左邊的 min heap、粉紅色是右邊的 max heap（分組色）。h[8] 的對應位置是 8 + 4 = 12；h[9] 的對應位置 13 超過 n，改看 13 / 2 = 6。</figcaption>
+          </figure>
+          <p><b>insert(x)</b>：放到新位置 n，先看它落在哪一邊：</p>
+          <ul>
+            <li>落在 <b>min 邊</b>：找對應的 max 邊位置 j。若 x &gt; h[j]，x 不能待在 min 邊：把 h[j] 搬到新位置，x 改從 j 開始在 max heap 裡往上浮；否則 x 在 min heap 裡往上浮。</li>
+            <li>落在 <b>max 邊</b>：對應的 min 邊位置是 i − 2<sup>⌊log₂ i⌋ − 1</sup>。若 x 比那裡小，交換後在 min heap 往上浮；否則在 max heap 往上浮。</li>
+          </ul>
+          <p>例：在圖 2 再 insert 4，新位置 h[13] 在 max 邊，對應的 min 邊位置是 13 − 4 = 9（值 19）。4 &lt; 19，所以 19 搬到 h[13]，4 從 h[9] 開始在 min heap 往上浮，經過 h[4] = 10、h[2] = 5，成為新的 h[2]。</p>
+          <p><b>delete-min</b>：拿走 h[2]，把空位沿著「較小的子節點」一路往下推到 min 邊的葉子，再把最後一個元素當成新元素，從那片葉子用 insert 的同一套規則放回去（先和對應位置比，再往上浮）。delete-max 對稱。每次都只走一條根到葉的路徑，<code>O(log n)</code>。</p>
+          <p>deap 和 min-max heap 能做的事一樣，差別只在記帳方式：min-max heap 把 min、max 交錯放在不同層，deap 把它們分到左右兩邊。考題多半考<b>對應位置的公式</b>和 insert 時「要不要跨到另一邊」。</p>
+        </div>
+      </section>
+
+      <section id="smmh">
+        <h2>Symmetric Min-Max Heap 與 Interval Heap</h2>
+        <div class="panel prose">
+          <p><span class="term">Symmetric Min-Max Heap<small>（對稱最小最大堆積，SMMH）</small></span>同樣是根為空的完全二元樹，其他每個節點放一個元素，陣列從 s[2] 開始。它的條件是：</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>P1</b>：每個節點的左兄弟 ≤ 右兄弟。<br><b>P2</b>：節點 N 有祖父 G 時，G 的左子 ≤ N。<br><b>P3</b>：節點 N 有祖父 G 時，G 的右子 ≥ N。</p></div>
+          <p>換句話說，每個節點的<b>左子</b>是這個節點底下（不含它自己）所有元素的最小值，<b>右子</b>是最大值。所以根的左子 s[2] 是全體最小值、右子 s[3] 是全體最大值。和 deap 相比，SMMH 的條件只看「祖父的兩個孩子」，不用算對應位置，程式比較短。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-smmh"></div>
+            <figcaption><b>圖 3</b>：依序 insert 8、3、12、6、15、1、10、9 得到的 SMMH，陣列 s[2..9] = 1, 15, 6, 10, 3, 12, 8, 9。以 s[9] = 9 為例：左兄弟 8 ≤ 9（P1）；祖父是 s[2]，祖父的左子 6 ≤ 9 ≤ 祖父的右子 10（P2、P3）。</figcaption>
+          </figure>
+          <p><b>insert(x)</b>：放到新位置；如果新位置是右節點而 x 比左兄弟小，先和左兄弟交換（P1）。接著反覆看祖父 G：x 比 G 的左子小，就和 G 的左子交換；x 比 G 的右子大，就和 G 的右子交換；兩個都不違反就停。例如在圖 3 的過程中插入 1：1 放在 s[7]，比左兄弟 12 小，先換到 s[6]；祖父是根，1 比根的左子 3 小，再換到 s[2]。</p>
+          <p><b>delete-min</b>：拿掉 s[2]，取出最後一個元素 x，空位從 s[2] 開始往下：每一步看「空位的左子」和「空位的兄弟的左子」兩個候選，x 比較小的那個大，就把它搬上來、空位移過去，並檢查 x 和新空位的右兄弟（x 比右兄弟大就和它交換，換下去的變成新的 x）；直到 x 不比候選大或沒有候選，把 x 放進空位，最後再檢查一次和右兄弟的 P1。對圖 3 做 delete-min：x = 9，候選 s[4] = 6、s[6] = 3，3 搬到 s[2]；空位到 s[6]，右兄弟 12 ≥ 9 不用換，s[6] 沒有孩子，9 放進 s[6]，得到 3, 15, 6, 10, 9, 12, 8。</p>
+          <details class="code-fold">
+            <summary>看程式碼：SMMH 的 insert</summary>
+            <div class="code-block">
+              <div class="code-head">smmhInsert()</div>
+              <pre class="code">int s[MAX + 2];                        /* s[1] 是空的根，元素放在 s[2..sn] */
+int sn = 1;
+
+void smmhInsert(int x) {
+  if (sn == MAX + 1) { printf("Heap Full\n"); exit(1); }
+  int i = ++sn;                        /* 新位置 */
+  if (i % 2 == 1 &amp;&amp; x &lt; s[i - 1]) {    /* P1：比左兄弟小就交換 */
+    s[i] = s[i - 1];
+    i--;
+  }
+  for (int g = i / 4; g &gt;= 1; g = i / 4) {   /* g 是祖父 */
+    if (x &lt; s[2 * g]) {                /* P2：比祖父的左子小，往上換 */
+      s[i] = s[2 * g];
+      i = 2 * g;
+    } else if (x &gt; s[2 * g + 1]) {     /* P3：比祖父的右子大，往上換 */
+      s[i] = s[2 * g + 1];
+      i = 2 * g + 1;
+    } else break;
+  }
+  s[i] = x;
+}</pre>
+            </div>
+          </details>
+          <h3>Interval Heap：每個節點放一個區間</h3>
+          <p><span class="term">Interval Heap<small>（區間堆積）</small></span>的每個節點放兩個元素 a ≤ b，看成區間 [a, b]（最後一個節點可能只有一個元素）。條件是：每個節點的區間<b>包含</b>它子節點的區間。於是所有左端點組成一個 min heap、右端點組成一個 max heap，根的 a 是最小值、b 是最大值。它的節點數只有 SMMH 的一半，insert、delete-min、delete-max 一樣是 <code>O(log n)</code>，做法也是「放到最後、往上檢查左端或右端」。考試出現得比 SMMH 少，知道定義與複雜度就夠了。</p>
+        </div>
+      </section>
+
+      <section id="skew-heap">
+        <h2>Skew Heap：不記 s 值的 leftist tree</h2>
+        <div class="panel prose">
+          <p><a href="leftist-tree.html#meld">leftist tree 的 meld</a> 沿著右路徑合併，回來時比較 s 值、需要時才交換左右。<span class="term">Skew Heap<small>（斜堆積）</small></span>把它簡化成：<b>不存 s 值，回溯時每一層都無條件交換左右子樹</b>。</p>
+          <ol>
+            <li>有一棵是空的，回傳另一棵。</li>
+            <li>根比較小的當根 a。</li>
+            <li>a 的右子樹和另一棵遞迴 meld，接回 a 的右邊。</li>
+            <li><b>不管長短，交換 a 的左右子樹</b>。</li>
+          </ol>
+          <p>insert 是和單一節點 meld，delete-min 是拿掉根再 meld 左右子樹，和 leftist tree 完全一樣。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-skew"></div>
+            <figcaption><b>圖 4</b>：meld(A, B)。藍框是兩棵樹的右路徑 3 → 6 與 4 → 8，meld 只走這些節點：3 &lt; 4 選 3，再 meld(6 樹, B)；4 &lt; 6 選 4，再 meld(6 樹, 8)；6 &lt; 8 選 6，右邊接上 8。回溯時 6、4、3（橘框）每一層都交換左右，得到 (c)。leftist tree 在 6 那一層會因為兩邊 s 值相同而不交換，skew heap 照換。</figcaption>
+          </figure>
+          <p><b>效能</b>：沒有任何形狀限制，單次 meld 的右路徑可能長到 Θ(n)，所以<b>單次最差是 <code>O(n)</code></b>。但無條件交換會把剛走過的長右路徑換到左邊，下次不會再走；用位能法可以證明 insert、delete-min、meld 的<b>均攤</b>成本都是 <code>O(log n)</code>。均攤的意思是一連串 m 個操作總共 <code>O(m log n)</code>，不是每一次都有保證（見<a href="../../algorithms/amortized/amortized-analysis.html#definition">攤銷分析的定義</a>）。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>leftist tree</th><th>skew heap</th></tr></thead>
+              <tbody>
+                <tr><td>每個節點多存</td><td>s 值（或 w）</td><td>什麼都不用</td></tr>
+                <tr><td>回溯時交換</td><td>s(左) &lt; s(右) 才換</td><td>每一層都換</td></tr>
+                <tr><td>右路徑長度</td><td>≤ log₂(n + 1)，一定成立</td><td>沒有保證</td></tr>
+                <tr><td>meld 成本</td><td>最差 <code>O(log n)</code></td><td>均攤 <code>O(log n)</code>，單次最差 <code>O(n)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：skew heap 的 meld / insert / delete-min</summary>
+            <div class="code-block">
+              <div class="code-head">skewMeld() / skewInsert() / skewDeleteMin()</div>
+              <pre class="code">typedef struct SNode {
+  int key;
+  struct SNode *left, *right;
+} SNode;
+
+SNode *skewMeld(SNode *a, SNode *b) {
+  if (a == NULL) return b;
+  if (b == NULL) return a;
+  if (b-&gt;key &lt; a-&gt;key) { SNode *t = a; a = b; b = t; }   /* a 的根比較小 */
+  a-&gt;right = skewMeld(a-&gt;right, b);    /* 右子樹和 b 合併 */
+  SNode *t = a-&gt;left; a-&gt;left = a-&gt;right; a-&gt;right = t;  /* 無條件交換左右 */
+  return a;
+}
+
+SNode *skewInsert(SNode *root, int key) {
+  SNode *p = malloc(sizeof(SNode));
+  p-&gt;key = key; p-&gt;left = p-&gt;right = NULL;
+  return skewMeld(root, p);
+}
+
+SNode *skewDeleteMin(SNode *root, int *out) {
+  SNode *l = root-&gt;left, *r = root-&gt;right;
+  *out = root-&gt;key;
+  free(root);
+  return skewMeld(l, r);
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="binomial-heap">
+        <h2>Binomial Heap 總覽：像二進位數的森林</h2>
+        <div class="panel prose">
+          <p>完整的操作與追蹤會放在 Binomial Heap 二項式堆積（籌備中）一頁，這裡只整理考題常用的性質，作為 Fibonacci heap 的基礎。</p>
+          <p><span class="term">Binomial Tree<small>（二項樹）</small></span> B<sub>k</sub> 的遞迴定義：B<sub>0</sub> 是單一節點；B<sub>k</sub> 是兩棵 B<sub>k−1</sub>，把其中一棵的根接成另一棵根的最左孩子。由定義可以推出：</p>
+          <ul>
+            <li>B<sub>k</sub> 有 <b>2<sup>k</sup></b> 個節點，高度 k（根算第 0 層）。</li>
+            <li>根的 degree（孩子數）是 k，孩子由左到右依序是 B<sub>k−1</sub>、B<sub>k−2</sub>、…、B<sub>0</sub>。</li>
+            <li>第 d 層恰好有 C(k, d) 個節點，這就是「二項」這個名字的由來。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-binomial"></div>
+            <figcaption><b>圖 5</b>：B<sub>0</sub>～B<sub>3</sub>。B<sub>3</sub> 是兩棵 B<sub>2</sub> 接起來的，根有 3 個孩子，各層節點數 1、3、3、1 = C(3, 0)～C(3, 3)。</figcaption>
+          </figure>
+          <p><span class="term">Binomial Heap<small>（二項式堆積）</small></span>是一群 min tree 形式的二項樹，每種 degree 最多一棵。n 個元素的樹組成剛好對應 n 的二進位：例如 n = 11 = 1011<sub>2</sub>，就是 B<sub>3</sub>、B<sub>1</sub>、B<sub>0</sub> 三棵，最多 ⌊log₂ n⌋ + 1 棵。</p>
+          <ul>
+            <li><b>link</b>：兩棵 degree 相同的樹，根比較大的接到根比較小的底下，變成 degree + 1，<code>O(1)</code>。</li>
+            <li><b>meld</b>：兩個森林像二進位加法一樣，同 degree 的就 link（進位），<code>O(log n)</code>。</li>
+            <li><b>insert</b>：和單一節點 meld，像二進位加 1，最差 <code>O(log n)</code>、均攤 <code>O(1)</code>（和二進位計數器的進位分析一樣）。</li>
+            <li><b>delete-min</b>：在各根中找最小的拿掉，它的孩子剛好是 B<sub>k−1</sub>…B<sub>0</sub> 一組森林，再 meld 回去，<code>O(log n)</code>。</li>
+          </ul>
+          <p>有些題目用的是「延後合併」的版本：insert 和 meld 只把樹串進 root list（<code>O(1)</code>），等到 delete-min 才一次把同 degree 的樹兩兩合併，delete-min 是均攤 <code>O(log n)</code>。題目會寫清楚何時做 pairwise combine，照題目規定的時機合併即可。</p>
+        </div>
+      </section>
+
+      <section id="fibonacci-heap">
+        <h2>Fibonacci Heap：延後合併加上 cascading cut</h2>
+        <div class="panel prose">
+          <p><span class="term">Fibonacci Heap<small>（費氏堆積，F-heap）</small></span>可以看成「延後合併的 binomial heap，再多支援 decrease-key 和任意刪除」。它是讓 <a href="../../algorithms/graph-algorithms/dijkstra.html#complexity">Dijkstra 降到 O(E + V log V)</a> 的結構，因為 Dijkstra 最多做 E 次 decrease-key，F-heap 每次只要均攤 <code>O(1)</code>。</p>
+          <h3>結構</h3>
+          <ul>
+            <li>一群 min tree，所有根串成雙向環狀串列（<b>root list</b>），另外有一個 min 指標指向最小的根。</li>
+            <li>每個節點存 key、degree、parent、一個孩子指標，兄弟之間也串成雙向環狀串列，所以剪下或接上一棵子樹都是 <code>O(1)</code>。</li>
+            <li>每個節點多一個 <b>mark</b>（也叫 ChildCut）：「自從成為別人的孩子之後，是否已經失去過一個孩子」。</li>
+          </ul>
+          <h3>insert、meld、delete-min</h3>
+          <ul>
+            <li><b>insert</b>：新節點直接放進 root list，必要時更新 min，<code>O(1)</code>，不做任何合併。</li>
+            <li><b>meld</b>：把兩條 root list 接起來、min 取小的，<code>O(1)</code>。</li>
+            <li><b>delete-min</b>：拿掉 min 節點，它的孩子全部升上 root list（mark 清除），接著<b>把 degree 相同的樹兩兩合併</b>（consolidate），直到每種 degree 最多一棵，再重新找 min。實際成本可能是 Θ(n)（例如先 insert n 個再第一次 delete-min），均攤 <code>O(log n)</code>。</li>
+          </ul>
+          <h3>decrease-key 與 cascading cut</h3>
+          <p>把節點 x 的 key 減小後：</p>
+          <ol>
+            <li>x 是根，或 x 仍然 ≥ 父節點 y：heap 性質沒被破壞，只要必要時更新 min。</li>
+            <li><b>x &lt; y</b>：把 x（連同整棵子樹）從 y 剪下，放進 root list，x 的 parent 設成 NIL、mark 清為 false（<b>cut</b>）。</li>
+            <li>接著對 y 做 <b>cascading cut</b>：y 是根就停；y 的 mark 是 false，表示這是它第一次失去孩子，<b>只把 mark 設成 true</b>，停；y 的 mark 已經是 true，表示它失去第二個孩子了，把 y 也剪下放進 root list，再對 y 的父節點繼續做 cascading cut。</li>
+          </ol>
+          <p>任意刪除節點 x（x 不是 min）：把 x 從兄弟串列拿掉，x 的孩子全部升上 root list，再對 x 原本的父節點做 cascading cut，<b>不做合併</b>，均攤 <code>O(log n)</code>。另一種常見寫法是「先 decrease-key 到 −∞，再 delete-min」，差別在刪除後會順便合併；題目給的流程是哪一種，就照那一種追蹤。</p>
+          <h3>例子：B<sub>3</sub> 上的兩次 decrease-key</h3>
+          <p>依序 insert 3、10、7、20、15、25、30、12 後（再插入並刪除一個更小的元素觸發合併），得到一棵 B<sub>3</sub>：根 3 的孩子是 10、12、7；12 的孩子是 30、15；15 的孩子是 25；7 的孩子是 20。所有 mark 都是 false。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>發生什麼</th><th>root list</th></tr></thead>
+              <tbody>
+                <tr><td>30 減成 5</td><td>5 &lt; 父 12，剪下 5；cascading cut(12)：12 的 mark 原本 false → 設成 true，停</td><td>3（含 12*）、5</td></tr>
+                <tr><td>15 減成 1</td><td>1 &lt; 父 12，剪下 1（帶著孩子 25）；cascading cut(12)：12 已經 mark，<b>12 也被剪下</b>；cascading cut(3)：3 是根，停</td><td>1(25)、5、3(10, 7(20))、12；min = 1</td></tr>
+                <tr><td>delete-min</td><td>拿掉 1，25 升上 root list；degree 0 的有 25、5、12，degree 2 的有 3：5 和 25 合併成 5(25)，剩 12 一棵 degree 0</td><td>3(10, 7(20))、12、5(25)；min = 3</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>（表中 12* 表示 12 被標記。合併時哪兩棵 degree 0 先配對，取決於 root list 的順序；但最後每種 degree 各剩幾棵是確定的，題目通常問的是樹的數目。）</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="advanced-heaps-overview-fib-cut"></div>
+            <figcaption><b>圖 6</b>：(a) 30 減成 5 後，5 被剪到 root list，12（橘框）第一次失去孩子而被標記。(b) 15 減成 1 後，1 被剪下；12 失去第二個孩子，也被剪下（cascading cut），一路停在根 3。紫框是剛放進 root list 的樹。</figcaption>
+          </figure>
+          <h3>為什麼均攤 O(1)、名字為什麼有 Fibonacci</h3>
+          <p>用位能 Φ = (root list 的樹數) + 2 × (被標記的節點數)。一次 decrease-key 若引發 c 次 cut，實際成本 O(c)；但除了最後一次，每次 cut 都清掉一個 mark（Φ 減 2）並多一棵樹（Φ 加 1），最後只新增一個 mark，總共 ΔΦ ≤ 4 − c，均攤成本是 O(1)。delete-min 的合併把樹數降到「最大 degree + 1」以下，均攤成本由最大 degree 決定。</p>
+          <p>cascading cut 保證每個節點最多失去一個孩子就會被剪走，可以證明 degree 為 k 的節點，子樹至少有 F<sub>k+2</sub> 個節點（F 是 Fibonacci 數），而 F<sub>k+2</sub> ≥ φ<sup>k</sup>（φ ≈ 1.618），所以最大 degree ≤ log<sub>φ</sub> n ≈ 1.44 log₂ n，這就是 delete-min 均攤 <code>O(log n)</code> 的來源，也是名字的由來。</p>
+          <details class="code-fold">
+            <summary>看程式碼：Fibonacci heap（decrease-key／delete-min／insert 與任意刪除）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="decrease-key"><div class="code-head">FNode / cut() / cascadingCut() / decreaseKey()</div><pre class="code">typedef struct FNode {
+  int key, degree;
+  int mark;                            /* ChildCut：失去過一個孩子了嗎 */
+  struct FNode *parent, *child, *left, *right;   /* 兄弟串成雙向環狀串列 */
+} FNode;
+
+void cut(FNode *x, FNode *y) {         /* 把 x 從父節點 y 剪下，放到 root list */
+  listRemove(&amp;y-&gt;child, x);
+  y-&gt;degree--;
+  listAdd(&amp;minRoot, x);
+  x-&gt;parent = NULL;
+  x-&gt;mark = 0;
+}
+
+void cascadingCut(FNode *y) {
+  FNode *z = y-&gt;parent;
+  if (z != NULL) {                     /* 根不用管 */
+    if (y-&gt;mark == 0) y-&gt;mark = 1;     /* 第一次失去孩子：只做標記 */
+    else {                             /* 第二次：自己也被剪下，往上繼續 */
+      cut(y, z);
+      cascadingCut(z);
+    }
+  }
+}
+
+void decreaseKey(FNode *x, int k) {
+  if (k &gt; x-&gt;key) { printf("error\n"); return; }
+  x-&gt;key = k;
+  FNode *y = x-&gt;parent;
+  if (y != NULL &amp;&amp; x-&gt;key &lt; y-&gt;key) {  /* 比父節點小才違反 heap 性質 */
+    cut(x, y);
+    cascadingCut(y);
+  }
+  if (x-&gt;key &lt; minRoot-&gt;key) minRoot = x;
+}</pre></div>
+              <div class="code-block" data-tab="delete-min"><div class="code-head">link() / consolidate() / addChildrenToRoots() / fibDeleteMin()</div><pre class="code">static void link(FNode *y, FNode *x) { /* y 變成 x 的孩子（x-&gt;key &lt;= y-&gt;key） */
+  listRemove(&amp;minRoot, y);
+  listAdd(&amp;x-&gt;child, y);
+  y-&gt;parent = x; y-&gt;mark = 0;
+  x-&gt;degree++;
+}
+
+static void consolidate(void) {        /* 把 degree 相同的樹兩兩合併 */
+  FNode *A[32] = {NULL}, *roots[MAX * 2];
+  int cnt = 0;
+  FNode *w = minRoot;
+  do { roots[cnt++] = w; w = w-&gt;right; } while (w != minRoot);
+  for (int k = 0; k &lt; cnt; k++) {
+    FNode *x = roots[k];
+    int d = x-&gt;degree;
+    while (A[d] != NULL) {
+      FNode *y = A[d];
+      if (y-&gt;key &lt; x-&gt;key) { FNode *t = x; x = y; y = t; }
+      link(y, x);
+      A[d++] = NULL;
+    }
+    A[d] = x;
+  }
+  minRoot = NULL;
+  for (int d = 0; d &lt; 32; d++)
+    if (A[d] != NULL &amp;&amp; (minRoot == NULL || A[d]-&gt;key &lt; minRoot-&gt;key)) minRoot = A[d];
+}
+
+static void addChildrenToRoots(FNode *z) {
+  while (z-&gt;child != NULL) {
+    FNode *c = z-&gt;child;
+    listRemove(&amp;z-&gt;child, c);
+    c-&gt;parent = NULL; c-&gt;mark = 0;
+    listAdd(&amp;minRoot, c);
+  }
+  z-&gt;degree = 0;
+}
+
+int fibDeleteMin(void) {
+  FNode *z = minRoot;
+  int key = z-&gt;key;
+  addChildrenToRoots(z);               /* 孩子全部升上 root list */
+  if (z-&gt;right == z) minRoot = NULL;
+  else {
+    listRemove(&amp;minRoot, z);
+    consolidate();
+  }
+  free(z);
+  fnum--;
+  return key;
+}</pre></div>
+              <div class="code-block" data-tab="insert／任意刪除"><div class="code-head">fibInsert() / fibDelete()</div><pre class="code">FNode *minRoot = NULL;                 /* 指向 root list 中最小的根 */
+
+FNode *fibInsert(int key) {            /* O(1)：直接放進 root list */
+  FNode *x = calloc(1, sizeof(FNode));
+  x-&gt;key = key;
+  listAdd(&amp;minRoot, x);
+  if (x-&gt;key &lt; minRoot-&gt;key) minRoot = x;
+  fnum++;
+  return x;
+}
+
+void fibDelete(FNode *x) {             /* 任意刪除：不做合併 */
+  if (x == minRoot) { fibDeleteMin(); return; }
+  FNode *y = x-&gt;parent;
+  addChildrenToRoots(x);
+  if (y != NULL) {
+    listRemove(&amp;y-&gt;child, x);
+    y-&gt;degree--;
+    cascadingCut(y);
+  } else listRemove(&amp;minRoot, x);
+  free(x);
+  fnum--;
+}</pre></div>
+            </div>
+          </details>
+          <p>程式中的 listAdd、listRemove 是雙向環狀串列的「加入一個節點」與「拿掉一個節點」，各只有幾行指標操作，這裡省略。</p>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>操作複雜度總表</h2>
+        <div class="panel prose">
+          <p>以下都以 min 版本為準（雙端結構另外有對稱的 find-max、delete-max）。「均攤」表示一連串操作平均下來的上界，單次可能更貴。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>結構</th><th>insert</th><th>find-min</th><th>delete-min</th><th>decrease-key</th><th>meld</th></tr></thead>
+              <tbody>
+                <tr><td>binary heap</td><td><code>O(log n)</code></td><td><code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(n)</code></td></tr>
+                <tr><td>min-max heap／deap／SMMH／interval heap</td><td><code>O(log n)</code></td><td><code>O(1)</code>，find-max 也 <code>O(1)</code></td><td><code>O(log n)</code>，delete-max 也是</td><td><code>O(log n)</code></td><td><code>O(n)</code></td></tr>
+                <tr><td>leftist tree</td><td><code>O(log n)</code></td><td><code>O(1)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code>（刪除後重插，需父指標）</td><td><code>O(log n)</code></td></tr>
+                <tr><td>skew heap</td><td>均攤 <code>O(log n)</code></td><td><code>O(1)</code></td><td>均攤 <code>O(log n)</code></td><td>（不常用）</td><td>均攤 <code>O(log n)</code>，單次最差 <code>O(n)</code></td></tr>
+                <tr><td>binomial heap（每次合併）</td><td>最差 <code>O(log n)</code>，均攤 <code>O(1)</code></td><td><code>O(log n)</code>（多存 min 指標可 <code>O(1)</code>）</td><td><code>O(log n)</code></td><td><code>O(log n)</code></td><td><code>O(log n)</code></td></tr>
+                <tr><td>binomial heap（延後合併）</td><td><code>O(1)</code></td><td><code>O(1)</code></td><td>均攤 <code>O(log n)</code>，單次最差 <code>O(n)</code></td><td><code>O(log n)</code></td><td><code>O(1)</code></td></tr>
+                <tr><td>Fibonacci heap</td><td><code>O(1)</code></td><td><code>O(1)</code></td><td>均攤 <code>O(log n)</code>，單次最差 <code>O(n)</code></td><td><b>均攤 <code>O(1)</code></b></td><td><code>O(1)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>讀表的重點：</p>
+          <ul>
+            <li>Fibonacci heap 只有 delete-min（和任意刪除）是 <code>O(log n)</code>，其他都是 <code>O(1)</code>，但 delete-min 和 decrease-key 都是<b>均攤</b>，單次可能很慢；需要每一次都有保證的即時系統不適合用它。</li>
+            <li>所有 min 結構找最大值都是 <code>O(n)</code>（最大值可能在任何一片葉子），要兩端都快只能用雙端結構。</li>
+            <li>雙端結構都是陣列式的完全二元樹，meld 和 binary heap 一樣只能重建，<code>O(n)</code>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="choose">
+        <h2>怎麼選</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>需求</th><th>首選</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>只要 insert、delete-min</td><td>binary heap</td><td>陣列存放，常數最小、最好寫</td></tr>
+                <tr><td>同時要最小與最大</td><td>min-max heap、deap 或 SMMH</td><td>兩端查詢 <code>O(1)</code>、刪除 <code>O(log n)</code>，只用一個陣列</td></tr>
+                <tr><td>頻繁 meld，每次都要保證</td><td>leftist tree、binomial heap</td><td>最差 <code>O(log n)</code></td></tr>
+                <tr><td>頻繁 meld，只看總時間、想寫得短</td><td>skew heap</td><td>不存額外欄位，均攤 <code>O(log n)</code></td></tr>
+                <tr><td>大量 decrease-key（Dijkstra、Prim 在稠密圖上）</td><td>Fibonacci heap</td><td>decrease-key 均攤 <code>O(1)</code>，meld 也是 <code>O(1)</code></td></tr>
+                <tr><td>頻繁 meld <b>又要</b> find-max</td><td>meld 用 leftist／Fibonacci，另外維護最大值；或接受雙端結構的 <code>O(n)</code> meld</td><td>沒有一種表中的結構兩者都做得好</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>實務上 Fibonacci heap 的常數很大（每個節點 4 個指標加 degree、mark），只有 decrease-key 次數遠多於 delete-min 時才划算；考題則多半只看漸近複雜度。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>Fibonacci heap 操作序列追蹤</td><td>很常考</td><td>每個 decrease-key：比父小才 cut，對父做 cascading cut（沒 mark → 標記；已 mark → 剪下、往上）；任意刪除不合併；delete-min 才把同 degree 的樹兩兩合併，數每種 degree 剩幾棵</td><td><a class="q-link" href="#q-ncku-113-software-7">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-07">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-10">例題</a></td></tr>
+                <tr><td>Fibonacci heap 程式填空與複雜度</td><td>常考</td><td>cut 條件是 x.key &lt; y.key；cut 後 parent = NIL、mark = false；insert、meld <code>O(1)</code>，decrease-key 均攤 <code>O(1)</code>，delete-min 均攤 <code>O(log n)</code></td><td><a class="q-link" href="#q-ncku-111-software-12">例題</a></td></tr>
+                <tr><td>min-max heap 性質判斷與 insert／delete 追蹤</td><td>常考</td><td>按層畫出來、標 min／max；判斷：被換動的值和所有祖先、子孫比（min 層 ≤ 子孫、max 層 ≥ 子孫）；insert：先和父比決定走 min 或 max 梯子，再和祖父比；delete：最後一個補洞，在子孫 6 個中找極值，換到孫節點時再和父比</td><td><a class="q-link" href="#q-ncku-112-software-8">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-01">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-04">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-05">例題</a></td></tr>
+                <tr><td>SMMH／deap 建樹與刪除</td><td>常考</td><td>SMMH：P1 先比左兄弟，再比祖父的左子、右子；deap：算對應位置 j = i + 2<sup>⌊log₂ i⌋−1</sup>，j &gt; n 取 j / 2</td><td><a class="q-link" href="#q-ncku-113-software-2-iii">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-06">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-03">例題</a></td></tr>
+                <tr><td>依需求選結構、複雜度比較</td><td>常考</td><td>先列出要的操作，查總表；分清最差與均攤；min 結構找最大是 <code>O(n)</code>；算總成本 = Σ 次數 × 單次成本</td><td><a class="q-link" href="#q-ncku-115-software-iii-10">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-08">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-09">例題</a></td></tr>
+                <tr><td>skew heap 與 leftist tree 比較</td><td>偶爾</td><td>skew 不存 s、每層都換；單次 <code>O(n)</code>、均攤 <code>O(log n)</code>；要每次都保證 meld <code>O(log n)</code> 選 leftist</td><td><a class="q-link" href="#q-ncku-115-software-iii-10">例題</a> <a class="q-link" href="#q-ds-advanced-heaps-overview-02">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> decrease-key 之後一定要把 x 剪下來</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 x.key &lt; 父節點的 key 才違反 heap 性質；相等或仍然比較大就不用剪</span> <a class="q-link" href="#q-ncku-111-software-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 父節點失去一個孩子就要被 cascading cut 剪掉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 第一次只做標記；已經標記過（第二次失去孩子）才剪，根永遠不剪</span> <a class="q-link" href="#q-ncku-113-software-7">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Fibonacci heap 每次操作後都會合併同 degree 的樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有 delete-min 才合併；insert、decrease-key、任意刪除都只是把樹放進 root list</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Fibonacci heap 的 delete-min 每次都是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 那是均攤；先 insert n 個再第一次 delete-min，要合併 Θ(n) 次</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> min-max heap 的 min 層節點只要 ≤ 子節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 ≤ 整棵子樹；檢查時拿每個節點和所有祖先比</span> <a class="q-link" href="#q-ncku-112-software-8">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> min-max heap insert 時和父節點交換，接著繼續和新的父節點比</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有第一次和父節點比，之後都和祖父（i / 4）比，每次跳兩層</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> delete-min 只要和子節點比，像 binary heap 往下沉</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要從子節點與孫節點（最多 6 個）找最小；換到孫節點後還要和它的 max 層父節點比</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SMMH 刪除時，最後一個元素直接放進空位就結束</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 放進去後還要檢查 P1（和兄弟比）以及往下的 P2、P3，取代原位置的不一定是最後一個元素</span> <a class="q-link" href="#q-ncku-113-software-2-iii">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> deap 的對應位置超出 n 時就不用比</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 改和對應位置的父節點 j / 2 比</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Fibonacci heap 或 leftist tree 也能 O(1) 找最大值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 它們都是 min 結構，最大值可能在任何葉子，要 O(n)；要兩端都快得用 SMMH 這類雙端結構</span> <a class="q-link" href="#q-ncku-115-software-iii-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> skew heap 的 meld 每次都是 O(log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 單次最差 O(n)，均攤才是 O(log n)；最差保證要用 leftist tree</span> <a class="q-link" href="#q-ds-advanced-heaps-overview-02">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="advanced-heaps-overview"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=406660df"></script>
+  <script src="../../../assets/js/viz-core.js?v=406660df"></script>
+  <script src="../../../assets/js/viz/data-structures/advanced-heaps-overview.js?v=406660df"></script>
+</body>
+</html>

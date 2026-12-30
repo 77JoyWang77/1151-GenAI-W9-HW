@@ -8,11 +8,11 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 34 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 23 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 35 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 24 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 21 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 25 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 27 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 28 個 | Rosen《Discrete Mathematics and Its Applications》 |
 | Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 22 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
@@ -46,6 +46,7 @@
 | Sorting Summary and Lower Bound（排序總整理與下界） | 兩個動畫：輸入 3～4 個數，畫出 insertion sort 或 merge sort 的完整決策樹並高亮實際路徑，對照樹高與 ⌈log₂ n!⌉；勾選情境（需要穩定、記憶體有限、幾乎排好…），每種排序標出推薦、可用或排除及原因 |
 | Hash Functions（雜湊函數） | 三個動畫：用 7 種雜湊函數（除法、乘法、平方取中、兩種折疊、兩種字串雜湊）逐步算位址；同一批 key 在兩種設定下的分布直方圖比較；Bloom filter 的插入、查詢與 false positive、為什麼不能刪除 |
 | Collision Resolution（碰撞處理） | 輸入 key 逐步 insert / search / delete，切換 linear／quadratic（+i²、±i²）／double hashing／separate chaining，刪除可選 tombstone 或搬移補位，看探測序列與群聚 |
+| Advanced Heaps Overview（進階堆積總覽） | DEPQ、min-max heap、deap、SMMH、skew heap、binomial 與 Fibonacci heap 總覽、操作複雜度總表；動畫 min-max heap insert/delete |
 | Leftist Tree（左傾樹） | s 值、HBLT/WBLT、右路徑 ≤ log₂(n+1)、meld/insert/delete-min；動畫逐步 meld，可切 min/max/WBLT |
 | AVL Tree（AVL 樹） | insert 與 delete（可切換左子樹最大／右子樹最小取代），節點下方顯示平衡因子，失衡節點標色，LL／RR／LR／RL 旋轉時節點平滑移動，刪除時可看到一路往上的連續旋轉 |
 | Red-Black Tree（紅黑樹） | insert（叔叔紅變色、折線先旋轉、直線換色旋轉）與 delete（double black 四種 case，可切換用左子樹最大／右子樹最小取代），方形 = 黑、圓形 = 紅，NIL 以虛線框畫出 |
@@ -69,6 +70,7 @@
 | Matrix-Chain Multiplication（矩陣鏈乘法） | 輸入維度序列 p₀…pₙ，依對角線逐格填 m 表與 s 表，每格列出所有 k 的候選成本並標出最小者，最後依 s 表印出最佳括號、畫出括號樹，並和由左到右依序相乘的成本對照；可切到 top-down memo 顯示呼叫堆疊與命中快取 |
 | Longest Common Subsequence（最長共同子序列） | 自己輸入兩個字串，一格一格填 LCS 長度表，再從右下角照箭頭回溯找出 LCS；可切換平手往上／往左，比較不同的 LCS |
 | 0/1 Knapsack（0/1 背包問題） | 輸入物品的重量、價值與容量 W，逐格填 DP 表並標出依賴的「不拿／拿」兩格，最後回溯找出選了哪些物品；可切換一維陣列（w 由大到小，以及由小到大為什麼會錯）與分數背包貪婪作對照 |
+| Optimal Binary Search Tree（最佳二元搜尋樹） | p/q 與期望成本、greedy 反例、e/w 遞迴與填表順序、root 表重建、Knuth O(n²)、頻率版本；動畫逐格填表並重建最佳樹 |
 | Activity Selection（活動選擇問題） | 輸入活動的開始、結束時間，畫在時間軸上，依選定的貪婪準則（預設最早結束）逐步挑選並排除衝突，最後和暴力最佳解比較、標出錯誤準則的反例；可切換帶權版，逐格填 p(j) 與 DP 表 |
 | Huffman Coding（霍夫曼編碼） | 輸入字元與頻率（或一段字串自動統計），逐步從 min-heap 取出兩個最小頻率合併，看樹長出來；完成後列出碼字、總位元數與固定長度的比較，也可輸入 0/1 串沿樹解碼 |
 | Amortized Analysis（攤銷分析） | 三種模式：binary counter 逐次 increment（可含 decrement），每個 1 上放一枚硬幣並列出 cᵢ、Φ、ĉᵢ 與累計成本；dynamic table 逐次 insert／delete（擴張倍率與收縮規則可切換），畫出搬家過程與抖動；multipop stack 逐步顯示實際成本與 credit |
@@ -113,6 +115,7 @@
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 | GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
 | Discrete Probability（離散機率） | 等機率與計數、條件機率、獨立、貝氏、二項與幾何分布、期望值與指示變數、變異數、生日問題；動畫貝氏四格與指示變數 |
+| Languages, Grammars and Finite-State Machines（語言、文法與有限狀態機） | 語言與 Kleene star、文法與 Chomsky 階層、Mealy/Moore、DFA/NFA 與子集構造、regular expression、化簡、pumping lemma；動畫 DFA 執行與子集構造 |
 
 ### 線性代數已完成的主題
 

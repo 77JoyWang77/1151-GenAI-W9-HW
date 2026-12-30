@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimal Binary Search Tree 最佳二元搜尋樹 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="最佳二元搜尋樹：p、q 與虛擬鍵、期望成本、貪婪反例、e 與 w 的遞迴式、root 表重建、Knuth 最佳化。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=406660df">
+  <script src="../../../assets/js/theme.js?v=406660df"></script>
+</head>
+<body data-subject="algorithms" data-chapter="dynamic-programming" data-chno="5" data-topic="algorithms/dynamic-programming/optimal-bst" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch5 Dynamic Programming 動態規劃 › Optimal Binary Search Tree 最佳二元搜尋樹</nav>
+      <div class="topic-head">
+        <h1>Optimal Binary Search Tree 最佳二元搜尋樹<small>枚舉根 r：e[i][j] = min(e[i][r−1] + e[r+1][j]) + w[i][j]，依區間長度填表 Θ(n³)，Knuth 最佳化 Θ(n²)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Dynamic Programming</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">dynamic programming</span>
+          <span class="chip">interval DP</span>
+          <span class="chip">optimal BST</span>
+          <span class="chip">Knuth optimization</span>
+        </div>
+      </div>
+
+      <section id="problem">
+        <h2>問題：搜尋機率不一樣時，什麼樣的 BST 最快</h2>
+        <div class="panel prose">
+          <p>在 <a href="../../data-structures/tree/binary-search-tree.html#what-is-bst">Binary Search Tree 二元搜尋樹</a> 裡，搜尋一個 key 要比較的次數等於它所在的層數，所以我們通常追求「樹越矮越好」。但如果事先知道<b>每個 key 被搜尋的機率</b>，矮不一定最好：常被查的 key 應該放得靠近根，很少被查的放深一點也沒關係。例如編譯器查保留字表，<code>if</code>、<code>for</code> 天天出現，<code>volatile</code> 幾乎不出現；把 <code>if</code> 放在根附近，平均比較次數就會變少。</p>
+          <p>這種「key 固定、機率已知、只建一次」的情況，要找的就是 <span class="term">Optimal Binary Search Tree<small>（最佳二元搜尋樹）</small></span>，簡稱 optimal BST 或 OBST。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 給定排好序的 n 個 key k<sub>1</sub> &lt; k<sub>2</sub> &lt; ⋯ &lt; k<sub>n</sub>：搜尋 k<sub>i</sub> 的機率是 p<sub>i</sub>（成功搜尋）。搜尋的值也可能不在表中，落在 k<sub>i</sub> 和 k<sub>i+1</sub> 之間的機率是 q<sub>i</sub>（失敗搜尋），用 n + 1 個 <span class="term">Dummy Key<small>（虛擬鍵）</small></span> d<sub>0</sub>, d<sub>1</sub>, …, d<sub>n</sub> 代表：d<sub>0</sub> 是比 k<sub>1</sub> 小的值、d<sub>n</sub> 是比 k<sub>n</sub> 大的值。Σp<sub>i</sub> + Σq<sub>i</sub> = 1。要建一棵 BST，讓<b>期望搜尋成本</b>最小。</p></div>
+          <p>虛擬鍵就是 BST 裡原本的空指標：一次失敗的搜尋會一路比較到某個空指標為止，所以把每個空指標畫成一個葉子 d<sub>i</sub>。n 個 key 的 BST 剛好有 n + 1 個空指標，而且照中序看一定是 d<sub>0</sub> k<sub>1</sub> d<sub>1</sub> k<sub>2</sub> ⋯ k<sub>n</sub> d<sub>n</sub>，順序和樹的形狀無關。</p>
+          <p><span class="term">Expected Search Cost<small>（期望搜尋成本）</small></span>定義成「每個節點的比較次數 × 它被搜尋的機率」的總和。根的深度是 0、要比較 1 次，所以比較次數是深度 + 1：</p>
+          <pre class="formula">E[成本] = Σ_{i=1}^{n} (depth(k_i) + 1) · p_i  +  Σ_{i=0}^{n} (depth(d_i) + 1) · q_i</pre>
+          <p>這一頁的主例子是 4 個 key：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>總和</th></tr></thead>
+              <tbody>
+                <tr><th>p<sub>i</sub></th><td></td><td>0.25</td><td>0.10</td><td>0.05</td><td>0.20</td><td>0.60</td></tr>
+                <tr><th>q<sub>i</sub></th><td>0.05</td><td>0.10</td><td>0.10</td><td>0.10</td><td>0.05</td><td>0.40</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>隨便拿一棵以 k<sub>3</sub> 為根的 BST 來算成本，一層一層加起來最不會漏：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-cost"></div>
+            <figcaption><b>圖 1</b>：以 k<sub>3</sub> 為根的一棵 BST。圓形是 key、方框是虛擬鍵，節點下方是「(深度 + 1) × 機率」。右邊是每一層的合計，例如深度 2 有 d<sub>0</sub>、k<sub>2</sub>、d<sub>3</sub>、d<sub>4</sub>，機率和 0.30，每個要比較 3 次，貢獻 0.90。總成本 2.65。</figcaption>
+          </figure>
+          <ul>
+            <li>成本 2.65 的意思是：平均每次搜尋要比較 2.65 次。成本最小是 1 以上，因為根一定要比較一次。</li>
+            <li>虛擬鍵也要算：失敗的搜尋也花了比較次數。圖 1 裡五個虛擬鍵的機率只有 0.40，卻貢獻了 0.15 + 0.80 + 0.30 + 0.15 = 1.40，超過總成本的一半，漏掉 q 答案會差很多。</li>
+            <li>成本的定義有好幾種寫法（虛擬鍵算深度 + 1 或只算深度、只有成功搜尋的頻率版本），最佳樹都一樣，只差一個常數，見 <a href="#variants">變形</a> 一節。考題要先看清楚它怎麼定義。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="greedy">
+        <h2>直覺做法為什麼不行</h2>
+        <div class="panel prose">
+          <p>n 個 key 能組成的 BST 形狀數是 <span class="term">Catalan Number<small>（卡特蘭數）</small></span> C<sub>n</sub> = C(2n, n)/(n + 1)（見 <a href="../../data-structures/tree/binary-tree-properties.html#special-trees">二元樹的性質</a>）：4 個 key 有 14 棵、10 個有 16796 棵、20 個有 65 億多棵，一棵一棵試不可行。那有沒有簡單的規則？</p>
+          <h3>貪婪：機率最大的當根</h3>
+          <p>最直覺的 <span class="term">Greedy<small>（貪婪法）</small></span>是：每一段都挑 p 最大的 key 當根，左右兩段再遞迴。主例子 p<sub>1</sub> = 0.25 最大，所以 k<sub>1</sub> 當根；但 k<sub>1</sub> 是最小的 key，其他三個 key 和四個虛擬鍵全部擠到右邊，整棵樹變得很斜。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-greedy"></div>
+            <figcaption><b>圖 2</b>：(a) 貪婪法每段挑 p 最大的當根（橘色是第一個選的 k<sub>1</sub>），成本 2.80；(b) 最佳樹以 p 只有 0.10 的 k<sub>2</sub> 當根，成本 2.55。根的機率小，但它把剩下的 key 和虛擬鍵分得比較平均。</figcaption>
+          </figure>
+          <p>問題出在：根不只決定「自己比較 1 次」，還決定了<b>其他所有節點的深度</b>。k<sub>1</sub> 當根只讓 0.25 的搜尋少比較一兩次，卻讓右邊 0.70 的機率（三個 key 加四個虛擬鍵）都多了一層。只有頻率的版本也一樣：頻率 5、4、4 的三個 key，貪婪選 5 當根得 5 + 4×2 + 4×3 = 25，選中間的 4 當根是 4 + (5 + 4)×2 = 22。</p>
+          <h3>平衡：越矮越好</h3>
+          <p>反過來，「建一棵高度最小的樹」也不一定最佳。機率很懸殊時，最佳樹可能很斜：頻率 1、2、4、8、16（越後面越常查），最佳樹是 k<sub>5</sub> 當根、k<sub>4</sub> 是它的左孩子……一路往左斜成一條鏈，成本 16 + 8×2 + 4×3 + 2×4 + 1×5 = 57；高度最小的平衡樹以 k<sub>3</sub> 為根，成本反而是 4 + (2 + 8)×2 + (1 + 16)×3 = 75。</p>
+          <p>兩種直覺都只看局部，所以要像 <a href="matrix-chain.html#greedy">矩陣鏈乘法</a> 一樣，用 DP 把每個可能的根都試過。</p>
+        </div>
+      </section>
+
+      <section id="recurrence">
+        <h2>最佳子結構與遞迴式</h2>
+        <div class="panel prose">
+          <p>DP 的四個步驟已經在 <a href="rod-cutting.html#memo-bottom-up">切鋼條</a> 和 <a href="matrix-chain.html#recurrence">矩陣鏈乘法</a> 講過，這裡直接套用。BST 有一個關鍵性質：<b>任何一棵子樹裡的 key 一定是連續的一段</b> k<sub>i</sub>..k<sub>j</sub>，它的葉子剛好是 d<sub>i−1</sub>..d<sub>j</sub>。所以子問題定義成一段區間：</p>
+          <pre class="formula">e[i][j] = 用 k_i..k_j（連同 d_(i−1)..d_j）建 BST 的最小期望成本   （1 ≤ i ≤ n + 1，i − 1 ≤ j ≤ n）
+w[i][j] = 這一段所有機率的和 = Σ_{l=i}^{j} p_l + Σ_{l=i−1}^{j} q_l</pre>
+          <p>k<sub>i</sub>..k<sub>j</sub> 的樹一定有某個 k<sub>r</sub>（i ≤ r ≤ j）當根，左子樹是 k<sub>i</sub>..k<sub>r−1</sub>、右子樹是 k<sub>r+1</sub>..k<sub>j</sub>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-substructure"></div>
+            <figcaption><b>圖 3</b>：以 k<sub>r</sub> 為根。左右子樹各自是一個較小的子問題；接到 k<sub>r</sub> 底下後，裡面每個節點都深了一層，所以每個機率都多算一次，加上 k<sub>r</sub> 自己的 p<sub>r</sub>，整段多出的成本正好是 w[i][j]。</figcaption>
+          </figure>
+          <p>為什麼是加 w[i][j]：子樹單獨看時，它的根深度是 0；接到 k<sub>r</sub> 底下之後，子樹裡每個節點的深度 + 1，成本就多了「子樹裡所有機率的和」。左右兩邊多出的是 w[i][r−1] + w[r+1][j]，再加上根自己 1 × p<sub>r</sub>，合起來就是 w[i][j]：</p>
+          <pre class="formula">e[i][j] = e[i][r−1] + e[r+1][j] + w[i][r−1] + w[r+1][j] + p_r
+        = e[i][r−1] + e[r+1][j] + w[i][j]</pre>
+          <p><span class="term">Optimal Substructure<small>（最佳子結構）</small></span>：如果最佳樹的根是 k<sub>r</sub>，它的左子樹一定也是 k<sub>i</sub>..k<sub>r−1</sub> 的最佳樹。剪貼論證：如果左子樹不是最佳，換成更好的那一棵，w[i][j] 不變、右子樹不變，總成本就變小，和「原本是最佳」矛盾。所以只要枚舉根 r：</p>
+          <pre class="formula">e[i][i−1] = q_(i−1)                                         空區間：只剩虛擬鍵 d_(i−1)
+e[i][j]   = min_{i ≤ r ≤ j} ( e[i][r−1] + e[r+1][j] ) + w[i][j],   i ≤ j
+w[i][i−1] = q_(i−1)
+w[i][j]   = w[i][j−1] + p_j + q_j</pre>
+          <ul>
+            <li><b>r 從 i 到 j</b>（包含兩端）：r = i 時左子樹是空的 e[i][i−1]，r = j 時右子樹是空的 e[j+1][j]。e[i][j] 有 j − i + 1 個候選。和矩陣鏈的切點 k 只到 j − 1 不同。</li>
+            <li><b>base case 是 q，不是 0</b>：空區間不是「什麼都沒有」，還有一個虛擬鍵葉子，它單獨成樹時深度 0、成本 1 × q<sub>i−1</sub>。只有頻率的版本 q 全是 0，base case 才是 0。</li>
+            <li><b>w 不用每次重加</b>：w[i][j] 比 w[i][j−1] 多了 k<sub>j</sub> 和 d<sub>j</sub>，O(1) 遞推。w[i][j] 和 r 無關，所以也可以寫在 min 外面。</li>
+            <li>所以 e 表需要 i 到 n + 1、j 從 0 開始（多一列一行放空區間），另外記 <b>root[i][j]</b> = 讓 e[i][j] 最小的 r。</li>
+          </ul>
+          <p>這和矩陣鏈乘法一樣是 <a href="matrix-chain.html#interval-dp">Interval DP 區間 DP</a>：狀態是一段區間，轉移時枚舉區間裡的一個位置。不同的子問題只有 Θ(n²) 個，但直接遞迴會重算很多次，所以存表。</p>
+        </div>
+      </section>
+
+      <section id="bottom-up">
+        <h2>由下而上：依區間長度填表</h2>
+        <div class="panel prose">
+          <p>e[i][j] 用到的 e[i][r−1] 和 e[r+1][j] 都是比較短的區間，所以依<b>區間長度 l = j − i + 1 由 0 到 n</b> 填：l = 0 是空區間（base case），之後一條對角線一條對角線往右上推。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-order"></div>
+            <figcaption><b>圖 4</b>：n = 4 的 e 表，格子裡寫的是區間長度 l，灰色的 l = 0 是空區間。算 e[2][4]（橘）要試 r = 2, 3, 4，用到同一列左邊的 e[2][1..3]（左子樹）和同一行下面的 e[3..5][4]（右子樹），都是比較短的區間（藍）。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：optimalBST() 依區間長度填 e、w、root</summary>
+            <div class="code-block"><div class="code-head">optimalBST()：bottom-up，Θ(n³)</div><pre class="code">int optimalBST(const int p[], const int q[], int n) {
+  for (int i = 1; i &lt;= n + 1; i++) {
+    e[i][i - 1] = q[i - 1];                    /* 空子樹：只剩虛擬鍵 d_(i-1) */
+    w[i][i - 1] = q[i - 1];
+  }
+  for (int l = 1; l &lt;= n; l++)                 /* l：這段有幾個 key */
+    for (int i = 1; i &lt;= n - l + 1; i++) {
+      int j = i + l - 1;
+      e[i][j] = INT_MAX;
+      w[i][j] = w[i][j - 1] + p[j] + q[j];
+      for (int r = i; r &lt;= j; r++) {           /* 試每個 key 當根 */
+        tries++;
+        int t = e[i][r - 1] + e[r + 1][j] + w[i][j];
+        if (t &lt; e[i][j]) {
+          e[i][j] = t;
+          root[i][j] = r;                      /* 記下最佳的根 */
+        }
+      }
+    }
+  return e[1][n];
+}</pre></div>
+          </details>
+          <p>程式用整數權重（機率乘 100），整個計算沒有浮點誤差，最後再除以 100。三層迴圈：l 是區間長度、i 是起點、j = i + l − 1 是終點，最內層試每個根 r。把主例子跑一遍（括號裡是 root）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>l</th><th>格子</th><th>w</th><th>候選 e[i][r−1] + e[r+1][j] + w</th><th>e（root）</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>e[1][1]</td><td>0.40</td><td>r=1：<b>0.05 + 0.10 + 0.40 = 0.55</b></td><td>0.55（k1）</td></tr>
+                <tr><td>1</td><td>e[2][2]</td><td>0.30</td><td>r=2：<b>0.10 + 0.10 + 0.30 = 0.50</b></td><td>0.50（k2）</td></tr>
+                <tr><td>1</td><td>e[3][3]</td><td>0.25</td><td>r=3：<b>0.10 + 0.10 + 0.25 = 0.45</b></td><td>0.45（k3）</td></tr>
+                <tr><td>1</td><td>e[4][4]</td><td>0.35</td><td>r=4：<b>0.10 + 0.05 + 0.35 = 0.50</b></td><td>0.50（k4）</td></tr>
+                <tr><td>2</td><td>e[1][2]</td><td>0.60</td><td>r=1：<b>0.05 + 0.50 + 0.60 = 1.15</b>；r=2：0.55 + 0.10 + 0.60 = 1.25</td><td>1.15（k1）</td></tr>
+                <tr><td>2</td><td>e[2][3]</td><td>0.45</td><td>r=2：<b>0.10 + 0.45 + 0.45 = 1.00</b>；r=3：0.50 + 0.10 + 0.45 = 1.05</td><td>1.00（k2）</td></tr>
+                <tr><td>2</td><td>e[3][4]</td><td>0.50</td><td>r=3：0.10 + 0.50 + 0.50 = 1.10；r=4：<b>0.45 + 0.05 + 0.50 = 1.00</b></td><td>1.00（k4）</td></tr>
+                <tr><td>3</td><td>e[1][3]</td><td>0.75</td><td>r=1：1.80；r=2：<b>0.55 + 0.45 + 0.75 = 1.75</b>；r=3：2.00</td><td>1.75（k2）</td></tr>
+                <tr><td>3</td><td>e[2][4]</td><td>0.70</td><td>r=2：1.80；r=3：<b>0.50 + 0.50 + 0.70 = 1.70</b>；r=4：1.75</td><td>1.70（k3）</td></tr>
+                <tr><td>4</td><td>e[1][4]</td><td>1.00</td><td>r=1：0.05 + 1.70 + 1 = 2.75；r=2：<b>0.55 + 1.00 + 1 = 2.55</b>；r=3：1.15 + 0.50 + 1 = 2.65；r=4：1.75 + 0.05 + 1 = 2.80</td><td><b>2.55（k2）</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>填完的兩張表：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>e（root）</th><th>j=0</th><th>j=1</th><th>j=2</th><th>j=3</th><th>j=4</th><th></th><th>w</th><th>j=0</th><th>j=1</th><th>j=2</th><th>j=3</th><th>j=4</th></tr></thead>
+              <tbody>
+                <tr><th>i=1</th><td>0.05</td><td>0.55（1）</td><td>1.15（1）</td><td>1.75（2）</td><td><b>2.55（2）</b></td><td></td><th>i=1</th><td>0.05</td><td>0.40</td><td>0.60</td><td>0.75</td><td>1.00</td></tr>
+                <tr><th>i=2</th><td></td><td>0.10</td><td>0.50（2）</td><td>1.00（2）</td><td>1.70（3）</td><td></td><th>i=2</th><td></td><td>0.10</td><td>0.30</td><td>0.45</td><td>0.70</td></tr>
+                <tr><th>i=3</th><td></td><td></td><td>0.10</td><td>0.45（3）</td><td>1.00（4）</td><td></td><th>i=3</th><td></td><td></td><td>0.10</td><td>0.25</td><td>0.50</td></tr>
+                <tr><th>i=4</th><td></td><td></td><td></td><td>0.10</td><td>0.50（4）</td><td></td><th>i=4</th><td></td><td></td><td></td><td>0.10</td><td>0.35</td></tr>
+                <tr><th>i=5</th><td></td><td></td><td></td><td></td><td>0.05</td><td></td><th>i=5</th><td></td><td></td><td></td><td></td><td>0.05</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>答案是 e[1][4] = 2.55，比圖 1 的 2.65 和貪婪的 2.80 都小。四個候選 2.75、2.55、2.65、2.80 很接近，手算時每一格都要仔細加，少加一個 q 就可能選錯根。w[1][4] = 1.00 是所有機率的總和，可以拿來檢查有沒有抄錯題目。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>輸入 p<sub>1</sub> … p<sub>n</sub>（1～6 個 key）和 q<sub>0</sub> … q<sub>n</sub>：可以是最多兩位小數的機率，也可以是整數頻率；q 留空就是只有成功搜尋的頻率版本（q 全部當 0）。上方是中序的 d<sub>0</sub> k<sub>1</sub> d<sub>1</sub> … 序列和每個權重。預設做法是<b>每個 r 都試</b>：依區間長度填 e 表（格子下方小字是 root）和 w 表，每格在下方列出所有根 r 的候選，綠色是最小的；藍色是它用到的左右子樹 e[i][r−1]、e[r+1][j] 和 w 的遞推。填完後依 root 表一步一步重建最佳樹，節點下方是「(深度 + 1) × 權重」，最後右邊列出每一層的成本並加總。</p>
+          <p>按「做法」切換成 <b>Knuth 範圍</b>：每格只試 root[i][j−1] 到 root[i+1][j] 之間的 r，不用試的候選顯示成灰色，最後比較兩種做法總共試了幾個 r。</p>
+        </div>
+        <div class="viz" data-viz="optimal-bst-dp"></div>
+      </section>
+
+      <section id="reconstruct">
+        <h2>用 root 表重建最佳樹</h2>
+        <div class="panel prose">
+          <p>e[1][n] 只說最小成本是多少。root[1][n] 是整棵樹的根 k<sub>r</sub>；它的左子樹是 k<sub>1</sub>..k<sub>r−1</sub>，根是 root[1][r−1]；右子樹是 k<sub>r+1</sub>..k<sub>n</sub>，根是 root[r+1][n]……一路遞迴到空區間，空區間 [i, i−1] 就是虛擬鍵 d<sub>i−1</sub>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：printOBST() 依 root 表遞迴印出結構</summary>
+            <div class="code-block"><div class="code-head">printOBST()：空區間是虛擬鍵，否則查 root、遞迴左右兩段</div><pre class="code">void printOBST(int i, int j, int parent, const char *side) {
+  if (j &lt; i) {                                 /* 空區間：虛擬鍵 d_j */
+    printf("d%d 是 k%d 的%s孩子\n", j, parent, side);
+    return;
+  }
+  int r = root[i][j];
+  if (parent == 0) printf("k%d 是根\n", r);
+  else printf("k%d 是 k%d 的%s孩子\n", r, parent, side);
+  printOBST(i, r - 1, r, "左");                /* 左子樹：k_i..k_(r-1) */
+  printOBST(r + 1, j, r, "右");                /* 右子樹：k_(r+1)..k_j */
+}</pre></div>
+          </details>
+          <p>主例子：root[1][4] = 2 → 根 k<sub>2</sub>，左邊 k<sub>1</sub>..k<sub>1</sub>、右邊 k<sub>3</sub>..k<sub>4</sub>；root[1][1] = 1 → k<sub>1</sub> 是左孩子，底下是 d<sub>0</sub>、d<sub>1</sub>；root[3][4] = 4 → k<sub>4</sub> 是右孩子，它的左邊 k<sub>3</sub>..k<sub>3</sub>、右邊是 d<sub>4</sub>；root[3][3] = 3 → k<sub>3</sub> 是 k<sub>4</sub> 的左孩子，底下是 d<sub>2</sub>、d<sub>3</sub>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-final"></div>
+            <figcaption><b>圖 5</b>：主例子的最佳樹。照定義一層一層算：0.10 + 0.90 + 0.75 + 0.80 = 2.55，和 e[1][4] 相同。用定義重算一次，是檢查手算答案最好的方法。</figcaption>
+          </figure>
+          <ul>
+            <li>每個 key 拜訪一次，重建是 O(n)。root[1][n] 只是根，不能只看一格就畫整棵樹。</li>
+            <li>最佳樹不一定唯一：某一格有兩個 r 平手時，兩種選法的成本一樣。程式用 <code>&lt;</code> 保留最先出現的 r；判斷「最佳樹是否唯一」要檢查重建路徑上每一格有沒有平手的候選。</li>
+            <li>最佳樹的根是 p 只有 0.10 的 k<sub>2</sub>，最常被搜尋的 k<sub>1</sub>（0.25）在深度 1。最佳樹的根不一定是機率最大的 key。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <h2>複雜度與 Knuth 最佳化</h2>
+        <div class="panel prose">
+          <p>e 表有 Θ(n²) 格，長度 l 的格子有 n − l + 1 個，每格試 l 個根，內層迴圈的次數是：</p>
+          <pre class="formula">Σ_{l=1}^{n} (n − l + 1) · l = n(n + 1)(n + 2) / 6</pre>
+          <p>n = 4 是 20 次、n = 6 是 56 次、n = 100 是 171700 次，約 n³/6，所以時間 <b>Θ(n³)</b>；e、w、root 三張表，空間 <b>Θ(n²)</b>。和矩陣鏈乘法完全一樣：Θ(n²) 個子問題 × 每個 O(n) 個選擇。</p>
+          <h3>Knuth 最佳化：根的位置有單調性</h3>
+          <p>直覺上，區間往右多加一個 key，根不會往左跑；往左多加一個 key，根不會往右跑。這個性質可以證明（用到成本函數的 <span class="term">Quadrangle Inequality<small>（四邊形不等式）</small></span>）：</p>
+          <pre class="formula">root[i][j−1] ≤ root[i][j] ≤ root[i+1][j]</pre>
+          <p>所以算 e[i][j] 時，r 只要試 root[i][j−1] 到 root[i+1][j] 這一段，這就是 <span class="term">Knuth Optimization<small>（Knuth 最佳化）</small></span>。用主例子的 root 表看一格：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="optimal-bst-knuth"></div>
+            <figcaption><b>圖 6</b>：主例子的 root 表。算 e[1][4]（橘）時，左邊的 root[1][3] = 2、下面的 root[2][4] = 3（藍）夾住了答案，只要試 r = 2, 3，不用試 4 個。</figcaption>
+          </figure>
+          <p>為什麼總共只要 O(n²)：固定長度 l，所有格子要試的個數加起來是</p>
+          <pre class="formula">Σ_i ( root[i+1][j] − root[i][j−1] + 1 )   （j = i + l − 1）
+= root[n−l+2][n] − root[1][l−1] + (n − l + 1)   ← 中間的項一正一負互相消掉
+≤ n + n = O(n)</pre>
+          <p>每個長度 O(n)、共 n 個長度，所以 <b>O(n²)</b>。主例子試了 17 個 r（不用最佳化是 20 個）；n = 20 的隨機資料，不用最佳化要試 1540 個，Knuth 版約 400 個，n 越大省越多。</p>
+          <details class="code-fold">
+            <summary>看程式碼：knuthOBST() 只試 root[i][j−1]..root[i+1][j]</summary>
+            <div class="code-block"><div class="code-head">knuthOBST()：Θ(n²)</div><pre class="code">int knuthOBST(const int p[], const int q[], int n) {
+  for (int i = 1; i &lt;= n + 1; i++) {
+    e[i][i - 1] = q[i - 1];
+    w[i][i - 1] = q[i - 1];
+  }
+  for (int l = 1; l &lt;= n; l++)
+    for (int i = 1; i &lt;= n - l + 1; i++) {
+      int j = i + l - 1;
+      e[i][j] = INT_MAX;
+      w[i][j] = w[i][j - 1] + p[j] + q[j];
+      int lo = (l == 1) ? i : root[i][j - 1];  /* 根的範圍：左右兩個較短區間的根之間 */
+      int hi = (l == 1) ? j : root[i + 1][j];
+      for (int r = lo; r &lt;= hi; r++) {
+        tries++;
+        int t = e[i][r - 1] + e[r + 1][j] + w[i][j];
+        if (t &lt; e[i][j]) {
+          e[i][j] = t;
+          root[i][j] = r;
+        }
+      }
+    }
+  return e[1][n];
+}</pre></div>
+          </details>
+          <p>和 Θ(n³) 版只差兩行：l = 1 時只有一個 key，範圍就是它自己；l ≥ 2 時，root[i][j−1] 和 root[i+1][j] 都是長度 l − 1 的格子，已經算好了。考試通常只考「知道有這個性質、能降到 Θ(n²)」，證明四邊形不等式超出範圍。</p>
+        </div>
+      </section>
+
+      <section id="variants">
+        <h2>只有頻率的版本與成本的不同寫法</h2>
+        <div class="panel prose">
+          <h3>只有成功搜尋：q 全部是 0</h3>
+          <p>很多考題只給每個 key 的<b>搜尋頻率</b>，不考慮失敗搜尋，成本定義成 Σ 頻率 × 層數（根在第 1 層）。這就是 q 全部為 0 的特例，遞迴式照用，只是 base case 變成 0、w 只加 p：</p>
+          <pre class="formula">c[i][i−1] = 0
+c[i][j]   = min_{i ≤ r ≤ j} ( c[i][r−1] + c[r+1][j] ) + (f_i + ⋯ + f_j)</pre>
+          <p>頻率是整數、不用除以總和，手算比機率版本容易。例如 6 個元素 A &lt; B &lt; C &lt; D &lt; E &lt; F 的頻率是 4、9、1、6、8、7，最佳樹的根是 E，成本 74；挑頻率最大的 B 當根最好只能做到 76。只要所有頻率同時除以總和，就變成機率版本，最佳樹不變，成本也只是除以同一個數。</p>
+          <h3>成本的三種寫法</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>寫法</th><th>key 的成本</th><th>虛擬鍵的成本</th><th>base case</th><th>主例子的最小成本</th></tr></thead>
+              <tbody>
+                <tr><td>這一頁</td><td>(depth + 1) · p</td><td>(depth + 1) · q</td><td>e[i][i−1] = q<sub>i−1</sub></td><td>2.55</td></tr>
+                <tr><td>失敗只算到父節點</td><td>level · p（根 level 1）</td><td>(level − 1) · q</td><td>c(i, i) = 0</td><td>2.55 − Σq = 2.15</td></tr>
+                <tr><td>只有頻率</td><td>level · f</td><td>不算</td><td>0</td><td>（q = 0 的特例）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>第二種寫法認為「走到空指標」不算一次比較：失敗的搜尋在它的父節點那次比較就知道了。虛擬鍵 d 的 level − 1 就是它的深度，所以每棵樹的成本都正好少了 Σq，<b>最佳樹完全一樣</b>，最小成本差 Σq（主例子 2.55 − 0.40 = 2.15）。</li>
+            <li>第二種寫法常把區間寫成 c(i, j) = 「key a<sub>i+1</sub>..a<sub>j</sub> 的最佳樹」，i 從 0 開始，c(i, i) = 0 是空樹、w(i, i) = q<sub>i</sub>，遞迴式是 c(i, j) = w(i, j) + min<sub>i &lt; k ≤ j</sub>( c(i, k−1) + c(k, j) )。和這一頁的 e[i+1][j] 是同一個子問題，只是索引差 1、成本差這段的 q 總和。</li>
+            <li>寫答案前先確認題目的定義，最後用「每一層 × 該層權重」照題目的定義重算一次。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和矩陣鏈乘法、Huffman 的比較</h2>
+        <div class="panel prose">
+          <p>Optimal BST、<a href="matrix-chain.html">矩陣鏈乘法</a> 和 <a href="../greedy/huffman-coding.html">Huffman Coding 霍夫曼編碼</a> 看起來都在「建一棵讓加權深度最小的二元樹」，但條件不同，演算法也不同：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Optimal BST</th><th>矩陣鏈乘法</th><th>Huffman</th></tr></thead>
+              <tbody>
+                <tr><td>樹的意義</td><td>BST：key 在每個節點，虛擬鍵在葉子</td><td>括號樹：矩陣在葉子，內部節點是一次乘法</td><td>編碼樹：字元都在葉子</td></tr>
+                <tr><td>順序限制</td><td>中序一定是 k<sub>1</sub>..k<sub>n</sub>，只能切成相鄰的區間</td><td>矩陣順序不能換，只能切成相鄰的區間</td><td>沒有順序限制，任兩個都能合併</td></tr>
+                <tr><td>子問題</td><td>e[i][j]：枚舉根 r，i ≤ r ≤ j</td><td>m[i][j]：枚舉切點 k，i ≤ k &lt; j</td><td>不需要子問題表</td></tr>
+                <tr><td>每一步加的成本</td><td>w[i][j]（整段權重和）</td><td>p<sub>i−1</sub>p<sub>k</sub>p<sub>j</sub>（和 k 有關）</td><td>合併的兩棵權重和</td></tr>
+                <tr><td>演算法</td><td>DP，Θ(n³)，Knuth 最佳化 Θ(n²)</td><td>DP，Θ(n³)</td><td>Greedy，每次合併兩個最小的，O(n log n)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li><b>為什麼 Huffman 能 greedy、optimal BST 不行</b>：Huffman 的兩個最小權重可以在任何位置合併，交換論證能把它們換到最深的地方（見 <a href="../greedy/huffman-coding.html#proof">Huffman 的正確性證明</a>）。BST 的 key 必須維持大小順序，兩個最小的 key 不一定相鄰，換位置會破壞 BST 性質，交換論證不成立。</li>
+            <li><b>和矩陣鏈的差別</b>：遞迴的骨架一樣，但 optimal BST 加的成本 w[i][j] 和 r 無關，可以提到 min 外面；根 r 可以是區間兩端（空子樹是虛擬鍵），所以候選有 j − i + 1 個。</li>
+            <li><b>和平衡樹的差別</b>：optimal BST 是<b>靜態</b>的，key 和機率事先知道、建完不再插入刪除。要支援插入、刪除就用 <a href="../../data-structures/search-structures/avl-tree.html">AVL Tree AVL 樹</a> 這類平衡樹，保證最差 O(log n)，但不考慮機率。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>有 p、q 的手算：最小成本與最佳樹</td><td>很常考</td><td>先檢查 Σp + Σq = 1；寫出 e[i][i−1] = w[i][i−1] = q<sub>i−1</sub>；依長度填 w、e、root，每格列出 j − i + 1 個候選；最後用定義重算一次</td><td><a class="q-link" href="#q-ncku-111-software-14">例題</a> <a class="q-link" href="#q-ncku-112-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-04">例題</a></td></tr>
+                <tr><td>只有頻率的版本（q 全為 0）</td><td>常考</td><td>base case 是 0、w 只加頻率；成本 = Σ 頻率 × 層數；注意平手時最佳樹不唯一</td><td><a class="q-link" href="#q-nsysu-112-software-3">例題</a> <a class="q-link" href="#q-al-optimal-bst-07">例題</a></td></tr>
+                <tr><td>由 root 表畫出樹的結構</td><td>常考</td><td>root[1][n] 是根；左段 [1, r−1]、右段 [r+1, n] 各自查 root；空區間 [i, i−1] 是虛擬鍵 d<sub>i−1</sub></td><td><a class="q-link" href="#q-ncku-112-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-06">例題</a></td></tr>
+                <tr><td>照定義算一棵樹的成本、成本定義換算</td><td>常考</td><td>一層一層算：(深度 + 1) × 該層權重和；虛擬鍵也要算；「失敗算到父節點」的寫法少 Σq</td><td><a class="q-link" href="#q-nsysu-112-software-3">例題</a> <a class="q-link" href="#q-al-optimal-bst-01">例題</a> <a class="q-link" href="#q-al-optimal-bst-10">例題</a></td></tr>
+                <tr><td>演算法分類、貪婪或平衡的反例</td><td>常考</td><td>optimal BST 是 DP（區間 DP），Huffman 才是 greedy；最大的當根、最矮的樹都有反例</td><td><a class="q-link" href="#q-nycu-111-software-39">例題</a> <a class="q-link" href="#q-nsysu-112-software-3">例題</a> <a class="q-link" href="#q-al-optimal-bst-05">例題</a></td></tr>
+                <tr><td>遞迴式、w 的遞推、複雜度與 Knuth 最佳化</td><td>偶爾</td><td>e[i][j] = min(e[i][r−1] + e[r+1][j]) + w[i][j]；w[i][j] = w[i][j−1] + p<sub>j</sub> + q<sub>j</sub>；Θ(n³) 時間、Θ(n²) 空間；root[i][j−1] ≤ root[i][j] ≤ root[i+1][j] 降到 Θ(n²)</td><td><a class="q-link" href="#q-ncku-111-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-02">例題</a> <a class="q-link" href="#q-al-optimal-bst-03">例題</a> <a class="q-link" href="#q-al-optimal-bst-08">例題</a> <a class="q-link" href="#q-al-optimal-bst-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 機率最大的 key 當根就對了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根決定其他所有節點的深度；主例子 k<sub>1</sub>（0.25）當根是 2.80，最佳是 k<sub>2</sub>（0.10）當根的 2.55</span> <a class="q-link" href="#q-nsysu-112-software-3">例題</a> <a class="q-link" href="#q-al-optimal-bst-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 空區間 e[i][i−1] = 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有失敗機率時空區間還有虛擬鍵 d<sub>i−1</sub>，e[i][i−1] = q<sub>i−1</sub>；只有頻率的版本才是 0</span> <a class="q-link" href="#q-ncku-111-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> w 只加 p，或忘了加 w[i][j]</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> w[i][j] 包含 p<sub>i</sub>..p<sub>j</sub> 和 q<sub>i−1</sub>..q<sub>j</sub>，每個候選都要加；候選常常只差 0.03，加錯就選錯根</span> <a class="q-link" href="#q-ncku-111-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 根 r 只試 i..j − 1（照抄矩陣鏈）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> r 從 i 試到 j，兩端都可以當根，候選 j − i + 1 個</span> <a class="q-link" href="#q-al-optimal-bst-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 成本就是 Σ 深度 × 機率，或不管題目的定義</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 根要比較 1 次，是 (深度 + 1)；「失敗算到父節點」的寫法少 Σq，最佳樹相同但數字不同</span> <a class="q-link" href="#q-nsysu-112-software-3">例題</a> <a class="q-link" href="#q-al-optimal-bst-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 看 root[1][n] 就能畫出整棵樹</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> root[1][n] 只是根，左右兩段要各自再查 root，一路遞迴到空區間</span> <a class="q-link" href="#q-ncku-112-software-14">例題</a> <a class="q-link" href="#q-al-optimal-bst-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最佳 BST 一定是高度最小的平衡樹，而且只有一棵</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 機率懸殊時最佳樹可以很斜；候選平手時最佳樹不只一棵</span> <a class="q-link" href="#q-al-optimal-bst-05">例題</a> <a class="q-link" href="#q-al-optimal-bst-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 和 Huffman 一樣是 greedy</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> key 要維持中序順序，只能切成相鄰的區間，是 DP；Huffman 沒有順序限制才能 greedy</span> <a class="q-link" href="#q-nycu-111-software-39">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 表格是 n × n，所以時間 Θ(n²)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每格要試 O(n) 個根，Θ(n³)；要用 Knuth 的 root 單調性才降到 Θ(n²)</span> <a class="q-link" href="#q-al-optimal-bst-03">例題</a> <a class="q-link" href="#q-al-optimal-bst-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="optimal-bst"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=406660df"></script>
+  <script src="../../../assets/js/viz-core.js?v=406660df"></script>
+  <script src="../../../assets/js/viz/algorithms/optimal-bst.js?v=406660df"></script>
+</body>
+</html>
