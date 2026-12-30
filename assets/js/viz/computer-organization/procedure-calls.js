@@ -82,8 +82,8 @@
   }
 
   const PROGS = {
-    fact: { code: CODE_FACT, fn: "fact", max: 5, frameWords: 2, regs: ["$a0", "$v0", "$t0", "$ra", "$sp"], demo: 3 },
-    fib: { code: CODE_FIB, fn: "fib", max: 3, frameWords: 3, regs: ["$a0", "$v0", "$t0", "$s0", "$ra", "$sp"], demo: 2 },
+    fact: { code: CODE_FACT, fn: "fact", max: 3, frameWords: 2, regs: ["$a0", "$v0", "$t0", "$ra", "$sp"], demo: 3 },
+    fib: { code: CODE_FIB, fn: "fib", max: 2, frameWords: 3, regs: ["$a0", "$v0", "$t0", "$s0", "$ra", "$sp"], demo: 2 },
   };
   for (const k in PROGS) Object.assign(PROGS[k], assemble(PROGS[k].code));
 
@@ -264,7 +264,7 @@
     function go() {
       const v = ui.int(inp, { min: 0, max: PROGS[key].max });
       if (v === null) {
-        const why = key === "fact" ? "n 再大，stack 就畫不下了" : "fib 的指令數成長很快，fib(3) 已經要 72 步";
+        const why = key === "fact" ? "一步一條指令，fact(4) 就超過 40 步" : "fib 的指令數成長很快，fib(3) 已經要 72 步";  // 上限依 CLAUDE.md 9.5 一次約 40 步
         player.load([{ nodes: [], edges: [], labels: [], caption: `${iconHTML("alert")} ${key} 請輸入 0～${PROGS[key].max} 的整數（${why}）。你輸入的是「${esc(inp.value)}」。`, line: null }], { autoplay: false });
         return;
       }
@@ -278,7 +278,7 @@
       if (Number(inp.value) > PROGS[key].max) inp.value = String(PROGS[key].demo);
       go();
     }, "ghost");
-    [["fact", 1, "fact(1) base case"], ["fact", 5, "fact(5)"], ["fib", 2, "fib(2)"], ["fib", 3, "fib(3)"]].forEach(([k, n, t]) =>
+    [["fact", 1, "fact(1) base case"], ["fact", 3, "fact(3)"], ["fib", 1, "fib(1)"], ["fib", 2, "fib(2)"]].forEach(([k, n, t]) =>
       ui.button(player, t, () => { inp.value = String(n); run(k, n); }, "ghost"));
     const demo = simulate("fact", 3).frames;
     demo[0].caption = `${iconHTML("play")} main 已經把 n = 3 放進 $a0，準備呼叫 fact(3)。按播放看每一條指令怎麼改變暫存器和 stack；可以輸入 n、切換 fact／fib。`;
