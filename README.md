@@ -9,11 +9,11 @@
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 34 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 21 個 | Cormen 等《Introduction to Algorithms》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 22 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 19 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 24 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 25 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 20 個 | Leon《Linear Algebra with Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 26 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 21 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -79,6 +79,7 @@
 | Maximum Flow（最大流） | 輸入邊與容量，逐輪做 Edmonds–Karp：BFS 找增廣路徑、找瓶頸、增廣，可切換看殘餘網路（反向邊虛線）或原圖流量 f/c，最後標出最小割並驗證容量和等於最大流 |
 | P, NP, and NP-Completeness（P、NP 與 NP 完備） | 輸入 CNF 公式與 certificate，對照逐子句驗證（多項式）和暴力枚舉指派（指數）的步數 |
 | NP-Completeness Reductions（NP 完備歸約） | 輸入一個 3-CNF 公式，逐步建出 3-SAT → Clique（或獨立集）歸約的圖，互補字面不連邊；再用滿足指派找出 clique、從 clique 讀回指派，不可滿足時顯示最大 clique 只有 m−1 |
+| Approximation Algorithms（近似演算法） | 近似比、vertex cover 2-近似與緊例、度數 greedy 反例、LP rounding、set cover、metric TSP、一般 TSP 不可近似、PTAS；動畫 VC 與 TSP 對比最佳解 |
 
 ### 離散數學已完成的主題
 
@@ -106,6 +107,7 @@
 | Connectivity（連通性） | walk/path、連通元件、割點與橋、κ ≤ λ ≤ δ、強弱連通、A^k 數 walk；動畫找割點橋與計算 κ λ δ |
 | Euler and Hamilton Paths（Euler 與 Hamilton 路徑） | 自己輸入圖（可有重邊）：數奇點判斷、Hierholzer 找 Euler 路徑、回溯法找 Hamilton 迴路 |
 | Planar Graphs（平面圖） | 輸入圖或選內建例（K₄、K₅、K₃,₃、Petersen、立方體…），逐步代入 e≤3v−6、e≤2v−4 判定；判不出來時搜尋並畫出 K₅ 或 K₃,₃ 細分；平面圖則搬成不交叉的嵌入，標出每個面與度數並驗算 Σdeg=2e、v−e+f=2 |
+| Graph Coloring（圖的著色） | χ(G) 與上下界、常見圖、greedy 與 Welsh–Powell、著色多項式與刪除收縮、四色五色、邊著色；動畫 greedy 與多項式展開 |
 | Trees and Spanning Trees（樹與生成樹） | 樹的等價定義、m 元樹節點數、生成樹計數、matrix-tree theorem、Cayley、Prüfer、MST 性質；動畫 Prüfer 與 Laplacian |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 | GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
@@ -131,6 +133,7 @@
 | Gram–Schmidt and QR（Gram–Schmidt 正交化與 QR 分解） | 輸入 2～4 個向量（可用分數，精確計算），逐步算投影係數、扣掉投影、單位化，同時逐格填出 Q 與 R（根式化簡）；2D／3D 時畫出向量，相依時標出零向量並說明 R 不可逆 |
 | Eigenvalues and Eigenvectors（特徵值與特徵向量） | 輸入 2×2／3×3 矩陣（可用分數），逐步展開特徵多項式、求有理根、化簡 A − λI 求特徵空間並驗算 |
 | Diagonalization（對角化） | 輸入 2×2／3×3 矩陣（可用分數），逐步求特徵值與各特徵空間維度、判斷能否對角化、組出 P 與 D 並驗算 AP = PD，再算 Aᵏ = PDᵏP⁻¹ 並看 k → ∞ 的行為 |
+| Cayley–Hamilton Theorem（Cayley–Hamilton 定理與矩陣函數） | p(A) = 0 與正確證明、求 A⁻¹、降次與餘式插值、f(A) 的特徵值、最小多項式、eᴬ；動畫降次求 f(A) 與求 A⁻¹ |
 | Symmetric and Hermitian Matrices（對稱矩陣與譜定理） | 兩個動畫：輸入 2×2／3×3 對稱矩陣，逐步求特徵值與特徵空間、重根時正交化、單位化，組出 Q、Λ 並驗算 QᵀAQ = Λ 與譜分解；2×2 時看單位圓經 Qᵀ、Λ、Q 變成橢圓 |
 | Singular Value Decomposition（奇異值分解） | 兩個動畫：輸入 2×2／2×3／3×2 整數矩陣，逐步算 AᵀA、特徵值與 V、Σ、U＝Av/σ 並補齊 U，驗算 Σσuvᵀ＝A 並讀出四大子空間（整數特徵值時精確到根式）；2×2 時畫出單位圓經 Vᵀ 旋轉、Σ 拉伸、U 旋轉變成橢圓，標出 σ₁、σ₂ |
 | Quadratic Forms and Positive Definite Matrices（二次型與正定矩陣） | 兩個動畫：輸入 2×2／3×3 矩陣（可用分數），依序用 leading minors、pivot（LDLᵀ）、所有 principal minors、特徵值正負、Cholesky 判斷正定性並填出對照表；輸入 ax₁²+bx₁x₂+cx₂²，平分交叉項成矩陣，畫出主軸與 xᵀAx=1（橢圓／雙曲線／平行線） |

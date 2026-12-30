@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graph Coloring 圖的著色 · 離散數學 | 資工考研互動學習站</title>
+  <meta name="description" content="著色數 χ(G) 的上下界、greedy 與 Welsh–Powell、著色多項式的刪除收縮、四色定理與邊著色。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=3487ca04">
+  <script src="../../../assets/js/theme.js?v=3487ca04"></script>
+</head>
+<body data-subject="discrete-math" data-chapter="graphs" data-chno="7" data-topic="discrete-math/graphs/graph-coloring" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Discrete Mathematics 離散數學</a> › Ch7 Graphs 圖論 › Graph Coloring 圖的著色</nav>
+      <div class="topic-head">
+        <h1>Graph Coloring 圖的著色<small>相鄰不同色：最少幾色、有幾種塗法</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Graphs</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">chromatic number</span>
+          <span class="chip">greedy coloring</span>
+          <span class="chip">chromatic polynomial</span>
+          <span class="chip">four color theorem</span>
+          <span class="chip">edge coloring</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼要著色：排考試時程</h2>
+        <div class="panel prose">
+          <p>期末考要排時段：同一個學生修的兩門課不能排在同一時段，問最少要幾個時段？把每門課當頂點，「有共同學生」就連一條邊，得到一張<b>衝突圖</b>。一個時段就是一種顏色，規定是<b>相鄰的頂點不能同色</b>，最少要幾種顏色就是最少要幾個時段。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-schedule"></div>
+            <figcaption><b>圖 1</b>：7 門課的衝突圖，顏色代表時段。1、2、3 兩兩衝突（三角形），至少要 3 個時段；這裡用 3 色就塗完了，所以答案是 3 個時段。同一時段的課（例如 1、5、7）彼此都不相鄰。</figcaption>
+          </figure>
+          <p>同樣的模型到處都是：編譯器把變數分配到暫存器（同時存活的變數不能共用暫存器）、基地台分配頻率（距離近的不能同頻）、地圖上相鄰國家塗不同色。這一頁要學的是：</p>
+          <ul>
+            <li>最少顏色數 <b>χ(G)</b> 怎麼定義、常見圖的答案、怎麼用上下界證明 χ(G) = k；</li>
+            <li><b>greedy 著色</b>為什麼保證不超過 Δ + 1 色，又為什麼順序會影響結果；</li>
+            <li><b>chromatic polynomial</b> P(G, k)：用 k 色有幾種塗法，以及刪除收縮遞迴；</li>
+            <li>四色定理、邊著色這兩個常和著色一起考的觀念。</li>
+          </ul>
+          <p>度數、補圖、特殊圖（K<sub>n</sub>、C<sub>n</sub>、W<sub>n</sub>、K<sub>m,n</sub>）的定義在 <a href="graph-basics.html#special-graphs">特殊圖</a>，這裡直接使用。</p>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：合法著色與著色數 χ(G)</h2>
+        <div class="panel prose">
+          <p>圖 G = (V, E) 的 <span class="term">Proper Coloring<small>（合法著色）</small></span> 是一個函數 c : V → {1, 2, …, k}，讓<b>每條邊 uv 都有 c(u) ≠ c(v)</b>。存在合法的 k 色著色，就說 G 是 <span class="term">k-colorable<small>（k 可著色）</small></span>。最小的這種 k 叫 G 的 <span class="term">Chromatic Number<small>（著色數、色數）</small></span>，記作 χ(G)。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-proper"></div>
+            <figcaption><b>圖 2</b>：同一個圖的兩種塗法。(a) 每條邊兩端都不同色，是合法的 3 色著色；(b) 5 和 1 相鄰卻都塗色 1，紅色虛線就是衝突的邊，不合法。</figcaption>
+          </figure>
+          <ul>
+            <li><b>不要求每種顏色都用到</b>：一個合法的 3 色著色也算是「用 5 色以內」的合法著色。所以 k-colorable ⇒ (k + 1)-colorable。</li>
+            <li><b>有自迴圈就不能著色</b>（點和自己相鄰）；重邊不影響著色，所以這一頁只談簡單圖。</li>
+            <li>同色的點組成一個 <span class="term">Color Class<small>（色類）</small></span>。同一色類裡任兩點都不相鄰，所以<b>色類就是 <span class="term">Independent Set<small>（獨立集）</small></span></b>。k 色著色 ⇔ 把 V 分成 k 個獨立集。</li>
+            <li>不連通的圖：各分量獨立著色，χ(G) = 各分量 χ 的<b>最大值</b>（不是加總）。</li>
+          </ul>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>證明 χ(G) = k 一定要兩件事</b>：(1) <b>上界</b>：實際給出一組 k 色的合法著色；(2) <b>下界</b>：證明 k − 1 色不可能。只做一半是考試最常被扣分的地方。</p></div>
+        </div>
+      </section>
+
+      <section id="special-graphs">
+        <h2>常見圖的著色數</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖</th><th>χ</th><th>理由</th></tr></thead>
+              <tbody>
+                <tr><td>沒有邊的圖（n ≥ 1）</td><td>1</td><td>沒有限制，全部同色</td></tr>
+                <tr><td>完全圖 K<sub>n</sub></td><td>n</td><td>兩兩相鄰，顏色兩兩不同</td></tr>
+                <tr><td>二分圖（至少一條邊），含 K<sub>m,n</sub>、Q<sub>n</sub>、偶圈 C<sub>2k</sub></td><td>2</td><td>兩邊各一色</td></tr>
+                <tr><td>樹（n ≥ 2）</td><td>2</td><td>沒有 cycle，依深度奇偶塗色</td></tr>
+                <tr><td>奇圈 C<sub>2k+1</sub></td><td>3</td><td>2 色交錯繞一圈回來會撞色，第 3 色補最後一點</td></tr>
+                <tr><td>輪圖 W<sub>n</sub>，外圈 n 偶數</td><td>3</td><td>外圈 2 色 + 中心 1 色</td></tr>
+                <tr><td>輪圖 W<sub>n</sub>，外圈 n 奇數</td><td>4</td><td>外圈要 3 色，中心和它們都相鄰</td></tr>
+                <tr><td>Petersen 圖</td><td>3</td><td>有 5-cycle 所以 ≥ 3；圖 3(c) 給出 3 色著色</td></tr>
+                <tr><td>平面圖</td><td>≤ 4</td><td>四色定理（見後面「平面圖」一節）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-special"></div>
+            <figcaption><b>圖 3</b>：(a) C<sub>5</sub> 前四點交錯塗 1、2，第 5 點夾在 1 和 2 之間，只好用色 3；(b) W<sub>5</sub> 的外圈要 3 色，中心 6 和外圈每點都相鄰，用色 4；(c) Petersen 圖（外圈 1～5、內圈 6～0）的一組 3 色著色，點太密所以不寫色號，顏色和 (a)(b) 相同。</figcaption>
+          </figure>
+          <h3>二分圖 ⇔ 沒有奇圈 ⇔ χ ≤ 2</h3>
+          <p>「χ(G) ≤ 2」就是「頂點可以分成兩群、邊都跨兩群」，也就是 <span class="term">Bipartite Graph<small>（二分圖）</small></span> 的定義。判定定理是：<b>G 是二分圖 ⇔ G 沒有奇數長度的 cycle</b>。證明和 BFS 判定法在 <a href="graph-basics.html#bipartite">二分圖：無奇圈與兩色著色</a> 講過，這裡只記結論：</p>
+          <ul>
+            <li>要證明<b>是</b>二分圖：直接給出兩群（或依 BFS 距離奇偶分）。</li>
+            <li>要證明<b>不是</b>：找出一個奇圈（三角形、五邊形……）。</li>
+            <li>只要有一個三角形，χ ≥ 3；但沒有三角形不代表 χ ≤ 2（C<sub>5</sub> 就沒有三角形）。</li>
+          </ul>
+          <p>所以「χ ≤ 2」可以在 O(V + E) 時間判斷；但從 3 開始就難了，下面會再談。</p>
+        </div>
+      </section>
+
+      <section id="bounds">
+        <h2>上下界：怎麼證明 χ(G) = k</h2>
+        <div class="panel prose">
+          <p>求一般圖的 χ 沒有公式，考試的做法是夾擠：找到一組 k 色著色得到 χ ≤ k，再用下面的下界證明 χ ≥ k。先定義兩個量：<span class="term">Clique Number<small>（團數）</small></span> ω(G) 是最大完全子圖的點數；<span class="term">Independence Number<small>（獨立數）</small></span> α(G) 是最大獨立集的點數。Δ(G) 是最大度數。</p>
+          <pre class="formula">ω(G) ≤ χ(G) ≤ Δ(G) + 1          n / α(G) ≤ χ(G)</pre>
+          <h3>下界</h3>
+          <ul>
+            <li><b>clique：χ ≥ ω</b>。clique 裡的點兩兩相鄰，顏色兩兩不同。找到一個 K<sub>4</sub> 就有 χ ≥ 4。</li>
+            <li><b>奇圈：χ ≥ 3</b>。含奇圈就不是二分圖。</li>
+            <li><b>獨立數：χ ≥ n / α</b>。每個色類是獨立集，最多 α 個點，n 個點至少要 ⌈n / α⌉ 色。例如 C<sub>5</sub> 的 α = 2，χ ≥ ⌈5/2⌉ = 3，雖然它的 ω 只有 2。</li>
+            <li><b>強迫論證</b>：先固定一個三角形的三種顏色，往外一步一步推出「某點只剩一種顏色可選」，最後推出矛盾。這是 ω 給不出答案時最常用的方法。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-lower-bounds"></div>
+            <figcaption><b>圖 4</b>：兩種下界證據。(a) 找到 K<sub>4</sub>（青色邊），所以至少 4 色，再給出 4 色著色就證明 χ = 4；(b) C<sub>5</sub> 若只用 2 色，前四點被迫交錯 1、2，第 5 點的兩個鄰居已經用掉 1 和 2，沒有顏色可用。</figcaption>
+          </figure>
+          <p><b>ω 只是下界，不一定等於 χ。</b>奇圈 C<sub>2k+1</sub>（k ≥ 2）是 ω = 2、χ = 3；W<sub>5</sub> 是 ω = 3、χ = 4。甚至存在沒有三角形（ω = 2）而 χ 任意大的圖，例如 11 個點的 Grötzsch 圖沒有三角形，χ 卻是 4。所以看到「最大的 clique 只有三角形」就說 χ = 3 是錯的，還要真的塗出 3 色才行。</p>
+          <p>補圖的觀點：G 的獨立集在補圖 Ḡ 裡兩兩相鄰，所以 α(G) = ω(Ḡ)。兩個下界可以互相轉換，例如推出 χ(G) · χ(Ḡ) ≥ n。</p>
+          <h3>上界</h3>
+          <ul>
+            <li><b>χ ≤ Δ + 1</b>：下一節的 greedy 著色，每一點最多被 Δ 個鄰居擋掉 Δ 種顏色，第 Δ + 1 色一定可用。</li>
+            <li><b><span class="term">Brooks' Theorem<small>（Brooks 定理）</small></span></b>：若 G 連通，而且<b>不是完全圖、也不是奇圈</b>，則 χ(G) ≤ Δ(G)。也就是說，Δ + 1 這個上界只有在完全圖和奇圈才會用滿。例如 Petersen 圖是 3-regular，不是完全圖也不是奇圈，所以 χ ≤ 3。</li>
+          </ul>
+          <h3>例子：夾擠出 χ</h3>
+          <p>9 個點的圖，若找到 4 個點兩兩相鄰（K<sub>4</sub>），就有 χ ≥ 4；再試著把其餘的點塗進 4 種顏色裡，塗得出來就是 χ = 4。這時 α 給的下界是 ⌈9 / α⌉，如果 α = 4，只能推出 χ ≥ 3，比 clique 弱。<b>幾種下界取最大的那個</b>，和實際塗出來的上界相等就完成了。題目只要求答案時，也可以用下面的回溯程式驗算：從 k = 1 開始試，第一個塗得出來的 k 就是 χ。</p>
+          <details class="code-fold">
+            <summary>看程式碼：回溯法求 χ(G)</summary>
+            <div class="code-block">
+              <div class="code-head">tryColor() 與 chromaticNumber()：k 色試不出來就換 k + 1</div>
+              <pre class="code">int tryColor(int v, int k) {                   /* 替 v..n-1 著色，只能用 1..k */
+  if (v == n) return 1;
+  for (int c = 1; c &lt;= k; c++) {
+    int ok = 1;
+    for (int u = 0; u &lt; v; u++)
+      if (adj[v][u] &amp;&amp; col[u] == c) { ok = 0; break; }
+    if (!ok) continue;
+    col[v] = c;
+    if (tryColor(v + 1, k)) return 1;
+  }
+  return 0;                                    /* k 色不夠 */
+}
+
+int chromaticNumber(void) {
+  int k = 1;
+  while (!tryColor(0, k)) k++;                 /* 第一個塗得出來的 k 就是 χ(G) */
+  return k;
+}</pre>
+            </div>
+          </details>
+          <p>回溯最差要試 k<sup>n</sup> 種塗法，只適合小圖；一般圖求 χ 是 NP-hard，見最後的「應用與計算複雜度」。</p>
+        </div>
+      </section>
+
+      <section id="greedy">
+        <h2>Greedy 著色與 Welsh–Powell</h2>
+        <div class="panel prose">
+          <p><span class="term">Greedy Coloring<small>（貪婪著色）</small></span>：把頂點排成一個順序 v<sub>1</sub>, v<sub>2</sub>, …, v<sub>n</sub>，依序處理；輪到 v 時，看它<b>已經著色的鄰居</b>用了哪些顏色，給 v <b>沒被用掉的最小顏色</b>。還沒著色的鄰居先不管，之後輪到它們時自然會避開 v。</p>
+          <h3>為什麼不超過 Δ + 1 色</h3>
+          <p>v 最多有 deg(v) ≤ Δ 個鄰居，最多擋掉 Δ 種顏色，所以 1, 2, …, Δ + 1 之中一定有一種可用。每一點拿到的顏色都 ≤ deg(v) + 1 ≤ Δ + 1，於是 χ(G) ≤ Δ + 1。</p>
+          <h3>順序很重要</h3>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-greedy-order"></div>
+            <figcaption><b>圖 5</b>：「冠狀圖」：1～4 在上排、5～8 在下排，i 和 j + 4 相鄰若且唯若 i ≠ j。它是二分圖，χ = 2。(a) 照 1 5 2 6 3 7 4 8 的順序，每輪處理的那一對（例如 2 和 6）都會碰到前面所有顏色，被迫開新色，最後用了 4 色；(b) 先塗完上排再塗下排，只用 2 色。</figcaption>
+          </figure>
+          <p>同一個圖，greedy 可能用到 χ 色，也可能多很多：上面的構造推廣到 2m 個點時，壞順序會用到 m 色，而 χ 永遠是 2。所以 <b>greedy 給的只是上界，不是 χ</b>。不過一定<b>存在</b>某個順序讓 greedy 剛好用 χ 色：拿一組最佳著色，把色 1 的點全部排前面、再排色 2 的點……照這個順序跑 greedy，每一點拿到的顏色都不會超過它在最佳著色裡的顏色。</p>
+          <h3>Welsh–Powell：先塗度數大的</h3>
+          <p><span class="term">Welsh–Powell Algorithm<small>（Welsh–Powell 演算法）</small></span> 是一種常用的順序：<b>依度數由大到小</b>排序（同度數照編號），再跑 greedy。常見的另一種寫法是「先拿色 1 從頭掃一遍，能塗就塗；再拿色 2 掃一遍……」，兩種寫法得到的著色完全一樣。直覺是度數大的點最難塗，趁鄰居還沒著色時先處理。它也能證明一個比 Δ + 1 好一點的上界：排第 i 個的點前面最多有 min(d<sub>i</sub>, i − 1) 個鄰居，所以</p>
+          <pre class="formula">χ(G) ≤ max over i of  min(d_i + 1, i)      (d_1 ≥ d_2 ≥ … ≥ d_n)</pre>
+          <p>但 Welsh–Powell 仍然只是啟發法，不保證最少：圖 5 的冠狀圖所有點度數都是 3，照編號排剛好是好順序；換個編號方式，它一樣可能多用顏色。</p>
+          <p>時間複雜度：用相鄰串列時，每一點掃過自己的鄰居一次，總共 O(V + E)；Welsh–Powell 多一次排序 O(V log V)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：greedyColor() 與 welshPowellOrder()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="greedy"><div class="code-head">greedyColor()：照順序給最小可用顏色</div><pre class="code">int greedyColor(const int order[], int color[]) {
+  int used[N + 2], maxc = 0;
+  for (int v = 0; v &lt; n; v++) color[v] = 0;    /* 0 = 還沒著色 */
+  for (int i = 0; i &lt; n; i++) {
+    int v = order[i];
+    for (int c = 1; c &lt;= n + 1; c++) used[c] = 0;
+    for (int u = 0; u &lt; n; u++)
+      if (adj[v][u] &amp;&amp; color[u]) used[color[u]] = 1;   /* 已著色的鄰居用掉的顏色 */
+    int c = 1;
+    while (used[c]) c++;                       /* 最小可用顏色，最多 deg(v) + 1 */
+    color[v] = c;
+    if (c &gt; maxc) maxc = c;
+  }
+  return maxc;                                 /* 這個順序用了幾種顏色 */
+}</pre></div>
+              <div class="code-block" data-tab="Welsh–Powell 順序"><div class="code-head">welshPowellOrder()：度數遞減的穩定排序</div><pre class="code">void welshPowellOrder(int order[]) {           /* 度數遞減；同度數照編號（穩定排序） */
+  for (int i = 0; i &lt; n; i++) order[i] = i;
+  for (int i = 1; i &lt; n; i++) {
+    int v = order[i], j = i - 1;
+    while (j &gt;= 0 &amp;&amp; degree(order[j]) &lt; degree(v)) { order[j + 1] = order[j]; j--; }
+    order[j + 1] = v;
+  }
+}</pre></div>
+              <div class="code-block" data-tab="檢查合法"><div class="code-head">isProper()：每條邊兩端顏色不同</div><pre class="code">int isProper(const int color[]) {              /* 每條邊兩端顏色都不同 */
+  for (int u = 0; u &lt; n; u++)
+    for (int v = u + 1; v &lt; n; v++)
+      if (adj[u][v] &amp;&amp; color[u] == color[v]) return 0;
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以輸入邊與順序，逐點看 greedy 怎麼選色；最後會列出「這個順序」「編號順序」「Welsh–Powell」各用幾色，以及回溯求出的真正 χ(G)。</p>
+        </div>
+        <div class="viz" data-viz="graph-coloring-greedy"></div>
+      </section>
+
+      <section id="polynomial">
+        <h2>Chromatic Polynomial：數有幾種著色</h2>
+        <div class="panel prose">
+          <p>χ(G) 問「最少幾色」，<span class="term">Chromatic Polynomial<small>（著色多項式）</small></span> P(G, k) 問得更細：<b>用 k 種顏色（顏色有編號），G 有幾種合法著色</b>？不要求 k 色都用到，兩種塗法只要有一個點顏色不同就算不同（換色也算不同）。</p>
+          <h3>依序數選擇：何時可以直接乘</h3>
+          <p>一點一點塗，乘上每點的選擇數。這招<b>只有在「前面已塗的鄰居一定兩兩不同色」時才能直接乘</b>，也就是每個點已塗的鄰居要構成 clique：</p>
+          <ul>
+            <li><b>沒有邊的圖</b>：每點 k 種，P = k<sup>n</sup>。</li>
+            <li><b>完全圖 K<sub>n</sub></b>：k、k − 1、k − 2……，P = k(k − 1)(k − 2)⋯(k − n + 1)。</li>
+            <li><b>樹</b>：從根往下塗，根 k 種，其餘每點只要避開父親，k − 1 種。任何 n 點的樹（不管形狀）都是 P = k(k − 1)<sup>n−1</sup>。</li>
+            <li><b>K<sub>4</sub> 加一個葉子</b>：K<sub>4</sub> 四點 k(k − 1)(k − 2)(k − 3)，葉子只避開一個鄰居 (k − 1)，P = k(k − 1)<sup>2</sup>(k − 2)(k − 3)。</li>
+          </ul>
+          <p>反例：4-cycle 1-2-3-4-1 塗到 4 時，鄰居 1 和 3 不相鄰，<b>可能同色也可能不同色</b>，4 的選擇數是 k − 1 或 k − 2，不能直接乘。這時就要用下一節的刪除收縮。</p>
+          <h3>從多項式讀出圖的資訊</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>次數 = 頂點數 n，首項係數 1</td><td>k 很大時幾乎每點都有 k 種選擇</td></tr>
+                <tr><td>k<sup>n−1</sup> 的係數 = −m（邊數）</td><td>每條邊扣掉「兩端同色」的情況，各貢獻 −k<sup>n−1</sup></td></tr>
+                <tr><td>係數正負交錯，常數項 0（n ≥ 1）</td><td>k = 0 時沒有顏色可塗，P(G, 0) = 0</td></tr>
+                <tr><td>最低次項的次數 = 連通分量數</td><td>不連通時 P = 各分量 P 的乘積，每個分量都有因式 k</td></tr>
+                <tr><td>χ(G) = 讓 P(G, k) &gt; 0 的最小正整數 k</td><td>P(G, k) &gt; 0 ⇔ 存在 k 色合法著色；k = 1, …, χ − 1 時 P = 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：K<sub>4</sub> 加一個葉子 P = k(k − 1)<sup>2</sup>(k − 2)(k − 3)，代入 k = 1, 2, 3 都是 0，第一個正值是 P(4) = 4 · 3<sup>2</sup> · 2 · 1 = 72，所以 χ = 4，而且「最小的正值」就是 72 種。展開後 k<sup>5</sup> − 7k<sup>4</sup> + …，k<sup>4</sup> 的係數 −7 對應 7 條邊。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> <b>黏接公式</b>：G 由 G<sub>1</sub>、G<sub>2</sub> 在<b>一個點</b>黏起來時，P(G) = P(G<sub>1</sub>) · P(G<sub>2</sub>) / k；沿著一個 K<sub>r</sub>（例如一條邊 r = 2）黏起來時，P(G) = P(G<sub>1</sub>) · P(G<sub>2</sub>) / P(K<sub>r</sub>)。原因是共用部分的顏色先選好之後，兩邊各自獨立。</p></div>
+        </div>
+      </section>
+
+      <section id="deletion-contraction">
+        <h2>刪除收縮：P(G) = P(G − e) − P(G / e)</h2>
+        <div class="panel prose">
+          <p>取一條邊 e = uv，定義兩個比較小的圖：<span class="term">Deletion<small>（刪除）</small></span> G − e 是把 e 拿掉；<span class="term">Contraction<small>（收縮）</small></span> G / e 是把 u、v 合成一個點，原本連到 u 或 v 的邊都改接到新點，產生的重邊只留一條。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b><span class="term">Deletion–Contraction Recurrence<small>（刪除收縮遞迴）</small></span></b>：P(G, k) = P(G − e, k) − P(G / e, k)。</p></div>
+          <p><b>證明</b>：把 G − e 的合法著色依 u、v 的顏色分成兩類。u、v 不同色的那些，加回 e 仍然合法，剛好就是 G 的合法著色，共 P(G) 種；u、v 同色的那些，等於把 u、v 當成同一點塗，剛好是 G / e 的合法著色，共 P(G / e) 種。所以 P(G − e) = P(G) + P(G / e)，移項即得。</p>
+          <p>G − e 少一條邊、G / e 少一個點，一直拆下去，最後會變成公式能直接算的圖（沒有邊、樹、完全圖），所以遞迴一定會結束。手算時盡量挑<b>在 cycle 上的邊</b>（不是橋），拆一次就能把 cycle 打斷。反方向也可以用：u、v 不相鄰時 P(G) = P(G + uv) + P(G / uv)，適合邊很多、接近完全圖的圖（往完全圖「加邊」）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-deletion"></div>
+            <figcaption><b>圖 6</b>：C<sub>4</sub> 選 e = (1,2)。刪掉 e 得到 4 點的路徑（樹），把 1、2 縮成一點得到三角形 K<sub>3</sub>。兩個都能直接用公式，相減得 P(C<sub>4</sub>) = k<sup>4</sup> − 4k<sup>3</sup> + 6k<sup>2</sup> − 3k。代入 k = 2 得 2：4-cycle 用 2 色只有「交錯」的 2 種塗法。</figcaption>
+          </figure>
+          <h3>推廣：n-cycle 的公式</h3>
+          <p>C<sub>n</sub> 刪掉一條邊是 n 點的路徑，收縮一條邊是 C<sub>n−1</sub>，所以 P(C<sub>n</sub>) = k(k − 1)<sup>n−1</sup> − P(C<sub>n−1</sub>)。從 P(C<sub>3</sub>) = k(k − 1)(k − 2) 開始歸納，得到</p>
+          <pre class="formula">P(Cn, k) = (k − 1)^n + (−1)^n (k − 1)        (n ≥ 3)</pre>
+          <p>檢查：n 偶數時 P(C<sub>n</sub>, 2) = 1 + 1 = 2（交錯塗的兩種）；n 奇數時 P(C<sub>n</sub>, 2) = 1 − 1 = 0，和「奇圈 χ = 3」一致。輪圖的中心先選 k 種，外圈只能用其他 k − 1 色：P(W<sub>n</sub>, k) = k · P(C<sub>n</sub>, k − 1)。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖</th><th>P(G, k)</th><th>k = 3 時</th></tr></thead>
+              <tbody>
+                <tr><td>n 點的樹</td><td>k(k − 1)<sup>n−1</sup></td><td>3 · 2<sup>n−1</sup></td></tr>
+                <tr><td>K<sub>n</sub></td><td>k(k − 1)⋯(k − n + 1)</td><td>n ≥ 4 時為 0</td></tr>
+                <tr><td>C<sub>4</sub></td><td>(k − 1)<sup>4</sup> + (k − 1)</td><td>18</td></tr>
+                <tr><td>C<sub>5</sub></td><td>(k − 1)<sup>5</sup> − (k − 1)</td><td>30</td></tr>
+                <tr><td>W<sub>5</sub></td><td>k[(k − 2)<sup>5</sup> − (k − 2)]</td><td>0（χ = 4）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：chromPoly()（刪除收縮）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="遞迴"><div class="code-head">chromPoly()：完全圖、森林直接用公式，否則刪除收縮</div><pre class="code">void chromPoly(const Graph *g, Poly p) {
+  int v = aliveCount(g), m = edgeCount(g);
+  if (m == v * (v - 1) / 2) { completePoly(p, v); return; }    /* 完全圖（含單一頂點） */
+  int c = components(g);
+  if (m == v - c) { forestPoly(p, v, c); return; }              /* 森林：沒有 cycle */
+  int u = 0, w = 0;
+  pickEdge(g, &amp;u, &amp;w);
+  Graph del = *g, con = *g;
+  del.a[u][w] = del.a[w][u] = 0;                                /* G − e：刪掉這條邊 */
+  contract(&amp;con, u, w);                                         /* G / e：兩端縮成一點 */
+  Poly p1, p2;
+  chromPoly(&amp;del, p1);
+  chromPoly(&amp;con, p2);
+  for (int i = 0; i &lt;= N; i++) p[i] = p1[i] - p2[i];           /* P(G) = P(G − e) − P(G / e) */
+}</pre></div>
+              <div class="code-block" data-tab="挑邊與收縮"><div class="code-head">pickEdge() 與 contract()</div><pre class="code">int isBridge(const Graph *g, int u, int v) {   /* 拿掉 uv 之後 u、v 不連通 */
+  Graph t = *g;
+  int seen[N] = {0};
+  t.a[u][v] = t.a[v][u] = 0;
+  dfsMark(&amp;t, u, seen);
+  return !seen[v];
+}
+
+void pickEdge(const Graph *g, int *pu, int *pv) {   /* 編號最小、不是橋的邊（在某個 cycle 上） */
+  for (int u = 0; u &lt; N; u++)
+    for (int v = u + 1; v &lt; N; v++)
+      if (g-&gt;a[u][v] &amp;&amp; !isBridge(g, u, v)) { *pu = u; *pv = v; return; }
+}
+
+void contract(Graph *g, int u, int v) {        /* 把 v 併進 u：v 的鄰居改接到 u，重邊只留一條 */
+  for (int w = 0; w &lt; N; w++)
+    if (g-&gt;a[v][w] &amp;&amp; w != u) g-&gt;a[u][w] = g-&gt;a[w][u] = 1;
+  for (int w = 0; w &lt; N; w++) g-&gt;a[v][w] = g-&gt;a[w][v] = 0;
+  g-&gt;a[u][u] = 0;
+  g-&gt;alive[v] = 0;
+}</pre></div>
+              <div class="code-block" data-tab="公式"><div class="code-head">completePoly() 與 forestPoly()：多項式乘上 (k − c)</div><pre class="code">void mulLinear(Poly p, long long c) {          /* p ← p · (k − c) */
+  for (int i = N; i &gt;= 1; i--) p[i] = p[i - 1] - c * p[i];
+  p[0] = -c * p[0];
+}
+
+void completePoly(Poly p, int v) {             /* K_v：k(k − 1)(k − 2)…(k − v + 1) */
+  memset(p, 0, sizeof(Poly));
+  p[0] = 1;
+  for (int i = 0; i &lt; v; i++) mulLinear(p, i);
+}
+
+void forestPoly(Poly p, int v, int c) {        /* c 棵樹、共 v 點的森林：k^c (k − 1)^(v − c) */
+  memset(p, 0, sizeof(Poly));
+  p[0] = 1;
+  for (int i = 0; i &lt; c; i++) mulLinear(p, 0);
+  for (int i = 0; i &lt; v - c; i++) mulLinear(p, 1);
+}</pre></div>
+            </div>
+          </details>
+          <p>程式把多項式存成係數陣列，整數精確計算；Petersen 圖也能算出 P(3) = 120（它的合法 3 色著色恰好 120 種）。下面的動畫逐步做刪除收縮：左邊是目前處理的子圖（收縮時兩個點會合在一起），右邊是遞迴展開，最後代入 k 並讀出 χ。</p>
+        </div>
+        <div class="viz" data-viz="graph-coloring-poly"></div>
+      </section>
+
+      <section id="planar">
+        <h2>平面圖：四色定理與五色定理</h2>
+        <div class="panel prose">
+          <p>地圖著色（相鄰國家不同色）把每個國家當點、相鄰就連邊，得到的是平面圖（對偶圖的觀念見 <a href="planar-graphs.html#dual">對偶圖</a>）。平面圖的著色有一串由弱到強的結果：</p>
+          <ul>
+            <li><b>六色</b>：簡單平面圖一定有一個度數 ≤ 5 的頂點（由 e ≤ 3v − 6 推出，見 <a href="planar-graphs.html#edge-bounds">推論：邊數上界與度數 ≤ 5 的頂點</a>）。對 v 歸納：拿掉這個點，剩下的圖還是平面圖，用 6 色塗好；放回來時它最多 5 個鄰居，最多擋掉 5 色，第 6 色可用。</li>
+            <li><b><span class="term">Five Color Theorem<small>（五色定理）</small></span></b>：同樣拿掉度數 ≤ 5 的點 v。若 v 的 5 個鄰居恰好用滿 5 色，就找一條只用兩種顏色的路徑（Kempe chain）把其中一段的兩色對調，空出一種顏色給 v；平面性保證這種對調一定做得到。</li>
+            <li><b><span class="term">Four Color Theorem<small>（四色定理）</small></span></b>：每個平面圖都是 4-colorable。1976 年由 Appel 與 Haken 用電腦檢查大量情形證明，是第一個靠電腦完成的重要定理，考試只需要知道結論。4 不能再少：K<sub>4</sub> 是平面圖，χ = 4。</li>
+          </ul>
+          <p>注意條件：四色定理<b>只對平面圖</b>成立。K<sub>5</sub> 不是平面圖，χ = 5；一般圖的 χ 可以任意大。反過來也不成立：4-colorable 的圖不一定是平面圖（K<sub>3,3</sub> 的 χ = 2 卻不是平面圖）。另外，沒有三角形的平面圖一定 3-colorable（Grötzsch 定理），偶爾出現在觀念題。</p>
+        </div>
+      </section>
+
+      <section id="edge-coloring">
+        <h2>邊著色：χ'(G) 與 Vizing 定理</h2>
+        <div class="panel prose">
+          <p>把「點」換成「邊」：<span class="term">Edge Coloring<small>（邊著色）</small></span> 要求<b>共用端點的兩條邊顏色不同</b>，最少顏色數叫 <span class="term">Chromatic Index<small>（邊著色數）</small></span>，記作 χ'(G)。每種顏色的邊兩兩不共用端點，是一組 matching（匹配）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="graph-coloring-edge"></div>
+            <figcaption><b>圖 7</b>：(a) K<sub>4</sub> 的 6 條邊分成 3 組完美匹配，χ' = 3 = Δ；(b) C<sub>5</sub> 每點只有 2 條邊，但 2 色交錯繞一圈會在最後一條邊撞色，χ' = 3 = Δ + 1。</figcaption>
+          </figure>
+          <ul>
+            <li><b>下界 χ' ≥ Δ</b>：度數最大的點有 Δ 條邊，兩兩共用這個端點。</li>
+            <li><b><span class="term">Vizing's Theorem<small>（Vizing 定理）</small></span></b>：簡單圖的 χ'(G) 只可能是 Δ 或 Δ + 1。判斷是哪一個一般很難。</li>
+            <li><b>König 定理</b>：二分圖的 χ' = Δ。</li>
+            <li><b>完全圖</b>：n 偶數時 χ'(K<sub>n</sub>) = n − 1，n 奇數時 = n。奇數時的理由：每種顏色最多 (n − 1)/2 條邊，n − 1 種顏色最多塗 (n − 1)<sup>2</sup>/2 &lt; n(n − 1)/2 條。</li>
+            <li><b>圈</b>：C<sub>n</sub> 偶數 χ' = 2，奇數 χ' = 3。Petersen 圖 Δ = 3 但 χ' = 4。</li>
+          </ul>
+          <p>邊著色也可以轉成點著色：G 的 line graph L(G) 以 G 的邊為點、共用端點就相鄰，χ'(G) = χ(L(G))。典型應用是<b>循環賽排程</b>：隊伍是點、比賽是邊，一輪比賽是一種顏色（同一隊一輪只比一場），n 隊（n 偶數）單循環最少要 n − 1 輪。</p>
+        </div>
+      </section>
+
+      <section id="applications">
+        <h2>應用與計算複雜度</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>應用</th><th>頂點</th><th>邊（不能同色）</th><th>顏色</th></tr></thead>
+              <tbody>
+                <tr><td>考試排程</td><td>科目</td><td>有共同學生</td><td>時段</td></tr>
+                <tr><td>暫存器配置</td><td>變數</td><td>同時存活（interference）</td><td>暫存器</td></tr>
+                <tr><td>頻率指派</td><td>基地台、電台</td><td>距離近會互相干擾</td><td>頻道</td></tr>
+                <tr><td>地圖著色</td><td>國家</td><td>有共同邊界</td><td>顏色（平面圖 ≤ 4）</td></tr>
+                <tr><td>數獨</td><td>81 格</td><td>同列、同行、同九宮格</td><td>數字 1～9</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>暫存器配置</b>是編譯器的經典用法：如果衝突圖不能用 k 色（k 個暫存器）塗完，就要把某些變數「溢出（spill）」到記憶體，再重新著色。實務上用類似 greedy 的啟發法：反覆拿掉度數 &lt; k 的點（它最後一定塗得上），全部拿掉就成功，卡住時再挑一個溢出。</p>
+          <h3>計算複雜度</h3>
+          <ul>
+            <li><b>χ ≤ 2</b>：判斷二分圖，用 BFS 依距離奇偶塗色，O(V + E)（見 <a href="../../data-structures/graph/bfs-dfs.html#bfs">BFS & DFS 廣度與深度優先搜尋</a>）。</li>
+            <li><b>χ ≤ 3</b>：3-coloring 是 NP-complete（由 3-SAT 歸約，見 <a href="../../algorithms/np-completeness/np-reductions.html#three-color">3-SAT → 3-COLOR</a>），連「平面圖能不能 3 色」都是 NP-complete；但平面圖 4 色一定可以（四色定理）。</li>
+            <li>一般圖求 χ 是 NP-hard，所以實務上用 greedy、Welsh–Powell 這類啟發法求一個「夠好」的上界。</li>
+          </ul>
+          <p>和其他圖論量的關係：χ 是「最少幾個獨立集蓋住所有點」，α 是「最大的獨立集」，ω 是「最大的 clique」；三者都難算，但不等式 ω ≤ χ、n/α ≤ χ 讓我們可以用其中一個估計另一個。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>求給定圖的 χ</td><td>很常考</td><td>上界：實際塗出 k 色（greedy、先塗度數大的）；下界：找 K<sub>k</sub>、奇圈、⌈n/α⌉，ω 不夠時用強迫論證推出 k − 1 色矛盾</td><td><a class="q-link" href="#q-ncku-111-math-5">例題</a> <a class="q-link" href="#q-ntu-113-math-5">例題</a> <a class="q-link" href="#q-dm-graph-coloring-01">例題</a></td></tr>
+                <tr><td>二分圖、2 色判定</td><td>常考</td><td>從一點開始交錯塗兩色，全部一致就是二分圖；撞色就找出奇圈</td><td><a class="q-link" href="#q-ntu-110-math-1">例題</a> <a class="q-link" href="#q-nycu-111-math-2">例題</a> <a class="q-link" href="#q-dm-graph-basics-06">例題</a></td></tr>
+                <tr><td>Chromatic polynomial 計算與讀出性質</td><td>常考</td><td>已塗鄰居是 clique 就依序乘選擇數；否則刪除收縮拆到樹、完全圖；χ = 第一個 P(k) &gt; 0 的 k，k<sup>n−1</sup> 係數 = −m</td><td><a class="q-link" href="#q-nycu-111-math-5">例題</a> <a class="q-link" href="#q-dm-graph-coloring-04">例題</a> <a class="q-link" href="#q-dm-graph-coloring-05">例題</a> <a class="q-link" href="#q-dm-graph-coloring-07">例題</a></td></tr>
+                <tr><td>觀念判斷（上下界、Brooks、四色定理、邊著色）</td><td>常考</td><td>逐項對照：ω ≤ χ ≤ Δ + 1；Brooks 排除完全圖與奇圈；四色只對平面圖；χ' 是 Δ 或 Δ + 1</td><td><a class="q-link" href="#q-ncu-115-math-20">例題</a> <a class="q-link" href="#q-dm-graph-coloring-02">例題</a> <a class="q-link" href="#q-dm-graph-coloring-08">例題</a></td></tr>
+                <tr><td>獨立集與著色的關係</td><td>偶爾</td><td>色類是獨立集 ⇒ χ ≥ n/α；α(G) = ω(Ḡ)；最大獨立集用「clique 最多挑一點」限制</td><td><a class="q-link" href="#q-ntu-113-math-5">例題</a> <a class="q-link" href="#q-dm-graph-coloring-06">例題</a></td></tr>
+                <tr><td>Greedy、Welsh–Powell 追蹤</td><td>偶爾</td><td>照順序逐點列出已著色鄰居與可用的最小顏色；Welsh–Powell 先依度數遞減排序</td><td><a class="q-link" href="#q-dm-graph-coloring-03">例題</a> <a class="q-link" href="#q-ntu-113-math-5">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最大的 clique 是三角形，所以 χ = 3</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> ω 只是下界；要真的塗出 3 色，或用強迫論證證明 3 色不夠（可能是 4）</span> <a class="q-link" href="#q-ncku-111-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 二分圖是沒有偶數長度的 cycle</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是沒有<b>奇數</b>長度的 cycle；偶圈 C<sub>4</sub> 本身就是二分圖</span> <a class="q-link" href="#q-ntu-110-math-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 畫面上看起來有三角形，就不是二分圖</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要確認三個點兩兩真的有邊；中間多一個頂點的「對角線」只形成 4-cycle</span> <a class="q-link" href="#q-nycu-111-math-2">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> greedy 用幾色，χ 就是幾</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> greedy 只保證 ≤ Δ + 1，順序不好連樹都會用到 3 色</span> <a class="q-link" href="#q-dm-graph-coloring-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個圖都能直接「一點一點乘選擇數」算 P(G, k)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有已塗鄰居兩兩相鄰時才能乘；C<sub>4</sub> 這類要用刪除收縮</span> <a class="q-link" href="#q-nycu-111-math-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> P(G) = P(G − e) + P(G / e)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是減號：G − e 的著色包含「兩端同色」的 P(G / e) 種，要扣掉</span> <a class="q-link" href="#q-dm-graph-coloring-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每個圖都可以用 4 色著色</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 四色定理只對平面圖；K<sub>5</sub> 就要 5 色</span> <a class="q-link" href="#q-ncu-115-math-20">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 輪圖 W<sub>n</sub> 的 χ 都是 3</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 看外圈：偶數 3 色、奇數 4 色</span> <a class="q-link" href="#q-dm-graph-coloring-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 連通圖一定有 χ ≤ Δ（Brooks）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> Brooks 定理要排除完全圖和奇圈，它們是 χ = Δ + 1</span> <a class="q-link" href="#q-dm-graph-coloring-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最大獨立集的大小就等於 χ，或 χ ≥ α</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 正確的是 χ ≥ n/α：每個色類是獨立集，最多 α 個點</span> <a class="q-link" href="#q-ntu-113-math-5">例題</a> <a class="q-link" href="#q-dm-graph-coloring-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> W<sub>n</sub> 的著色數 = k · P(C<sub>n</sub>, k)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 外圈不能用中心的顏色，是 k · P(C<sub>n</sub>, k − 1)</span> <a class="q-link" href="#q-dm-graph-coloring-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> χ'(K<sub>n</sub>) = n，或 3-regular 圖一定 χ' = 3</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> n 偶數 χ'(K<sub>n</sub>) = n − 1；Petersen 圖 Δ = 3 卻是 χ' = 4</span> <a class="q-link" href="#q-dm-graph-coloring-08">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="graph-coloring"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=3487ca04"></script>
+  <script src="../../../assets/js/viz-core.js?v=3487ca04"></script>
+  <script src="../../../assets/js/viz/discrete-math/graph-coloring.js?v=3487ca04"></script>
+</body>
+</html>

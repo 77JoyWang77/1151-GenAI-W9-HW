@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Approximation Algorithms 近似演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="近似比定義、點覆蓋 2-近似與 matching 下界、set cover greedy、metric TSP 的 2-近似與 PTAS。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=3487ca04">
+  <script src="../../../assets/js/theme.js?v=3487ca04"></script>
+</head>
+<body data-subject="algorithms" data-chapter="approximation" data-chno="13" data-topic="algorithms/approximation/vertex-cover-approx" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch13 Approximation Algorithms 近似演算法 › Approximation Algorithms 近似演算法</nav>
+      <div class="topic-head">
+        <h1>Approximation Algorithms 近似演算法<small>多項式時間內，保證離最佳解不超過幾倍：點覆蓋、Set Cover、TSP 與 PTAS</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch13 Approximation Algorithms</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">vertex cover</span>
+          <span class="chip">2-approximation</span>
+          <span class="chip">metric TSP</span>
+          <span class="chip">set cover</span>
+          <span class="chip">PTAS</span>
+        </div>
+      </div>
+
+      <section id="why-approx">
+        <h2>為什麼需要近似：NP-hard 的最佳化問題</h2>
+        <div class="panel prose">
+          <p>前兩章證明了一堆問題是 NP-complete（<a href="../np-completeness/p-np.html#np-complete">定義</a>、<a href="../np-completeness/np-reductions.html#clique-is-vc">點覆蓋的歸約</a>）。那些證明講的都是<b>決策版本</b>：「有沒有大小 ≤ k 的點覆蓋？」可是實際上我們要的是<b>最佳化版本</b>：「最小的點覆蓋是哪幾個點？」最佳化版本至少和決策版本一樣難（算出最佳值後和 k 比一次就回答了決策版本），所以在 P ≠ NP 的前提下，它們也沒有多項式時間的精確演算法，這種問題叫做 NP-hard 的最佳化問題。</p>
+          <p>遇到這種問題，手上只有三條路：</p>
+          <ul>
+            <li><b>堅持求最佳解</b>：窮舉、Backtracking and Branch-and-Bound 回溯與分支限界（籌備中）。答案一定對，但最差情況是指數時間，n = 60 的點覆蓋就要檢查 2<sup>60</sup> ≈ 10<sup>18</sup> 個子集合。</li>
+            <li><b>用 heuristic（啟發式）</b>：多半跑得快、結果也常常不錯，但<b>沒有保證</b>，最差可能差到很離譜。</li>
+            <li><b>用近似演算法</b>：多項式時間跑完，而且<b>證明</b>輸出和最佳解的差距不超過某個倍數。</li>
+          </ul>
+          <p><span class="term">Approximation Algorithm<small>（近似演算法）</small></span>就是第三條路。它和 heuristic 最大的差別在「保證」兩個字：不是「通常不錯」，而是「對<b>每一個</b>輸入都不會比最佳解差超過 ρ 倍」，而且這件事要寫得出證明。考試也就考這兩件事：演算法怎麼做，以及那個倍數怎麼證出來。</p>
+          <p>這一頁會走過幾個經典的例子，它們剛好代表近似演算法的幾種「難度等級」：點覆蓋有簡單的 2 倍近似；滿足三角不等式的 TSP 也有 2 倍（甚至 1.5 倍）；set cover 只能做到 ln n 倍；一般的 TSP 連任何常數倍都做不到；背包問題卻可以近似到任意接近 1。同樣是 NP-hard，近似起來的難度可以差非常多。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 近似演算法 = <b>多項式時間</b> ＋ <b>對所有輸入都成立的倍數保證</b>。缺了保證只能叫 heuristic；缺了多項式時間，直接窮舉就好了。</div>
+        </div>
+      </section>
+
+      <section id="ratio">
+        <h2>近似比 ρ(n)：最小化與最大化兩種寫法</h2>
+        <div class="panel prose">
+          <p>設 C 是演算法輸出的解的成本（或價值），C* 是最佳解的成本。如果對所有大小為 n 的輸入都有</p>
+          <pre class="formula">max( C / C* ,  C* / C )  ≤  ρ(n)</pre>
+          <p>就說這個演算法有 <span class="term">Approximation Ratio<small>（近似比）</small></span> ρ(n)，也叫它 <b>ρ(n)-近似演算法</b>。寫成 max 是為了讓同一個定義同時適用兩種問題，拆開來比較好記：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題類型</th><th>例子</th><th>ρ-近似的意思</th><th>ρ = 2 時</th></tr></thead>
+              <tbody>
+                <tr><td>最小化（minimization）</td><td>點覆蓋、TSP、set cover</td><td>C* ≤ C ≤ ρ·C*</td><td>成本最多是最佳的 2 倍</td></tr>
+                <tr><td>最大化（maximization）</td><td>背包、MAX-CUT、MAX-3-SAT</td><td>C*/ρ ≤ C ≤ C*</td><td>價值至少是最佳的一半</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個容易搞混的地方：</p>
+          <ul>
+            <li><b>ρ ≥ 1，越接近 1 越好</b>。1-近似就是精確演算法。有些書把最大化問題寫成 C ≥ ρ·C*、ρ ≤ 1（例如「1/2-近似」），意思和「2-近似」一樣，看清楚題目用哪一種寫法。</li>
+            <li><b>近似比是最差情況的保證</b>：大部分輸入可能都表現得比 ρ 好很多，但只要有一個輸入達到 ρ，這個 ρ 就不能再改小。如果找得到一個輸入讓 C/C* 剛好等於 ρ（或任意接近 ρ），就說這個分析是<b>緊的（tight）</b>。</li>
+            <li><b>ρ 可以跟 n 有關</b>：set cover 的 greedy 是 ln n 倍，n 越大保證越鬆；ρ 是常數的叫<b>常數近似</b>，通常是考題想問的分界。</li>
+          </ul>
+          <h3>證明近似比的固定套路：找一個下界</h3>
+          <p>最小化問題的麻煩在於我們根本不知道 C* 是多少（知道的話就不用近似了）。所以證明幾乎都長一樣：找一個<b>算得出來、而且一定 ≤ C* 的量 LB</b>（lower bound），再證明演算法的輸出 C ≤ ρ·LB。合起來就是 C ≤ ρ·LB ≤ ρ·C*。這一頁的每個證明都是在找這個 LB：點覆蓋用 matching 的大小、TSP 用 MST 的長度、加權點覆蓋用 LP 的最佳值。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-bounds"></div>
+            <figcaption><b>圖 1</b>：以點覆蓋為例的數線。下界 |M| = 3 一定 ≤ 最佳值 OPT = 4；演算法輸出 ALG = 2|M| = 6；因為 |M| ≤ OPT，所以 ALG ≤ 2·OPT = 8。我們不需要知道 OPT 是多少，只要夾在 |M| 和 2|M| 之間就夠了。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="vertex-cover">
+        <h2>APPROX-VERTEX-COVER：一次拿兩個端點</h2>
+        <div class="panel prose">
+          <p><span class="term">Vertex Cover<small>（點覆蓋）</small></span>：無向圖 G = (V, E) 的點集合 C ⊆ V，使得每條邊 (u, v) 至少有一個端點在 C 裡。最小點覆蓋是 NP-hard（決策版本是 NPC，見<a href="../np-completeness/np-reductions.html#clique-is-vc">CLIQUE、獨立集、點覆蓋</a>），但下面這個簡單到不行的演算法就是 2-近似：</p>
+          <ol>
+            <li>C = ∅；E′ = 所有的邊。</li>
+            <li>當 E′ 還有邊：<b>任選</b>一條 (u, v) ∈ E′，把 u <b>和</b> v 都加入 C，再把 E′ 裡所有和 u 或 v 相鄰的邊刪掉（它們都被蓋到了）。</li>
+            <li>回傳 C。</li>
+          </ol>
+          <p>直覺上「兩個端點都拿」很浪費：明明可能只要其中一個。但正是這個浪費讓證明變簡單。實作時不用真的刪邊：依序掃過所有邊，遇到兩端都還不在 C 裡的邊才挑它，已經有端點在 C 裡的邊等於已經被刪掉，直接跳過。每條邊只看一次，時間 O(V + E)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：approxVertexCover()</summary>
+            <div class="code-block"><div class="code-head">approxVertexCover()：依序挑還沒被蓋到的邊，兩端都加入</div><pre class="code">int approxVertexCover(int n, const Edge e[], int m, int inC[]) {
+  int size = 0;
+  for (int v = 0; v &lt; n; v++) inC[v] = 0;
+  for (int i = 0; i &lt; m; i++) {               /* 依序找還沒被蓋到的邊 */
+    int u = e[i].u, v = e[i].v;
+    if (inC[u] || inC[v]) continue;           /* 已被蓋到：等於已經刪掉 */
+    inC[u] = inC[v] = 1;                      /* 兩端都加入覆蓋 */
+    size += 2;                                /* 和 u、v 相鄰的邊之後都會被跳過 */
+  }
+  return size;
+}</pre></div>
+          </details>
+          <h3>例子：走一遍</h3>
+          <p>圖 2 的圖有 7 個點、8 條邊，依 (0,1) (0,2) (1,3) (2,3) (3,4) (4,5) (4,6) (5,6) 的順序檢查：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>檢查的邊</th><th>兩端在 C 裡嗎</th><th>動作</th><th>C</th></tr></thead>
+              <tbody>
+                <tr><td>(0,1)</td><td>都不在</td><td>挑它，0、1 加入；(0,2)、(1,3) 一起被蓋到</td><td>{0, 1}</td></tr>
+                <tr><td>(0,2)</td><td>0 在</td><td>跳過</td><td>{0, 1}</td></tr>
+                <tr><td>(1,3)</td><td>1 在</td><td>跳過</td><td>{0, 1}</td></tr>
+                <tr><td>(2,3)</td><td>都不在</td><td>挑它，2、3 加入；(3,4) 被蓋到</td><td>{0, 1, 2, 3}</td></tr>
+                <tr><td>(3,4)</td><td>3 在</td><td>跳過</td><td>{0, 1, 2, 3}</td></tr>
+                <tr><td>(4,5)</td><td>都不在</td><td>挑它，4、5 加入；(4,6)、(5,6) 被蓋到</td><td>{0, 1, 2, 3, 4, 5}</td></tr>
+                <tr><td>(4,6)、(5,6)</td><td>4 在、5 在</td><td>跳過</td><td>{0, 1, 2, 3, 4, 5}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>輸出 6 個點，挑出的邊是 M = {(0,1), (2,3), (4,5)}。窮舉可知最小點覆蓋是 4 個（例如 {1, 2, 4, 5}），比值 6/4 = 1.5，在 2 以內。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-vc-example"></div>
+            <figcaption><b>圖 2</b>：(a) 演算法挑出的 3 條邊（橘）兩兩沒有共同端點，輸出它們的 6 個端點（綠）。(b) 最佳解只要 4 個點（藍）。下界 |M| = 3 ≤ 4 ≤ 6 = 2|M|。</figcaption>
+          </figure>
+          <h3>為什麼是 2-近似：挑出的邊是一個 matching</h3>
+          <p>令 M 是演算法挑出的邊。關鍵觀察：<b>M 裡任兩條邊沒有共同端點</b>。因為挑了 (u, v) 之後，所有碰到 u 或 v 的邊都被刪掉了，之後不可能再挑到碰到 u、v 的邊。邊兩兩不共用端點的集合叫做 <span class="term">Matching<small>（匹配）</small></span>。</p>
+          <ol>
+            <li><b>輸出大小</b>：每挑一條邊加入 2 個新的點，所以 |C| = 2|M|。</li>
+            <li><b>下界</b>：任何點覆蓋 C*（包括最佳解）都要蓋到 M 的每一條邊，所以每條邊至少有一個端點在 C* 裡；M 的邊沒有共同端點，這些端點全都不同，所以 |C*| ≥ |M|。</li>
+            <li><b>合起來</b>：|C| = 2|M| ≤ 2|C*|。</li>
+          </ol>
+          <p>第 2 步其實是一個獨立的定理：<b>任何 matching 的大小 ≤ 任何 vertex cover 的大小</b>（把 matching 的每條邊對應到它在覆蓋裡的一個端點，這是一對一的對應）。在二分圖上兩者的最佳值還會相等（König 定理，見 Bipartite Matching and Stable Matching 二分圖匹配與穩定匹配（籌備中）），但一般圖不一定，例如三角形的最大 matching 是 1、最小覆蓋是 2。</p>
+          <p>演算法挑出的 M 不一定是最大的 matching，但它一定是 <b>maximal</b>（沒辦法再加邊）：任何一條邊要嘛被挑進 M、要嘛有端點已經在 C 裡。所以 C 一定是合法的點覆蓋。</p>
+          <h3>2 是緊的</h3>
+          <p>只有一條邊 u–v 的圖：演算法輸出 {u, v}，最佳只要 {u}，剛好 2 倍。比較有說服力的例子是完全二分圖 K<sub>n,n</sub>：不管挑邊順序為何，挑出的一定是 n 條邊的 perfect matching，輸出全部 2n 個點，而最佳解只要一邊的 n 個點，比值恰好 2。所以這個分析沒辦法再改進，2 就是這個演算法的近似比。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記法：<b>兩端都拿 → 挑出的邊是 matching → OPT ≥ |M| → |C| = 2|M| ≤ 2·OPT</b>。如果只拿一端，就失去「|C| = 2|M|」這個等式，證明就斷了（只拿一端反而不是常數近似，見練習題）。</div>
+        </div>
+        <div class="viz" data-viz="vc-approx"></div>
+      </section>
+
+      <section id="max-degree">
+        <h2>挑度數最大的點：看起來聰明，卻沒有常數近似比</h2>
+        <div class="panel prose">
+          <p>很多人第一個想到的 greedy 是：<b>每次挑「能蓋最多條還沒被蓋到的邊」的點</b>（也就是目前度數最大的點），把它加入 C、刪掉它的邊，重複到沒有邊為止。它每次只拿一個點，聽起來比「一次拿兩個」聰明。</p>
+          <details class="code-fold">
+            <summary>看程式碼：maxDegreeCover()</summary>
+            <div class="code-block"><div class="code-head">maxDegreeCover()：每次挑目前度數最大的點</div><pre class="code">int maxDegreeCover(int n, const Edge e[], int m, int inC[]) {
+  int alive[64], left = m, size = 0;
+  for (int v = 0; v &lt; n; v++) inC[v] = 0;
+  for (int i = 0; i &lt; m; i++) alive[i] = 1;
+  while (left &gt; 0) {
+    int deg[MAXN] = {0}, best = 0;
+    for (int i = 0; i &lt; m; i++)
+      if (alive[i]) { deg[e[i].u]++; deg[e[i].v]++; }
+    for (int v = 1; v &lt; n; v++)
+      if (deg[v] &gt; deg[best]) best = v;      /* 度數最大的點（同分取編號小的） */
+    inC[best] = 1;
+    size++;
+    for (int i = 0; i &lt; m; i++)               /* 刪掉 best 蓋到的邊 */
+      if (alive[i] &amp;&amp; (e[i].u == best || e[i].v == best)) { alive[i] = 0; left--; }
+  }
+  return size;
+}</pre></div>
+          </details>
+          <h3>小例子：保證不是最佳</h3>
+          <p>圖 3 的「蜘蛛圖」：中心 0 接三條長度 2 的腳 0–1–2、0–3–4、0–5–6，共 7 個點、6 條邊。點 0 的度數 3 是唯一最大，greedy 一定先選它；刪掉它的三條邊後剩下 (1,2)、(3,4)、(5,6) 三條互不相鄰的邊，每條再選一點，共 4 個。最佳解 {1, 3, 5} 只要 3 個（三條腳的末段互不相鄰，至少要 3 個，所以 3 是最小）。這個例子沒有任何 tie，不管 greedy 怎麼 tie-break 都是 4 個。順帶一提，同一張圖用 APPROX-VERTEX-COVER 依 (0,1) (1,2) (0,3) (3,4) (0,5) (5,6) 的順序會挑出 6 個點，剛好 2 倍：兩個演算法都不是最佳，只是「最差能差多少」不一樣。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-spider"></div>
+            <figcaption><b>圖 3</b>：(a) 度數最大優先先拿中心 0，之後每條腳還要再補 1 個，共 4 個（綠）。(b) 最佳解選每條腳的中間點，3 個（藍）就蓋住全部 6 條邊。</figcaption>
+          </figure>
+          <h3>最差情況：比值是 Θ(log n)</h3>
+          <p>只差 4/3 倍還不嚇人，問題是這個比值可以越變越大。構造方法：下排放 k 個點 L<sub>1</sub>～L<sub>k</sub>；對每個 j = 2, 3, …, k，上排放 ⌊k/j⌋ 個點，每個點連到下排 j 個<b>不同</b>的點（同一組的點連到互不重疊的 j 個點）。</p>
+          <ul>
+            <li><b>最佳解</b>：下排 k 個點碰到每一條邊，所以 OPT ≤ k。</li>
+            <li><b>greedy</b>：度數 k 的上排點最大（下排每個點在每一組最多連 1 條，度數 ≤ k − 1），先被選走；之後下排的度數也跟著下降，每一輪上排度數 j 的點都至少和下排剩下的最大度數一樣大，greedy 由 j = k 往下把上排全部選完（同分時讓上排先選；k = 6 時程式窮舉確認任何 tie-break 結果都一樣），共 Σ<sub>j=2..k</sub> ⌊k/j⌋ 個。</li>
+            <li><b>比值</b>：Σ ⌊k/j⌋ ≈ k(H<sub>k</sub> − 1) = Θ(k log k)，除以 OPT = k，比值是 Θ(log k)。點數 n 也是 Θ(k log k)，所以比值是 Θ(log n)，<b>沒有任何常數上界</b>。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-log"></div>
+            <figcaption><b>圖 4</b>：k = 6 的構造（14 個點、27 條邊）。上排每個點標的是它的度數；greedy 不論怎麼 tie-break 都把上排 8 個點（橘）全選走，而最佳解是下排 6 個點（藍），比值 8/6。k 越大，比值像 ln k 一樣慢慢長大。</figcaption>
+          </figure>
+          <p>這個 greedy 其實就是下一節 set cover greedy 的特例（每個點是一個「集合」，裝著它碰到的邊），所以它的近似比上界是 H(Δ) = O(log n)，Δ 是最大度數；上面的構造說明這個上界是緊的。結論：<b>「挑度數最大」的最差比值 Θ(log n) 比「兩端都拿」的 2 還差</b>，直覺上比較聰明的做法反而保證比較弱。</p>
+        </div>
+      </section>
+
+      <section id="lp-rounding">
+        <h2>加權點覆蓋：整數規劃、LP 放寬與 rounding</h2>
+        <div class="panel prose">
+          <p>如果每個點有權重 w(v) &gt; 0，要找總權重最小的點覆蓋，「兩端都拿」就不行了：一條邊兩端的權重可能是 1 和 1000，拿 1000 那個點會讓總權重爆掉。這時候的標準工具是把問題寫成 <span class="term">Integer Linear Program<small>（整數線性規劃，ILP）</small></span>。</p>
+          <h3>寫成 0-1 整數規劃</h3>
+          <p>每個點設一個變數 x<sub>v</sub>，x<sub>v</sub> = 1 代表選進覆蓋、0 代表不選：</p>
+          <pre class="formula">minimize    Σ_{v∈V} w(v) · x_v
+subject to  x_u + x_v ≥ 1      對每條邊 (u, v) ∈ E
+            x_v ∈ {0, 1}       對每個點 v ∈ V</pre>
+          <p>限制式「x<sub>u</sub> + x<sub>v</sub> ≥ 1」就是「這條邊至少有一端被選」，目標函數就是總權重。這個 ILP 和原問題完全等價，所以解 ILP 一樣是 NP-hard。</p>
+          <h3>LP 放寬：把 {0, 1} 換成 [0, 1]</h3>
+          <p>把 x<sub>v</sub> ∈ {0, 1} 放寬成 0 ≤ x<sub>v</sub> ≤ 1，得到一般的 <span class="term">Linear Program<small>（線性規劃，LP）</small></span>，LP 可以在多項式時間解。放寬之後可行解變多了（原本的 0/1 解都還在），所以 LP 的最佳值 z<sub>LP</sub> ≤ ILP 的最佳值 OPT。這就是我們要的<b>下界</b>。</p>
+          <h3>Rounding：x ≥ 1/2 就選</h3>
+          <p>解出 LP 的最佳解 x̄ 之後，令 C = { v : x̄<sub>v</sub> ≥ 1/2 }。</p>
+          <ul>
+            <li><b>C 是點覆蓋</b>：每條邊有 x̄<sub>u</sub> + x̄<sub>v</sub> ≥ 1，兩個數加起來 ≥ 1，至少一個 ≥ 1/2，所以至少一端在 C 裡。</li>
+            <li><b>權重 ≤ 2·OPT</b>：v ∈ C 時 x̄<sub>v</sub> ≥ 1/2，也就是 1 ≤ 2x̄<sub>v</sub>，所以 w(C) = Σ<sub>v∈C</sub> w(v) ≤ Σ<sub>v∈C</sub> 2w(v)x̄<sub>v</sub> ≤ 2·z<sub>LP</sub> ≤ 2·OPT。</li>
+          </ul>
+          <p>所以加權版本一樣有 2-近似，證明的骨架和前面一模一樣，只是下界從「matching 大小」換成「LP 最佳值」。</p>
+          <h3>Integrality gap：LP 下界有多鬆</h3>
+          <p>ILP 最佳值和 LP 最佳值的比值（取所有輸入裡最大的）叫做 <span class="term">Integrality Gap<small>（整數間隙）</small></span>。最小化問題寫成 OPT / z<sub>LP</sub> ≥ 1，最大化寫成 z<sub>LP</sub> / OPT ≥ 1。它告訴你「只用 LP 當下界」最多能證到多好：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>圖（權重都是 1）</th><th>LP 最佳</th><th>ILP 最佳</th><th>比值</th></tr></thead>
+              <tbody>
+                <tr><td>一條邊</td><td>1（例如 x = (1, 0)）</td><td>1</td><td>1</td></tr>
+                <tr><td>三角形 K<sub>3</sub></td><td>1.5（三個點都 1/2）</td><td>2</td><td>4/3</td></tr>
+                <tr><td>完全圖 K<sub>n</sub></td><td>n/2（全部 1/2）</td><td>n − 1</td><td>2(n − 1)/n → 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>K<sub>n</sub> 的 LP 下界為什麼是 n/2：每個點出現在 n − 1 條邊的限制式裡，把所有限制式加起來得到 (n − 1)·Σx<sub>v</sub> ≥ n(n − 1)/2，所以 Σx<sub>v</sub> ≥ n/2，全部取 1/2 剛好達到。gap 趨近 2，表示只靠這個 LP 不可能證出比 2 更好的近似比。</p>
+          <p>考題也可能直接給一個小的 0-1 ILP，要你數可行解、最佳解，再比較 LP 放寬的最佳值：做法就是枚舉 2<sup>n</sup> 組 0/1 解算出 ILP 最佳，再找 LP 放寬的頂點解（通常是讓幾條限制式剛好取等號），兩者相除就是這個輸入的 gap。</p>
+        </div>
+      </section>
+
+      <section id="set-cover">
+        <h2>Set Cover 的 greedy：近似比 H(d) ≈ ln n</h2>
+        <div class="panel prose">
+          <p><span class="term">Set Cover<small>（集合覆蓋）</small></span>：給一個有限集合 X 和 X 的一些子集合組成的 F（F 裡的集合聯集起來是 X），找最少個 F 裡的集合，聯集起來蓋住整個 X。點覆蓋是它的特例（X = 邊，每個點對應「它碰到的邊」這個集合），所以它也是 NP-hard。</p>
+          <h3>greedy：每次挑能新蓋最多的集合</h3>
+          <ol>
+            <li>U = X（還沒蓋到的元素），ζ = ∅。</li>
+            <li>當 U ≠ ∅：挑一個讓 |S ∩ U| 最大的 S ∈ F，U = U − S，ζ = ζ ∪ {S}。</li>
+            <li>回傳 ζ。</li>
+          </ol>
+          <p>每一輪掃過所有集合算新蓋的元素數，最多 min(|X|, |F|) 輪，時間是 |X|、|F| 的多項式（用位元集合的程式如下，|S ∩ U| 用 popcount 算）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：greedySetCover()</summary>
+            <div class="code-block"><div class="code-head">greedySetCover()：元素用位元表示，每輪挑新蓋最多的集合</div><pre class="code">int popcount(unsigned x) {
+  int c = 0;
+  for (; x; x &amp;= x - 1) c++;
+  return c;
+}
+
+int greedySetCover(unsigned universe, const unsigned S[], int k, int pick[]) {
+  unsigned U = universe;                      /* U：還沒被蓋到的元素（位元集合） */
+  int cnt = 0;
+  while (U) {
+    int best = -1, bestGain = 0;
+    for (int i = 0; i &lt; k; i++) {
+      int gain = popcount(S[i] &amp; U);          /* 這個集合能新蓋幾個 */
+      if (gain &gt; bestGain) { best = i; bestGain = gain; }
+    }
+    if (best &lt; 0) return -1;                  /* 剩下的元素沒有集合蓋得到 */
+    pick[cnt++] = best;
+    U &amp;= ~S[best];
+  }
+  return cnt;
+}</pre></div>
+          </details>
+          <h3>例子</h3>
+          <p>X = {1, 2, 3, 4, 5, 6}，S1 = {1, 2, 3}、S2 = {4, 5, 6}、S3 = {1, 2, 4, 5}。第一輪 S3 能新蓋 4 個、S1 和 S2 各 3 個，greedy 選 S3；剩下 {3, 6}，S1、S2 各能蓋 1 個，選 S1，最後再選 S2，共 3 個。最佳解 {S1, S2} 只要 2 個，比值 1.5。greedy 被第一輪「看起來最划算」的 S3 騙了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-set-cover"></div>
+            <figcaption><b>圖 5</b>：上排是元素，下排是集合，連線代表「元素屬於集合」。greedy 第一輪選了新蓋最多的 S3（橘），之後還要 S1、S2 各補一個元素；最佳解是 S1、S2（綠）兩個集合。</figcaption>
+          </figure>
+          <h3>為什麼是 H(d)-近似：把成本分攤給元素</h3>
+          <p>令 d = max{ |S| : S ∈ F } 是最大集合的大小，H(d) = 1 + 1/2 + … + 1/d 是第 d 個 <span class="term">Harmonic Number<small>（調和數）</small></span>。證明用分攤成本：</p>
+          <ol>
+            <li>greedy 每選一個集合付成本 1，平均分給這一輪<b>新蓋到</b>的元素：若這輪新蓋 t 個，每個元素分到 1/t。全部元素分到的錢加起來 = |ζ|。</li>
+            <li>看最佳解裡的任一個集合 S*，把它的元素依「被蓋到的先後」排好。當 S* 還剩 k 個元素沒被蓋時，S* 自己就能新蓋 k 個，greedy 選的集合新蓋的數量只會更多，所以這一輪被蓋到的 S* 元素分到的錢 ≤ 1/k。</li>
+            <li>S* 的元素總共分到 ≤ 1/|S*| + … + 1/2 + 1 = H(|S*|) ≤ H(d)。</li>
+            <li>每個元素至少屬於最佳解的某一個集合，所以 |ζ| = 全部元素分到的錢 ≤ Σ<sub>S*∈ζ*</sub> H(d) = H(d)·|ζ*|。</li>
+          </ol>
+          <pre class="formula">|ζ| ≤ H(d) · |ζ*|,   H(d) ≤ ln d + 1 ≤ ln |X| + 1</pre>
+          <p>以上面的例子來說 d = 4，H(4) = 1 + 1/2 + 1/3 + 1/4 ≈ 2.08，意思是 greedy 最多用到最佳的 2.08 倍；實際是 1.5 倍，在保證之內。如果題目問「δ 的最小值」，答的是這個分析能證出的 δ = H(max |S|)。這個 ln n 等級的比值幾乎是極限：已知除非 P = NP，set cover 沒有 (1 − ε) ln n 的近似（只需要知道結論，不用證）。</p>
+        </div>
+      </section>
+
+      <section id="metric-tsp">
+        <h2>有三角不等式的 TSP：MST + 前序走訪的 2-近似</h2>
+        <div class="panel prose">
+          <p><span class="term">Traveling Salesman Problem<small>（旅行推銷員問題，TSP）</small></span>：完全圖、每條邊有非負成本 c(u, v)，找一條經過每個點恰好一次再回到起點的巡迴（Hamiltonian cycle），使總成本最小。如果成本滿足 <span class="term">Triangle Inequality<small>（三角不等式）</small></span></p>
+          <pre class="formula">c(u, w) ≤ c(u, v) + c(v, w)      對所有 u, v, w</pre>
+          <p>（直接走不會比繞路遠，例如平面上的歐氏距離），就叫 metric TSP。它仍然是 NP-hard，但有很漂亮的 2-近似。</p>
+          <h3>演算法 APPROX-TSP-TOUR</h3>
+          <ol>
+            <li>任選一個根 r，建一棵 <span class="term">Minimum Spanning Tree<small>（最小生成樹，MST）</small></span> T（Prim 或 Kruskal 都可以，細節見<a href="../../data-structures/graph/minimum-spanning-tree.html#prim">最小生成樹的 Prim</a>）。</li>
+            <li>從 r 對 T 做<b>前序走訪</b>（preorder），依第一次拜訪的順序列出所有點。</li>
+            <li>依這個順序走一圈、最後回到 r，就是輸出的巡迴 H。</li>
+          </ol>
+          <p>完全圖有 V<sup>2</sup> 條邊，用陣列版的 Prim 是 O(V<sup>2</sup>)，前序走訪 O(V)，總共 O(V<sup>2</sup>)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：approxTSPTour()（Prim + 前序走訪）</summary>
+            <div class="code-block"><div class="code-head">approxTSPTour()：Prim 建 MST、前序走訪、連成巡迴</div><pre class="code">void primMST(int n, double w[][MAXN], int parent[]) {
+  double key[MAXN];
+  int inT[MAXN];
+  for (int v = 0; v &lt; n; v++) { key[v] = INF; inT[v] = 0; parent[v] = -1; }
+  key[0] = 0;
+  for (int k = 0; k &lt; n; k++) {
+    int u = -1;
+    for (int v = 0; v &lt; n; v++)               /* 挑 key 最小、還不在樹上的點 */
+      if (!inT[v] &amp;&amp; (u &lt; 0 || key[v] &lt; key[u])) u = v;
+    inT[u] = 1;                               /* 邊 (parent[u], u) 加入 MST */
+    for (int v = 0; v &lt; n; v++)               /* 用 u 更新其他點的 key */
+      if (!inT[v] &amp;&amp; w[u][v] &lt; key[v]) { key[v] = w[u][v]; parent[v] = u; }
+  }
+}
+
+void preorder(int u, int n, const int parent[], int tour[], int *len) {
+  tour[(*len)++] = u;                         /* 第一次到達 u 才記下來 */
+  for (int v = 0; v &lt; n; v++)                 /* 子節點依編號由小到大 */
+    if (parent[v] == u) preorder(v, n, parent, tour, len);
+}
+
+double approxTSPTour(int n, double w[][MAXN], int tour[]) {
+  int parent[MAXN], len = 0;
+  primMST(n, w, parent);                      /* (1) 以 0 為根建 MST */
+  preorder(0, n, parent, tour, &amp;len);         /* (2) 前序走訪，重複的點直接跳過 */
+  double c = 0;
+  for (int i = 0; i &lt; n; i++)                 /* (3) 依序連起來，最後回到起點 */
+    c += w[tour[i]][tour[(i + 1) % n]];
+  return c;
+}</pre></div>
+          </details>
+          <h3>證明：c(H) ≤ 2c(T) ≤ 2c(H*)</h3>
+          <p>令 H* 是最短巡迴。三個不等式串起來：</p>
+          <ol>
+            <li><b>c(T) ≤ c(H*)</b>：把 H* 拿掉任一條邊，剩下一條經過所有點的路徑，它是一棵生成樹；成本非負，所以 c(H*) ≥ 這棵生成樹的成本 ≥ MST 的成本 c(T)。這是我們的下界。</li>
+            <li><b>full walk 的成本 = 2c(T)</b>：沿著 T 做 DFS，往下走一次、退回來一次，每條樹邊恰好走兩次，得到的 <b>full walk</b> W 長度是 2c(T)。W 經過每個點，但會重複。</li>
+            <li><b>c(H) ≤ c(W)</b>：H 就是 W 把重複出現的點刪掉的結果。每刪掉一個點，就是把 u → x → v 換成直接 u → v，由三角不等式這不會變長。刪到每個點只出現一次，剩下的正好是前序順序。</li>
+          </ol>
+          <p>合起來 c(H) ≤ c(W) = 2c(T) ≤ 2c(H*)。注意第 3 步是<b>唯一</b>用到三角不等式的地方，第 1、2 步對任何非負成本都成立。</p>
+          <h3>例子</h3>
+          <p>7 個點 0(0,0)、1(2,0)、2(4,1)、3(1,2)、4(3,3)、5(0,4)、6(4,4)，成本是歐氏距離。從 0 開始的 Prim 依序加入 1、2、3、4、6、5，MST 的邊是 0–1、1–2、0–3、2–4、3–5、4–6，c(T) ≈ 12.36。前序走訪（子節點依編號由小到大）得到 0, 1, 2, 4, 6, 3, 5，巡迴長度 c(H) ≈ 17.73；窮舉得最短巡迴 c(H*) ≈ 16.28，比值約 1.09，遠低於保證的 2。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="vertex-cover-approx-tsp-walk"></div>
+            <figcaption><b>圖 6</b>：(a) MST T 與它的 full walk，每條樹邊走兩次，長度 2c(T) ≈ 24.72。(b) 前序巡迴 H：full walk 中 6 → 4 → 2 → 1 → 0 → 3 這段都是走過的點，捷徑直接 6 → 3（紫）；最後 5 → 3 → 0 也換成 5 → 0。三角不等式保證每條捷徑都不比原本的路長。</figcaption>
+          </figure>
+          <h3>更好的做法：Christofides 1.5-近似（只需知道結論）</h3>
+          <p>2 倍的損失來自「每條樹邊走兩次」。Christofides 演算法改成：在 MST 上奇數度數的點之間找一個最小成本的完美匹配，把它加進 MST，讓每個點的度數都變偶數，再找 Euler 迴路、跳過重複的點。因為那個匹配的成本 ≤ c(H*)/2，總共 ≤ c(T) + c(H*)/2 ≤ 1.5·c(H*)。考試通常只問「metric TSP 有 1.5-近似」這個結論。</p>
+        </div>
+        <div class="viz" data-viz="tsp-approx"></div>
+      </section>
+
+      <section id="general-tsp">
+        <h2>沒有三角不等式：除非 P = NP，TSP 沒有常數近似</h2>
+        <div class="panel prose">
+          <p>把三角不等式拿掉，上面的捷徑就可能變得很長，證明直接失效。而且這不是證明技巧不夠，而是<b>根本不可能</b>：</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 定理：若 P ≠ NP，則對任何常數 ρ ≥ 1，一般 TSP 都沒有多項式時間的 ρ-近似演算法。</div>
+          <p>證明用反證：假設有一個 ρ-近似演算法 A，用它在多項式時間判斷 Hamiltonian cycle（HAM-CYCLE 是 NPC，見 <a href="../np-completeness/np-reductions.html#ham-tsp">HAM-CYCLE → TSP</a>）。給一張 n 個點的圖 G，建一張完全圖：</p>
+          <pre class="formula">c(u, v) = 1            若 (u, v) 是 G 的邊
+c(u, v) = ρn + 1       否則</pre>
+          <ul>
+            <li><b>G 有 Hamiltonian cycle</b>：沿著它走，全部用成本 1 的邊，最短巡迴 = n，所以 A 輸出的巡迴 ≤ ρn。</li>
+            <li><b>G 沒有 Hamiltonian cycle</b>：任何巡迴都至少用到一條非 G 的邊，成本 ≥ (ρn + 1) + (n − 1) &gt; ρn，所以 A 輸出的一定 &gt; ρn。</li>
+          </ul>
+          <p>兩種情況中間隔著一個缺口（≤ ρn 對 &gt; ρn），所以看 A 的輸出是否 ≤ ρn 就能判斷 G 有沒有 Hamiltonian cycle。建圖是 O(n<sup>2</sup>)，ρn + 1 這個數字只要 O(log n) 個位元，整個過程是多項式時間，於是 HAM-CYCLE ∈ P，推出 P = NP，矛盾。</p>
+          <p>這種「製造缺口」的歸約叫做 <b>gap reduction</b>，和一般 NPC 歸約的差別在於：一般歸約只需要 yes 對 yes、no 對 no，gap reduction 還要讓 no 的情況「差很遠」。這也說明了為什麼<b>歸約不保留近似比</b>：點覆蓋和 TSP 的決策版本互相歸約得過去，但一個有 2-近似、一個連常數近似都沒有（更多例子見<a href="../np-completeness/np-reductions.html#approx">歸約與近似</a>）。</p>
+        </div>
+      </section>
+
+      <section id="ptas">
+        <h2>PTAS 與 FPTAS：背包問題可以近似到任意好</h2>
+        <div class="panel prose">
+          <p>有些問題不只常數近似，還可以要多準就多準，只是越準越慢。</p>
+          <ul>
+            <li><span class="term">Polynomial-Time Approximation Scheme<small>（多項式時間近似方案，PTAS）</small></span>：輸入除了問題本身，還有一個 ε &gt; 0；對每個<b>固定</b>的 ε，演算法是 (1 + ε)-近似（最大化則是 (1 − ε)），而且時間是 n 的多項式。時間可以對 1/ε 爆炸，例如 O(n<sup>1/ε</sup>) 也算 PTAS。</li>
+            <li><span class="term">Fully Polynomial-Time Approximation Scheme<small>（完全多項式時間近似方案，FPTAS）</small></span>：更嚴格，時間要是 n <b>和</b> 1/ε 兩者的多項式，例如 O(n<sup>3</sup>/ε)。</li>
+          </ul>
+          <h3>0/1 背包的縮放（scaling）</h3>
+          <p>0/1 背包有一個以「價值」為表格維度的 DP：dp[i][p] = 前 i 個物品湊出總價值恰好 p 的最小重量，時間 O(n<sup>2</sup>·v<sub>max</sub>)，是偽多項式（和以重量為維度的 O(nW) 同一個道理，見<a href="../dynamic-programming/knapsack.html#complexity">背包的複雜度</a>）。價值很大時太慢，那就把價值<b>縮小</b>：</p>
+          <ol>
+            <li>令 K = ε·v<sub>max</sub> / n，把每個價值換成 v′<sub>i</sub> = ⌊v<sub>i</sub> / K⌋。</li>
+            <li>對縮小後的價值跑上面的 DP，v′ 最大只有 n/ε，時間 O(n<sup>2</sup> · n/ε) = O(n<sup>3</sup>/ε)。</li>
+            <li>輸出 DP 選到的物品（用原本的價值計算）。</li>
+          </ol>
+          <p>每個物品取整數部分時最多損失 K，最佳解最多 n 個物品，總損失 ≤ nK = ε·v<sub>max</sub> ≤ ε·OPT（假設每個物品單獨放得下，OPT ≥ v<sub>max</sub>）。所以輸出 ≥ (1 − ε)·OPT，而時間是 n 和 1/ε 的多項式：這就是 FPTAS。SUBSET-SUM 的「修剪」做法（<a href="../np-completeness/np-reductions.html#approx">歸約與近似</a>）也是同一類。</p>
+          <p>常被拿來考的觀念：<b>NP-hard 問題有 FPTAS 不會推出 P = NP</b>，背包就是反例。FPTAS 會碰到的極限是：若把 ε 設成 1/(OPT + 1)，(1 − ε)-近似就等於精確解，時間卻是 OPT 的多項式，只是偽多項式。所以只有「數字很大才難」的問題才可能有 FPTAS；數字很小也還是 NP-hard 的問題（strongly NP-hard，例如點覆蓋、TSP）除非 P = NP，否則沒有 FPTAS。</p>
+          <h3>整理：同樣是 NP-hard，近似難度差很多</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>已知最好的保證（多項式時間）</th><th>做法</th></tr></thead>
+              <tbody>
+                <tr><td>0/1 背包、SUBSET-SUM</td><td>FPTAS：1 − ε，任意 ε</td><td>價值縮放、修剪</td></tr>
+                <tr><td>Metric TSP</td><td>2（MST）；1.5（Christofides）</td><td>MST 前序走訪</td></tr>
+                <tr><td>Vertex Cover（含加權）</td><td>2</td><td>挑邊兩端都拿；LP rounding</td></tr>
+                <tr><td>MAX-3-SAT（每子句恰 3 個不同變數）</td><td>8/7（期望值）</td><td>每個變數隨機設真假，每個子句滿足的機率 7/8</td></tr>
+                <tr><td>Set Cover</td><td>H(d) ≈ ln n</td><td>greedy</td></tr>
+                <tr><td>一般 TSP</td><td>除非 P = NP，沒有任何常數</td><td>（gap reduction 證明不可能）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>點覆蓋的 2-近似：演算法與證明、所屬的複雜度類別</td><td>很常考</td><td>挑邊兩端都拿 → 挑出的邊是 matching → OPT ≥ |M| → |C| = 2|M| ≤ 2·OPT；決策版本 ∈ NP、NPC、NP-hard，不在 P</td><td><a class="q-link" href="#q-nycu-111-software-38">例題</a> <a class="q-link" href="#q-ntu-113-software-13">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-02">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-03">例題</a></td></tr>
+                <tr><td>構造例子：近似解是最佳的 2 倍、greedy 不是最佳</td><td>常考</td><td>2 倍用單一條邊或 K<sub>n,n</sub>；度數最大優先用蜘蛛圖（中心度數唯一最大）；寫出演算法的解和最佳解並證明最佳</td><td><a class="q-link" href="#q-ntu-113-software-13">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-07">例題</a></td></tr>
+                <tr><td>matching 與 vertex cover 的大小關係</td><td>常考</td><td>每條 matching 邊對應一個不同的覆蓋點 → |M| ≤ |U|；找到大小相等的 M 和 U 就同時證明兩者都最佳</td><td><a class="q-link" href="#q-nycu-112-software-21">例題</a></td></tr>
+                <tr><td>greedy set cover 的近似比</td><td>常考</td><td>成本 1 分攤給新蓋的元素；S* 剩 k 個時每個分到 ≤ 1/k；加總得 H(max|S|) ≤ ln|X| + 1</td><td><a class="q-link" href="#q-ncku-111-software-17">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-05">例題</a></td></tr>
+                <tr><td>寫成 ILP、LP 放寬、integrality gap</td><td>偶爾</td><td>每點一個 0/1 變數、每條邊 x<sub>u</sub> + x<sub>v</sub> ≥ 1；LP 最佳 ≤ ILP 最佳；x ≥ 1/2 rounding 得 2 倍；gap = ILP / LP</td><td><a class="q-link" href="#q-ntu-113-software-13">例題</a> <a class="q-link" href="#q-ntu-114-software-16">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-06">例題</a></td></tr>
+                <tr><td>TSP：metric 的 2-近似、一般 TSP 不可近似</td><td>常考</td><td>c(T) ≤ c(H*)、full walk = 2c(T)、捷徑用三角不等式；一般 TSP 用 HC 建圖，非邊成本 ρn + 1 製造缺口</td><td><a class="q-link" href="#q-ncu-115-software-5">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-04">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-08">例題</a></td></tr>
+                <tr><td>近似比定義、PTAS／FPTAS 與 P = NP 的關係</td><td>偶爾</td><td>最小化 C ≤ ρC*、最大化 C ≥ C*/ρ；FPTAS 要 n、1/ε 都多項式；背包有 FPTAS 但 P = NP 推不出來</td><td><a class="q-link" href="#q-ncu-115-software-5">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-01">例題</a> <a class="q-link" href="#q-al-vertex-cover-approx-08">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 每次挑度數最大的點比較聰明，近似比一定比「兩端都拿」好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 度數最大優先的最差比值是 Θ(log n)，沒有常數上界；兩端都拿反而保證 2 倍</span> <a class="q-link" href="#q-ntu-113-software-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 挑一條邊只拿一個端點就好，比較省</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只拿一端時「|C| = 2|M|」不成立，星狀圖每次拿到葉子會選 n − 1 個點，而最佳只要中心 1 個</span> <a class="q-link" href="#q-al-vertex-cover-approx-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 最大 matching 的大小一定等於最小 vertex cover</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 一般圖只有 |M| ≤ |U|（三角形是 1 對 2）；相等是二分圖的 König 定理</span> <a class="q-link" href="#q-nycu-112-software-21">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 點覆蓋的決策版本是 NP-complete，所以不可能有好的近似</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> NPC 說的是精確解；點覆蓋有 2-近似，而且決策版本同時屬於 NP、NPC、NP-hard</span> <a class="q-link" href="#q-nycu-111-software-38">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> greedy set cover 是常數倍近似</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 比值是 H(max|S|) ≈ ln n，會隨輸入變大；除非 P = NP，ln n 等級幾乎是極限</span> <a class="q-link" href="#q-ncku-111-software-17">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> LP 放寬的最佳值一定等於整數規劃的最佳值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 放寬只保證 LP ≤ ILP（最小化）；兩者的比值就是 integrality gap，可以大於 1</span> <a class="q-link" href="#q-ntu-114-software-16">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 某個 NP-hard 問題有 PTAS／FPTAS，就會推出 P = NP</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 背包就有 FPTAS；會推出 P = NP 的是「一般 TSP 有常數近似」這類結果</span> <a class="q-link" href="#q-ncu-115-software-5">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MST 前序走訪的 2 倍保證對任何 TSP 都成立</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 捷徑不變長要靠三角不等式；沒有三角不等式時除非 P = NP，任何常數近似都不存在</span> <a class="q-link" href="#q-al-vertex-cover-approx-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 2-近似代表演算法的結果通常是最佳的 2 倍</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2 是最差情況的上界，多數輸入好很多（本頁 TSP 例子只差 1.09 倍）</span> <a class="q-link" href="#q-al-vertex-cover-approx-01">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="vertex-cover-approx"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=3487ca04"></script>
+  <script src="../../../assets/js/viz-core.js?v=3487ca04"></script>
+  <script src="../../../assets/js/viz/algorithms/vertex-cover-approx.js?v=3487ca04"></script>
+</body>
+</html>
