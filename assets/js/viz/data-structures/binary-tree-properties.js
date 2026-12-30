@@ -102,7 +102,7 @@
         deg[i] = ["g1", "g2", "g3"][d]; cnt[d]++; // 分支度是分類，用分組色（CLAUDE.md 9.4）
       }
       r.push(frame(`數每個節點的分支度（有幾個子節點），同一種分支度用同一種底色（見圖例）：葉子 n0 = ${cnt[0]}、n1 = ${cnt[1]}、n2 = ${cnt[2]}。n0 = n2 + 1 → ${cnt[0]} = ${cnt[2]} + 1，${cnt[0] === cnt[2] + 1 ? "成立" : "不成立（不應該發生）"}。`, [at("int d = (t->left != NULL)"), at("cnt[d]++;")], { tone: deg, notes: [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`] }));
-      const notes = [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`, `高度 = ${h}，最多可放 2^${h} − 1 = ${2 ** h - 1} 個節點`];
+      const notes = [`n = ${n}，n0 = ${cnt[0]}，n1 = ${cnt[1]}，n2 = ${cnt[2]}`, `高度 = ${h}，最多 2^${h} − 1 = ${2 ** h - 1} 個節點`]; // 原本「最多可放」太長，左端會壓到根節點
       r.push(frame(`最深的節點在第 ${h} 層，高度是 ${h}。高度 ${h} 的二元樹最多 ${2 ** h - 1} 個節點，這棵有 ${n} 個。陣列用了 ${size} 格，其中 ${size - n} 格是空位。`, null, { tone: deg, notes }));
       // 完全二元樹：1..n 都要有節點
       let hole = 0;
@@ -260,18 +260,18 @@
       nd("F", "F", 400, 200), nd("D", "D", 490, 200), nd("J", "J", 590, 200),
       nd("G", "G", 450, 250),
     ];
-    const keep = [["a", "b"], ["b", "e"], ["d", "g"], ["h", "i"]].map(([f, t]) => ({ from: f, to: t, state: "compare" }));
+    const keep = [["a", "b"], ["b", "e"], ["d", "g"], ["h", "i"]].map(([f, t]) => ({ from: f, to: t, state: "default", tone: "g5" })); // 分組色：靛＝第一個孩子（CLAUDE.md 9.4）
     const drop = [["a", "c"], ["a", "d"], ["b", "f"], ["h", "j"]].map(([f, t]) => ({ from: f, to: t, state: "muted" }));
-    const sib = [["b", "c"], ["c", "d"], ["e", "f"], ["i", "j"], ["a", "h"]].map(([f, t]) => ({ from: f, to: t, state: "active", dashed: true }));
-    const left = [["A", "B"], ["B", "E"], ["D", "G"], ["H", "I"]].map(([f, t]) => ({ from: f, to: t, state: "compare" }));
-    const right = [["B", "C"], ["C", "D"], ["E", "F"], ["I", "J"], ["A", "H"]].map(([f, t]) => ({ from: f, to: t, state: "active" }));
+    const sib = [["b", "c"], ["c", "d"], ["e", "f"], ["i", "j"], ["a", "h"]].map(([f, t]) => ({ from: f, to: t, state: "default", tone: "g2", dashed: true })); // 粉紅＝兄弟
+    const left = [["A", "B"], ["B", "E"], ["D", "G"], ["H", "I"]].map(([f, t]) => ({ from: f, to: t, state: "default", tone: "g5" }));
+    const right = [["B", "C"], ["C", "D"], ["E", "F"], ["I", "J"], ["A", "H"]].map(([f, t]) => ({ from: f, to: t, state: "default", tone: "g2" }));
     const labels = [
       { id: "ta", x: 160, y: 16, text: "(a) 樹林：兩棵樹", cls: "strong" },
       { id: "tb", x: 475, y: 16, text: "(b) 轉成的二元樹", cls: "strong" },
-      { id: "la1", x: 160, y: 250, text: "虛線：新加的兄弟線（根 A、H 也算兄弟）" },
-      { id: "la2", x: 160, y: 274, text: "藍線留下（第一個孩子），淡色的邊拿掉" },
-      { id: "lb1", x: 640, y: 250, text: "藍線 = left：第一個孩子", anchor: "end" },
-      { id: "lb2", x: 640, y: 274, text: "橘線 = right：下一個兄弟", anchor: "end" },
+      { id: "la1", x: 160, y: 250, text: "粉紅虛線：新加的兄弟線（根 A、H 也算兄弟）" },
+      { id: "la2", x: 160, y: 274, text: "靛色留下（第一個孩子），淡色的邊拿掉" },
+      { id: "lb1", x: 640, y: 250, text: "靛色 = left：第一個孩子", anchor: "end" },
+      { id: "lb2", x: 640, y: 274, text: "粉紅 = right：下一個兄弟", anchor: "end" },
     ];
     return { width: 680, height: 290, nodes, edges: keep.concat(drop, sib, left, right), labels };
   });

@@ -483,13 +483,14 @@
     labels.push({ id: "i1", x: 130, y: cy[0], text: "單一", cls: "strong", anchor: "middle" });
     labels.push({ id: "i2", x: 130, y: cy[1], text: "多個", cls: "strong", anchor: "middle" });
     const box = [
-      ["SISD", "傳統單核心（含管線、superscalar）", "default", 0, 0],
-      ["SIMD", "向量處理器、SSE/AVX/NEON、GPU", "compare", 1, 0],
-      ["MISD", "幾乎沒有商用產品", "muted", 0, 1],
-      ["MIMD", "多核心、多處理器、叢集", "found", 1, 1],
+      ["SISD", "傳統單核心（含管線、superscalar）", "g1", 0, 0],
+      ["SIMD", "向量處理器、SSE/AVX/NEON、GPU", "g2", 1, 0],
+      ["MISD", "幾乎沒有商用產品", "g3", 0, 1],
+      ["MIMD", "多核心、多處理器、叢集", "g4", 1, 1],
     ];
-    box.forEach(([nm, ex, st, c, r], i) => {
-      nodes.push({ id: "b" + i, shape: "box", x: cx[c], y: cy[r] - 12, w: 200, h: 40, label: nm, state: st });
+    // 四大類是「分組」不是狀態：各用一個分組色 tone（CLAUDE.md 9.4），state 一律 default
+    box.forEach(([nm, ex, tn, c, r], i) => {
+      nodes.push({ id: "b" + i, shape: "box", x: cx[c], y: cy[r] - 12, w: 200, h: 40, label: nm, state: "default", tone: tn });
       labels.push({ id: "e" + i, x: cx[c], y: cy[r] + 24, text: ex, cls: "", anchor: "middle" });
     });
     return { width: 640, height: 250, nodes, labels };

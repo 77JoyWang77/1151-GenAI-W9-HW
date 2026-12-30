@@ -504,8 +504,9 @@
   figure("scc-add-edges", () => {
     const P = { a: [70, 60], b: [70, 260], c: [230, 160], d: [350, 100], e: [350, 220], f: [520, 260], g: [520, 60] };
     const C = { a: 0, b: 1, c: 2, d: 2, e: 2, f: 3, g: 4 };
-    const ST = { a: "compare", b: "compare", c: "default", d: "default", e: "default", f: "found", g: "found" };
-    const nodes = Object.keys(P).map((v) => circ("n" + v, v, P[v][0], P[v][1], ST[v]));
+    // 源頭／匯點是角色分組，不是狀態：用分組色 g1＝源頭、g2＝匯點（CLAUDE.md 9.4），state 一律 default
+    const TN = { a: "g1", b: "g1", f: "g2", g: "g2" };
+    const nodes = Object.keys(P).map((v) => circ("n" + v, v, P[v][0], P[v][1], "default", "", TN[v]));
     const edges = [["a", "c"], ["b", "c"], ["c", "d"], ["d", "e"], ["e", "c"], ["e", "f"], ["d", "g"]]
       .map(([u, v]) => ({ from: "n" + u, to: "n" + v, directed: true, state: C[u] === C[v] ? "default" : "muted" }));
     edges.push({ from: "ng", to: "na", directed: true, state: "new", dashed: true });
