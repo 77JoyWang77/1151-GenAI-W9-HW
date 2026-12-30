@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Power Wall and Multicore 功耗牆與多核心 · 計算機組織 | 資工考研互動學習站</title>
+  <meta name="description" content="功耗牆：動態功耗 αCV²f、電壓頻率調整的比例計算、能量與功耗、漏電、DVFS、Dennard scaling 與多核心。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=52e1917d">
+  <script src="../../../assets/js/theme.js?v=52e1917d"></script>
+</head>
+<body data-subject="computer-organization" data-chapter="performance" data-chno="1" data-topic="computer-organization/performance/power-wall" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Computer Organization 計算機組織</a> › Ch1 Computer Abstractions and Performance 計算機概論與效能 › Power Wall and Multicore 功耗牆與多核心</nav>
+      <div class="topic-head">
+        <h1>Power Wall and Multicore 功耗牆與多核心<small>時脈為什麼停止提高、功耗與能量怎麼算、為什麼改走多核心</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch1 Computer Abstractions and Performance</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">dynamic power</span>
+          <span class="chip">DVFS</span>
+          <span class="chip">leakage</span>
+          <span class="chip">Dennard scaling</span>
+          <span class="chip">multicore</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼時脈停在幾 GHz</h2>
+        <div class="panel prose">
+          <p>CPU time = 指令數 × CPI ÷ 時脈，時脈提高 2 倍、其他不變，程式就快 2 倍（公式在 <a href="cpu-performance.html#cpu-time">CPU Time and CPI CPU 時間與 CPI</a>）。過去幾十年，處理器每一代都把時脈往上推，從幾 MHz 一路到幾 GHz；但從 2000 年代中期開始，桌機處理器的時脈就大致停在 3～5 GHz，不再年年翻倍。</p>
+          <p>不是電晶體不能再更快，而是<b>熱散不掉</b>。晶片消耗的電能幾乎全部變成熱，一般的散熱器和風扇能帶走的熱有上限；時脈再提高，晶片溫度就會超過安全範圍。這道限制叫做 <span class="term">Power Wall<small>（功耗牆）</small></span>。業界的出路是：不再讓一顆核心更快，而是在同一顆晶片上放好幾顆比較省電的核心，也就是 <span class="term">Multicore<small>（多核心）</small></span>處理器。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="power-wall-trend"></div>
+            <figcaption><b>圖 1</b>：時脈、功耗、電壓與核心數的趨勢<b>示意</b>（只畫走向，不是實際數據；色帶顏色只用來區分四條曲線）。前半段電壓一直往下降，時脈得以一路提高；功耗碰到散熱上限、電壓也降不下去之後，時脈變平，改成增加核心數。</figcaption>
+          </figure>
+          <p>這一頁依序回答幾個考題常問的問題：</p>
+          <ul>
+            <li>功耗從哪裡來？為什麼電壓的影響是平方？（動態功耗 α·C·V²·f）</li>
+            <li>電壓、頻率各降 x%，功耗、時間、能量各變成幾倍？</li>
+            <li>功耗和能量差在哪裡？快但耗電的設計，總能量一定比較多嗎？</li>
+            <li>漏電（靜態功耗）是什麼？DVFS、power gating、race-to-idle 在做什麼？</li>
+            <li>以前為什麼可以一直提高時脈（Dennard scaling），後來為什麼不行？</li>
+            <li>多核心為什麼比較省電？它的極限在哪裡（Amdahl 定律、dark silicon）？</li>
+          </ul>
+          <p>時脈提高之後還有另一道牆：記憶體延遲幾乎沒有變快，時脈越快，一次 cache miss 等的 cycle 數越多。這叫 memory wall，計算方法在 <a href="../memory-hierarchy/cache-performance.html#faster-clock">Cache Performance 快取效能的「時脈變快，記憶體沒有跟著變快」</a>，本頁只在最後的觀念整理中帶到。</p>
+        </div>
+      </section>
+
+      <section id="dynamic-power">
+        <h2>動態功耗：α × C × V² × f</h2>
+        <div class="panel prose">
+          <p>現在的處理器用 CMOS 電路。CMOS 的邏輯閘在輸出<b>不變</b>時幾乎不從電源拿電流；耗電主要發生在輸出 0 ↔ 1 <b>切換</b>的時候：輸出端接著下一級的閘極和導線，可以看成一個電容，切到 1 時要從電源充電，切回 0 時再放電。這部分叫 <span class="term">Dynamic Power<small>（動態功耗）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="power-wall-switch-energy"></div>
+            <figcaption><b>圖 2</b>：一次 0 → 1 → 0 的切換。(a) 充電時從電源拿出 C·V²，一半存進電容、一半在電晶體上變成熱；(b) 放電時電容存的那一半也變成熱。所以每次來回消耗 C·V²，和切換得多快無關。</figcaption>
+          </figure>
+          <pre class="formula">每次 0 → 1 → 0 的能量  = C × V²
+（只算一次 0 → 1 或 1 → 0 的切換 = ½ × C × V²）
+動態功耗 P_dynamic     = α × C × V² × f</pre>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>符號</th><th>意義</th><th>由什麼決定</th></tr></thead>
+              <tbody>
+                <tr><td>C</td><td><span class="term">Capacitive Load<small>（電容負載）</small></span>，每個輸出要推動的總電容</td><td>製程（電晶體越小，C 越小）、fan-out（接幾個下一級閘）、導線長度</td></tr>
+                <tr><td>V</td><td>供應電壓</td><td>設計與製程；要跑越高的時脈，通常需要越高的電壓</td></tr>
+                <tr><td>f</td><td>時脈頻率</td><td>每秒有 f 個 cycle，也就是每秒最多切換 f 次</td></tr>
+                <tr><td>α</td><td><span class="term">Activity Factor<small>（切換比例）</small></span>，平均每個 cycle 有多少比例的電路真的切換</td><td>程式在做什麼；沒用到的單元停掉時脈（clock gating）α 就變 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>有些題目把 α 併進 C，寫成 P = C × V² × f，或寫成 ½ × C × V² × f（把一次 0→1 算成一次切換）。<b>做比例計算時這些常數都會約掉</b>，所以不用擔心用哪一種寫法；要算絕對值時才照題目給的式子代。</p>
+          <h3>為什麼電壓是平方</h3>
+          <p>電容上存的電荷是 Q = C × V，搬這些電荷經過電壓 V，能量是 Q × V = C × V²。電壓是「每顆電荷帶多少能量」，又決定「要搬多少電荷」，兩個效應乘在一起就是平方。所以<b>降電壓是最有效的省電方法</b>：電壓降 10%，每次切換的能量就剩 0.9² = 81%，省下 19%。</p>
+          <p>例：α = 0.1、C = 1 nF、V = 1 V、f = 2 GHz，P = 0.1 × 10<sup>−9</sup> × 1² × 2 × 10<sup>9</sup> = <b>0.2 W</b>，意思是這塊電路每秒平均消耗 0.2 焦耳，全部變成要散掉的熱。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dynamicPower()、switchEnergy() 與 powerRatio()</summary>
+            <div class="code-block">
+              <div class="code-head">dynamicPower()、switchEnergy()、powerRatio()：動態功耗、每次切換的能量與比例計算</div>
+              <pre class="code">/* 動態功耗：alpha 切換比例、c 電容負載（F）、v 電壓（V）、f 時脈（Hz） */
+double dynamicPower(double alpha, double c, double v, double f) {
+  return alpha * c * v * v * f;          /* 和 V 的平方成正比 */
+}
+
+/* 一次 0 → 1 → 0 的切換消耗的能量（J），和頻率無關 */
+double switchEnergy(double c, double v) {
+  return c * v * v;                      /* 充電一半變熱、放電再把存的那一半變熱 */
+}
+
+/* 只看比例：電容、電壓、頻率各變成原本的 cr、vr、fr 倍，功耗變成幾倍 */
+double powerRatio(double cr, double vr, double fr) {
+  return cr * vr * vr * fr;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="scaling-ratio">
+        <h2>比例計算：電壓、頻率一起調</h2>
+        <div class="panel prose">
+          <p>考題最常見的問法是「電壓降 x%、頻率降 y%，功耗變成原本的多少」。不用知道 C、V、f 的絕對值，直接把每個因素變成幾倍乘起來：</p>
+          <pre class="formula">P_new ÷ P_old = (C_new ÷ C_old) × (V_new ÷ V_old)² × (f_new ÷ f_old)</pre>
+          <p>「降 15%」是變成 <b>0.85 倍</b>，不是乘 0.15；「降到 1.1 V」要先算比例 1.1 ÷ 1.3。下面幾個例子都用這條式子：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>情況</th><th>算式</th><th>功耗變成</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>電壓、頻率各降 15%</td><td>0.85² × 0.85 = 0.85³</td><td>0.614</td><td>只降 15% 的速度，功耗卻省下約 39%</td></tr>
+                <tr><td>10 W，電壓 1.3 V → 1.1 V，頻率不變</td><td>10 × (1.1 ÷ 1.3)²</td><td>7.16 W</td><td>電壓降約 15%，功耗省約 28%</td></tr>
+                <tr><td>電容 −20%、電壓 −10%、頻率 +10%</td><td>0.8 × 0.9² × 1.1</td><td>0.713</td><td>新製程電容變小、電壓降低，時脈提高了功耗仍下降</td></tr>
+                <tr><td>只降頻 50%，電壓不變</td><td>1² × 0.5</td><td>0.5</td><td>功耗減半，但時間變 2 倍，能量沒省（下一節）</td></tr>
+                <tr><td>頻率 +20%，需要電壓 +10%</td><td>1.1² × 1.2</td><td>1.452</td><td>快 20%，功耗多 45%：這就是功耗牆</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後一列是考題常埋的陷阱：<b>提高頻率通常要一起提高電壓</b>。電晶體切換的速度和電壓有關，電壓降低後電路變慢，能穩定運作的最高頻率也跟著下降，所以「頻率升高、電壓降低」不能同時做到。若電壓和頻率大致成正比（V ∝ f），功耗就是</p>
+          <pre class="formula">P ∝ V² × f ∝ f³        （V 與 f 等比例調整時）</pre>
+          <p>頻率提高 26%（1.26³ ≈ 2），功耗就翻倍；反過來，頻率降到 0.8 倍，功耗只剩 0.8³ ≈ 51%。這個「三次方」就是多核心划算的根本原因（後面的多核心一節）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 比例題三步：(1) 每個因素寫成「新 ÷ 舊」；(2) 電壓那一項平方；(3) 全部相乘。題目問「降了多少」再用 1 減掉。</p></div>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：功耗、時間與能量計算器</h2>
+        <div class="panel prose">
+          <p>原本是 1 顆核心，功耗、執行時間、能量都當成 1。輸入調整方式後按「計算」，動畫一步一步算出新的動態功耗、漏電功耗、執行時間（工作量固定）、能量、平均功耗與 EDP，長條圖比較調整前後。</p>
+          <ul>
+            <li><b>V 降 %、f 降 %</b>：正數是降低、負數是提高，例如 15 代表變成 0.85 倍，−20 代表變成 1.2 倍。</li>
+            <li><b>核心 k</b>：1～16 顆；<b>可平行 %</b>：原本單核心時間中能平均分給 k 顆核心的比例；沒在工作的核心假設 power gating、不耗電。</li>
+            <li><b>漏電 %</b>：原本總功耗中漏電（靜態功耗）的比例；這裡把漏電簡化成和電壓成正比、和頻率無關。</li>
+            <li>例子：「V、f 各降 15%」看 0.85³；「1.3 V → 1.1 V」是上面表格的第二列；「升頻要加壓」看功耗牆；「只降頻＋漏電」看能量反而變多；「雙核心各降 20%」看多核心怎麼同時省時間又省能量。</li>
+          </ul>
+        </div>
+        <div class="viz" data-viz="power-calc"></div>
+      </section>
+
+      <section id="energy-vs-power">
+        <h2>功耗和能量不一樣</h2>
+        <div class="panel prose">
+          <p><span class="term">Power<small>（功耗、功率）</small></span>是「每秒消耗多少能量」，單位瓦特（W = J/s）；<span class="term">Energy<small>（能量）</small></span>是「做完一件事總共消耗多少」，單位焦耳（J）。兩者的關係是</p>
+          <pre class="formula">能量 = 功耗 × 時間              （功耗會變時，分段相乘再加總）
+平均功耗 = 總能量 ÷ 總時間</pre>
+          <p>它們關心的事情不同：<b>功耗</b>決定散熱與供電（晶片會不會過熱、電源要多大），所以處理器有 TDP（thermal design power，散熱設計功耗）這種規格；<b>能量</b>決定電池能撐多久、資料中心的電費。手機和筆電最在意的是做完一件事的能量。</p>
+          <h3>固定工作量時，只降頻不省動態能量</h3>
+          <p>一個程式需要的 cycle 數固定（指令數 × CPI），每個 cycle 平均切換 α 比例的電路，每次切換花 C·V²，所以</p>
+          <pre class="formula">動態能量 = cycle 數 × α × C × V²         ← 裡面沒有 f</pre>
+          <p>頻率只決定這些切換「多快做完」，不改變總共切換幾次。所以：</p>
+          <ul>
+            <li><b>只降頻、電壓不變</b>：功耗按比例下降，時間按比例變長，動態能量<b>不變</b>；再加上漏電一直在漏、時間變長，總能量反而<b>變多</b>。</li>
+            <li><b>電壓和頻率一起降</b>：每次切換的能量變成 (V 的比例)² 倍，這才是真正省能量。電壓、頻率各降 15%，功耗 0.614、時間 1 ÷ 0.85 = 1.176 倍，能量 0.614 × 1.176 = 0.85² = <b>0.7225</b>：慢了約 18%，省下約 28% 的能量。</li>
+          </ul>
+          <h3>平均功耗要用時間加權</h3>
+          <p>例：一個程式全部在省電核心上跑要 10 秒、功耗 2 W；其中佔 30% 時間的關鍵部分改到功耗 8 W、快 4 倍的大核心上跑，同一時間只有一顆核心在工作。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>部分</th><th>時間</th><th>功耗</th><th>能量</th></tr></thead>
+              <tbody>
+                <tr><td>關鍵部分（大核心）</td><td>10 × 30% ÷ 4 = 0.75 s</td><td>8 W</td><td>6 J</td></tr>
+                <tr><td>其餘部分（省電核心）</td><td>10 × 70% = 7 s</td><td>2 W</td><td>14 J</td></tr>
+                <tr><td><b>合計</b></td><td><b>7.75 s</b></td><td>平均 20 ÷ 7.75 ≈ <b>2.58 W</b></td><td><b>20 J</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>平均功耗不是 0.3 × 8 + 0.7 × 2 = 3.8 W：30% 是<b>原本</b>的時間比例，加速後關鍵部分只佔 0.75 ÷ 7.75 ≈ 9.7% 的時間。另外，全部用省電核心也是 2 W × 10 s = 20 J，所以這個做法在能量不變的情況下快了 10 ÷ 7.75 ≈ 1.29 倍：大核心功耗 4 倍、速度也剛好 4 倍，兩者抵銷。</p>
+          <h3>能源效率的指標</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>指標</th><th>定義</th><th>越好是</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>每件工作的能量</td><td>功耗 × 時間</td><td>越小</td><td>電池、電費最直接的指標</td></tr>
+                <tr><td><span class="term">Performance per Watt<small>（每瓦效能）</small></span></td><td>(1 ÷ 時間) ÷ 功耗</td><td>越大</td><td>工作固定時 = 1 ÷ 能量，和「能量」等價；也常用 throughput ÷ 功耗</td></tr>
+                <tr><td><span class="term">Energy-Delay Product<small>（能量延遲乘積，EDP）</small></span></td><td>能量 × 時間</td><td>越小</td><td>只看能量會偏好「很慢但省電」，EDP 把速度一起算進去</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>例：設計 X 功耗 20 W、10 秒做完；設計 Y 功耗 12 W、15 秒做完。能量 X = 200 J、Y = 180 J，Y 比較省能量，每瓦效能也是 Y 好；EDP X = 2000、Y = 2700，把速度算進來後變成 X 比較好。<b>功耗低不等於省能量，省能量也不等於比較有效率</b>，要看題目定義的指標。</p>
+          <details class="code-fold">
+            <summary>看程式碼：scaleDesign()：調整電壓、頻率、核心數後的功耗、時間與能量</summary>
+            <div class="code-block">
+              <div class="code-head">scaleDesign()：調整後的峰值功耗、時間、能量、平均功耗與 EDP</div>
+              <pre class="code">typedef struct {
+  double peak;    /* 所有核心同時工作時的功耗 */
+  double time;    /* 執行時間 */
+  double energy;  /* 能量 = 功耗 × 時間（分段相加） */
+  double avg;     /* 平均功耗 */
+  double edp;     /* energy-delay product */
+} Result;
+
+/* 原本是 1 顆核心：總功耗當 1（其中 s 是漏電功耗），時間當 1，可平行的時間比例是 p。
+   調整後電壓變成 vr 倍、頻率變成 fr 倍、用 k 顆核心；沒在工作的核心 power gating */
+Result scaleDesign(double vr, double fr, int k, double p, double s) {
+  Result r;
+  double dyn = (1 - s) * vr * vr * fr;   /* 每顆核心的動態功耗：∝ V² f */
+  double stat = s * vr;                  /* 每顆核心的漏電功耗：簡化成 ∝ V */
+  double core = dyn + stat;              /* 一顆核心工作時的功耗 */
+  double tSerial = (1 - p) / fr;         /* 循序部分：只有 1 顆核心在跑 */
+  double tPar = p / (k * fr);            /* 平行部分：k 顆核心分工 */
+  r.time = tSerial + tPar;
+  r.energy = core * tSerial + k * core * tPar;
+  r.peak = k * core;
+  r.avg = r.energy / r.time;             /* 平均功耗 = 能量 ÷ 時間 */
+  r.edp = r.energy * r.time;
+  return r;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="static-power">
+        <h2>靜態功耗：漏電與 Power Gating</h2>
+        <div class="panel prose">
+          <p>理想的電晶體關掉時完全不導電，但實際上關著的電晶體仍有微小電流流過，叫做 <span class="term">Leakage Current<small>（漏電流）</small></span>。只要電路接著電源，即使完全不切換，也一直在漏電，這部分叫 <span class="term">Static Power<small>（靜態功耗）</small></span>：</p>
+          <pre class="formula">P_static = I_leakage × V
+總功耗   = P_dynamic + P_static</pre>
+          <ul>
+            <li><b>和頻率無關</b>：降頻不會減少漏電功耗，只會讓漏電的時間變長，所以漏電能量 = 漏電功耗 × 時間反而變多。</li>
+            <li><b>製程越小越嚴重</b>：電壓降低時，電晶體的門檻電壓（threshold voltage，開關的判斷點）也要跟著降低，電晶體才切換得夠快；門檻電壓越低，關不緊的漏電流就越大（大約是指數成長），溫度升高也會讓漏電增加。所以在先進製程裡，漏電佔總功耗的比例越來越高，數字依製程與溫度差很多。</li>
+            <li><b>電晶體數越多越嚴重</b>：漏電是每顆電晶體都有的，晶片上電晶體越多，即使很多沒在用，總漏電也越大。</li>
+          </ul>
+          <h3>三種省電手段比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>手段</th><th>做法</th><th>省下什麼</th><th>代價</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Clock Gating<small>（時脈閘控）</small></span></td><td>沒用到的單元停掉時脈</td><td>那部分的動態功耗（α = 0）</td><td>漏電照漏；開關很快、幾乎沒有延遲</td></tr>
+                <tr><td><span class="term">Power Gating<small>（電源閘控）</small></span></td><td>切斷閒置單元的電源</td><td>動態功耗<b>和漏電</b></td><td>內容會消失，喚醒要時間；有狀態的單元關掉前要先保存</td></tr>
+                <tr><td><span class="term">DVFS<small>（Dynamic Voltage and Frequency Scaling，動態電壓頻率調整）</small></span></td><td>負載低時一起降電壓和頻率</td><td>主要是動態功耗（V²f）；降壓也稍微減少漏電</td><td>變慢；切換電壓要時間</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>考題常見的兩個延伸：</p>
+          <ul>
+            <li><b>漏電主要靠 power gating 對付</b>：「製程越小漏電越重要」是對的，但 DVFS 主要針對的是動態功耗；把整塊電路關掉才是根本消除漏電的方法。</li>
+            <li><b>Cache 不能隨時直接關掉</b>：power gating 會讓內容消失。write-back cache 裡可能有被改過、還沒寫回記憶體的 dirty block，記憶體裡的是舊資料；關掉前一定要先把 dirty block 寫回（寫入策略在 <a href="../memory-hierarchy/cache-mapping.html#writes">Cache Organization and Mapping 快取組織與映射的「寫入的處理」</a>）。</li>
+          </ul>
+          <h3>閒置不等於不耗電</h3>
+          <p>理想的系統耗電應該和使用率成正比：使用率 10% 時只耗 10% 的電，這叫 <span class="term">Energy Proportionality<small>（能源比例性）</small></span>。實際的伺服器並不是這樣：即使幾乎沒有負載，漏電、記憶體、電源供應器、風扇仍然在耗電，閒置時的功耗仍是滿載時的一大部分。所以「使用率低的電腦耗電很少」是錯的；資料中心常把工作集中到少數機器、把其他機器關掉，就是為了這個。</p>
+        </div>
+      </section>
+
+      <section id="dvfs">
+        <h2>DVFS 與 Race-to-Idle</h2>
+        <div class="panel prose">
+          <p>DVFS 讓處理器在幾組事先驗證過的「電壓、頻率」組合（operating point）之間切換：工作重時用高電壓、高頻率；工作輕時降到低電壓、低頻率。作業系統依負載決定要用哪一組，處理器溫度太高時硬體也會自動降頻（thermal throttling），溫度和功耗還有餘裕時則可以短暫超過基本時脈（例如 turbo 模式）。所以「時脈」在現代處理器上不是固定值，而是會隨溫度與負載動態改變。</p>
+          <h3>Memory-bound 的程式最適合降頻</h3>
+          <p>memory-bound（受記憶體限制）的程式大部分時間在等記憶體。記憶體的延遲是固定的奈秒數，不會因為 CPU 降頻而變長，所以降頻只讓「算」的那一小部分變慢，總時間幾乎不變，功耗卻明顯下降。反過來，compute-bound 的程式降頻多少，時間就大約變長多少。判斷程式是哪一種，可以用 <a href="cpu-performance.html#roofline">CPU Time and CPI CPU 時間與 CPI 的 Roofline</a>。</p>
+          <h3>全速做完再睡，還是慢慢做</h3>
+          <p>同一件工作有兩種做法：<span class="term">Race-to-Idle<small>（全速做完再閒置）</small></span>用最高頻率盡快做完，然後進入低功耗的閒置狀態；另一種是降壓降頻慢慢做，剛好在期限前做完。哪一個比較省，取決於<b>漏電有多大</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="power-wall-race-to-idle"></div>
+            <figcaption><b>圖 3</b>：2 秒的時間窗裡做同一件工作，橫軸是時間、高度是功耗，<b>面積就是能量</b>（黃色是動態、粉紅是漏電、灰色是閒置，顏色只區分種類）。全速：4 W 動態＋1 W 漏電做 1 秒，再以 0.1 W 閒置 1 秒，共 5.1 J；降一半頻率、電壓 ×0.8 慢慢做：動態 4 × 0.8² × 0.5 = 1.28 W、漏電 0.8 W，做 2 秒共 4.16 J。</figcaption>
+          </figure>
+          <ul>
+            <li>動態能量只看電壓：慢慢做的電壓低，每次切換省 1 − 0.8² = 36%，所以動態能量從 4 J 降到 2.56 J。</li>
+            <li>漏電能量看時間：慢慢做的漏電持續 2 秒（1.6 J），全速做只漏 1 秒（1 J）就可以進入閒置。</li>
+            <li>若全速時漏電是 3 W、慢慢做時 2.4 W：全速 = 7 × 1 + 0.1 × 1 = 7.1 J，慢慢做 = 3.68 × 2 = 7.36 J，變成<b>全速做完再睡比較省</b>。漏電越大、閒置功耗越低（power gating 越徹底），race-to-idle 越划算；只能降頻、不能降壓時，慢慢做一定不划算。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：windowEnergy()：固定時間窗內的能量</summary>
+            <div class="code-block">
+              <div class="code-head">windowEnergy()：先全速工作，再閒置到時間窗結束</div>
+              <pre class="code">/* 固定的時間窗 window 內：先全速工作 tActive，剩下的時間閒置（功耗 pIdle） */
+double windowEnergy(double pActive, double tActive, double pIdle, double window) {
+  double tIdle = window - tActive;       /* 做完之後閒置多久 */
+  return pActive * tActive + pIdle * tIdle;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="dennard">
+        <h2>Dennard Scaling 與它的結束</h2>
+        <div class="panel prose">
+          <p>為什麼 2000 年代以前時脈可以一直提高，功耗卻沒有爆掉？1974 年 Robert Dennard 等人指出：電晶體的尺寸、電壓等比例縮小時，同樣面積的功耗可以維持不變，這叫 <span class="term">Dennard Scaling<small>（Dennard 縮放）</small></span>。設每一代尺寸變成 1/k（例如 k = 1.4，尺寸約 ×0.7）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>Dennard scaling</th><th>電壓降不下去之後</th></tr></thead>
+              <tbody>
+                <tr><td>電晶體尺寸</td><td>1/k</td><td>1/k</td></tr>
+                <tr><td>電容 C</td><td>1/k</td><td>1/k</td></tr>
+                <tr><td>電壓 V</td><td>1/k</td><td><b>1（不變）</b></td></tr>
+                <tr><td>頻率 f</td><td>k（電晶體變小、切換更快）</td><td>k</td></tr>
+                <tr><td>每顆電晶體的功耗 C·V²·f</td><td>(1/k)(1/k)²(k) = 1/k²</td><td>(1/k)(1)(k) = 1</td></tr>
+                <tr><td>單位面積的電晶體數</td><td>k²</td><td>k²</td></tr>
+                <tr><td><b>功率密度</b></td><td>1/k² × k² = <b>1</b></td><td>1 × k² = <b>k²</b>（k = 1.4 時每代約 ×2）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Dennard scaling 成立時，每一代都有更多、更快的電晶體，同樣面積的熱卻不變，所以時脈可以年年提高。它的前提是<b>電壓每一代都能降</b>。供應電壓從早期的 5 V 左右一路降到 1 V 左右之後，再降就遇到上一節的問題：門檻電壓必須一起降，漏電流會急遽增加。於是電壓大致卡在 1 V 附近，表格右欄變成現實：電晶體照樣縮小、照樣變多，同樣面積的功耗卻每代成倍增加，散熱跟不上，時脈只好不再提高。這就是功耗牆的物理原因。</p>
+          <p>就算時脈也不提高（右欄的 f 改成 1），每顆電晶體的功耗是 1/k，乘上 k² 倍的數量，功率密度每代仍是 k 倍。晶片上的電晶體多到<b>不能同時全部全速工作</b>，有一部分只能關著或降速，這叫 <span class="term">Dark Silicon<small>（暗矽）</small></span>。設計者因此把這些電晶體做成平常關著、需要時才開的專用硬體（影像編解碼、AI 加速器），反正不能同時全開，就讓每塊電路在自己擅長的工作上最省電。</p>
+          <h3>兩道牆和架構的轉向</h3>
+          <ul>
+            <li><b>Power wall → 平行</b>：不能讓每個 cycle 更短，就讓每個 cycle 做更多事：管線化、superscalar、亂序執行提高 IPC（<a href="../processor/instruction-level-parallelism.html#limits">Instruction-Level Parallelism 指令層級平行的極限</a>），再往上就是多核心。</li>
+            <li><b>Memory wall → 記憶體階層</b>：記憶體延遲沒有跟著變快，就用多層 cache 讓大部分存取不用到主記憶體。</li>
+            <li><b>深管線 → 預測</b>：為了高時脈把管線切深，分支猜錯的代價變大，所以需要強的分支預測與推測執行。</li>
+          </ul>
+          <p>下面的動畫讓你自己輸入每代縮小的倍數 k 和代數，比較三種情況的功率密度：Dennard（電壓跟著降）、電壓卡住但時脈照升、電壓與時脈都卡住。</p>
+          <details class="code-fold">
+            <summary>看程式碼：powerDensity()：Dennard scaling 的功率密度</summary>
+            <div class="code-block">
+              <div class="code-head">powerDensity()：走 gen 代之後單位面積的功耗變成幾倍</div>
+              <pre class="code">/* Dennard scaling：每一代尺寸變成 1/k，走 gen 代之後單位面積的功耗（功率密度）變成幾倍
+   vScale = 1 表示電壓跟著縮小；fScale = 1 表示時脈跟著提高 k 倍 */
+double powerDensity(double k, int gen, int vScale, int fScale) {
+  double density = 1;
+  for (int g = 0; g &lt; gen; g++) {
+    double vr = vScale ? 1 / k : 1;      /* 電壓跟著縮小，或卡住不動 */
+    double fr = fScale ? k : 1;          /* 電晶體變小變快，時脈提高 k 倍 */
+    double perTr = powerRatio(1 / k, vr, fr); /* 每顆電晶體：電容變成 1/k */
+    density *= perTr * k * k;            /* 單位面積的電晶體數變成 k² 倍 */
+  }
+  return density;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="dennard-scale"></div>
+      </section>
+
+      <section id="multicore">
+        <h2>從單核心到多核心</h2>
+        <div class="panel prose">
+          <p>多核心的出發點是 P ∝ f³（電壓和頻率等比例調整時）：頻率稍微降一點，功耗就降很多。把一顆核心的時脈降到 0.8 倍、電壓也 ×0.8，功耗剩 0.8³ = 0.512；用同樣的電力可以放<b>兩顆</b>這樣的核心。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="power-wall-multicore-budget"></div>
+            <figcaption><b>圖 4</b>：(a) 一顆核心跑 V、f，功耗 1；(b) 兩顆核心各跑 0.8 V、0.8 f，功耗 2 × 0.8³ = 1.024，幾乎一樣。工作能平均分給兩顆核心時 throughput 最多是 1.6 倍（綠色）；只能一顆核心做的部分反而變成 1 ÷ 0.8 = 1.25 倍的時間。</figcaption>
+          </figure>
+          <h3>多核心的極限：Amdahl 定律</h3>
+          <p>多核心只對<b>能平行的部分</b>有用。可平行比例 p、n 顆核心的 speedup = 1 ÷ [(1 − p) + p ÷ n]，上限是 1 ÷ (1 − p)（推導與反推在 <a href="amdahls-law.html#parallel">Amdahl's Law Amdahl 定律的平行化一節</a>）。和功耗合起來看，還有一個額外的代價：為了在同樣的功耗預算下放更多核心，每顆核心都要更慢。</p>
+          <p>例：功耗預算固定為原本單核心的功耗，k 顆核心都跑同樣的頻率比例 r，電壓跟著等比例調整，所以 k × r³ = 1、r = k<sup>−1/3</sup>；程式 80% 可平行。新時間 = 0.2 ÷ r + 0.8 ÷ (k × r)：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>核心數 k</th><th>1</th><th>2</th><th>4</th><th>8</th><th>16</th></tr></thead>
+              <tbody>
+                <tr><td>頻率比例 r = k<sup>−1/3</sup></td><td>1</td><td>0.794</td><td>0.630</td><td>0.500</td><td>0.397</td></tr>
+                <tr><td>時間</td><td>1</td><td>0.756</td><td>0.635</td><td>0.600</td><td>0.630</td></tr>
+                <tr><td>speedup</td><td>1</td><td>1.323</td><td>1.575</td><td><b>1.667</b></td><td>1.587</td></tr>
+                <tr><td>動態能量（= r²）</td><td>1</td><td>0.630</td><td>0.397</td><td>0.250</td><td>0.157</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>核心越多，能量一直下降（電壓越低），但 speedup 在 8 顆核心時最大，16 顆反而變慢：循序的 20% 只能用一顆越來越慢的核心跑，拖垮了平行的好處。所以多核心不是無條件越多越好，要看<b>可平行的比例</b>。</p>
+          <h3>算多核心的能量：分段算</h3>
+          <p>考題常給「雙核心、某比例指令可平行、單核心工作時另一顆 power gating、動態功耗 C·V²·f、另有漏電」，要求比較兩顆處理器的時間、能量與 EDP。做法是把時間分成循序與平行兩段：</p>
+          <ol>
+            <li><b>各段時間</b>：循序段 = 循序指令數 × CPI ÷ f（一顆核心）；平行段 = 平行指令數 ÷ 2 × CPI ÷ f（兩顆分工）。注意 25% 的循序指令，在雙核心上佔的<b>時間</b>比例會大於 25%，因為平行部分被分掉了。</li>
+            <li><b>各段功耗</b>：循序段只算一顆核心的動態功耗與一半的漏電（另一顆 power gating）；平行段算兩顆。</li>
+            <li><b>能量</b> = Σ 各段功耗 × 各段時間；<b>EDP</b> = 總能量 × 總時間。</li>
+          </ol>
+          <p>常見陷阱：時脈較高的處理器 CPI 也較高，不代表比較慢，要算每條指令的時間 CPI ÷ f；漏電能量 = 漏電功耗 × 時間，時間長的處理器漏電功耗低也可能漏一樣多的能量。</p>
+          <h3>異質多核心、SoC 與加速器</h3>
+          <ul>
+            <li><b>big.LITTLE</b>：把高效能的大核心和省電的小核心放在同一顆晶片上，輕的工作交給小核心，重的才叫醒大核心，目的就是能源效率；算法是上一節的分段時間加權。</li>
+            <li><b>SoC 整合</b>：把 CPU、GPU、AI 加速器、影像處理器、記憶體控制器整合在同一顆晶片（例如手機與部分筆電的處理器），資料不用在晶片之間搬來搬去，每瓦效能高；這也是 dark silicon 的出路：不常用的專用單元平常關著。</li>
+            <li><b>GPU 一樣受功耗牆限制</b>：GPU 的時脈通常比 CPU 還低，是靠大量平行的運算單元提高 throughput，並沒有「避開」功耗對時脈的限制；資料中心的電力與散熱正是 AI 系統最主要的成本之一（<a href="../parallel/multiprocessors.html#accelerators">Multiprocessors and GPUs 多處理器與 GPU 的加速器一節</a>）。</li>
+          </ul>
+          <p>多核心之後的共享記憶體、同步與快取一致性，在 <a href="../parallel/multiprocessors.html#why-multiprocessor">Multiprocessors and GPUs 多處理器與 GPU</a>、<a href="../memory-hierarchy/cache-coherence.html">Cache Coherence 快取一致性</a>；一顆核心同時跑多個 thread 的 SMT 和多核心的比較在 <a href="../parallel/flynn-taxonomy.html#smt-multicore">Flynn's Taxonomy and Multithreading Flynn 分類與硬體多執行緒</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>功耗 ∝ V² f，能量 ∝ V²（固定工作量）</b>。省能量要降電壓；降電壓就得降頻；降頻造成的效能損失，用多顆核心平行補回來，但只補得回可平行的那部分。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>電壓、頻率、電容改變後的功耗比例</td><td>很常考</td><td>每個因素寫成「新 ÷ 舊」，電壓平方，全部相乘；「降 x%」是乘 (1 − x%)；升頻通常要加壓</td><td><a class="q-link" href="#q-ntu-113-hardware-1">例題</a> <a class="q-link" href="#q-co-power-wall-01">例題</a> <a class="q-link" href="#q-co-power-wall-04">例題</a></td></tr>
+                <tr><td>功耗 vs 能量、平均功耗</td><td>常考</td><td>能量 = 功耗 × 時間（分段加總）；平均功耗 = 總能量 ÷ 總時間，用加速後的時間加權；只降頻不省動態能量</td><td><a class="q-link" href="#q-ccu-115-hardware-4">例題</a> <a class="q-link" href="#q-co-power-wall-02">例題</a> <a class="q-link" href="#q-co-power-wall-08">例題</a></td></tr>
+                <tr><td>多核心的時間、能量與 EDP</td><td>常考（近年）</td><td>分循序段與平行段算時間；各段功耗 × 時間（閒置核心 power gating）；漏電另算；EDP = 能量 × 時間</td><td><a class="q-link" href="#q-ntu-115-hardware-12">例題</a> <a class="q-link" href="#q-co-power-wall-07">例題</a></td></tr>
+                <tr><td>時脈為什麼不再提升、Dennard scaling</td><td>常考</td><td>寫出 P ∝ C·V²·f；電壓因漏電降不下去 → 功率密度上升 → 散熱上限；再補 memory wall 與轉向平行、記憶體階層、預測</td><td><a class="q-link" href="#q-nsysu-115-hardware-1-1">例題</a> <a class="q-link" href="#q-co-power-wall-06">例題</a> <a class="q-link" href="#q-co-power-wall-09">例題</a></td></tr>
+                <tr><td>轉向多核心、異質核心、SoC 與加速器（觀念）</td><td>常考</td><td>多核心靠 P ∝ f³；big.LITTLE 與 SoC 為能源效率；GPU、加速器一樣受功耗限制</td><td><a class="q-link" href="#q-nycu-113-hardware-16">例題</a> <a class="q-link" href="#q-ccu-111-hardware-7">例題</a></td></tr>
+                <tr><td>漏電、power gating、閒置耗電</td><td>偶爾</td><td>漏電 = I × V，和頻率無關、時間越長漏越多；power gating 消除漏電但會失去內容；低使用率仍耗不少電</td><td><a class="q-link" href="#q-ncku-111-hardware-1">例題</a> <a class="q-link" href="#q-co-power-wall-03">例題</a></td></tr>
+                <tr><td>DVFS、memory-bound、race-to-idle</td><td>偶爾</td><td>memory-bound 降頻幾乎不影響時間；比較兩種做法時把動態、漏電、閒置能量分開算，面積相加</td><td><a class="q-link" href="#q-ntu-113-hardware-1">例題</a> <a class="q-link" href="#q-co-power-wall-05">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 電壓、頻率各降 15%，功耗就降 15% × 3 = 45%</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要相乘：0.85³ ≈ 0.614，降了約 38.6%</span> <a class="q-link" href="#q-co-power-wall-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 為了效能可以一邊提高頻率、一邊降低電壓避免過熱</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 電壓降低電路就變慢，提高頻率通常要加壓；DVFS 是兩者一起升或一起降</span> <a class="q-link" href="#q-ntu-113-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 降頻就能省能量</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只降頻不降壓，動態能量不變、漏電能量還變多；要降電壓才省能量</span> <a class="q-link" href="#q-co-power-wall-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 功耗比較低的設計一定比較省能量、也比較有效率</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 能量 = 功耗 × 時間；以 EDP 衡量時，快但耗電的設計可能比較好</span> <a class="q-link" href="#q-co-power-wall-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 平均功耗 = 30% × 大核心功耗 + 70% × 小核心功耗</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 30% 是加速前的時間比例，要用總能量 ÷ 加速後的總時間</span> <a class="q-link" href="#q-ccu-115-hardware-4">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 25% 的指令是循序的，所以雙核心上 25% 的時間在循序模式</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 平行部分被分掉，循序部分佔新時間的比例會變大</span> <a class="q-link" href="#q-ntu-115-hardware-12">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 電腦使用率很低時就幾乎不耗電</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漏電與周邊元件一直在耗電，閒置功耗仍是滿載的一大部分</span> <a class="q-link" href="#q-ncku-111-hardware-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 降低時脈可以減少漏電功耗</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漏電和頻率無關，要靠降壓或 power gating</span> <a class="q-link" href="#q-co-power-wall-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 降壓降頻慢慢做一定比全速做完省能量</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 漏電大、閒置功耗低時 race-to-idle 比較省，要把動態、漏電、閒置分開算</span> <a class="q-link" href="#q-co-power-wall-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 電晶體越做越小，同樣面積的功耗本來就會維持不變</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 前提是電壓也跟著降；電壓卡住後功率密度每代約 ×k²</span> <a class="q-link" href="#q-co-power-wall-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 時脈不再提升是因為電晶體做不快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 主要是功耗與散熱（power wall），加上 memory wall 讓高時脈的效益變小</span> <a class="q-link" href="#q-nsysu-115-hardware-1-1">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 同樣的功耗預算下，核心越多一定越快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 每顆核心要更慢，循序部分被拖慢；speedup 有最大值</span> <a class="q-link" href="#q-co-power-wall-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> GPU 架構不同，所以避開了功耗對時脈的限制</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> GPU 一樣受功耗牆限制，時脈通常比 CPU 低，靠大量平行換效能</span> <a class="q-link" href="#q-nycu-113-hardware-16">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="power-wall"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-30 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=52e1917d"></script>
+  <script src="../../../assets/js/viz-core.js?v=52e1917d"></script>
+  <script src="../../../assets/js/viz/computer-organization/power-wall.js?v=52e1917d"></script>
+</body>
+</html>

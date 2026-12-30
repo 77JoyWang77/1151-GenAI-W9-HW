@@ -10,10 +10,10 @@
 |---|---|---|
 | Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 34 個 | Horowitz《Fundamentals of Data Structures in C》 |
 | Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 23 個 | Cormen 等《Introduction to Algorithms》 |
-| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 20 個 | Patterson & Hennessy《Computer Organization and Design》 |
+| Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 21 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 25 個 | Silberschatz《Operating System Concepts》 |
-| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 26 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 21 個 | Leon《Linear Algebra with Applications》 |
+| Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 27 個 | Rosen《Discrete Mathematics and Its Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 22 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -112,12 +112,14 @@
 | Trees and Spanning Trees（樹與生成樹） | 樹的等價定義、m 元樹節點數、生成樹計數、matrix-tree theorem、Cayley、Prüfer、MST 性質；動畫 Prüfer 與 Laplacian |
 | Divisibility and Modular Arithmetic（整除與同餘） | 兩個動畫：輸入 a、n、m，列出 n 的二進位逐位做平方與乘入，最後用 Euler 定理降指數對照（gcd≠1 時標出硬套的錯誤）；輸入 2～3 條同餘式，模數互質時算 M、Mᵢ 並用擴展歐幾里得簡表求反元素組合出解，不互質時兩兩合併判斷有無解 |
 | GCD and Euclidean Algorithm（最大公因數與輾轉相除法） | 兩個動畫：輸入 a、b，每做一次除法同時填一列 (r, q, s, t) 擴展歐幾里得表，最後寫出 Bézout 等式並驗算，或接著解 ax+by=c 的特解、通解與非負解；輸入 n，用相鄰 Fibonacci 數展示 Lamé 最壞情況（每步商都是 1），並和同位數隨機數比較除法次數 |
+| Discrete Probability（離散機率） | 等機率與計數、條件機率、獨立、貝氏、二項與幾何分布、期望值與指示變數、變異數、生日問題；動畫貝氏四格與指示變數 |
 
 ### 線性代數已完成的主題
 
 | 主題 | 互動動畫 |
 |---|---|
 | Gaussian Elimination（高斯消去法與列梯形） | 自己輸入增廣矩陣（可用分數），逐步列運算化成 RREF，判斷唯一解／無限多解／無解並寫出通解 |
+| Matrix Algebra（矩陣運算與性質） | 乘法三種觀點、不可交換與 AB = 0、轉置與對稱分解、trace、分塊、冪零冪等、矩陣多項式、運算次數；動畫三種觀點算 AB |
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
 | LU Decomposition（LU 分解） | 乘數填 L、前代回代、存在與唯一性、LDU/LDLᵀ、PA = LU、運算量；動畫逐步分解並解 Ax = b |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
@@ -145,6 +147,7 @@
 |---|---|
 | CPU Time and CPI（CPU 時間與 CPI） | 輸入各類指令的 CPI、比例、指令數與時脈，逐步算出平均 CPI、CPU 時間與 MIPS；比較兩部機器（含 MIPS 陷阱），以及只改良一類指令的加速與上限 |
 | Amdahl's Law（Amdahl 定律） | 三種模式：輸入 1～4 段「比例:倍數」，長條圖逐步縮短被改良的部分並畫出 speedup–s 曲線與上限 1/(1−f)（多段時說明不能把各自的 speedup 相乘）；平行化輸入 p、n（可加通訊成本）畫 speedup–n 曲線；Gustafson 對照並排兩條曲線 |
+| Power Wall and Multicore（功耗牆與多核心） | αCV²f 與比例計算、功耗 vs 能量、漏電、DVFS 與 race-to-idle、Dennard scaling、轉向多核心；動畫功耗計算器與 Dennard 模擬 |
 | MIPS Instruction Formats（MIPS 指令格式） | 輸入一條組語指令或 32 位元十六進位碼，逐欄位組譯／解碼成 R、I、J 格式，示範符號／零延伸，並算出 branch 與 jump 的目標位址（含超出範圍時的改寫提示） |
 | Addressing Modes（定址模式） | 兩個動畫：輸入運算元寫法、暫存器與記憶體內容，涵蓋 10 種定址模式，逐步算出有效位址 EA、標出每次記憶體存取並計數（auto-inc／dec 顯示暫存器被改寫）；輸入 PC 與欄位值，示範 beq 的符號延伸 ×4 加 PC+4 與 j 的位元拼接，列出可達範圍 |
 | Procedure Calls and the Stack（程序呼叫與堆疊） | 呼叫六步驟、caller/callee-saved、stack 與 $sp、leaf/nonleaf、fact/fib 組語、frame 與 $fp、記憶體配置、tail call；動畫逐條執行看 stack |
