@@ -83,7 +83,7 @@
     isRoot: lnT("if (low[u] == dfn[u])"), pop: lnT("v = stk[--top];"), offs: lnT("onStk[v] = 0;"), setc: lnT("comp[v] = nComp;"), inc: lnT("nComp++;"),
   };
 
-  const PAL = ["found", "new", "compare", "active"];    // 各個 SCC 輪流使用的顏色（綠、紫、藍、橘，彼此容易分辨）
+  const GT = (i) => "g" + ((i % 6) + 1);                // 第 i 個 SCC 的分組色 tone-g1～g6（CLAUDE.md 9.4），超過 6 個循環使用，靠 C1、C2… 的標籤分辨
   const W = 720, H = 440, R = 20;
   const ROW1 = 362, ROW2 = 410, PX = 566;              // 下方兩列、右側 SCC 清單的位置
   const MAXV = 10, MAXE = 18;
@@ -125,7 +125,7 @@
     const player = new Player(root, {
       title: "Kosaraju 與 Tarjan 求 Strongly Connected Components 強連通元件",
       width: W, height: H, code: CODE_K, wide: true,
-      legend: [["active", "Kosaraju 第一次 DFS：遞迴中"], ["visited", "第一次 DFS：已完成"], ["muted", "Tarjan：還沒走到"], ["found", "SCC 依序用綠、紫、藍、橘"], ["removed", "Tarjan：即將 pop"]],
+      legend: [["active", "Kosaraju 第一次 DFS：遞迴中"], ["visited", "第一次 DFS：已完成"], ["muted", "Tarjan：還沒走到"], ["g1", "C1"], ["g2", "C2"], ["g3", "C3"], ["g4", "C4"], ["g5", "C5"], ["g6", "C6（之後循環）"], ["removed", "Tarjan：即將 pop"]],
     });
 
     let V = [], E = [], pos = [], mode = "K";
@@ -162,15 +162,15 @@
       const n = V.length, nodes = [], edges = [], labels = [], pointers = [];
       if (o.cond) {
         const { cpos, cedges, sccs } = o.cond;
-        sccs.forEach((c, i) => nodes.push({ id: "k" + i, label: "C" + (i + 1), x: cpos[i][0], y: cpos[i][1], shape: "box", w: 50, h: 34, state: PAL[i % PAL.length], sub: setTxt(c) }));
+        sccs.forEach((c, i) => nodes.push({ id: "k" + i, label: "C" + (i + 1), x: cpos[i][0], y: cpos[i][1], shape: "box", w: 50, h: 34, state: "default", tone: GT(i), sub: setTxt(c) }));
         cedges.forEach(([a, b]) => edges.push({ from: "k" + a, to: "k" + b, directed: true, state: "default" }));
         labels.push({ id: "ct", x: 30, y: 30, text: o.condTitle, cls: "title", anchor: "start" });
       } else {
-        for (let v = 0; v < n; v++) nodes.push({ id: "v" + v, label: V[v], x: pos[v][0], y: pos[v][1], r: R, state: o.ns[v], sub: o.sub[v] });
+        for (let v = 0; v < n; v++) nodes.push({ id: "v" + v, label: V[v], x: pos[v][0], y: pos[v][1], r: R, state: o.ns[v], tone: o.nt ? o.nt[v] : undefined, sub: o.sub[v] });
         E.forEach((e, j) => {
           const s = o.es[j] || {};
           const [a, b] = o.rev ? [e.v, e.u] : [e.u, e.v];
-          edges.push({ from: "v" + a, to: "v" + b, directed: true, state: s.st || "default", dashed: !!s.dash });
+          edges.push({ from: "v" + a, to: "v" + b, directed: true, state: s.st || "default", tone: s.tone, dashed: !!s.dash });
         });
         if (o.cur != null) pointers.push({ id: "pu", label: "u", target: "v" + o.cur, dir: "up", state: "compare" });
         labels.push({ id: "gname", x: 20, y: 12, text: o.rev ? "轉置圖 Gᵀ（每條邊反向）" : "原圖 G", cls: "title", anchor: "start" });
@@ -178,7 +178,7 @@
       // 右側：已找到的 SCC
       labels.push({ id: "sct", x: PX, y: 30, text: "已找到的 SCC", cls: "title", anchor: "start" });
       (o.sccs || []).forEach((c, i) => {
-        nodes.push({ id: "s" + i, label: "C" + (i + 1), x: PX + 20, y: 58 + i * 29, shape: "box", w: 40, h: 22, state: PAL[i % PAL.length] });
+        nodes.push({ id: "s" + i, label: "C" + (i + 1), x: PX + 20, y: 58 + i * 29, shape: "box", w: 40, h: 22, state: "default", tone: GT(i) });
         labels.push({ id: "st" + i, x: PX + 48, y: 58 + i * 29, text: setTxt(c), anchor: "start" });
       });
       if (!(o.sccs || []).length) labels.push({ id: "st-none", x: PX, y: 58, text: "（還沒有）", anchor: "start" });
@@ -186,7 +186,7 @@
       if (o.row1) labels.push({ id: "r1", x: 20, y: ROW1, text: o.row1, cls: "strong", anchor: "start" });
       if (o.row2Title) {
         labels.push({ id: "r2t", x: 20, y: ROW2, text: o.row2Title, cls: "title", anchor: "start" });
-        (o.row2 || []).forEach((it, i) => nodes.push({ id: "q" + it.v, label: V[it.v], x: 232 + i * 46, y: ROW2, shape: "box", w: 36, h: 30, state: it.st || "default" }));
+        (o.row2 || []).forEach((it, i) => nodes.push({ id: "q" + it.v, label: V[it.v], x: 232 + i * 46, y: ROW2, shape: "box", w: 36, h: 30, state: it.st || "default", tone: it.tone }));
         if (!(o.row2 || []).length) labels.push({ id: "r2e", x: 232, y: ROW2, text: "（空）", anchor: "start" });
       }
       return { nodes, edges, labels, pointers, caption, line };
@@ -250,11 +250,12 @@
       // 轉置
       const desc = order.slice().reverse();
       const comp = new Array(n).fill(-1), sccs = [];
-      const ns2 = () => comp.map((c) => (c < 0 ? "default" : PAL[c % PAL.length]));
+      const ns2 = () => comp.map(() => "default");
+      const nt2 = () => comp.map((c) => (c < 0 ? undefined : GT(c)));   // 已分類的頂點填上所屬 SCC 的分組色
       const sub2 = () => V.map((_, v) => "f=" + f[v]);
       const es2 = E.map(() => ({}));
-      const snap2 = (cur, done) => ({ ns: ns2(), sub: sub2(), es: es2.map((x) => Object.assign({}, x)), rev: true, cur, sccs: sccs.map((c) => c.slice()),
-        row1: "", row2Title: "依 f 由大到小挑起點", row2: desc.map((v) => ({ v, st: comp[v] >= 0 ? PAL[comp[v] % PAL.length] : v === done ? "active" : "default" })) });
+      const snap2 = (cur, done) => ({ ns: ns2(), nt: nt2(), sub: sub2(), es: es2.map((x) => Object.assign({}, x)), rev: true, cur, sccs: sccs.map((c) => c.slice()),
+        row1: "", row2Title: "依 f 由大到小挑起點", row2: desc.map((v) => ({ v, st: comp[v] < 0 && v === done ? "active" : "default", tone: comp[v] >= 0 ? GT(comp[v]) : undefined })) });
       const maxV = desc[0];
       r.push(frame(`第一次 DFS 結束。<b>把每條邊反向</b>得到轉置圖 Gᵀ（${E.length} 條邊全部轉向）：G 中 u 走得到 v ⇔ Gᵀ 中 v 走得到 u，所以「互相可達」不變，<b>SCC 和 G 完全一樣</b>。下方把完成順序倒過來，f 最大的 ${nm(maxV)}（f = ${f[maxV]}）排第一，它一定落在 G 的源頭元件裡。`, LK.trans, snap2(null)));
 
@@ -265,7 +266,7 @@
         const others = [];
         function dfs2(u, via) {
           comp[u] = c; tree.push(u);
-          if (via != null) es2[via] = { st: PAL[c % PAL.length] };
+          if (via != null) es2[via] = { tone: GT(c) };
           for (const j of radj[u]) {
             const w = E[j].u;   // Gᵀ 中 u → w（原本 w → u）
             if (comp[w] !== -1 && comp[w] !== c) { es2[j] = { st: "muted", dash: true }; others.push(`${nm(u)}→${nm(w)}（${nm(w)} 屬於 C${comp[w] + 1}）`); }
@@ -281,7 +282,7 @@
         }
         dfs2(s, null);
         sccs.push(tree.slice());
-        E.forEach((e, j) => { if (comp[e.u] === c && comp[e.v] === c) es2[j] = { st: PAL[c % PAL.length] }; });   // 元件內的邊全部上同一色
+        E.forEach((e, j) => { if (comp[e.u] === c && comp[e.v] === c) es2[j] = { tone: GT(c) }; });   // 元件內的邊全部上同一個分組色
         const crossTxt = others.length ? `Gᵀ 中離開這棵樹的邊 ${others.join("、")} 都指向<b>已經分類的元件</b>（它們的 f 更大、先處理完），所以不會跨出去。` : `Gᵀ 中沒有邊離開這棵樹通往還沒分類的頂點。`;
         r.push(frame(`這棵樹走完：<b>C${c + 1} = ${setTxt(tree)}</b>。${crossTxt}`, LK.root2, snap2(null, s)));
       });
@@ -297,9 +298,10 @@
       const dfn = new Array(n).fill(0), low = new Array(n).fill(0), on = new Array(n).fill(false), comp = new Array(n).fill(-1);
       const es = E.map(() => ({})), stk = [], call = [], sccs = [];
       let time = 0;
-      const ns = () => V.map((_, v) => (comp[v] >= 0 ? PAL[comp[v] % PAL.length] : on[v] ? "default" : "muted"));   // 灰框：在 stack 上；淡灰：還沒走到
+      const ns = () => V.map((_, v) => (comp[v] >= 0 || on[v] ? "default" : "muted"));   // 灰框：在 stack 上；淡灰：還沒走到；已輸出的填分組色（nt）
+      const nt = () => V.map((_, v) => (comp[v] >= 0 ? GT(comp[v]) : undefined));
       const sub = () => V.map((_, v) => (dfn[v] ? dfn[v] + "/" + low[v] : ""));
-      const snap = (cur, hi) => ({ ns: ns(), sub: sub(), es: es.map((x) => Object.assign({}, x)), cur, sccs: sccs.map((c) => c.slice()),
+      const snap = (cur, hi) => ({ ns: ns(), nt: nt(), sub: sub(), es: es.map((x) => Object.assign({}, x)), cur, sccs: sccs.map((c) => c.slice()),
         row1: "遞迴：" + (call.length ? call.map((v) => V[v]).join(" → ") : "（空）") + "    timer = " + time,
         row2Title: "stack（底 → 頂）", row2: stk.map((v) => ({ v, st: hi && hi.has(v) ? "removed" : "default" })) });
 
@@ -400,17 +402,17 @@
   const MCOMP = { a: 0, b: 0, c: 0, d: 1, e: 1, f: 1, g: 2, h: 3 };
   const MDF = { a: [1, 16], b: [2, 15], c: [3, 8], d: [9, 14], e: [10, 13], f: [11, 12], g: [4, 7], h: [5, 6] };
   const MTAR = { a: [1, 1], b: [2, 1], c: [3, 1], d: [6, 6], e: [7, 6], f: [8, 6], g: [4, 4], h: [5, 5] };
-  const circ = (id, label, x, y, st, sub) => ({ id, label: String(label), x, y, r: 20, state: st || "default", sub: sub || "" });
+  const circ = (id, label, x, y, st, sub, tone) => ({ id, label: String(label), x, y, r: 20, state: st || "default", sub: sub || "", tone });
   const sameC = (u, v) => MCOMP[u] === MCOMP[v];
 
   // 圖 1：範例圖與它的 4 個 SCC
   figure("scc-example", () => {
     const nodes = [], edges = [], labels = [];
-    Object.keys(MP).forEach((v) => nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], PAL[MCOMP[v]])));
-    ME.forEach(([u, v]) => edges.push({ from: "n" + u, to: "n" + v, directed: true, state: sameC(u, v) ? PAL[MCOMP[u]] : "muted", dashed: !sameC(u, v) }));
+    Object.keys(MP).forEach((v) => nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], "default", "", GT(MCOMP[v]))));
+    ME.forEach(([u, v]) => edges.push({ from: "n" + u, to: "n" + v, directed: true, state: sameC(u, v) ? "default" : "muted", tone: sameC(u, v) ? GT(MCOMP[u]) : undefined, dashed: !sameC(u, v) }));
     const S = ["C1 = {a, b, c}", "C2 = {d, e, f}", "C3 = {g}", "C4 = {h}"];
     S.forEach((t, i) => {
-      nodes.push({ id: "k" + i, label: "", x: 582, y: 56 + i * 34, shape: "box", w: 24, h: 18, state: PAL[i] });
+      nodes.push({ id: "k" + i, label: "", x: 582, y: 56 + i * 34, shape: "box", w: 24, h: 18, state: "default", tone: GT(i) });
       labels.push({ id: "kt" + i, x: 602, y: 56 + i * 34, text: t, anchor: "start" });
     });
     labels.push({ id: "n1", x: 572, y: 210, text: "實線：SCC 內部的邊", anchor: "start" });
@@ -421,7 +423,7 @@
   // 圖 2：縮點後的 component DAG
   figure("scc-condensation", () => {
     const P = [[90, 110], [290, 60], [290, 170], [490, 110]], S = ["{a, b, c}", "{d, e, f}", "{g}", "{h}"];
-    const nodes = P.map((p, i) => ({ id: "c" + i, label: "C" + (i + 1), x: p[0], y: p[1], shape: "box", w: 54, h: 36, state: PAL[i], sub: S[i] }));
+    const nodes = P.map((p, i) => ({ id: "c" + i, label: "C" + (i + 1), x: p[0], y: p[1], shape: "box", w: 54, h: 36, state: "default", tone: GT(i), sub: S[i] }));
     const edges = [[0, 1], [0, 2], [1, 3], [2, 3]].map(([a, b]) => ({ from: "c" + a, to: "c" + b, directed: true }));
     const labels = [
       { id: "l1", x: 90, y: 165, text: "源頭元件", cls: "strong", anchor: "middle" },
@@ -438,12 +440,12 @@
     const nodes = [], edges = [], labels = [], pointers = [];
     const fC = [16, 14, 7, 6];
     Object.keys(MP).forEach((v) => {
-      nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], PAL[MCOMP[v]], MDF[v].join("/")));
+      nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], "default", MDF[v].join("/"), GT(MCOMP[v])));
       if (MDF[v][1] === fC[MCOMP[v]]) pointers.push({ id: "p" + v, label: "max", target: "n" + v, dir: v === "g" ? "left" : "up", state: "compare" });
     });
     ME.forEach(([u, v]) => edges.push({ from: "n" + u, to: "n" + v, directed: true, state: sameC(u, v) ? "default" : "compare" }));
     ["f(C1) = 16", "f(C2) = 14", "f(C3) = 7", "f(C4) = 6"].forEach((t, i) => {
-      nodes.push({ id: "k" + i, label: "", x: 582, y: 56 + i * 34, shape: "box", w: 24, h: 18, state: PAL[i] });
+      nodes.push({ id: "k" + i, label: "", x: 582, y: 56 + i * 34, shape: "box", w: 24, h: 18, state: "default", tone: GT(i) });
       labels.push({ id: "kt" + i, x: 602, y: 56 + i * 34, text: t, anchor: "start" });
     });
     labels.push({ id: "m1", x: 572, y: 200, text: "max：元件內 f 最大的點", anchor: "start" });
@@ -455,8 +457,8 @@
   // 圖 4：轉置圖
   figure("scc-transpose", () => {
     const nodes = [], edges = [], labels = [];
-    Object.keys(MP).forEach((v) => nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], PAL[MCOMP[v]], "f=" + MDF[v][1])));
-    ME.forEach(([u, v]) => edges.push({ from: "n" + v, to: "n" + u, directed: true, state: sameC(u, v) ? PAL[MCOMP[u]] : "compare", dashed: !sameC(u, v) }));
+    Object.keys(MP).forEach((v) => nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], "default", "f=" + MDF[v][1], GT(MCOMP[v]))));
+    ME.forEach(([u, v]) => edges.push({ from: "n" + v, to: "n" + u, directed: true, state: sameC(u, v) ? "default" : "compare", tone: sameC(u, v) ? GT(MCOMP[u]) : undefined, dashed: !sameC(u, v) }));
     labels.push({ id: "t0", x: 572, y: 40, text: "Gᵀ：每條邊反向", cls: "strong", anchor: "start" });
     labels.push({ id: "t1", x: 572, y: 70, text: "元件內：仍然是環", anchor: "start" });
     labels.push({ id: "t2", x: 572, y: 94, text: "藍色虛線：跨元件的邊", anchor: "start" });
@@ -472,7 +474,7 @@
     const TREE = new Set(["ab", "bc", "cg", "gh", "bd", "de", "ef"]);
     const ONSTK = new Set(["ca", "fd"]);
     Object.keys(MP).forEach((v) => {
-      nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], PAL[MCOMP[v]], MTAR[v].join("/")));
+      nodes.push(circ("n" + v, v, MP[v][0], MP[v][1], "default", MTAR[v].join("/"), GT(MCOMP[v])));
       if (MTAR[v][0] === MTAR[v][1]) pointers.push({ id: "p" + v, label: "根", target: "n" + v, dir: v === "g" ? "left" : "up", state: "compare" });
     });
     ME.forEach(([u, v]) => {
@@ -517,9 +519,9 @@
     const P = { x: [120, 140], y: [340, 140], nz: [230, 50], nx: [120, 250], ny: [340, 250], z: [230, 340] };
     const LBL = { x: "x", y: "y", nz: "¬z", nx: "¬x", ny: "¬y", z: "z" };
     const A = new Set(["x", "y", "nz"]);
-    const nodes = Object.keys(P).map((v) => circ("n" + v, LBL[v], P[v][0], P[v][1], A.has(v) ? "found" : "new"));
+    const nodes = Object.keys(P).map((v) => circ("n" + v, LBL[v], P[v][0], P[v][1], "default", "", A.has(v) ? "g1" : "g3"));   // 兩個 SCC 用分組色；避開 g2，免得和藍色的跨元件邊混淆
     const E2 = [["x", "y"], ["y", "x"], ["y", "nz"], ["nz", "x"], ["nx", "ny"], ["ny", "nx"], ["nx", "z"], ["z", "ny"], ["nx", "y"], ["ny", "x"]];
-    const edges = E2.map(([u, v]) => ({ from: "n" + u, to: "n" + v, directed: true, state: A.has(u) === A.has(v) ? (A.has(u) ? "found" : "new") : "compare", dashed: A.has(u) !== A.has(v) }));
+    const edges = E2.map(([u, v]) => ({ from: "n" + u, to: "n" + v, directed: true, state: A.has(u) === A.has(v) ? "default" : "compare", tone: A.has(u) === A.has(v) ? (A.has(u) ? "g1" : "g3") : undefined, dashed: A.has(u) !== A.has(v) }));
     const labels = [
       { id: "a", x: 450, y: 100, text: "A = {x, y, ¬z}", cls: "strong", anchor: "start" },
       { id: "a2", x: 450, y: 124, text: "匯點元件 → 字面為真", cls: "ok", anchor: "start" },

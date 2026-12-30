@@ -106,8 +106,10 @@
   };
 
   const MAX_N = 6;
-  // 等價類的顏色：只用來區分不同的類（不用紅色，紅色保留給反例）
-  const CLS = ["found", "active", "visited", "new", "compare", "default"];
+  // 等價類的顏色：用分組色 tone g1～g6（CLAUDE.md 9.4），狀態色只留給真正的狀態（檢查中、反例、缺少）
+  const CLS = ["g1", "g2", "g3", "g4", "g5", "g6"];
+  // cellState 的值可以是狀態（"compare"、"removed"…）或分組色（"g1"～"g6"）
+  const look = (s, dflt) => (/^g\d$/.test(s || "") ? { tone: s, state: "default" } : { state: s || dflt });
   const pairStr = (i, j) => `(${i + 1}, ${j + 1})`;
   const list = (arr, max = 4) => (arr.length > max ? arr.slice(0, max).join("、") + ` 等 ${arr.length} 個` : arr.join("、"));
   const setStr = (arr) => "{" + arr.map((i) => i + 1).join(", ") + "}";
@@ -145,7 +147,7 @@
     });
     order.forEach((i, pi) => order.forEach((j, pj) => {
       const v = M[i][j], st = cellState[i + "," + j];
-      nodes.push({ id: pre + i + "_" + j, label: String(v), shape: "box", w: cs - 4, h: cs - 4, x: x0 + pj * cs + cs / 2, y: y0 + pi * cs + cs / 2, state: st || (v ? "default" : "muted") });
+      nodes.push({ id: pre + i + "_" + j, label: String(v), shape: "box", w: cs - 4, h: cs - 4, x: x0 + pj * cs + cs / 2, y: y0 + pi * cs + cs / 2, ...look(st, v ? "default" : "muted") });
     }));
     return { nodes, labels };
   }
@@ -205,8 +207,8 @@
       let free = 0;
       for (let e = 0; e < n; e++) {
         const s = slot[e] || { x: EX0 + free++ * 32, y: EY };
-        const st = (opt.hot || {})[e] || (assign[e] >= 0 ? CLS[assign[e] % CLS.length] : "default");
-        nodes.push({ id: "e" + e, label: String(e + 1), x: s.x, y: s.y, r: 13, state: st });
+        const tone = assign[e] >= 0 ? CLS[assign[e] % CLS.length] : undefined;
+        nodes.push({ id: "e" + e, label: String(e + 1), x: s.x, y: s.y, r: 13, tone, state: (opt.hot || {})[e] || "default" });
       }
       if (opt.groups && free) labels.push({ id: "ef", x: EX0 - 22, y: EY + 1, text: "未分類", anchor: "end" });
       // 右邊：重排後的矩陣
@@ -288,7 +290,7 @@
         if (assign[i] !== -1) {
           const k = assign[i];
           r.push(frame(`元素 ${i + 1} 已經在 [${groups[k][0] + 1}] 裡，跳過。同一類的列都一樣（等價類不是相同就是不相交），不用再掃。`, LC.skip,
-            { info: info(3), assign, groups: shownG, hot: { [i]: CLS[k % CLS.length] } }));
+            { info: info(3), assign, groups: shownG, hot: { [i]: "compare" } }));
           continue;
         }
         const k = shownG.length, g = groups[k], cells = {};
@@ -538,12 +540,12 @@
   // 整數 mod 3 的三個等價類
   figure("eq-mod3", () => {
     const nodes = [], labels = [];
-    const st = ["found", "compare", "active"];
+    const st = ["g1", "g2", "g3"];
     for (let r = 0; r < 3; r++) {
       const y = 50 + r * 52;
       labels.push({ id: "c" + r, x: 40, y: y + 1, text: `[${r}] =`, cls: "strong", anchor: "start" });
       labels.push({ id: "l" + r, x: 112, y: y + 1, text: "…" }, { id: "rr" + r, x: 598, y: y + 1, text: "…" });
-      for (let v = -9 + r, t = 0; v <= 12; v += 3, t++) nodes.push({ id: `v${v}`, label: String(v), x: 150 + t * 58, y, r: 18, state: st[r] });
+      for (let v = -9 + r, t = 0; v <= 12; v += 3, t++) nodes.push({ id: `v${v}`, label: String(v), x: 150 + t * 58, y, r: 18, tone: st[r], state: "default" });
     }
     labels.push({ id: "note", x: 330, y: 204, text: "每個整數恰好在一列：三個類互不相交、合起來是 ℤ" });
     return { width: 640, height: 224, nodes, labels };
@@ -557,8 +559,8 @@
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (M[i][j]) cells[i + "," + j] = CLS[cls[i]];
     const pos = { 0: [50, 100], 3: [130, 100], 1: [50, 200], 4: [130, 200], 5: [90, 250], 2: [170, 155] };
     const nodes = [], edges = [];
-    Object.keys(pos).forEach((i) => nodes.push({ id: "g" + i, label: String(+i + 1), x: pos[i][0], y: pos[i][1], r: 17, state: CLS[cls[i]] }));
-    groups.forEach((g) => g.forEach((a, p) => g.slice(p + 1).forEach((b) => edges.push({ from: "g" + a, to: "g" + b, state: CLS[cls[a]] }))));
+    Object.keys(pos).forEach((i) => nodes.push({ id: "g" + i, label: String(+i + 1), x: pos[i][0], y: pos[i][1], r: 17, tone: CLS[cls[i]], state: "default" }));
+    groups.forEach((g) => g.forEach((a, p) => g.slice(p + 1).forEach((b) => edges.push({ from: "g" + a, to: "g" + b, tone: CLS[cls[a]] }))));
     const A = drawMatrix("a", M, 268, 86, 30, cells, { title: "(b) 原順序 1, …, 6" });
     const B = drawMatrix("b", M, 520, 86, 30, cells, { title: "(c) 依類別重排", order: groups.flat() });
     const labels = A.labels.concat(B.labels, [{ id: "ta", x: 110, y: 46, text: "(a) 關係圖", cls: "title" },

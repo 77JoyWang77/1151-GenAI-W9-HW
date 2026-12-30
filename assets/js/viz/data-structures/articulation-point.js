@@ -57,7 +57,7 @@
   };
 
   const W = 780, H = 480, MAXV = 10, MAXE = 16;
-  const COMP = ["new", "active", "compare"];   // 各元件輪流用的邊顏色
+  const COMP = ["g1", "g2", "g3", "g4", "g5", "g6"];   // 各元件輪流用的分組色 tone（CLAUDE.md 9.4）；超過 6 個時循環，並在邊上標元件編號
   const PRESET = {
     demo: { text: "0-1 0-2 1-2 1-3 3-4 3-5 4-5 4-6 6-7 6-8 7-8 0-9", start: 0,
       pos: [[70, 140], [165, 80], [165, 205], [265, 80], [360, 140], [265, 205], [445, 140], [525, 80], [525, 205], [70, 262]] },
@@ -78,7 +78,7 @@
     const player = new Player(root, {
       title: "Articulation Points & Biconnected Components 關節點與雙連通元件",
       width: W, height: H, code: CODE, wide: true,
-      legend: [["compare", "目前所在的頂點／邊"], ["active", "還在遞迴中的祖先"], ["found", "tree edge（虛線是 back edge）"], ["removed", "關節點"], ["new", "剛 push／剛更新的 low"]],
+      legend: [["compare", "目前所在的頂點／邊"], ["active", "還在遞迴中的祖先"], ["found", "tree edge（虛線是 back edge）"], ["removed", "關節點"], ["new", "剛 push／剛更新的 low"], ["g1", "邊的分組色 = 所屬元件（右欄 B1、B2…）"]],
     });
 
     let n = 0, edges = [], adj = [], pos = [];
@@ -123,7 +123,14 @@
       }
       edges.forEach(([a, b]) => {
         const k = key(a, b);
-        es.push({ from: "v" + a, to: "v" + b, state: m.est[k] || "muted", dashed: m.dash.has(k) });
+        const ci = m.ecomp ? m.ecomp[k] : undefined;     // 已 pop 成元件的邊：用分組色 tone
+        es.push({ from: "v" + a, to: "v" + b, state: m.est[k] || "muted", tone: ci === undefined ? undefined : COMP[ci % COMP.length], dashed: m.dash.has(k) });
+        if (ci !== undefined && ci >= COMP.length) {   // 顏色循環使用後，在邊上寫元件編號，不只靠顏色分辨
+          const [x1, y1] = pos[a], [x2, y2] = pos[b], len = Math.hypot(x2 - x1, y2 - y1) || 1;
+          let ox = -(y2 - y1) / len * 14, oy = (x2 - x1) / len * 14;
+          if (oy < 0) { ox = -ox; oy = -oy; }               // 標在邊的下方（bridge 標在上方）
+          labels.push({ id: "eb" + k, x: (x1 + x2) / 2 + ox, y: (y1 + y2) / 2 + oy, text: "B" + (ci + 1) });
+        }
       });
       m.bridges.forEach(([a, b], i) => {
         const [x1, y1] = pos[a], [x2, y2] = pos[b], len = Math.hypot(x2 - x1, y2 - y1) || 1;
@@ -152,7 +159,7 @@
       if (m.showComps) {
         labels.push({ id: "sname", x: SX, y: 28, text: `雙連通元件（${m.comps.length} 個）`, cls: "title" });
         m.comps.slice(0, 10).forEach((c, i) => {
-          nodes.push({ id: "cb" + i, label: "B" + (i + 1), shape: "box", x: 604, y: 62 + i * 27, w: 38, h: 22, state: COMP[i % COMP.length] });
+          nodes.push({ id: "cb" + i, label: "B" + (i + 1), shape: "box", x: 604, y: 62 + i * 27, w: 38, h: 22, state: "default", tone: COMP[i % COMP.length] });
           labels.push({ id: "cl" + i, x: 630, y: 62 + i * 27, text: "{" + c.vs.join(", ") + "}", anchor: "start" });
         });
         if (m.comps.length > 10) labels.push({ id: "cmore", x: SX, y: 62 + 10 * 27, text: `…還有 ${m.comps.length - 10} 個` });
@@ -174,9 +181,9 @@
     function run(s) {
       const r = new Recorder();
       const dfn = new Array(n).fill(0), low = new Array(n).fill(0), ap = new Array(n).fill(false);
-      const nst = {}, est = {}, dash = new Set(), bridges = [], stack = [], comps = [];
+      const nst = {}, est = {}, ecomp = {}, dash = new Set(), bridges = [], stack = [], comps = [];
       let num = 0, sid = 0;
-      const snap = (o) => Object.assign({ nst: Object.assign({}, nst), est: Object.assign({}, est), dash: new Set(dash),
+      const snap = (o) => Object.assign({ nst: Object.assign({}, nst), est: Object.assign({}, est), ecomp: Object.assign({}, ecomp), dash: new Set(dash),
         dfn: dfn.slice(), low: low.slice(), ap: ap.slice(), bridges: bridges.slice(), stack: stack.slice(), comps: comps.slice(),
         cur: -1, lowHi: -1, stHi: null, showComps: false }, o);
       const topHi = (st) => { const h = []; h[stack.length - 1] = st; return h; };
@@ -216,8 +223,7 @@
               r.push(frame(`回到 ${u}：${upd}。判斷子節點 ${w}：${why}，${w} 的子樹爬不到 ${u} 的上面。${apTxt}${brTxt}從 stack 頂端 pop 到 (${u}, ${w}) 為止（紅色），這 ${stack.length - j} 條邊是一個雙連通元件。`,
                 L.ret.concat(isRoot ? [] : L.ap, br ? L.bridge : [], L.pop), snap({ cur: u, lowHi: low[u] < old ? u : -1, stHi: hi })));
               const popped = stack.splice(j), vs = new Set();
-              const color = COMP[comps.length % COMP.length];
-              popped.forEach(([a, b]) => { est[key(a, b)] = color; vs.add(a); vs.add(b); });
+              popped.forEach(([a, b]) => { est[key(a, b)] = "default"; ecomp[key(a, b)] = comps.length; vs.add(a); vs.add(b); });   // 元件用分組色 tone 表示，不借狀態色
               comps.push({ vs: [...vs].sort((a, b) => a - b), es: popped.map(([a, b]) => `(${a},${b})`) });
               r.push(frame(`第 ${comps.length} 個雙連通元件 B${comps.length} = {${comps[comps.length - 1].vs.join(", ")}}，邊 ${comps[comps.length - 1].es.join(" ")}。${br ? "bridge 自己就是一個只有 2 個頂點、1 條邊的元件。" : ""}${u} 留在 stack 外面的其他邊之中，之後還會出現在別的元件裡：<b>關節點可以同時屬於好幾個元件</b>。`, L.pop, snap({ cur: u })));
             } else {
@@ -245,7 +251,7 @@
         bicon(x, -1);
       }
       const apList = []; for (let v = 0; v < n; v++) if (ap[v]) apList.push(v);
-      r.push(frame(`完成！關節點 <b>${apList.join("、") || "沒有"}</b>；bridge <b>${bridges.map(([a, b]) => `(${a}, ${b})`).join("、") || "沒有"}</b>；共 <b>${comps.length}</b> 個雙連通元件，每個元件一種顏色（右欄）。每條邊恰好屬於一個元件，關節點則會出現在多個元件中。${comps.length === 1 && !apList.length ? "整張圖沒有關節點，本身就是 biconnected graph。" : ""}`, null, snap({ showComps: true })));
+      r.push(frame(`完成！關節點 <b>${apList.join("、") || "沒有"}</b>；bridge <b>${bridges.map(([a, b]) => `(${a}, ${b})`).join("、") || "沒有"}</b>；共 <b>${comps.length}</b> 個雙連通元件，每個元件一種分組色（右欄；超過 6 個時顏色循環，邊上另外標元件編號）。每條邊恰好屬於一個元件，關節點則會出現在多個元件中。${comps.length === 1 && !apList.length ? "整張圖沒有關節點，本身就是 biconnected graph。" : ""}`, null, snap({ showComps: true })));
       return r.frames;
     }
 
@@ -352,14 +358,14 @@
     const nodes = [], edges = [], labels = [];
     const P = [[50, 110], [120, 60], [120, 160], [195, 60], [265, 110], [195, 160], [330, 110], [390, 60], [390, 160], [50, 205]];
     const C = { "6-7": 0, "6-8": 0, "7-8": 0, "4-6": 1, "3-4": 2, "3-5": 2, "4-5": 2, "1-3": 3, "0-1": 4, "0-2": 4, "1-2": 4, "0-9": 5 };
-    const COL = ["new", "active", "compare", "new", "active", "compare"];   // 和動畫一樣依 pop 順序輪流
+    const COL = ["g1", "g2", "g3", "g4", "g5", "g6"];   // 分組色 tone，和動畫一樣依 pop 順序
     const AP = [0, 1, 3, 4, 6];
     const S = 1.35, OX = 10, OY = -20;
     P.forEach(([x, y], v) => nodes.push(circ("c" + v, v, OX + x * S, OY + y * S, AP.includes(v) ? "removed" : "default")));
-    DEMO_E.forEach(([a, b]) => edges.push({ from: "c" + a, to: "c" + b, state: COL[C[a + "-" + b]], dashed: ["0-2", "3-5", "6-8"].includes(a + "-" + b) }));   // 虛線：back edge，和動畫一致
+    DEMO_E.forEach(([a, b]) => edges.push({ from: "c" + a, to: "c" + b, state: "default", tone: COL[C[a + "-" + b]], dashed: ["0-2", "3-5", "6-8"].includes(a + "-" + b) }));   // 虛線：back edge，和動畫一致
     const LST = ["B1 {6, 7, 8}", "B2 {4, 6}（bridge）", "B3 {3, 4, 5}", "B4 {1, 3}（bridge）", "B5 {0, 1, 2}", "B6 {0, 9}（bridge）"];
     LST.forEach((t, i) => {
-      nodes.push({ id: "k" + i, label: "", shape: "box", x: 600, y: 50 + i * 36, w: 26, h: 18, state: COL[i] });
+      nodes.push({ id: "k" + i, label: "", shape: "box", x: 600, y: 50 + i * 36, w: 26, h: 18, state: "default", tone: COL[i] });
       labels.push({ id: "kl" + i, x: 622, y: 50 + i * 36, text: t, anchor: "start" });
     });
     labels.push({ id: "n", x: 400, y: 300, text: "12 條邊分成 6 個元件；紅色關節點 0、1、3、4、6 都同時屬於兩個元件", anchor: "middle" });

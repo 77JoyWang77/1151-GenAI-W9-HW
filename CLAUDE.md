@@ -421,8 +421,8 @@
 
 ```js
 {
-  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub, tone }],  // tone："red" | "black"，和 state 無關的固定底色（例如紅黑樹），外框仍依 state
-  edges:    [{ from, to, state, directed: false, dashed: false }],   // dashed：虛線（例如 claim edge、可能但尚未發生的關係）
+  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub, tone }],  // tone："red" | "black" | "g1"～"g6"，和 state 無關的固定底色（紅黑樹、分組），外框仍依 state
+  edges:    [{ from, to, state, tone, directed: false, dashed: false }],  // tone："g1"～"g6" 分組色（決定線色）；dashed：虛線（例如 claim edge、可能但尚未發生的關係）
   pointers: [{ id, label, target: nodeId, dir: "up"|"down"|"left"|"right", state }],
   labels:   [{ id, x, y, text, cls: "title"|"strong"|"warn", anchor: "start"|"middle"|"end" }],
   caption:  "這一步在做什麼（可用 <b>、<code>）",
@@ -452,6 +452,11 @@ Player 的其他選項與方法：
 | `muted` / `ghost` | 淡灰 / 虛線 | 不重要、哨兵（如 eos）/ 空位 |
 
 節點本身有固定屬性要上色時（例如紅黑樹的紅、黑），用 `tone` 而不是新增 state：`tone` 決定底色，`state` 照舊決定外框，兩種意義可以同時看得出來。
+
+**分組上色用分組色，不借用狀態色**：要表示「屬於第幾組」時（等價類、強連通元件、雙連通元件、圖的著色、分割……），一律用分組色 `tone: "g1"`～`"g6"`（節點是底色、邊是線色），不要拿 found、new、compare 這些狀態色當組別。
+- 狀態照舊用 `state`：例如「第 2 組、正在比較」寫成 `{ tone: "g2", state: "compare" }`。
+- 圖例寫成 `["g1", "第 1 組"]`，色塊會顯示分組色；圖說或 caption 也要寫出顏色代表組別。
+- 超過 6 組時循環使用，並在 label 或 sub 寫出組號，讓讀者不必只靠顏色分辨。
 
 ### 9.5 動畫規則
 

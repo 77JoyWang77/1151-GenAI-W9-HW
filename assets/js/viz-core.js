@@ -311,7 +311,7 @@
           ln = svg("line", {}, this.layers.edge);
           this.els.edge[id] = ln;
         }
-        ln.setAttribute("class", "vedge s-" + (e.state || "default") + (e.dashed ? " dashed" : ""));
+        ln.setAttribute("class", "vedge s-" + (e.state || "default") + (e.tone ? " tone-" + e.tone : "") + (e.dashed ? " dashed" : "")); // tone：分組色（CLAUDE.md 9.4），和 state 無關
         if (e.directed) ln.setAttribute("marker-end", `url(#${this.markerId})`);
         else ln.removeAttribute("marker-end");
         ln._e = e;

@@ -46,13 +46,13 @@
   ];
   const lnOf = (CODE) => (s) => CODE.findIndex((l) => l.includes(s)) + 1;
 
-  // 顏色編號 → 狀態色（色 7 以上改用黑色底）
-  const PAL = ["found", "compare", "active", "new", "visited", "removed"];
-  const LEGEND = PAL.map((s, i) => [s, "色 " + (i + 1)]);
+  // 顏色編號 → 分組色 tone g1～g6（CLAUDE.md 9.4）；色 7 以上循環使用，一律在節點下方寫「色 n」
+  const NTONE = 6;
+  const toneOf = (c) => "g" + (((c - 1) % NTONE) + 1);
+  const LEGEND = Array.from({ length: NTONE }, (_, i) => [toneOf(i + 1), "色 " + (i + 1)]);
   const colorNode = (node, c) => {
     if (!c) return node;
-    if (c <= PAL.length) node.state = PAL[c - 1];
-    else node.tone = "black";
+    node.tone = toneOf(c);
     node.sub = "色 " + c;
     return node;
   };
@@ -133,7 +133,7 @@
     };
     const W = 660, H = 480, OY = 436, IX = 440, DY = 40;   // DY：圖往下移，讓頂端節點上方的「目前」放得下
     const player = new Player(root, {
-      title: "Greedy Coloring 貪婪著色", width: W, height: H, code: CODE, legend: LEGEND, wide: true,
+      title: "Greedy Coloring 貪婪著色", width: W, height: H, code: CODE, legend: LEGEND.concat([["compare", "目前頂點（外框）"], ["active", "連到已著色鄰居"]]), wide: true,
     });
 
     const PRESETS = {
@@ -153,7 +153,7 @@
     function frame(color, opt) {
       const o = opt || {};
       const nodes = [], edges = [], labels = [], pointers = [];
-      for (let v = 0; v < G.n; v++) nodes.push(colorNode({ id: "v" + v, label: name(v), x: P[v][0], y: P[v][1] + DY, r: 19, state: "default" }, color[v]));
+      for (let v = 0; v < G.n; v++) nodes.push(colorNode({ id: "v" + v, label: name(v), x: P[v][0], y: P[v][1] + DY, r: 19, state: v === o.cur ? "compare" : "default" }, color[v]));
       G.edges.forEach(([u, v]) => {
         const hot = o.cur != null && (u === o.cur || v === o.cur) && color[u === o.cur ? v : u];
         edges.push({ from: "v" + u, to: "v" + v, state: hot ? "active" : "default" });
@@ -199,7 +199,7 @@
         r.push(frame(color, {
           cur: v, idx: i, line: LN.pick,
           caption: `最小可用的顏色是 <b>${c}</b>，${name(v)} 塗色 ${c}` + (isNew ? `（第一次用到色 ${c}，目前共 ${maxc} 色）。` : "，沒有增加顏色數。") +
-            (c > PAL.length ? " 色 7 以上用黑色底表示。" : ""),
+            (c > NTONE ? ` 色 7 以上循環使用前 6 種底色，看節點下方的「色 ${c}」分辨。` : ""),
           info: [["已用顏色：" + maxc + " 色", "strong"], [`${name(v)} → 色 ${c}`, isNew ? "warn" : "ok"]],
         }));
       });
@@ -515,7 +515,7 @@
   // 靜態圖解
   // ===================================================================
   const V = (id, label, x, y, c, r, extra) => colorNode(Object.assign({ id, label, x, y, r: r || 17, state: "default" }, extra || {}), c);
-  const E = (a, b, st, dashed) => ({ from: a, to: b, state: st || "default", dashed: !!dashed });
+  const E = (a, b, st, dashed, tone) => Object.assign({ from: a, to: b, state: st || "default", dashed: !!dashed }, tone ? { tone } : {});
   const T = (id, x, y, text, cls, anchor) => ({ id, x, y, text, cls: cls || "", anchor: anchor || "middle" });
   const edgesOf = (pref, s) => s.split(" ").map((t) => E(pref + t[0], pref + t[1]));
 
@@ -569,7 +569,7 @@
       width: 660, height: 300, nodes, edges,
       labels: [T("l1", 100, 252, "(a) C5：χ = 3", "strong"), T("l2", 100, 276, "奇圈 2 色不夠", ""),
         T("l3", 320, 252, "(b) W5：χ = 4", "strong"), T("l4", 320, 276, "外圈奇數 3 色 + 中心 1 色", ""),
-        T("l5", 550, 252, "(c) Petersen：χ = 3", "strong"), T("l6", 550, 276, "顏色同 (a)(b)：綠 1、藍 2、橘 3", "")],
+        T("l5", 550, 252, "(c) Petersen：χ = 3", "strong"), T("l6", 550, 276, "底色和 (a)(b) 同：色 1、色 2、色 3", "")],
     };
   });
 
@@ -630,17 +630,23 @@
   figure("graph-coloring-edge", () => {
     const k4 = [[60, 50], [240, 50], [240, 220], [60, 220]];
     const nodes = k4.map((p, i) => V("a" + i, String(i + 1), p[0], p[1], 0, 16));
-    const ek = [["a0", "a1", "found", 1], ["a2", "a3", "found", 1], ["a0", "a3", "compare", 2], ["a1", "a2", "compare", 2], ["a0", "a2", "active", 3], ["a1", "a3", "active", 3]];
-    const edges = ek.map(([a, b, s]) => E(a, b, s));
+    const ek = [["a0", "a1", 1], ["a2", "a3", 1], ["a0", "a3", 2], ["a1", "a2", 2], ["a0", "a2", 3], ["a1", "a3", 3]];
+    const edges = ek.map(([a, b, c]) => E(a, b, "default", false, toneOf(c)));
     const c5 = ring(5, 490, 135, 90);
     c5.forEach((p, i) => nodes.push(V("b" + i, String(i + 1), p[0], p[1], 0, 16)));
-    const cc = [["b0", "b1", "found"], ["b1", "b2", "compare"], ["b2", "b3", "found"], ["b3", "b4", "compare"], ["b4", "b0", "active"]];
-    cc.forEach(([a, b, s]) => edges.push(E(a, b, s)));
+    const cc = [["b0", "b1", 1], ["b1", "b2", 2], ["b2", "b3", 1], ["b3", "b4", 2], ["b4", "b0", 3]];
+    cc.forEach(([a, b, c]) => edges.push(E(a, b, "default", false, toneOf(c))));
+    const cLab = cc.map(([a, b, c], i) => {   // C5 每條邊旁寫色號，不只靠顏色分辨
+      const p = c5[+a.slice(1)], q = c5[+b.slice(1)];
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, dx = mx - 490, dy = my - 135, d = Math.hypot(dx, dy) || 1;
+      return T("ce" + i, Math.round(mx + dx / d * 16), Math.round(my + dy / d * 16 + 5), String(c), "strong");
+    });
     return {
       width: 660, height: 300, nodes, edges,
       labels: [T("e1", 150, 38, "1", "strong"), T("e2", 150, 238, "1", "strong"), T("e3", 44, 135, "2", "strong"), T("e4", 256, 135, "2", "strong"),
         T("e5", 115, 110, "3", "strong"), T("e6", 185, 110, "3", "strong"),
-        T("l1", 150, 262, "(a) K4：Δ = 3，χ' = 3", "strong"), T("l2", 150, 286, "綠、藍、橘各是一組完美匹配", ""),
+        ...cLab,
+        T("l1", 150, 262, "(a) K4：Δ = 3，χ' = 3", "strong"), T("l2", 150, 286, "色 1、2、3 各是一組完美匹配", ""),
         T("l3", 490, 262, "(b) C5：Δ = 2，χ' = 3", "strong"), T("l4", 490, 286, "奇圈 2 色會在最後一條邊撞色", "warn")],
     };
   });
