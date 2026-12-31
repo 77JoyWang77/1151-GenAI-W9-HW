@@ -581,7 +581,7 @@ figure("bst-valid-invalid", () => ({
    ```
    有圖時用 `scripts/exam/qfig.py` 的 `crop()`、`img_html()`、`fig_html()`。
 4. **檢查**：`python scripts/exam/validate.py <subject-id> <模組>`；有圖時再跑 `python scripts/exam/qpreview.py <模組> <輸出資料夾>`，看淺色、深色截圖。
-5. **合併**：`python scripts/exam/import_exq.py <subject-id> <模組…>`。依（學校, 年, 題號）去重，題號自動產生為「考卷 id-卷上題號」（第 7 節），`SKIP` 會寫進 `data/exam-log.json`。已收的題目要修改時用 `sync_exq.py` 覆蓋，不要手改。
+5. **合併**：`python scripts/exam/import_exq.py <subject-id> <模組…>`。依（原卷網址, 卷上題號）去重（同校同年可能有兩份卷都考同一科），題號自動產生為「考卷 id-卷上題號」（第 7 節），`SKIP` 會寫進 `data/exam-log.json`。已收的題目要修改時用 `sync_exq.py` 覆蓋，不要手改。
 6. **push 前先 `git fetch`**：遠端題庫有變動（例如另一個 session 新增了題目）時，先以遠端版本為準，再重跑 `import_exq.py`；題號由考卷和卷上題號決定，重跑不會產生新題號，也不會撞號。
 7. **大量匯入**（很多份考卷）可以分給多個子代理平行處理：每個子代理只寫題目模組，不碰 repo；每做完一份考卷就存檔並跑 `validate.py`，避免中途被中斷時白做；由主代理統一合併、檢查、push。
 8. 回報：匯入幾題、對應到哪些主題、不收的題目與原因、哪些題目標了「（待確認）」，並附上考古卷頁的連結（`exams/paper.html?id=…`）確認整份卷顯示正常。
