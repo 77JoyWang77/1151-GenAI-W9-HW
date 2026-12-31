@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fast Fourier Transform 快速傅立葉轉換 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="單位根三引理、DFT、FFT 偶奇遞迴與 butterfly、逆 DFT，用 FFT 做多項式與大整數乘法">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b4a4806c">
+  <script src="../../../assets/js/theme.js?v=b4a4806c"></script>
+</head>
+<body data-subject="algorithms" data-chapter="divide-and-conquer" data-chno="2" data-topic="algorithms/divide-and-conquer/fft" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch2 Divide and Conquer 分治法 › Fast Fourier Transform 快速傅立葉轉換</nav>
+      <div class="topic-head">
+        <h1>Fast Fourier Transform 快速傅立葉轉換<small>換成點值表示：在單位根上求值、逐點相乘、再插值，Θ(n log n)</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Divide and Conquer</span>
+          <span class="chip" data-difficulty="3">難度</span>
+          <span class="chip">FFT</span>
+          <span class="chip">單位根</span>
+          <span class="chip">DFT</span>
+          <span class="chip">多項式乘法</span>
+          <span class="chip">butterfly</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>多項式乘法：為什麼需要 FFT</h2>
+        <div class="panel prose">
+          <p>兩個多項式各有 n 項（次數 &lt; n）：</p>
+          <pre class="formula">A(x) = a₀ + a₁x + a₂x² + … + aₙ₋₁xⁿ⁻¹
+B(x) = b₀ + b₁x + b₂x² + … + bₙ₋₁xⁿ⁻¹
+C(x) = A(x)·B(x)，   cⱼ = Σ_{i=0}^{j} aᵢ·bⱼ₋ᵢ    （j = 0, 1, …, 2n − 2）</pre>
+          <p>照定義算，每一對 (aᵢ, bⱼ) 都要乘一次，共 n² 次乘法，乘積有 2n − 1 個係數，時間是 <b>Θ(n²)</b>。係數陣列的逐項相乘在 <a href="../../data-structures/arrays/sparse-matrix.html#poly-mult">多項式乘法：逐項相乘再合併</a> 已經寫過；c 的公式叫做 a 與 b 的 <span class="term">Convolution<small>（卷積）</small></span>，在生成函數裡就是兩個級數相乘取係數（<a href="../../discrete-math/advanced-counting/generating-functions.html#operations">生成函數的運算</a>）。</p>
+          <p>多項式乘法（卷積）出現在很多地方：大整數乘法（把每一位數當係數，x = 10）、訊號處理的濾波、影像的模糊與邊緣偵測、字串比對的「帶萬用字元比對」。n 是十萬、百萬的時候，n² 是 10¹⁰～10¹² 次運算，太慢了。</p>
+          <p>前面已經看過一種分治改進：<a href="../divide-and-conquer/maximum-subarray.html#karatsuba">Karatsuba</a> 把 4 次子乘法省成 3 次，得到 Θ(n<sup>1.585</sup>)。這一頁的 <span class="term">Fast Fourier Transform<small>（快速傅立葉轉換，FFT）</small></span>走另一條路：<b>換一種表示法</b>，讓乘法本身變成 Θ(n)，而表示法之間的轉換只要 <b>Θ(n log n)</b>。整個想法分三步：</p>
+          <ol>
+            <li><b>求值</b>：把 A、B 在同一組 2n 個點上求值（FFT）。</li>
+            <li><b>逐點相乘</b>：C(xₖ) = A(xₖ)·B(xₖ)，2n 次乘法。</li>
+            <li><b>插值</b>：由 C 的 2n 個點值還原 C 的係數（逆 FFT）。</li>
+          </ol>
+          <p>關鍵在第 1、3 步：一般的點要 Θ(n²)，只有選 <b>複數的單位根</b> 當求值點，才能用分治做到 Θ(n log n)。下面依序講兩種表示法、單位根的性質、FFT 遞迴、逆轉換，最後把三步串起來。</p>
+        </div>
+      </section>
+
+      <section id="representations">
+        <h2>兩種表示法：係數與點值</h2>
+        <div class="panel prose">
+          <p>一個次數 &lt; n 的多項式有兩種常見的表示方法：</p>
+          <ul>
+            <li><span class="term">Coefficient Representation<small>（係數表示）</small></span>：向量 (a₀, a₁, …, aₙ₋₁)。</li>
+            <li><span class="term">Point-value Representation<small>（點值表示）</small></span>：n 個相異點與它們的函數值 {(x₀, y₀), (x₁, y₁), …, (xₙ₋₁, yₙ₋₁)}，yₖ = A(xₖ)。</li>
+          </ul>
+          <p>為什麼 n 個點就能代表一個多項式？把 n 個等式寫成矩陣：</p>
+          <pre class="formula">┌ 1  x₀   x₀²   …  x₀ⁿ⁻¹  ┐ ┌ a₀   ┐   ┌ y₀   ┐
+│ 1  x₁   x₁²   …  x₁ⁿ⁻¹  │ │ a₁   │ = │ y₁   │
+│ ⋮                    ⋮   │ │ ⋮    │   │ ⋮    │
+└ 1  xₙ₋₁ xₙ₋₁² … xₙ₋₁ⁿ⁻¹ ┘ └ aₙ₋₁ ┘   └ yₙ₋₁ ┘</pre>
+          <p>左邊是 <span class="term">Vandermonde Matrix<small>（范德蒙矩陣）</small></span>，行列式是 Π<sub>i&lt;j</sub>(xⱼ − xᵢ)，點兩兩相異時不為 0、矩陣可逆（見 <a href="../../linear-algebra/determinants/determinant-properties.html#special-matrices">特殊矩陣的行列式</a>），所以係數有唯一解。也可以從「次數 &lt; n 的非零多項式最多 n − 1 個根」看出唯一性，這個論證和在有限體上的版本在 <a href="../../data-structures/arrays/sparse-matrix.html#poly-eval">多項式求值：Horner 法與點值表示</a>。</p>
+          <h3>各種操作的成本</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>操作</th><th>係數表示</th><th>點值表示（同一組點）</th></tr></thead>
+              <tbody>
+                <tr><td>加法 A + B</td><td>Θ(n)：係數相加</td><td>Θ(n)：值相加</td></tr>
+                <tr><td>乘法 A · B</td><td>Θ(n²)：卷積</td><td><b>Θ(n)</b>：值相乘（但點要夠多，見下）</td></tr>
+                <tr><td>在一個新點求值</td><td>Θ(n)：Horner 法</td><td>Θ(n²)：要先插值</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>點值表示的乘法有一個陷阱：A、B 各 n 項，乘積 C 有 <b>2n − 1</b> 項，要 2n − 1 個點才能決定 C。所以 A、B 一開始就要在 <b>2n − 1 個點以上</b>求值（實作上取 ≥ 2n − 1 的 2 的冪，例如 2n），只拿 n 個點相乘得到的 n 個值，無法區分 C 和其他次數更高的多項式 <a class="q-link" href="#q-al-fft-01">例題</a>。</p>
+          <h3>兩種表示法怎麼互轉</h3>
+          <ul>
+            <li><span class="term">Evaluation<small>（求值）</small></span>，係數 → 點值：每個點用 Horner 法 Θ(n)，n 個點共 <b>Θ(n²)</b>。</li>
+            <li><span class="term">Interpolation<small>（插值）</small></span>，點值 → 係數：用 Lagrange 公式 Θ(n²)，解 Vandermonde 方程組用高斯消去是 Θ(n³)。</li>
+          </ul>
+          <p>如果求值、插值都要 Θ(n²)，換表示法就沒有意義。FFT 的貢獻是：<b>點選得好</b>（n 次單位根），兩個方向都只要 Θ(n log n)。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fft-pipeline"></div>
+            <figcaption><b>圖 1</b>：直接在係數上相乘（上方虛線）要 Θ(n²)；繞下面的路：FFT 求值 Θ(n log n) → 逐點相乘 Θ(n) → 逆 FFT 插值 Θ(n log n)，總共 Θ(n log n)。綠色是 FFT 的路線。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="roots-of-unity">
+        <h2>n 次單位根與三個引理</h2>
+        <div class="panel prose">
+          <p>滿足 ωⁿ = 1 的複數 ω 叫做 <span class="term">n-th Root of Unity<small>（n 次單位根）</small></span>，剛好有 n 個：e<sup>2πik/n</sup>，k = 0, 1, …, n − 1。其中</p>
+          <pre class="formula">ωₙ = e^(2πi/n) = cos(2π/n) + i·sin(2π/n)      （主 n 次單位根，principal root）
+ωₙᵏ = e^(2πik/n)                               （k = 0, 1, …, n − 1）</pre>
+          <p>幾何意義：n 個點平均分布在複數平面的單位圓上，ωₙ 是從 1 逆時針轉 2π/n 的點，乘一次 ωₙ 就是再轉 2π/n。所以指數可以 mod n：ωₙⁿ = 1，ωₙᵏ = ωₙ<sup>k mod n</sup>。例如 n = 8 時 ω₈ = (√2/2)(1 + i) ≈ 0.707 + 0.707i，ω₈² = i，ω₈⁴ = −1，ω₈¹³ = ω₈⁵ ≈ −0.707 − 0.707i <a class="q-link" href="#q-al-fft-02">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fft-unit-circle"></div>
+            <figcaption><b>圖 2</b>：左邊是 8 個 8 次單位根，右邊是 4 個 4 次單位根。顏色代表「平方後落在哪一個點」的組別：ω₈ᵏ 和 ω₈ᵏ⁺⁴ 在圓上正好相對（互為相反數），平方後都變成 ω₄ᵏ。</figcaption>
+          </figure>
+          <p>FFT 用到單位根的三個性質（d、n、k 是整數，n、d &gt; 0）：</p>
+          <h3>1. 消去引理（Cancellation Lemma）</h3>
+          <pre class="formula">ω_{dn}^{dk} = ωₙᵏ</pre>
+          <p>因為 e<sup>2πi·dk/(dn)</sup> = e<sup>2πik/n</sup>，分子分母同乘 d 約掉。例如 ω₁₆⁶ = ω₈³，ω_{2n}ⁿ = ω₂ = −1。</p>
+          <h3>2. 折半引理（Halving Lemma）</h3>
+          <pre class="formula">n 為偶數：(ωₙᵏ)² = ω_{n/2}ᵏ        （消去引理，d = 2）
+           ωₙ^{k+n/2} = −ωₙᵏ          （因為 ωₙ^{n/2} = ω₂ = −1）</pre>
+          <p>合起來的意思：<b>n 個 n 次單位根平方之後，剛好是 n/2 個 (n/2) 次單位根，每個出現兩次</b>。ωₙᵏ 和 ωₙ<sup>k+n/2</sup> 互為相反數，平方相同（圖 2 同色的兩點）。這是 FFT 能夠「問題規模和求值點數一起折半」的原因，也是加速的來源 <a class="q-link" href="#q-ntu-115-software-9">例題</a> <a class="q-link" href="#q-al-fft-11">例題</a>。</p>
+          <h3>3. 加總引理（Summation Lemma）</h3>
+          <pre class="formula">k 不是 n 的倍數時：Σ_{j=0}^{n−1} (ωₙᵏ)ʲ = 0
+k 是 n 的倍數時：  Σ_{j=0}^{n−1} (ωₙᵏ)ʲ = n</pre>
+          <p>證明：k 不是 n 的倍數時 ωₙᵏ ≠ 1，用等比級數公式 Σ rʲ = (rⁿ − 1)/(r − 1)，分子 (ωₙᵏ)ⁿ − 1 = (ωₙⁿ)ᵏ − 1 = 0。k 是 n 的倍數時每一項都是 1，和是 n。幾何上看：k 與 n 互質時 n 個向量平均分布在圓上，互相抵消；不互質時是同一組點重複幾次，也抵消。這個引理用在逆 DFT 的證明 <a class="q-link" href="#q-al-fft-08">例題</a> <a class="q-link" href="#q-al-fft-12">例題</a>。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 三個引理各管一件事：消去引理讓下標可以約分；折半引理讓 FFT 遞迴下去（加速的關鍵）；加總引理讓逆轉換只要換成 ω⁻¹ 再除以 n。至於 |ωᵏ| = 1、共軛 ω<sup>n−k</sup> = conj(ωᵏ) 雖然也對，但不是加速的原因。</p></div>
+        </div>
+      </section>
+
+      <section id="dft">
+        <h2>DFT：在 n 個單位根上求值</h2>
+        <div class="panel prose">
+          <p>把 A（n 個係數，n 是 2 的冪；不夠就補 0）在 n 個 n 次單位根上求值，得到的向量叫做 a 的 <span class="term">Discrete Fourier Transform<small>（離散傅立葉轉換，DFT）</small></span>：</p>
+          <pre class="formula">yₖ = A(ωₙᵏ) = Σ_{j=0}^{n−1} aⱼ·ωₙ^{kj}，   k = 0, 1, …, n − 1
+y = DFTₙ(a)</pre>
+          <p>寫成矩陣就是 y = Vₙa，Vₙ 是點取 1, ωₙ, ωₙ², …, ωₙⁿ⁻¹ 的 Vandermonde 矩陣，第 (k, j) 個元素是 ωₙ<sup>kj</sup>。照定義算：n 個 yₖ、每個 n 項，<b>Θ(n²)</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：dftNaive()（照定義，Θ(n²)）</summary>
+            <div class="code-block">
+              <div class="code-head">dftNaive()：直接 DFT</div>
+              <pre class="code">void dftNaive(const cplx *a, cplx *y, int n) {
+  for (int k = 0; k &lt; n; k++) {
+    y[k] = 0;
+    for (int j = 0; j &lt; n; j++)
+      y[k] += a[j] * cexp(I * 2 * PI * k * j / n);   /* ω_n^(kj) */
+  }
+}</pre>
+            </div>
+          </details>
+          <p>例：a = (1, 2, 3, 4)，n = 4，ω₄ = i，所以點是 1、i、−1、−i：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>x = ω₄ᵏ</th><th>A(x) = 1 + 2x + 3x² + 4x³</th><th>yₖ</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>1</td><td>1 + 2 + 3 + 4</td><td>10</td></tr>
+                <tr><td>1</td><td>i</td><td>1 + 2i − 3 − 4i</td><td>−2 − 2i</td></tr>
+                <tr><td>2</td><td>−1</td><td>1 − 2 + 3 − 4</td><td>−2</td></tr>
+                <tr><td>3</td><td>−i</td><td>1 − 2i − 3 + 4i</td><td>−2 + 2i</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>所以 DFT₄(1, 2, 3, 4) = (10, −2 − 2i, −2, −2 + 2i) <a class="q-link" href="#q-al-fft-05">例題</a>。注意 y₁ 和 y₃ 互為共軛：係數都是實數時 y<sub>n−k</sub> = conj(yₖ)，這個對稱可以拿來驗算。</p>
+          <p>（工程上常用 e<sup>−2πi/n</sup> 當正轉換、e<sup>+2πi/n</sup> 當逆轉換，只是正負號的慣例不同；演算法考題多半用 ωₙ = e<sup>2πi/n</sup>，這一頁也是。）</p>
+        </div>
+      </section>
+
+      <section id="fft-recursion">
+        <h2>FFT：拆成偶數項與奇數項</h2>
+        <div class="panel prose">
+          <p>把 A 的係數依下標分成偶數和奇數兩組，各 n/2 項：</p>
+          <pre class="formula">A_even(x) = a₀ + a₂x + a₄x² + … + aₙ₋₂x^{n/2−1}
+A_odd(x)  = a₁ + a₃x + a₅x² + … + aₙ₋₁x^{n/2−1}
+A(x) = A_even(x²) + x·A_odd(x²)</pre>
+          <p>例如 1 + 2x + 3x² + 4x³ = (1 + 3x²) + x(2 + 4x²)，A_even(y) = 1 + 3y、A_odd(y) = 2 + 4y，y = x²。</p>
+          <p>要算 A 在 ωₙ⁰, ωₙ¹, …, ωₙⁿ⁻¹ 的值，就要算 A_even、A_odd 在 (ωₙ⁰)², (ωₙ¹)², …, (ωₙⁿ⁻¹)² 的值。由折半引理，這 n 個平方<b>只有 n/2 個相異的值</b>，正好是 n/2 次單位根 ω_{n/2}⁰, …, ω_{n/2}^{n/2−1}。所以：</p>
+          <ul>
+            <li>A_even 在 n/2 個 (n/2) 次單位根求值 = DFT_{n/2}(a₀, a₂, …)，記作 y^even。</li>
+            <li>A_odd 同理，記作 y^odd。</li>
+          </ul>
+          <p>兩個都是同一個問題、規模減半，遞迴下去。回來之後，對 k = 0, 1, …, n/2 − 1：</p>
+          <pre class="formula">yₖ       = A(ωₙᵏ)        = yₖ^even + ωₙᵏ·yₖ^odd
+y_{k+n/2} = A(ωₙ^{k+n/2}) = yₖ^even − ωₙᵏ·yₖ^odd     （因為 ωₙ^{k+n/2} = −ωₙᵏ，平方仍是 ω_{n/2}ᵏ）</pre>
+          <p>這一對式子叫做 <span class="term">Butterfly Operation<small>（蝴蝶運算）</small></span>：一次複數乘法 t = ωₙᵏ·yₖ^odd，一次加、一次減，同時得到兩個輸出。ωₙᵏ 叫做 <span class="term">Twiddle Factor<small>（旋轉因子）</small></span>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fft-butterfly"></div>
+            <figcaption><b>圖 3</b>：一個 butterfly。偶數部分 Eₖ 直接送到兩個輸出，奇數部分 Oₖ 先乘上 ωᵏ 得到 t，上面的輸出加 t、下面的輸出減 t。數字是 a = (1, 2, 3, 4)、k = 1 的例子。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：fft()（遞迴版）</summary>
+            <div class="code-block">
+              <div class="code-head">fft()：遞迴 FFT；invert = 1 時是逆轉換（還沒除以 n）</div>
+              <pre class="code">void fft(cplx *a, int n, int invert) {
+  if (n == 1) return;                       /* 長度 1：DFT 就是自己 */
+  cplx *even = malloc(n / 2 * sizeof(cplx));
+  cplx *odd = malloc(n / 2 * sizeof(cplx));
+  for (int i = 0; i &lt; n / 2; i++) {
+    even[i] = a[2 * i];                     /* 偶數項 a0, a2, a4, ... */
+    odd[i] = a[2 * i + 1];                  /* 奇數項 a1, a3, a5, ... */
+  }
+  fft(even, n / 2, invert);                 /* y^even = A_even 在 n/2 個 n/2 次單位根的值 */
+  fft(odd, n / 2, invert);                  /* y^odd  = A_odd  在 n/2 個 n/2 次單位根的值 */
+  double ang = (invert ? -2 : 2) * PI / n;  /* ω_n = e^(2πi/n)；逆轉換用 ω_n⁻¹ */
+  for (int k = 0; k &lt; n / 2; k++) {
+    cplx w = cexp(I * ang * k);             /* 旋轉因子 ω_n^k */
+    cplx t = w * odd[k];                    /* ω^k · y_k^odd */
+    a[k] = even[k] + t;                     /* y_k       = y_k^even + ω^k y_k^odd */
+    a[k + n / 2] = even[k] - t;             /* y_(k+n/2) = y_k^even − ω^k y_k^odd */
+  }
+  free(even);
+  free(odd);
+}</pre>
+            </div>
+          </details>
+          <h3>完整走一遍：a = (1, 2, 3, 4)</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層</th><th>子問題</th><th>結果</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>長度 2</td><td>偶 (1, 3)</td><td>(4, −2)</td><td>ω₂ = −1：(1 + 3, 1 − 3)</td></tr>
+                <tr><td>長度 2</td><td>奇 (2, 4)</td><td>(6, −2)</td><td>(2 + 4, 2 − 4)</td></tr>
+                <tr><td>長度 4，k = 0</td><td>E₀ = 4，O₀ = 6，ω₄⁰ = 1</td><td>y₀ = 10，y₂ = −2</td><td>4 ± 1·6</td></tr>
+                <tr><td>長度 4，k = 1</td><td>E₁ = −2，O₁ = −2，ω₄¹ = i</td><td>y₁ = −2 − 2i，y₃ = −2 + 2i</td><td>t = i·(−2) = −2i，−2 ± t</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>和上一節照定義算的結果相同。長度 1 的子問題不用算：只有一項的多項式是常數，DFT₁(a₀) = a₀，遞迴在這裡停下。</p>
+          <h3>時間複雜度</h3>
+          <p>拆係數 Θ(n)，兩個遞迴各 n/2，合併做 n/2 次 butterfly Θ(n)：</p>
+          <pre class="formula">T(n) = 2T(n/2) + Θ(n) = Θ(n log n)</pre>
+          <p>這是主定理的第 2 種情況（a = 2、b = 2、f(n) = Θ(n) = Θ(n<sup>log₂2</sup>)），推導見 <a href="../divide-and-conquer/master-theorem.html#three-cases">主定理的三種情況</a> <a class="q-link" href="#q-al-fft-03">例題</a>。精確地數複數乘法：M(n) = 2M(n/2) + n/2，M(1) = 0，解出 M(n) = (n/2)·log₂n；n = 1024 時是 5120 次，直接 DFT 要 1024² ≈ 10⁶ 次，差約 200 倍 <a class="q-link" href="#q-al-fft-10">例題</a>。</p>
+          <p>為什麼一定要用單位根？如果求值點是任意 n 個實數，x² 之後一般還是 n 個相異的值，子問題的「點數」不會減半：每層有 2ᵈ 個子問題、每個都要處理 n 個點，總共 Θ(n²)，和 Horner 一樣慢。用 ±x 配對的實數點只能撐過第一層，平方後都是正數，再也配不成對；只有複數單位根能每一層都折半 <a class="q-link" href="#q-al-fft-13">例題</a>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="fft-recursion-tree"></div>
+            <figcaption><b>圖 4</b>：n = 8 的遞迴樹，每一列是一層子問題，同一列的顏色代表第幾組子問題（長度 1 的葉子用綠色）。每往下一層，每組都把偶數位置放左邊、奇數位置放右邊；最下面的葉子順序 0 4 2 6 1 5 3 7 是位置的位元反轉。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="inverse">
+        <h2>逆 DFT：換成 ω⁻¹ 再除以 n</h2>
+        <div class="panel prose">
+          <p>插值就是解 y = Vₙa，也就是 a = Vₙ⁻¹y。Vₙ 的反矩陣有很漂亮的形式：</p>
+          <pre class="formula">(Vₙ⁻¹)_{j,k} = ωₙ^{−jk} / n
+aⱼ = (1/n)·Σ_{k=0}^{n−1} yₖ·ωₙ^{−kj}</pre>
+          <p><b>證明</b>：檢查 Vₙ⁻¹Vₙ 的第 (j, j′) 個元素：</p>
+          <pre class="formula">Σ_{k=0}^{n−1} (ωₙ^{−jk}/n)·ωₙ^{kj′} = (1/n)·Σ_{k=0}^{n−1} (ωₙ^{j′−j})ᵏ</pre>
+          <p>j = j′ 時每一項都是 1，和是 n，除以 n 得 1；j ≠ j′ 時 −(n − 1) ≤ j′ − j ≤ n − 1 且不為 0，不是 n 的倍數，由加總引理和是 0。所以乘積是單位矩陣 <a class="q-link" href="#q-al-fft-12">例題</a>。</p>
+          <p>比較正轉換 yₖ = Σ aⱼωₙ<sup>kj</sup> 和逆轉換 aⱼ = (1/n)Σ yₖωₙ<sup>−kj</sup>：只差兩件事，<b>ω 換成 ω⁻¹</b>（ωₙ⁻¹ = e<sup>−2πi/n</sup> 也是一個 primitive（原始）n 次單位根，三個引理照樣成立），以及<b>最後除以 n</b>。所以同一個 FFT 程式，把旋轉因子的角度變號，最後每項除以 n，就是 Θ(n log n) 的逆 FFT <a class="q-link" href="#q-al-fft-04">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：inverseFFT()</summary>
+            <div class="code-block">
+              <div class="code-head">inverseFFT()：用 ω⁻¹ 做 FFT，再除以 n</div>
+              <pre class="code">void inverseFFT(cplx *y, int n) {
+  fft(y, n, 1);
+  for (int i = 0; i &lt; n; i++) y[i] /= n;
+}</pre>
+            </div>
+          </details>
+          <p>常見的錯誤是只換 ω⁻¹ 忘了除以 n，結果每個係數都大 n 倍；或者以為「再做一次一樣的 FFT」就會回到原本的係數，其實 DFT(DFT(a)) 得到的是 n·(a₀, aₙ₋₁, aₙ₋₂, …, a₁)，順序反過來而且大 n 倍。</p>
+        </div>
+      </section>
+
+      <section id="multiply">
+        <h2>用 FFT 做多項式乘法與大整數乘法</h2>
+        <div class="panel prose">
+          <p>把前面的零件組起來。A 有 na 項、B 有 nb 項：</p>
+          <ol>
+            <li><b>決定 n</b>：乘積有 na + nb − 1 項，n 取 ≥ na + nb − 1 的最小 2 的冪；A、B 都補 0 到 n 項。</li>
+            <li><b>求值</b>：FFT(A)、FFT(B)，各 Θ(n log n)。</li>
+            <li><b>逐點相乘</b>：C(ωₙᵏ) = A(ωₙᵏ)·B(ωₙᵏ)，Θ(n)。</li>
+            <li><b>插值</b>：逆 FFT，除以 n，Θ(n log n)。</li>
+          </ol>
+          <p>總共 3 次 FFT 加一次逐點相乘，<b>Θ(n log n)</b>。浮點運算有捨入誤差，結果是 10.0000000001 或 2.9999999998 這種數，係數本來是整數時要四捨五入。</p>
+          <details class="code-fold">
+            <summary>看程式碼：polyMultiply()（FFT 版／直接相乘）</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="FFT 版"><div class="code-head">polyMultiply()：FFT 多項式乘法，Θ(n log n)</div><pre class="code">void polyMultiply(const int *A, int na, const int *B, int nb, long long *c) {
+  int n = 1;
+  while (n &lt; na + nb - 1) n *= 2;           /* n ≥ 乘積的項數，取 2 的冪 */
+  cplx *fa = calloc(n, sizeof(cplx));
+  cplx *fb = calloc(n, sizeof(cplx));
+  for (int i = 0; i &lt; na; i++) fa[i] = A[i];    /* 其餘補 0 */
+  for (int i = 0; i &lt; nb; i++) fb[i] = B[i];
+  fft(fa, n, 0);                            /* 求值：A(ω^k)，k = 0..n-1 */
+  fft(fb, n, 0);                            /* 求值：B(ω^k) */
+  for (int k = 0; k &lt; n; k++)
+    fa[k] *= fb[k];                         /* 點值相乘：C(ω^k) = A(ω^k)·B(ω^k) */
+  fft(fa, n, 1);                            /* 插值：用 ω⁻¹ 再做一次 FFT */
+  for (int i = 0; i &lt; na + nb - 1; i++)
+    c[i] = llround(creal(fa[i]) / n);       /* 除以 n，四捨五入去掉浮點誤差 */
+  free(fa);
+  free(fb);
+}</pre></div>
+              <div class="code-block" data-tab="直接相乘"><div class="code-head">polyMultiplyNaive()：每一對係數乘一次，Θ(na·nb)</div><pre class="code">void polyMultiplyNaive(const int *A, int na, const int *B, int nb, long long *c) {
+  for (int i = 0; i &lt; na + nb - 1; i++) c[i] = 0;
+  for (int i = 0; i &lt; na; i++)
+    for (int j = 0; j &lt; nb; j++)
+      c[i + j] += (long long)A[i] * B[j];
+}</pre></div>
+            </div>
+          </details>
+          <h3>例子：(1 + 2x)(3 + 4x)</h3>
+          <p>乘積 3 項，n = 4，點是 1、i、−1、−i：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>x = ω₄ᵏ</th><th>A(x) = 1 + 2x</th><th>B(x) = 3 + 4x</th><th>C(x) = A·B</th></tr></thead>
+              <tbody>
+                <tr><td>0</td><td>1</td><td>3</td><td>7</td><td>21</td></tr>
+                <tr><td>1</td><td>i</td><td>1 + 2i</td><td>3 + 4i</td><td>−5 + 10i</td></tr>
+                <tr><td>2</td><td>−1</td><td>−1</td><td>−1</td><td>1</td></tr>
+                <tr><td>3</td><td>−i</td><td>1 − 2i</td><td>3 − 4i</td><td>−5 − 10i</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>逆轉換 cⱼ = (1/4)Σ C(ω₄ᵏ)·ω₄<sup>−kj</sup>：c₀ = (21 − 5 + 10i + 1 − 5 − 10i)/4 = 12/4 = 3；c₁ = (21 + (−5 + 10i)(−i) + 1·(−1) + (−5 − 10i)(i))/4 = (21 + 10 + 5i − 1 + 10 − 5i)/4 = 40/4 = 10；同理 c₂ = 32/4 = 8、c₃ = 0。得到 3 + 10x + 8x²，和直接展開相同 <a class="q-link" href="#q-al-fft-06">例題</a>。</p>
+          <h3>大整數乘法</h3>
+          <p>十進位整數就是 x = 10 時的多項式值：123 = 3 + 2·10 + 1·10²。所以兩個 d 位數相乘可以：把數字當成係數（個位是 a₀）→ 用 FFT 算卷積 → 由低位往高位<b>進位</b>（cᵢ 可能大於 9）。例如 123 × 456：係數 (3, 2, 1) 和 (6, 5, 4)，卷積得 (18, 27, 28, 13, 4)，進位：18 → 寫 8 進 1；27 + 1 = 28 → 寫 8 進 2；28 + 2 = 30 → 寫 0 進 3；13 + 3 = 16 → 寫 6 進 1；4 + 1 = 5。答案 56088 <a class="q-link" href="#q-al-fft-09">例題</a>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bigMultiply()</summary>
+            <div class="code-block">
+              <div class="code-head">bigMultiply()：十進位字串相乘，FFT 卷積後進位</div>
+              <pre class="code">void bigMultiply(const char *x, const char *y, char *out) {
+  int nx = 0, ny = 0;
+  while (x[nx]) nx++;
+  while (y[ny]) ny++;
+  int *A = malloc(nx * sizeof(int)), *B = malloc(ny * sizeof(int));
+  for (int i = 0; i &lt; nx; i++) A[i] = x[nx - 1 - i] - '0';   /* 個位數是 a0 */
+  for (int i = 0; i &lt; ny; i++) B[i] = y[ny - 1 - i] - '0';
+  int len = nx + ny;                        /* 乘積最多 nx + ny 位 */
+  long long *c = calloc(len, sizeof(long long));
+  polyMultiply(A, nx, B, ny, c);            /* c[i] 可能大於 9 */
+  for (int i = 0; i + 1 &lt; len; i++) {       /* 進位：c[i] 留個位，其餘往上加 */
+    c[i + 1] += c[i] / 10;
+    c[i] %= 10;
+  }
+  int top = len - 1;
+  while (top &gt; 0 &amp;&amp; c[top] == 0) top--;     /* 去掉前導 0 */
+  for (int i = top; i &gt;= 0; i--) *out++ = (char)('0' + c[i]);
+  *out = '\0';
+  free(A); free(B); free(c);
+}</pre>
+            </div>
+          </details>
+          <p>浮點誤差會隨 n 和係數大小累積，位數非常多時要把每個係數改成較小的進位制區塊，或改用 <span class="term">Number-Theoretic Transform<small>（數論轉換，NTT）</small></span>：在模質數 p 的世界裡找一個「n 次單位根」（例如 p = 998244353 = 119·2²³ + 1，原根 3），全部用整數運算，沒有誤差。演算法和 FFT 完全相同，只是 ω 換成模 p 的整數。</p>
+          <p>下面的動畫輸入兩個多項式的係數（由低次到高次，各 1～4 項），看三次 FFT 和一次逐點相乘怎麼得到乘積；複數顯示到小數 3 位。遞迴樹每一列是一層子問題，顏色代表第幾組；由下往上合併時，箭頭就是 butterfly 的資料流向。</p>
+        </div>
+        <div class="viz" data-viz="fft-multiply"></div>
+      </section>
+
+      <section id="iterative">
+        <h2>迭代版：bit-reversal 與原地 butterfly</h2>
+        <div class="panel prose">
+          <p>遞迴版每層都要配置 even、odd 陣列。看圖 4 會發現：一路拆到底之後，葉子的順序是固定的，<b>位置 j 放的是下標 bitrev(j)</b>，也就是把 j 的 log₂n 個位元左右顛倒（n = 8 時 1 = 001 → 100 = 4，所以位置 1 放 a₄）。原因是每拆一次，都依「目前最低位元」分到左半（0）或右半（1），最低位元就變成了最高位元 <a class="q-link" href="#q-al-fft-07">例題</a>。</p>
+          <p>所以可以先把陣列依 <span class="term">Bit-reversal Permutation<small>（位元反轉排列）</small></span>重排一次，直接得到所有葉子，再由下往上：長度 2、4、8……，每一層對每組做 butterfly，全部原地完成，不用遞迴也不用額外陣列。每層 n/2 個 butterfly、共 log₂n 層，一樣 Θ(n log n)；硬體實作（DSP、GPU）都用這種版本。</p>
+          <details class="code-fold">
+            <summary>看程式碼：fftIter()（迭代版）／bitReverse()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="fftIter()"><div class="code-head">fftIter()：先重排，再由短到長做 butterfly</div><pre class="code">void fftIter(cplx *a, int n, int invert) {
+  int bits = 0;
+  while ((1 &lt;&lt; bits) &lt; n) bits++;
+  for (int i = 0; i &lt; n; i++) {             /* 重排成遞迴樹葉子的順序 */
+    int j = bitReverse(i, bits);
+    if (i &lt; j) { cplx t = a[i]; a[i] = a[j]; a[j] = t; }
+  }
+  for (int len = 2; len &lt;= n; len *= 2) {   /* 每一層：長度 len 的子問題 */
+    double ang = (invert ? -2 : 2) * PI / len;
+    for (int s = 0; s &lt; n; s += len)        /* 每個子問題的起點 s */
+      for (int k = 0; k &lt; len / 2; k++) {
+        cplx w = cexp(I * ang * k);
+        cplx u = a[s + k], t = w * a[s + k + len / 2];
+        a[s + k] = u + t;                   /* 同一組 butterfly */
+        a[s + k + len / 2] = u - t;
+      }
+  }
+}</pre></div>
+              <div class="code-block" data-tab="bitReverse()"><div class="code-head">bitReverse()：反轉低 bits 個位元</div><pre class="code">int bitReverse(int i, int bits) {
+  int r = 0;
+  for (int b = 0; b &lt; bits; b++) {
+    r = (r &lt;&lt; 1) | (i &amp; 1);
+    i &gt;&gt;= 1;
+  }
+  return r;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和直接乘、Karatsuba 的比較</h2>
+        <div class="panel prose">
+          <p>三種做法都是「乘兩個 n 項的多項式（或 n 位數的整數）」，條件相同，只比較演算法本身：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>想法</th><th>遞迴式</th><th>時間</th><th>n = 2¹⁰ 時約幾次乘法</th></tr></thead>
+              <tbody>
+                <tr><td>直接相乘</td><td>每一對係數乘一次</td><td>—</td><td>Θ(n²)</td><td>n² ≈ 1.0 × 10⁶</td></tr>
+                <tr><td><a href="../divide-and-conquer/maximum-subarray.html#karatsuba">Karatsuba</a></td><td>切高低兩半，4 次子乘法省成 3 次</td><td>T(n) = 3T(n/2) + Θ(n)</td><td>Θ(n<sup>log₂3</sup>) ≈ Θ(n<sup>1.585</sup>)</td><td>3¹⁰ ≈ 5.9 × 10⁴</td></tr>
+                <tr><td>FFT</td><td>換成點值表示，在單位根上求值、相乘、插值</td><td>T(n) = 2T(n/2) + Θ(n)（每次 FFT）</td><td>Θ(n log n)</td><td>3 次 FFT（2n = 2¹¹ 點）約 3 × 2¹⁰ × 11 ≈ 3.4 × 10⁴ 次複數乘法</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>兩個分治法的差別在「怎麼切」：Karatsuba 依<b>高低位</b>切，靠代數恆等式減少子問題<b>個數</b>（a 從 4 降到 3），合併仍在係數上做；FFT 依<b>下標奇偶</b>切，靠單位根讓子問題的<b>點數</b>也減半，所以 a = 2。矩陣乘法的 <a href="../divide-and-conquer/maximum-subarray.html#strassen">Strassen</a> 是和 Karatsuba 同一類的技巧（8 次省成 7 次）。</p>
+          <p>實務上：n 很小（幾十位以內）直接乘最快；中等大小用 Karatsuba（只用整數運算、常數小）；n 上千、上萬之後 FFT／NTT 才划算，因為 FFT 有複數運算與浮點誤差的額外成本。在算位元複雜度時還要注意，FFT 的 Θ(n log n) 是「複數運算次數」，數字很大時每次運算本身的成本也要算進去；考試通常只問運算次數。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 一句話記憶：FFT 的三步是「求值 → 逐點相乘 → 插值」；加速來自 ωₙ^{k+n/2} = −ωₙᵏ（折半引理），所以 T(n) = 2T(n/2) + Θ(n) = Θ(n log n)；逆轉換是 ω⁻¹ 再除以 n。</p></div>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>單位根性質辨認（哪個性質讓 FFT 變快）</td><td>常考</td><td>加速 = 折半引理：ω<sup>k+n/2</sup> = −ωᵏ、(ωₙᵏ)² = ω_{n/2}ᵏ，子問題的係數和點數一起減半；加總引理是逆轉換用的；|ω| = 1、共軛、個數都不是加速原因</td><td><a class="q-link" href="#q-ntu-115-software-9">例題</a> <a class="q-link" href="#q-al-fft-11">例題</a> <a class="q-link" href="#q-al-fft-13">例題</a></td></tr>
+                <tr><td>FFT 的遞迴式與時間複雜度</td><td>常考</td><td>拆偶奇 → 兩個 n/2 的子問題 → n/2 次 butterfly：T(n) = 2T(n/2) + Θ(n) = Θ(n log n)；乘法次數 (n/2)log₂n；多項式乘法 = 3 次 FFT + n 次逐點相乘</td><td><a class="q-link" href="#q-ntu-115-software-9">例題</a> <a class="q-link" href="#q-al-fft-03">例題</a> <a class="q-link" href="#q-al-fft-10">例題</a></td></tr>
+                <tr><td>單位根計算與加總</td><td>偶爾</td><td>指數先 mod n；用消去引理約分（ω₁₆⁶ = ω₈³）；Σ(ωᵏ)ʲ 看 k 是不是 n 的倍數：是 → n，不是 → 0</td><td><a class="q-link" href="#q-al-fft-02">例題</a> <a class="q-link" href="#q-al-fft-08">例題</a></td></tr>
+                <tr><td>手算小的 DFT／FFT 多項式乘法</td><td>偶爾</td><td>n = 4 時點是 1、i、−1、−i；拆偶奇算長度 2 的 DFT（a ± b），再 butterfly；乘法：補 0 到 n ≥ 乘積項數，逐點相乘，逆轉換用 ω⁻¹ 再除以 n</td><td><a class="q-link" href="#q-al-fft-05">例題</a> <a class="q-link" href="#q-al-fft-06">例題</a> <a class="q-link" href="#q-al-fft-09">例題</a></td></tr>
+                <tr><td>點值表示需要幾個點、逆 DFT</td><td>偶爾</td><td>乘積有 2n − 1 項 → 至少 2n − 1 個點；逆矩陣 (Vₙ⁻¹)<sub>jk</sub> = ω<sup>−jk</sup>/n，證明用加總引理</td><td><a class="q-link" href="#q-al-fft-01">例題</a> <a class="q-link" href="#q-al-fft-04">例題</a> <a class="q-link" href="#q-al-fft-12">例題</a></td></tr>
+                <tr><td>bit-reversal 順序（迭代版）</td><td>偶爾</td><td>位置 j 寫成 log₂n 位元，反過來就是放在那裡的下標；n = 8 的葉子是 0 4 2 6 1 5 3 7</td><td><a class="q-link" href="#q-al-fft-07">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> FFT 變快是因為 |ωᵏ| = 1，或是單位根加起來等於 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 加速來自折半（對稱）性質 ω<sup>k+n/2</sup> = −ωᵏ：平方後點數減半，才能拆成兩個 n/2 的子問題；加總為 0 是逆轉換用的</span> <a class="q-link" href="#q-ntu-115-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A、B 各 n 項，各取 n 個點求值相乘就夠了</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 乘積有 2n − 1 項，至少要 2n − 1 個點；所以一開始就補 0 到 ≥ 2n − 1 的 2 的冪</span> <a class="q-link" href="#q-al-fft-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 逆 FFT 只要把 ω 換成 ω⁻¹（或再做一次 FFT）</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 換成 ω⁻¹ 之後還要每項除以 n；直接再做一次 FFT 得到的是 n 倍、順序反過來的係數</span> <a class="q-link" href="#q-al-fft-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 把多項式拆成偶奇兩半，在任何 n 個點求值都是 Θ(n log n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有單位根平方後點數會減半；任意實數點每層仍有 n 個點，總共 Θ(n²)</span> <a class="q-link" href="#q-al-fft-13">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> FFT 的遞迴式是 T(n) = 2T(n/2) + Θ(1)，所以是 Θ(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 合併要做 n/2 次 butterfly，是 Θ(n)，所以 Θ(n log n)；複數乘法共 (n/2)log₂n 次</span> <a class="q-link" href="#q-al-fft-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> ω₈¹³ 沒辦法化簡；ω₁₆⁶ 和 ω₈³ 是不同的數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 指數 mod n：ω₈¹³ = ω₈⁵ = −ω₈；消去引理 ω_{dn}^{dk} = ωₙᵏ，所以 ω₁₆⁶ = ω₈³</span> <a class="q-link" href="#q-al-fft-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 遞迴到底的葉子順序是 a₀, a₁, …, aₙ₋₁</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是位元反轉的順序：n = 8 時 a₀ a₄ a₂ a₆ a₁ a₅ a₃ a₇</span> <a class="q-link" href="#q-al-fft-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 用 FFT 算大整數乘法，卷積的結果就是每一位數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 卷積的 cᵢ 可能大於 9，要由低位往高位進位；浮點結果還要先四捨五入</span> <a class="q-link" href="#q-al-fft-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="fft"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz-core.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz/algorithms/fft.js?v=b4a4806c"></script>
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threaded Binary Tree 引線二元樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="中序引線的接法、head 節點、insucc 找後繼、不用 stack 的走訪與插入時的引線調整。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b4a4806c">
+  <script src="../../../assets/js/theme.js?v=b4a4806c"></script>
+</head>
+<body data-subject="data-structures" data-chapter="tree" data-chno="5" data-topic="data-structures/tree/threaded-binary-tree" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch5 Trees 樹 › Threaded Binary Tree 引線二元樹</nav>
+      <div class="topic-head">
+        <h1>Threaded Binary Tree 引線二元樹<small>把 n + 1 個 NULL 指標改成指向中序前驅、後繼的引線，走訪不再需要 stack</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch5 Trees</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">inorder thread</span>
+          <span class="chip">insucc</span>
+          <span class="chip">head node</span>
+          <span class="chip">threaded traversal</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要引線：n + 1 個閒置的 NULL</h2>
+        <div class="panel prose">
+          <p>二元樹用鏈結表示時，每個節點有 left、right 兩個指標。<a href="binary-tree-properties.html#linked-representation">鏈結表示法</a>那一頁算過：n 個節點共有 2n 個指標欄位，只有 n − 1 個真的指向子節點（每個非根節點被父節點指一次），剩下 <b>n + 1 個是 NULL</b>。也就是說，超過一半的指標欄位什麼都沒存。</p>
+          <p>另一方面，中序走訪如果不用遞迴，就要<a href="binary-tree-traversal.html#iterative">自己準備一個 stack</a> 記住「還沒輸出的祖先」，額外空間是 O(h)，樹歪斜時 h = n，等於多花一個和樹一樣大的陣列。還有一個麻煩：給你樹中的某個節點，想知道它在中序的下一個是誰，一般的鏈結樹沒有父指標，只能從根重新走一遍。</p>
+          <p><span class="term">Threaded Binary Tree<small>（引線二元樹）</small></span>把這兩件事一起解決：把閒著的 NULL 指標拿來存「走訪時的前一個、後一個節點」，這些指標叫做 <span class="term">Thread<small>（引線）</small></span>。有了引線，從任何一個節點都能直接跳到它的中序後繼，走訪就不需要 stack 了。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tbt-null-links"></div>
+            <figcaption><b>圖 1</b>：一棵 8 個節點的二元樹。節點的左右位置照中序排列（D H B E A F C G）。實線是 7 個真正的子節點指標，虛線小圈是 9 個 NULL 指標，正好是 n + 1 個。</figcaption>
+          </figure>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>引線二元樹的一句話：<b>NULL 的左指標改指中序前驅，NULL 的右指標改指中序後繼</b>，再用兩個旗標分辨「這是子節點還是引線」。</p></div>
+        </div>
+      </section>
+
+      <section id="definition">
+        <h2>定義：左引線指前驅、右引線指後繼</h2>
+        <div class="panel prose">
+          <p>這一頁講的是考試最常見的 <span class="term">Inorder Threaded Binary Tree<small>（中序引線二元樹）</small></span>，規則只有兩條：</p>
+          <ol>
+            <li>節點 p 的左指標原本是 NULL（沒有左子）→ 改指向 p 的 <span class="term">Inorder Predecessor<small>（中序前驅）</small></span>，也就是中序序列中排在 p 前面那一個。</li>
+            <li>節點 p 的右指標原本是 NULL（沒有右子）→ 改指向 p 的 <span class="term">Inorder Successor<small>（中序後繼）</small></span>，也就是中序序列中排在 p 後面那一個。</li>
+          </ol>
+          <p>原本就指向子節點的指標<b>完全不動</b>。改完之後，一個指標可能指向子節點、也可能是引線，光看指標的值分不出來（兩者都是某個節點的位址），所以每個節點要再加兩個旗標：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tbt-node-fields"></div>
+            <figcaption><b>圖 2</b>：引線二元樹的節點有五個欄位。兩個旗標（橘框）決定旁邊的指標（藍框）是子節點還是引線。</figcaption>
+          </figure>
+          <p><code>leftThread = TRUE</code> 表示 leftChild 是引線（p 沒有左子），<code>FALSE</code> 表示 leftChild 指向真正的左子；rightThread 同理。旗標只要 1 個位元，兩個加起來每個節點多花 2 個位元，比起一個 stack 便宜很多。</p>
+          <details class="code-fold">
+            <summary>看程式碼：節點結構</summary>
+            <div class="code-block">
+              <div class="code-head">threadedTree 節點結構</div>
+              <pre class="code">typedef struct threadedTree *threadedPointer;
+typedef struct threadedTree {
+  short int leftThread;      /* TRUE：leftChild 是引線（指向中序前驅） */
+  threadedPointer leftChild;
+  char data;
+  threadedPointer rightChild;
+  short int rightThread;     /* TRUE：rightChild 是引線（指向中序後繼） */
+} threadedTree;</pre>
+            </div>
+          </details>
+          <p>要特別注意：中序前驅<b>不一定是父節點</b>。圖 1 裡 H 是 D 的右子，H 的前驅剛好是父節點 D；但 F 是 C 的左子，F 的前驅是 A（F 是 A 右子樹裡最左邊的節點），而不是父節點 C。找引線目標的可靠方法永遠是：<b>先寫出中序序列，再看前一個、後一個</b>。</p>
+        </div>
+      </section>
+
+      <section id="head-node">
+        <h2>head 節點：讓兩端的引線有地方指</h2>
+        <div class="panel prose">
+          <p>中序第一個節點沒有前驅、最後一個節點沒有後繼，它們的左引線、右引線如果還是 NULL，走訪時就得特別判斷。常見的做法是多加一個不存資料的 <span class="term">Head Node<small>（head 節點，又稱 dummy 節點）</small></span>，把中序序列接成一個環：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>欄位</th><th>非空樹</th><th>空樹</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>head.leftChild</td><td>原本的根</td><td>head 自己</td><td>真正的樹掛在 head 的左邊</td></tr>
+                <tr><td>head.leftThread</td><td>FALSE</td><td>TRUE</td><td>空樹時左邊沒有子節點，是引線</td></tr>
+                <tr><td>head.rightChild</td><td>head 自己</td><td>head 自己</td><td>右指標永遠指回自己</td></tr>
+                <tr><td>head.rightThread</td><td>FALSE</td><td>FALSE</td><td>讓 insucc(head) 走「往右再一路往左」那條路</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>中序第一個節點的左引線、最後一個節點的右引線都改指 head。這樣整棵樹<b>沒有任何 NULL</b>：head 的中序後繼是第一個節點，最後一個節點的後繼又回到 head。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tbt-full"></div>
+            <figcaption><b>圖 3</b>：圖 1 的樹加上中序引線與 head。黃色虛線是左引線、粉紅色虛線是右引線（顏色代表左右兩類，不是狀態）。9 個 NULL 全變成引線，其中 D 的左引線與 G 的右引線指向 head（G 的右引線從最上方繞回 head）。</figcaption>
+          </figure>
+          <p>把圖 3 的 9 條引線列出來，對照中序序列 D H B E A F C G，每一條都是「前一個」或「後一個」：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>節點</th><th>左指標</th><th>右指標</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>D</td><td>引線 → head</td><td>子節點 H</td><td>D 是中序第一個，沒有前驅</td></tr>
+                <tr><td>H</td><td>引線 → D</td><td>引線 → B</td><td>葉節點，兩邊都是引線</td></tr>
+                <tr><td>E</td><td>引線 → B</td><td>引線 → A</td><td>E 的後繼是 A（E 在 A 的左子樹最右邊）</td></tr>
+                <tr><td>F</td><td>引線 → A</td><td>引線 → C</td><td>F 的前驅是 A，不是父節點 C</td></tr>
+                <tr><td>G</td><td>引線 → C</td><td>引線 → head</td><td>G 是中序最後一個，沒有後繼</td></tr>
+                <tr><td>A、B、C</td><td>子節點</td><td>子節點</td><td>兩邊都有子節點，沒有引線</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg><p>n 個節點的中序引線二元樹恰有 <b>n + 1 條引線</b>（就是原本的 n + 1 個 NULL）。加了 head 之後，其中<b>剛好 2 條指向 head</b>：第一個節點的左引線、最後一個節點的右引線（只有一個節點時，這兩條是同一個節點的左右引線）。</p></div>
+        </div>
+      </section>
+
+      <section id="insucc">
+        <h2>insucc：找中序後繼</h2>
+        <div class="panel prose">
+          <p>引線二元樹最核心的操作是 <code>insucc(p)</code>：給一個節點 p，回傳它的中序後繼。分兩種情況：</p>
+          <ul>
+            <li><b>p.rightThread = TRUE</b>：p 沒有右子樹，右指標本身就是指向後繼的引線，直接回傳 <code>p-&gt;rightChild</code>，一步完成。</li>
+            <li><b>p.rightThread = FALSE</b>：p 有右子樹。中序是「左、自己、右」，p 輸出完就輪到右子樹，而右子樹第一個輸出的是它<b>最左邊</b>的節點。所以先往右走一步，再沿 leftChild 一路往左，直到某個節點的 leftThread = TRUE（左邊沒有子節點了），那個節點就是後繼。</li>
+          </ul>
+          <p>用圖 3 的樹試幾個：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>p</th><th>rightThread</th><th>走法</th><th>insucc(p)</th></tr></thead>
+              <tbody>
+                <tr><td>H</td><td>1</td><td>沿右引線直接到 B</td><td>B</td></tr>
+                <tr><td>B</td><td>0</td><td>往右到 E；E.leftThread = 1，停</td><td>E</td></tr>
+                <tr><td>A</td><td>0</td><td>往右到 C；C.leftThread = 0 往左到 F；F.leftThread = 1，停</td><td>F</td></tr>
+                <tr><td>head</td><td>0</td><td>往右到 head 自己；head.leftThread = 0 往左到 A → B → D；D.leftThread = 1，停</td><td>D（中序第一個）</td></tr>
+                <tr><td>G</td><td>1</td><td>沿右引線到 head</td><td>head（代表走完了）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最後兩列就是 head 的妙用：head 的右指標指向自己、rightThread = FALSE，所以 insucc(head) 會「往右（回到 head）再一路往左」，正好走到整棵樹最左邊的節點；而最後一個節點的後繼是 head，用來判斷「走完了」。</p>
+          <p>找前驅 <code>inpred(p)</code> 完全對稱：leftThread = TRUE 就直接沿左引線；否則往左一步，再一路往右到 rightThread = TRUE 的節點。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insucc / inpred</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="insucc"><div class="code-head">insucc()：中序後繼</div><pre class="code">threadedPointer insucc(threadedPointer tree) {
+  threadedPointer temp = tree-&gt;rightChild;
+  if (!tree-&gt;rightThread)                      /* 有右子樹：往右一步，再一路往左 */
+    while (!temp-&gt;leftThread)
+      temp = temp-&gt;leftChild;
+  return temp;                                 /* 右邊是引線：直接就是後繼 */
+}</pre></div>
+              <div class="code-block" data-tab="inpred"><div class="code-head">inpred()：中序前驅</div><pre class="code">threadedPointer inpred(threadedPointer tree) {
+  threadedPointer temp = tree-&gt;leftChild;
+  if (!tree-&gt;leftThread)                       /* 有左子樹：往左一步，再一路往右 */
+    while (!temp-&gt;rightThread)
+      temp = temp-&gt;rightChild;
+  return temp;
+}</pre></div>
+            </div>
+          </details>
+          <p>單次 insucc 最多從 p 走到右子樹的最底層，最壞 O(h)；沿引線的情況是 O(1)。</p>
+        </div>
+      </section>
+
+      <section id="traversal">
+        <h2>不用 stack 的中序走訪</h2>
+        <div class="panel prose">
+          <p>有了 insucc，中序走訪就只是「從 head 出發，一直找後繼，直到回到 head」：</p>
+          <details class="code-fold">
+            <summary>看程式碼：tinorder（引線中序走訪）</summary>
+            <div class="code-block">
+              <div class="code-head">tinorder()：不用 stack、不用遞迴</div>
+              <pre class="code">void tinorder(threadedPointer tree) {
+  threadedPointer temp = tree;                 /* 從 head 出發 */
+  for (;;) {
+    temp = insucc(temp);
+    if (temp == tree) break;                   /* 繞回 head：走完了 */
+    printf("%c ", temp-&gt;data);
+  }
+}</pre>
+            </div>
+          </details>
+          <p>用圖 3 的樹逐步追蹤 temp 的變化：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>temp</th><th>insucc 的走法</th><th>新的 temp</th><th>輸出</th></tr></thead>
+              <tbody>
+                <tr><td>head</td><td>往右回到 head，往左 A → B → D</td><td>D</td><td>D</td></tr>
+                <tr><td>D</td><td>有右子：往右到 H，H 左邊是引線，停</td><td>H</td><td>D H</td></tr>
+                <tr><td>H</td><td>右引線</td><td>B</td><td>D H B</td></tr>
+                <tr><td>B</td><td>往右到 E，停</td><td>E</td><td>D H B E</td></tr>
+                <tr><td>E</td><td>右引線</td><td>A</td><td>D H B E A</td></tr>
+                <tr><td>A</td><td>往右到 C，往左到 F，停</td><td>F</td><td>D H B E A F</td></tr>
+                <tr><td>F</td><td>右引線</td><td>C</td><td>… F C</td></tr>
+                <tr><td>C</td><td>往右到 G，停</td><td>G</td><td>… F C G</td></tr>
+                <tr><td>G</td><td>右引線</td><td>head</td><td>回到 head，結束</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><b>為什麼整趟是 O(n)？</b>雖然單次 insucc 可能要 O(h)，但把整趟加起來：「往右一步、再往左」走的都是真正的子節點指標，每個子節點指標在整趟裡只會被往下走一次；「沿右引線」每條右引線也只走一次（左引線在中序走訪裡根本用不到）。子節點指標有 n − 1 個、右引線最多 n 條，再加上 head 的左、右兩個指標，總步數不超過 2n + 1，所以是 <b>O(n) 時間</b>。過程中只用了 temp 一個指標變數，額外空間是 <b>O(1)</b>，這就是引線最大的好處。</p>
+          <p>反過來從 head 一直呼叫 inpred，就能得到<b>反向的中序序列</b>（G C F A E B H D），一樣不用 stack。</p>
+        </div>
+      </section>
+
+      <section id="build">
+        <h2>把一般二元樹加上引線</h2>
+        <div class="panel prose">
+          <p>已經有一棵一般的二元樹（空的地方是 NULL）時，可以在中序走訪的過程中順便補上引線。關鍵是用一個 <code>pre</code> 記住「中序的上一個節點」：</p>
+          <ol>
+            <li>pre 先指向 head；head 的左子設為原本的根，右指標指回自己。</li>
+            <li>照中序順序拜訪每個節點 p（先遞迴處理左子樹）：
+              <ul>
+                <li>p 的左指標是 NULL → 改成左引線指向 pre（pre 正是 p 的中序前驅）。</li>
+                <li>pre 的右指標是 NULL → 改成右引線指向 p（p 正是 pre 的中序後繼）。</li>
+                <li>pre = p，再遞迴處理右子樹。</li>
+              </ul>
+            </li>
+            <li>全部走完後 pre 停在中序最後一個節點，它的右指標還是 NULL，改成右引線指回 head。</li>
+          </ol>
+          <p>注意第 2 步是「拜訪 p 的時候才補 pre 的右引線」：pre 被拜訪時還不知道後繼是誰，要等下一個節點出現才知道。建立引線本身還是用遞迴（或 stack），要 O(h) 的空間，但<b>只要做一次</b>；之後每次走訪、找後繼都不用 stack。</p>
+          <details class="code-fold">
+            <summary>看程式碼：inThreading / createThreaded</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="inThreading"><div class="code-head">inThreading()：中序走訪中補上引線</div><pre class="code">void inThreading(threadedPointer p, threadedPointer *pre) {
+  if (p == NULL) return;
+  inThreading(p-&gt;leftChild, pre);              /* 先處理左子樹 */
+  if (p-&gt;leftChild == NULL) {                  /* 左邊是空的：改成左引線 */
+    p-&gt;leftThread = TRUE;
+    p-&gt;leftChild = *pre;                       /* 指向中序前驅 */
+  }
+  if ((*pre)-&gt;rightChild == NULL) {            /* 前驅的右邊是空的：改成右引線 */
+    (*pre)-&gt;rightThread = TRUE;
+    (*pre)-&gt;rightChild = p;                    /* 指向中序後繼，也就是 p */
+  }
+  *pre = p;                                    /* p 成為下一個節點的前驅 */
+  inThreading(p-&gt;rightChild, pre);             /* 再處理右子樹 */
+}</pre></div>
+              <div class="code-block" data-tab="createThreaded"><div class="code-head">createThreaded()：建立 head 並接上</div><pre class="code">threadedPointer createThreaded(threadedPointer root) {
+  threadedPointer head = newNode('-');         /* head（dummy）節點 */
+  threadedPointer pre = head;
+  head-&gt;rightThread = FALSE;
+  head-&gt;rightChild = head;                     /* head 的右指標指向自己 */
+  if (root == NULL) {                          /* 空樹：左引線也指向自己 */
+    head-&gt;leftThread = TRUE;
+    head-&gt;leftChild = head;
+    return head;
+  }
+  head-&gt;leftThread = FALSE;
+  head-&gt;leftChild = root;                      /* 原本的根是 head 的左子 */
+  inThreading(root, &amp;pre);
+  pre-&gt;rightThread = TRUE;                     /* 中序最後一個節點：右引線指回 head */
+  pre-&gt;rightChild = head;
+  return head;
+}</pre></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="insert">
+        <h2>插入：新節點成為右子或左子</h2>
+        <div class="panel prose">
+          <p>引線二元樹插入時，除了接上新節點，還要讓<b>所有引線維持正確</b>。最常考的是 <code>insertRight(s, r)</code>：讓新節點 r 成為 s 的右子，s 原本的右子樹（如果有）變成 r 的右子樹。插入後中序裡 r 緊接在 s 後面，所以 r 的前驅是 s、r 的後繼是 s 原本的後繼。步驟：</p>
+          <ol>
+            <li><code>r-&gt;rightChild = s-&gt;rightChild; r-&gt;rightThread = s-&gt;rightThread;</code>：r 接手 s 原本的右指標，不管它是子樹還是引線。</li>
+            <li><code>r-&gt;leftChild = s; r-&gt;leftThread = TRUE;</code>：r 沒有左子，左引線指向前驅 s。</li>
+            <li><code>s-&gt;rightChild = r; s-&gt;rightThread = FALSE;</code>：s 的右邊現在是真正的子節點 r。</li>
+            <li>如果 r 有右子樹（也就是 s 原本有右子樹）：右子樹最左邊的節點 temp = insucc(r)，它的左引線原本指向 s，要改成指向 r。</li>
+          </ol>
+          <p>第 4 步最容易漏掉。看圖 4：B 原本的右子是 E，E 的左引線指向 B。插入 X 之後中序變成 D B X E A C，E 的前驅變成 X，所以 E 的左引線要改指 X。如果 s 原本的右邊是引線（沒有右子樹），就沒有第 4 步，整個插入是 O(1)；有右子樹時要找 insucc(r)，最壞 O(h)。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="tbt-insert-right"></div>
+            <figcaption><b>圖 4</b>：讓 X 成為 B 的右子（橘色是指標有變動的節點，紫色是新節點）。X 接手 B 原本的右子樹 E，左引線指向 B；E 的左引線從 B 改指 X。</figcaption>
+          </figure>
+          <p><code>insertLeft(s, l)</code> 完全對稱：l 接手 s 原本的左指標、右引線指向 s（l 的後繼是 s）、s 的左子改成 l；如果 l 有左子樹，左子樹最右邊的節點 inpred(l) 的右引線要從 s 改指 l。</p>
+          <details class="code-fold">
+            <summary>看程式碼：insertRight / insertLeft</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="insertRight"><div class="code-head">insertRight()：r 成為 s 的右子</div><pre class="code">void insertRight(threadedPointer s, threadedPointer r) {
+  threadedPointer temp;
+  r-&gt;rightChild = s-&gt;rightChild;               /* r 接手 s 原本的右指標（子樹或引線） */
+  r-&gt;rightThread = s-&gt;rightThread;
+  r-&gt;leftChild = s;                            /* r 的中序前驅就是 s */
+  r-&gt;leftThread = TRUE;
+  s-&gt;rightChild = r;
+  s-&gt;rightThread = FALSE;
+  if (!r-&gt;rightThread) {                       /* s 原本有右子樹： */
+    temp = insucc(r);                          /* 子樹最左的節點，原本左引線指向 s */
+    temp-&gt;leftChild = r;                       /* 改成指向 r */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="insertLeft"><div class="code-head">insertLeft()：l 成為 s 的左子</div><pre class="code">void insertLeft(threadedPointer s, threadedPointer l) {
+  threadedPointer temp;
+  l-&gt;leftChild = s-&gt;leftChild;                 /* l 接手 s 原本的左指標（子樹或引線） */
+  l-&gt;leftThread = s-&gt;leftThread;
+  l-&gt;rightChild = s;                           /* l 的中序後繼就是 s */
+  l-&gt;rightThread = TRUE;
+  s-&gt;leftChild = l;
+  s-&gt;leftThread = FALSE;
+  if (!l-&gt;leftThread) {                        /* s 原本有左子樹： */
+    temp = inpred(l);                          /* 子樹最右的節點，原本右引線指向 s */
+    temp-&gt;rightChild = l;                      /* 改成指向 l */
+  }
+}</pre></div>
+            </div>
+          </details>
+          <p>刪除節點要同時修好被刪節點前驅、後繼的引線，情況比插入多，這一頁不展開。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作</h2>
+        <div class="panel prose">
+          <p>在第一個輸入框用層序輸入一棵樹（第 i 格的子節點在 2i + 1、2i + 2，<code>#</code> 表示空，最多 12 個節點、6 層），按「建立引線」看 NULL 一個個變成引線；「中序走訪」用 insucc 從 head 一路走回 head；在第二個輸入框寫「s 新節點」（例如 <code>B X</code>）再按「插入右子」或「插入左子」，看引線怎麼調整。插入會接在目前的樹上，可以連續插入好幾次再走訪確認。</p>
+        </div>
+        <div class="viz" data-viz="tbt-demo"></div>
+      </section>
+
+      <section id="other-orders">
+        <h2>前序、後序引線與用中序引線做前序</h2>
+        <div class="panel prose">
+          <p>引線不一定要照中序接。把規則裡的「中序」換成「前序」或「後序」，就得到 <span class="term">Preorder Threaded Binary Tree<small>（前序引線二元樹）</small></span>與 <span class="term">Postorder Threaded Binary Tree<small>（後序引線二元樹）</small></span>：NULL 的左指標指向該順序的前驅、NULL 的右指標指向該順序的後繼。引線條數一樣是 n + 1。</p>
+          <ul>
+            <li><b>前序引線</b>：找前序後繼很容易：有左子就是左子；否則右指標（不管是子節點還是引線）就是後繼。但找前序前驅時，如果節點有左子，前驅在父節點那邊，需要父指標才找得到。</li>
+            <li><b>後序引線</b>：找後序後繼時，如果節點有右子，後繼要從父節點往下找（父節點本身，或父節點右子樹裡後序第一個），沒有父指標就找不到，所以後序引線最不實用。</li>
+            <li><b>中序引線</b>：前驅、後繼都只要往下走或沿引線，不需要父節點，這也是它最常用的原因。</li>
+          </ul>
+          <p>考題也常要求「在<b>中序</b>引線二元樹上做<b>前序</b>走訪，不准用 stack」。想法：p 輸出後，有左子就走左子；沒有左子時，前序的下一個是「從 p 往上，第一個有右子樹的祖先（或 p 自己）的右子」。沿著右引線往上正好會經過這些祖先：右引線指向的中序後繼，就是「p 在它左子樹裡」的那個祖先。一直沿右引線走到 rightThread = FALSE 的節點，它的右子就是答案；走到 head 時 head 的右指標指向自己，迴圈結束。</p>
+          <details class="code-fold">
+            <summary>看程式碼：tpreorder（用中序引線做前序走訪）</summary>
+            <div class="code-block">
+              <div class="code-head">tpreorder()：中序引線樹上的前序走訪</div>
+              <pre class="code">void tpreorder(threadedPointer tree) {
+  threadedPointer p = tree-&gt;leftChild;         /* 從根開始（空樹時 p 就是 head） */
+  while (p != tree) {
+    printf("%c ", p-&gt;data);
+    if (!p-&gt;leftThread) p = p-&gt;leftChild;      /* 有左子：下一個就是左子 */
+    else {
+      while (p-&gt;rightThread) p = p-&gt;rightChild; /* 沿右引線往上，找第一個有右子的節點 */
+      p = p-&gt;rightChild;                       /* 它的右子就是前序的下一個 */
+    }
+  }
+}</pre>
+            </div>
+          </details>
+          <p>以圖 3 的樹執行：A 有左子 → B → D；D 沒有左子、右邊不是引線，下一個是 D 的右子 H；H 沒有左子，沿右引線到 B，B 的右邊是子節點，下一個是 E；E 沿右引線到 A，下一個是 C → F；F 沿右引線到 C，下一個是 G；G 沿右引線到 head，結束。輸出 A B D H E C F G，和一般前序相同。每條引線最多被走一次，所以一樣是 O(n) 時間、O(1) 額外空間。</p>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和 stack 走訪比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>一般鏈結二元樹</th><th>中序引線二元樹</th></tr></thead>
+              <tbody>
+                <tr><td>每個節點的空間</td><td>data + 2 個指標</td><td>data + 2 個指標 + 2 個旗標（各 1 位元）</td></tr>
+                <tr><td>NULL 指標</td><td>n + 1 個閒置</td><td>0 個（全部變成引線，兩端接 head）</td></tr>
+                <tr><td>中序走訪的額外空間</td><td>遞迴或 stack：O(h)，歪斜樹 O(n)</td><td>O(1)</td></tr>
+                <tr><td>中序走訪的時間</td><td>O(n)</td><td>O(n)</td></tr>
+                <tr><td>給一個節點找中序後繼</td><td>沒有父指標時要從根重走，O(n)</td><td>insucc：O(h)，有右引線時 O(1)</td></tr>
+                <tr><td>插入</td><td>改一個指標</td><td>改 4 個欄位，有子樹時再修 1 條引線</td></tr>
+                <tr><td>程式複雜度</td><td>簡單</td><td>每次用指標前都要先看旗標，插入刪除較麻煩</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>簡單說，引線二元樹是用「每個節點 2 個位元＋比較麻煩的插入刪除」，換來「走訪不需要 stack、隨時能找前驅後繼」。走訪很頻繁、記憶體又吃緊（不想配置 O(h) 的 stack）時最划算；insucc 也很像迭代器的「下一個」，可以一次只往前走一步。如果是 <a href="binary-search-tree.html#inorder">BST</a>，中序就是由小到大，引線讓「找比 x 大的下一個 key」變得很快。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>計算 NULL 指標、引線條數</td><td>很常考</td><td>2n 個欄位 − (n − 1) 個子節點指標 = n + 1；加 head 時有 2 條指向 head；有 parent 欄位時要重算</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-01">例題</a> <a class="q-link" href="#q-ds-threaded-binary-tree-07">例題</a></td></tr>
+                <tr><td>畫出引線（每條指向誰）</td><td>很常考</td><td>先寫中序序列；NULL 左指標指前一個、NULL 右指標指後一個；第一個、最後一個指 head</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-03">例題</a> <a class="q-link" href="#q-ds-threaded-binary-tree-04">例題</a></td></tr>
+                <tr><td>追蹤 insucc／inpred</td><td>常考</td><td>rightThread = 1 直接沿引線；= 0 往右一步，再一路往左到 leftThread = 1</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-05">例題</a></td></tr>
+                <tr><td>插入後哪些指標要改</td><td>常考</td><td>r 接手 s 的右指標、左引線指 s、s 右子改 r；有右子樹時 insucc(r) 的左引線改指 r</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-06">例題</a></td></tr>
+                <tr><td>旗標與引線的意義</td><td>常考</td><td>Thread = TRUE 表示沒有子節點、指標是引線；前驅不一定是父節點</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-02">例題</a></td></tr>
+                <tr><td>不用 stack 的走訪程式</td><td>偶爾</td><td>中序：反覆 insucc；前序：有左子走左子，否則沿右引線到有右子的節點再往右</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-08">例題</a></td></tr>
+                <tr><td>觀念判斷：空間、複雜度、前序／後序引線</td><td>偶爾</td><td>走訪 O(n) 時間、O(1) 空間；插入不一定 O(1)；後序引線找後繼需要父節點</td><td><a class="q-link" href="#q-ds-threaded-binary-tree-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> n 個節點有 n 條引線</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> NULL 指標有 2n − (n − 1) = n + 1 個，所以引線是 n + 1 條</span> <a class="q-link" href="#q-ds-threaded-binary-tree-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 左引線指向父節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 左引線指向中序前驅，只有當節點是父節點的右子時兩者才相同；要先寫中序序列再找</span> <a class="q-link" href="#q-ds-threaded-binary-tree-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 加引線時把所有指標都改成前驅、後繼</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只改原本是 NULL 的指標，真正的子節點指標不動</span> <a class="q-link" href="#q-ds-threaded-binary-tree-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 第一個與最後一個節點的引線忘了接</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 有 head 時，中序第一個的左引線、最後一個的右引線都指向 head</span> <a class="q-link" href="#q-ds-threaded-binary-tree-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有右子樹時，後繼就是右子</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要往右一步後一路往左，走到 leftThread = 1 的節點才是後繼</span> <a class="q-link" href="#q-ds-threaded-binary-tree-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 插入右子只要改 s 和新節點 r</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> s 原本有右子樹時，insucc(r)（右子樹最左的節點）的左引線也要從 s 改指 r</span> <a class="q-link" href="#q-ds-threaded-binary-tree-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 任何順序的引線都能讓走訪完全不需要父節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 中序引線可以；後序引線找後繼、前序引線找前驅都可能需要父節點</span> <a class="q-link" href="#q-ds-threaded-binary-tree-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="threaded-binary-tree"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz-core.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz/data-structures/threaded-binary-tree.js?v=b4a4806c"></script>
+</body>
+</html>

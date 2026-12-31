@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cramer's Rule and Adjugate Cramer 法則與伴隨矩陣 · 線性代數 | 資工考研互動學習站</title>
+  <meta name="description" content="伴隨矩陣 adj(A) 的定義與性質、A⁻¹ = adj(A)/det A、Cramer 法則的證明、適用條件與運算量">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=b4a4806c">
+  <script src="../../../assets/js/theme.js?v=b4a4806c"></script>
+</head>
+<body data-subject="linear-algebra" data-chapter="determinants" data-chno="2" data-topic="linear-algebra/determinants/cramer-adjugate" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Linear Algebra 線性代數</a> › Ch2 Determinants 行列式 › Cramer's Rule and Adjugate Cramer 法則與伴隨矩陣</nav>
+      <div class="topic-head">
+        <h1>Cramer's Rule and Adjugate Cramer 法則與伴隨矩陣<small>用餘因子寫出反矩陣與方程組的公式解：adj(A) = Cᵀ、A·adj(A) = det(A)·I、xᵢ = det(Aᵢ)/det A</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch2 Determinants</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">adjugate</span>
+          <span class="chip">cofactor</span>
+          <span class="chip">Cramer's rule</span>
+          <span class="chip">inverse</span>
+        </div>
+      </div>
+
+      <section id="motivation">
+        <h2>為什麼需要伴隨矩陣與 Cramer 法則</h2>
+        <div class="panel prose">
+          <p>求反矩陣、解 Ax = b，平常都用消去法（<a href="../linear-systems/matrix-inverse.html#gauss-jordan-inverse">用 [A | I] 求反矩陣</a>、<a href="../linear-systems/gaussian-elimination.html#gaussian">高斯消去法</a>）。消去法是一套「步驟」，好算，但它不會給你一條<b>公式</b>：你沒辦法直接寫出「A<sup>−1</sup> 的第 (2, 3) 個元素等於什麼」，也看不出解 x 怎麼隨著 A、b 的數字變化。</p>
+          <p>這一頁的兩個工具就是在補這件事，它們都只用行列式寫出答案：</p>
+          <ul>
+            <li><b>伴隨矩陣</b>：A<sup>−1</sup> = adj(A) / det A。把每個元素寫成「一個餘因子除以 det A」，所以只要某一格的反矩陣元素時，算一個 2×2 或 3×3 的子行列式就好，不用整個消去。</li>
+            <li><b>Cramer 法則</b>：x<sub>i</sub> = det(A<sub>i</sub>) / det A。只想求某一個未知數（例如題目只問 y）時，算兩個行列式就有答案。</li>
+          </ul>
+          <p>它們更大的用處在<b>理論</b>：A·adj(A) = det(A)·I 這個恆等式對<b>所有</b>方陣都成立（不可逆也行），是證明 <a href="../eigenvalues/cayley-hamilton.html#proof">Cayley–Hamilton 定理</a>的關鍵；也能直接看出「整數矩陣的反矩陣什麼時候還是整數」。反過來，它們的運算量很大，n 稍微大一點就不該拿來算數值，最後一節會用數字比較。</p>
+          <p>考研的題型集中在：求 adj(A) 與 A<sup>−1</sup>、求 A<sup>−1</sup> 的單一元素、用 Cramer 求某個未知數、adj 的行列式與秩的性質、以及 A·adj(A) = det(A)·I 相關的證明。</p>
+        </div>
+      </section>
+
+      <section id="cofactor-review">
+        <h2>餘因子回顧與「借別列的餘因子」</h2>
+        <div class="panel prose">
+          <p>先複習 <a href="determinant-properties.html#cofactor-expansion">餘因子展開</a> 的兩個名詞（那一頁有完整說明）：</p>
+          <ul>
+            <li><span class="term">Minor<small>（子行列式）</small></span> M<sub>ij</sub>：劃掉 A 的第 i 列、第 j 行，剩下 (n − 1) 階矩陣的行列式。</li>
+            <li><span class="term">Cofactor<small>（餘因子）</small></span> C<sub>ij</sub> = (−1)<sup>i+j</sup> M<sub>ij</sub>，符號是左上角為 + 的棋盤格。</li>
+          </ul>
+          <p>沿第 i 列展開：det A = a<sub>i1</sub>C<sub>i1</sub> + a<sub>i2</sub>C<sub>i2</sub> + ⋯ + a<sub>in</sub>C<sub>in</sub>，也就是「<b>第 i 列的元素</b>乘上<b>第 i 列自己的餘因子</b>」。這一頁需要再多知道一件事：如果拿<b>別列的</b>餘因子來乘，結果一定是 0。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>借別列的餘因子</b>：i ≠ k 時，a<sub>i1</sub>C<sub>k1</sub> + a<sub>i2</sub>C<sub>k2</sub> + ⋯ + a<sub>in</sub>C<sub>kn</sub> = 0。行的版本也一樣：j ≠ k 時，a<sub>1j</sub>C<sub>1k</sub> + ⋯ + a<sub>nj</sub>C<sub>nk</sub> = 0。</p></div>
+          <p><b>為什麼是 0</b>：做一個新矩陣 A′，把 A 的第 k 列換成第 i 列，其他列不動。C<sub>k1</sub>, …, C<sub>kn</sub> 的計算都要先<b>劃掉第 k 列</b>，用不到第 k 列的內容，所以 A 和 A′ 的第 k 列餘因子完全相同。沿 A′ 的第 k 列展開：</p>
+          <pre class="formula">det A′ = a_i1·C_k1 + a_i2·C_k2 + ⋯ + a_in·C_kn</pre>
+          <p>而 A′ 的第 i 列和第 k 列一模一樣，<a href="determinant-properties.html#zero-determinant">兩列相同的行列式是 0</a>，所以左邊那串和是 0。</p>
+          <p>例：A = [1 2 3; 1 0 1; 2 2 1]（det A = 6）。第 2 列的餘因子是 C<sub>21</sub> = 4、C<sub>22</sub> = −5、C<sub>23</sub> = 2。用自己的第 2 列 (1, 0, 1) 去乘：1·4 + 0·(−5) + 1·2 = 6 = det A；改用第 1 列 (1, 2, 3) 去乘：1·4 + 2·(−5) + 3·2 = 0（程式驗算過）。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cramer-adjugate-alien"></div>
+            <figcaption><b>圖 1</b>：左邊 A 的第 1 列（藍）配上第 2 列的餘因子（第 2 列灰色，計算時被劃掉）；右邊把第 2 列換成第 1 列（紫）得到 A′。兩個矩陣第 2 列的餘因子相同，所以那串乘積和就是 det A′，而 A′ 有兩列相同，等於 0。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="adjugate">
+        <h2>伴隨矩陣 adj(A) = Cᵀ</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定義</b>：n×n 矩陣 A（n ≥ 2）的每一格都算出餘因子，排成 <span class="term">Cofactor Matrix<small>（餘因子矩陣）</small></span> C = [C<sub>ij</sub>]。C 的<b>轉置</b>稱為 A 的 <span class="term">Adjugate<small>（伴隨矩陣）</small></span>，記作 adj(A)：</p>
+          <pre class="formula">adj(A) = Cᵀ，也就是 adj(A) 的 (i, j) 元素 = C_ji（下標對調）</pre></div>
+          <p>兩個要注意的地方：</p>
+          <ul>
+            <li><b>一定要轉置</b>。C<sub>12</sub> 放在 adj(A) 的 (2, 1)，不是 (1, 2)。對稱矩陣的 C 本身就對稱，轉不轉都一樣，所以練習時要用<b>不對稱</b>的矩陣才看得出有沒有轉錯。</li>
+            <li><b>名稱</b>：有些書把它叫 classical adjoint 或 adjoint。但「adjoint」在內積空間裡也指共軛轉置 A<sup>*</sup>（例如 self-adjoint 指 A = A<sup>*</sup>），兩者完全不同；看到題目寫 adjoint 要依上下文判斷。1×1 的情況慣例定 adj([a]) = [1]。</li>
+          </ul>
+          <h3>例子：A = [1 2 3; 1 0 1; 2 2 1]</h3>
+          <p>逐格劃掉列與行、算 2×2 子行列式、加上棋盤符號：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>位置</th><th>劃掉後的子矩陣</th><th>M<sub>ij</sub></th><th>符號</th><th>C<sub>ij</sub></th></tr></thead>
+              <tbody>
+                <tr><td>(1, 1)</td><td>[0 1; 2 1]</td><td>0 − 2 = −2</td><td>+</td><td>−2</td></tr>
+                <tr><td>(1, 2)</td><td>[1 1; 2 1]</td><td>1 − 2 = −1</td><td>−</td><td>1</td></tr>
+                <tr><td>(1, 3)</td><td>[1 0; 2 2]</td><td>2 − 0 = 2</td><td>+</td><td>2</td></tr>
+                <tr><td>(2, 1)</td><td>[2 3; 2 1]</td><td>2 − 6 = −4</td><td>−</td><td>4</td></tr>
+                <tr><td>(2, 2)</td><td>[1 3; 2 1]</td><td>1 − 6 = −5</td><td>+</td><td>−5</td></tr>
+                <tr><td>(2, 3)</td><td>[1 2; 2 2]</td><td>2 − 4 = −2</td><td>−</td><td>2</td></tr>
+                <tr><td>(3, 1)</td><td>[2 3; 0 1]</td><td>2 − 0 = 2</td><td>+</td><td>2</td></tr>
+                <tr><td>(3, 2)</td><td>[1 3; 1 1]</td><td>1 − 3 = −2</td><td>−</td><td>2</td></tr>
+                <tr><td>(3, 3)</td><td>[1 2; 1 0]</td><td>0 − 2 = −2</td><td>+</td><td>−2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="formula">C = [ −2   1   2 ]        adj(A) = Cᵀ = [ −2   4   2 ]
+    [  4  −5   2 ]                      [  1  −5   2 ]
+    [  2   2  −2 ]                      [  2   2  −2 ]</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cramer-adjugate-pipeline"></div>
+            <figcaption><b>圖 2</b>：從 A 到 adj(A) 的兩步。左邊示範 C<sub>12</sub>：第 1 列、第 2 行劃掉（灰），剩下的 2×2（藍）算出 M<sub>12</sub>。右邊轉置時，C<sub>12</sub>（橘）和 C<sub>21</sub>（青）互換位置。</figcaption>
+          </figure>
+          <p>3×3 要算 9 個 2×2 行列式，每個 2 次乘法，共 18 次乘法；n×n 要算 n² 個 (n − 1) 階行列式，所以手算通常只到 3×3。</p>
+          <details class="code-fold">
+            <summary>看程式碼：cofactor() / adjugate()</summary>
+            <div class="code-block">
+              <div class="code-head">cofactor() / adjugate()：逐格算餘因子，轉置放進 adj</div>
+              <pre class="code">Frac cofactor(Frac A[MAXN][MAXN], int size, int i, int j) {
+  if (size == 1) return frac(1, 1);              /* 1×1 的慣例：adj([a]) = [1] */
+  Frac M[MAXN][MAXN];
+  minorOf(A, size, i, j, M);                     /* 劃掉第 i 列、第 j 行 */
+  Frac m = det(M, size - 1);                     /* 子行列式 M_ij */
+  return (i + j) % 2 ? fmul(frac(-1, 1), m) : m; /* C_ij = (−1)^(i+j) M_ij */
+}
+void adjugate(Frac A[MAXN][MAXN], int size, Frac adj[MAXN][MAXN]) {
+  for (int i = 0; i &lt; size; i++)
+    for (int j = 0; j &lt; size; j++)
+      adj[j][i] = cofactor(A, size, i, j);       /* 轉置：C_ij 放到 (j, i) */
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="inverse-formula">
+        <h2>A·adj(A) = det(A)·I 與反矩陣公式</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定理</b>：對任何 n×n 矩陣 A（可逆或不可逆都成立），</p>
+          <pre class="formula">A·adj(A) = adj(A)·A = det(A)·I</pre>
+          <p>所以 det A ≠ 0 時，<b>A<sup>−1</sup> = adj(A) / det A</b>。</p></div>
+          <h3>證明</h3>
+          <p>看 A·adj(A) 的 (i, k) 元素。adj(A) 的第 k 行是 (C<sub>k1</sub>, C<sub>k2</sub>, …, C<sub>kn</sub>)，也就是<b>第 k 列的餘因子</b>（轉置的作用就在這裡）：</p>
+          <pre class="formula">(A·adj A)_ik = a_i1·C_k1 + a_i2·C_k2 + ⋯ + a_in·C_kn</pre>
+          <ul>
+            <li><b>對角線</b>（i = k）：第 i 列 × 自己的餘因子，就是沿第 i 列展開，等於 det A。</li>
+            <li><b>非對角線</b>（i ≠ k）：第 i 列 × 第 k 列的餘因子，上一節證過是 0（兩列相同的行列式）。</li>
+          </ul>
+          <p>所以 A·adj(A) 是對角線全是 det A 的對角矩陣，也就是 det(A)·I。adj(A)·A 的證明一樣，只是改用「沿行展開」和「借別行的餘因子」。det A ≠ 0 時兩邊除以 det A，得到 A·(adj(A)/det A) = I，所以 adj(A)/det A 就是 A<sup>−1</sup>。</p>
+          <p>延續上一節的例子，det A 可以順便從第 1 列和它的餘因子得到：det A = 1·(−2) + 2·1 + 3·2 = 6。所以</p>
+          <pre class="formula">A⁻¹ = (1/6)·[ −2   4   2 ]  =  [ −1/3   2/3   1/3 ]
+             [  1  −5   2 ]     [  1/6  −5/6   1/3 ]
+             [  2   2  −2 ]     [  1/3   1/3  −1/3 ]</pre>
+          <p>驗算一格：A 的第 1 列 (1, 2, 3) 乘 adj 的第 2 行 (4, −5, 2) = 4 − 10 + 6 = 0，正好是非對角線（程式驗算 A·adj(A) = 6I）。</p>
+          <h3>只要反矩陣的某一格</h3>
+          <p>這是伴隨矩陣在考題裡最實用的地方：</p>
+          <pre class="formula">(A⁻¹)_ij = C_ji / det A        ← 注意是 C_ji，不是 C_ij</pre>
+          <p>例如上面的 (A<sup>−1</sup>)<sub>12</sub> = C<sub>21</sub>/6 = 4/6 = 2/3。如果誤用 C<sub>12</sub> = 1，會得到 1/6，那其實是 (A<sup>−1</sup>)<sub>21</sub>。只要一格時，算一個子行列式加上 det A 就好，比整個 [A | I] 消去快得多。</p>
+          <h3>2×2 公式</h3>
+          <p>A = [a b; c d]：C<sub>11</sub> = d、C<sub>12</sub> = −c、C<sub>21</sub> = −b、C<sub>22</sub> = a，所以 C = [d −c; −b a]，轉置後 adj(A) = [d −b; −c a]。這就是 <a href="../linear-systems/matrix-inverse.html#two-by-two">2×2 反矩陣公式</a> 的「主對角對調、副對角變號」：那個公式其實就是 adj(A)/det A。例如 adj([4 3; 1 2]) = [2 −3; −1 4]。</p>
+          <details class="code-fold">
+            <summary>看程式碼：inverseByAdj()</summary>
+            <div class="code-block">
+              <div class="code-head">inverseByAdj()：A⁻¹ = adj(A) / det A</div>
+              <pre class="code">int inverseByAdj(Frac A[MAXN][MAXN], int size, Frac inv[MAXN][MAXN]) {
+  Frac adj[MAXN][MAXN];
+  adjugate(A, size, adj);
+  Frac d = frac(0, 1);
+  for (int j = 0; j &lt; size; j++)                 /* det A = 第 1 列 × 自己的餘因子 */
+    d = fadd(d, fmul(A[0][j], adj[j][0]));
+  if (isZero(d)) return 0;                       /* det A = 0：沒有反矩陣 */
+  for (int i = 0; i &lt; size; i++)
+    for (int j = 0; j &lt; size; j++)
+      inv[i][j] = fdiv(adj[i][j], d);            /* A⁻¹ = adj(A) / det A */
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="adjugate-steps"></div>
+      </section>
+
+      <section id="adj-properties">
+        <h2>伴隨矩陣的性質</h2>
+        <div class="panel prose">
+          <p>下表的 A、B 都是 n×n、c 是純量。<b>A 可逆時</b>，所有性質都可以從 adj(A) = det(A)·A<sup>−1</sup> 直接推出來，這是最好用的記法。</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>性質</th><th>A 可逆時的推法</th><th>不可逆時</th></tr></thead>
+              <tbody>
+                <tr><td>det(adj A) = (det A)<sup>n−1</sup></td><td>det(det A · A<sup>−1</sup>) = (det A)<sup>n</sup> · (1/det A)</td><td>仍成立（兩邊都是 0，見下方 rank）</td></tr>
+                <tr><td>adj(adj A) = (det A)<sup>n−2</sup> A（n ≥ 2）</td><td>把 adj A 當成新矩陣代公式：(det A)<sup>n−1</sup> · (adj A)<sup>−1</sup> = (det A)<sup>n−1</sup> · A/det A</td><td>仍成立；n = 2 時 adj(adj A) = A</td></tr>
+                <tr><td>adj(cA) = c<sup>n−1</sup> adj(A)</td><td>每個餘因子是 n − 1 階行列式，每列提出一個 c</td><td>仍成立（直接從定義）</td></tr>
+                <tr><td>adj(AB) = adj(B)·adj(A)</td><td>det(AB)(AB)<sup>−1</sup> = (det B·B<sup>−1</sup>)(det A·A<sup>−1</sup>)，順序顛倒</td><td>仍成立（見下方）</td></tr>
+                <tr><td>adj(Aᵀ) = adj(A)ᵀ</td><td>Aᵀ 的子矩陣是 A 的子矩陣轉置，行列式不變</td><td>仍成立</td></tr>
+                <tr><td>adj(A<sup>−1</sup>) = (adj A)<sup>−1</sup> = A / det A</td><td>代 adj(M) = det(M)·M<sup>−1</sup>，M = A<sup>−1</sup></td><td>A 不可逆時沒有 A<sup>−1</sup></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>常考的數字版本：A 是 4×4、det A = 3，則 det(adj A) = 3<sup>3</sup> = 27（不是 3，也不是 3<sup>4</sup>）；adj(adj A) = 3<sup>2</sup>A = 9A；det(2·adj A) = 2<sup>4</sup> × 27 = 432，純量的 n 次方和 adj 的 n − 1 次方要分開算（程式用 diag(1, 1, 1, 3) 驗算）。</p>
+          <h3>adj(A) 的秩：只有三種可能</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>rank A</th><th>rank(adj A)</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td>n（可逆）</td><td>n</td><td>adj A = det(A)·A<sup>−1</sup>，det A ≠ 0 乘上可逆矩陣</td></tr>
+                <tr><td>n − 1</td><td>1</td><td>A·adj(A) = 0，adj 的每一行都在 N(A) 裡，而 N(A) 只有 1 維；又至少有一個子式不是 0，所以 adj ≠ 0</td></tr>
+                <tr><td>≤ n − 2</td><td>0（adj A = 0）</td><td>每個 (n − 1)×(n − 1) 子矩陣的秩 ≤ rank A ≤ n − 2，行列式都是 0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第二列的細節：rank A = n − 1 時，det A = 0，所以 A·adj(A) = 0·I = 0，adj(A) 的每一行 v 都滿足 Av = 0。由 <a href="../vector-spaces/rank-nullity.html#rank-nullity">秩–零度定理</a>，N(A) 的維度是 n − (n − 1) = 1，所以 adj 的所有行都在同一條直線上，rank ≤ 1。另一方面，挑出 A 的 n − 1 個線性獨立的列，它們組成的 (n − 1)×n 矩陣秩是 n − 1，裡面有 n − 1 個獨立的行，這 n − 1 行組成的方陣可逆，它的行列式就是一個不為 0 的子式，所以 adj ≠ 0，rank 恰好是 1。</p>
+          <p>例：A = [1 2 1; 2 4 3; 3 6 4] 的第 3 列 = 第 1 列 + 第 2 列，rank A = 2 = n − 1。程式算出 adj(A) = [−2 −2 2; 1 1 −1; 0 0 0]，三行都是 (−2, 1, 0) 的倍數，rank 1；而且 A·(−2, 1, 0)ᵀ = 0，確實在 N(A) 裡。若 A = [1 2 3; 2 4 6; 1 2 3]（rank 1 = n − 2），每個 2×2 子式都是 0，adj(A) = 0。</p>
+          <p>由這張表馬上得到「不可逆時 det(adj A) = 0」：n ≥ 2 時 rank(adj A) ≤ 1 &lt; n，adj 不可逆。adj(adj A) 也一樣：n ≥ 3 時 rank(adj A) ≤ 1 ≤ n − 2，所以 adj(adj A) = 0，正好等於 (det A)<sup>n−2</sup>A = 0。</p>
+          <h3>adj(AB) = adj(B)·adj(A) 在不可逆時為什麼也成立</h3>
+          <p>用「擾動」：A + tI 的行列式是 t 的 n 次多項式，只有有限個 t 讓它等於 0，所以除了有限個 t 之外，A + tI 和 B + tI 都可逆，可逆版本的公式成立。兩邊每一格都是 t 的多項式，在無限多個 t 相等的多項式一定完全相同，代 t = 0 就得到原式。這招在證明「對可逆矩陣成立 ⇒ 對所有矩陣成立」時很常用（程式也對隨機的奇異矩陣直接驗算過）。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 記法：<b>adj(A) = det(A)·A<sup>−1</sup></b>。det 的次方問題（n − 1、n − 2）、乘積的順序顛倒，都可以從這一條在 30 秒內推回來，不用硬背。</p></div>
+        </div>
+      </section>
+
+      <section id="integer-inverse">
+        <h2>整數矩陣的反矩陣什麼時候是整數</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> A 是元素全是整數的方陣。<b>A 可逆而且 A<sup>−1</sup> 的元素全是整數 ⇔ det A = ±1</b>。</p></div>
+          <ul>
+            <li><b>⇐</b>：每個餘因子都是整數的加、減、乘，所以 adj(A) 是整數矩陣；A<sup>−1</sup> = adj(A)/det A = ±adj(A)，也是整數矩陣。</li>
+            <li><b>⇒</b>：整數矩陣的行列式是整數（排列展開只用到加減乘），所以 det A 和 det(A<sup>−1</sup>) 都是整數；兩者相乘等於 det(I) = 1。兩個整數相乘等於 1，只能都是 1 或都是 −1。</li>
+          </ul>
+          <p>例：A = [2 1 0; 3 2 1; 1 1 2]，det A = 2·(4 − 1) − 1·(6 − 1) + 0 = 1，所以 A<sup>−1</sup> = adj(A) = [3 −2 1; −5 4 −2; 1 −1 1]，全是整數（程式驗算過）。反例：diag(2, 1) 的 det 是 2，反矩陣 diag(1/2, 1) 就有分數。常見的誤解是「det 是整數就夠了」，其實要 ±1。</p>
+        </div>
+      </section>
+
+      <section id="cramer">
+        <h2>Cramer 法則</h2>
+        <div class="panel prose">
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <span class="term">Cramer's Rule<small>（Cramer 法則）</small></span>：A 是 n×n 而且 <b>det A ≠ 0</b>，則 Ax = b 恰有一組解，</p>
+          <pre class="formula">x_i = det(A_i) / det A，   i = 1, 2, …, n</pre>
+          <p>其中 A<sub>i</sub> 是「把 A 的<b>第 i 行</b>換成 b」得到的矩陣。</p></div>
+          <h3>證明一：從伴隨矩陣</h3>
+          <p>det A ≠ 0 所以 x = A<sup>−1</sup>b = adj(A)b / det A。adj(A) 的第 i 列是 (C<sub>1i</sub>, C<sub>2i</sub>, …, C<sub>ni</sub>)，也就是 <b>A 第 i 行的餘因子</b>：</p>
+          <pre class="formula">x_i = (b_1·C_1i + b_2·C_2i + ⋯ + b_n·C_ni) / det A</pre>
+          <p>分子正好是 A<sub>i</sub> 沿第 i 行展開：A<sub>i</sub> 只有第 i 行換成 b，劃掉第 i 行之後和 A 一樣，所以 A<sub>i</sub> 第 i 行的餘因子就是 A 的 C<sub>1i</sub>, …, C<sub>ni</sub>。分子 = det(A<sub>i</sub>)，得證。</p>
+          <h3>證明二：一行就寫完</h3>
+          <p>令 I<sub>i</sub>(x) 是把單位矩陣第 i 行換成 x 的矩陣。因為 A 乘上 I 的第 j 行 e<sub>j</sub> 是 A 的第 j 行，乘上 x 是 Ax = b，所以 A·I<sub>i</sub>(x) = A<sub>i</sub>。兩邊取行列式：det A · det I<sub>i</sub>(x) = det(A<sub>i</sub>)。I<sub>i</sub>(x) 沿第 i 列展開只剩對角線那一項 x<sub>i</sub>，所以 det A · x<sub>i</sub> = det(A<sub>i</sub>)。</p>
+          <h3>例子</h3>
+          <p>解 x + 2y + 3z = 5、x + z = 3、2x + 2y + z = 2，也就是 A = [1 2 3; 1 0 1; 2 2 1]、b = (5, 3, 2)。det A = 6：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>i</th><th>A<sub>i</sub>（第 i 行換成 b）</th><th>det(A<sub>i</sub>)</th><th>x<sub>i</sub> = det(A<sub>i</sub>)/6</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>[5 2 3; 3 0 1; 2 2 1]</td><td>6</td><td>x = 1</td></tr>
+                <tr><td>2</td><td>[1 5 3; 1 3 1; 2 2 1]</td><td>−6</td><td>y = −1</td></tr>
+                <tr><td>3</td><td>[1 2 5; 1 0 3; 2 2 2]</td><td>12</td><td>z = 2</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>代回第一式：1 − 2 + 6 = 5，正確。如果題目只問 y，只要算 det A 和 det(A<sub>2</sub>) 兩個行列式，這就是 Cramer 在考場上的價值。</p>
+          <h3>適用條件與 det A = 0 的情況</h3>
+          <ul>
+            <li><b>方陣</b>：方程式個數要等於未知數個數，非方陣沒有 det A。</li>
+            <li><b>det A ≠ 0</b>：公式要除以 det A。det A = 0 時方程組不是無解就是無限多組解，Cramer 法則<b>不能</b>告訴你是哪一種。</li>
+            <li>det A = 0 而某個 det(A<sub>i</sub>) ≠ 0：一定無解（若有解 x，證明二的 det A · x<sub>i</sub> = det(A<sub>i</sub>) 仍成立，左邊是 0、右邊不是 0，矛盾）。</li>
+            <li>det A = 0 而<b>所有</b> det(A<sub>i</sub>) 都是 0：<b>不保證</b>有無限多組解。例：x + y + z = 1、x + y + z = 2、x + y + z = 3，A 的三行都相同，換掉任一行後仍有兩行相同，所以 det A 和三個 det(A<sub>i</sub>) 全是 0，但前兩式就矛盾，無解（rank A = 1、rank [A | b] = 2）。這時要回到 <a href="../linear-systems/gaussian-elimination.html#solution-types">從 RREF 判斷解的情況</a>。</li>
+            <li><b>齊次方程組</b> Ax = 0：det A ≠ 0 時每個 A<sub>i</sub> 都有一整行 0，x = 0 是唯一解；所以「Ax = 0 有非零解 ⇔ det A = 0」。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：cramer()</summary>
+            <div class="code-block">
+              <div class="code-head">cramer()：把第 i 行換成 b，x_i = det(A_i) / det A</div>
+              <pre class="code">int cramer(Frac A[MAXN][MAXN], Frac b[MAXN], int size, Frac x[MAXN]) {
+  Frac d = det(A, size);
+  if (isZero(d)) return 0;                       /* det A = 0：Cramer 不適用 */
+  for (int i = 0; i &lt; size; i++) {
+    Frac Ai[MAXN][MAXN];
+    for (int r = 0; r &lt; size; r++)
+      for (int c = 0; c &lt; size; c++)
+        Ai[r][c] = (c == i) ? b[r] : A[r][c];    /* 把第 i 行換成 b */
+    x[i] = fdiv(det(Ai, size), d);               /* x_i = det(A_i) / det A */
+  }
+  return 1;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="cramer-steps"></div>
+      </section>
+
+      <section id="geometry">
+        <h2>幾何意義：Cramer 是體積比</h2>
+        <div class="panel prose">
+          <p><a href="determinant-properties.html#definition">行列式的幾何意義</a> 是：|det A| 是 A 的行向量張成的平行四邊形面積（3 維是平行六面體體積）。Cramer 法則可以用這個角度一眼看懂。</p>
+          <p>Ax = b 的意思是 b = x<sub>1</sub>a<sub>1</sub> + x<sub>2</sub>a<sub>2</sub>（a<sub>1</sub>、a<sub>2</sub> 是 A 的兩行）。把 a<sub>2</sub> 換成 b：b 裡 x<sub>1</sub>a<sub>1</sub> 那一部分和另一邊 a<sub>1</sub> 平行，只是把平行四邊形沿 a<sub>1</sub> 方向推斜，面積不變；剩下的 x<sub>2</sub>a<sub>2</sub> 把面積放大 x<sub>2</sub> 倍。所以 det[a<sub>1</sub> b] = x<sub>2</sub> · det[a<sub>1</sub> a<sub>2</sub>]，也就是 x<sub>2</sub> = det(A<sub>2</sub>)/det A。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="cramer-adjugate-geometry"></div>
+            <figcaption><b>圖 3</b>：A = [3 1; 1 2]、b = (5, 5) = 1·a<sub>1</sub> + 2·a<sub>2</sub>。左邊 a<sub>1</sub>、a<sub>2</sub> 張成的面積 5；右邊虛線是 a<sub>1</sub>、2a<sub>2</sub>（面積 10），沿 a<sub>1</sub> 方向推移成實線的 a<sub>1</sub>、b，面積不變。面積比 10 / 5 = 2 就是 x<sub>2</sub>。</figcaption>
+          </figure>
+          <p>n 維也一樣：x<sub>i</sub> = 「把第 i 條邊換成 b 的平行多面體體積」÷「原本的體積」（帶正負號）。det A = 0 時原本的體積是 0，比值沒有意義，對應到 Cramer 不適用。</p>
+        </div>
+      </section>
+
+      <section id="cost">
+        <h2>運算量：為什麼實務上不用 Cramer</h2>
+        <div class="panel prose">
+          <p>Cramer 要算 n + 1 個 n 階行列式（det A 和 n 個 det(A<sub>i</sub>)），再做 n 次除法。下表是乘除法次數（程式逐一計數）；行列式有兩種算法，差別非常大：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>乘除法次數</th><th>n = 3</th><th>n = 10</th><th>n = 100</th></tr></thead>
+              <tbody>
+                <tr><td>高斯消去＋回代</td><td>n³/3 + n² − n/3</td><td>17</td><td>430</td><td>343,300</td></tr>
+                <tr><td>Cramer，行列式用消去法算</td><td>(n + 1)·[(n³ − n)/3 + n − 1] + n</td><td>43</td><td>3,739（約 8.7 倍）</td><td>33,673,399（約 98 倍）</td></tr>
+                <tr><td>Cramer，行列式用餘因子展開</td><td>約 (n + 1)·(e − 1)·n!</td><td>39</td><td>68,588,310（約 16 萬倍）</td><td>算不完</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>怎麼讀這張表：</p>
+          <ul>
+            <li>就算每個行列式都用消去法（約 n³/3），Cramer 也要做 n + 1 次，總量約 n⁴/3，比高斯消去的 n³/3 多了大約 n 倍：n = 100 時約 98 倍。</li>
+            <li>用餘因子展開算行列式是 n! 等級（遞迴 T(n) = n(T(n − 1) + 1)，見 <a href="determinant-properties.html#cost">為什麼不用定義硬算</a>），n = 10 已經要六千多萬次乘法。</li>
+            <li>n = 2、3 時差距很小，甚至展開比消去少（n = 3：39 對 43），所以 2×2、3×3 手算用 Cramer 完全沒問題，題目只問一個未知數時更划算。</li>
+          </ul>
+          <p>伴隨矩陣求反矩陣也一樣：要算 n² 個 n − 1 階行列式，遠比 [A | I] 的約 n³ 次（<a href="../linear-systems/matrix-inverse.html#cost">用反矩陣解方程組划算嗎</a>）多。結論：<b>Cramer 和 adj 是寫公式、做證明、算 2×2／3×3 或單一元素的工具，不是數值計算的方法</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：運算量計數</summary>
+            <div class="code-block">
+              <div class="code-head">detElimOps() / detCofactorOps() / cramerOps() / gaussOps()</div>
+              <pre class="code">long long detCofactorOps(long long n) {          /* 餘因子展開：T(n) = n(T(n−1) + 1)，T(1) = 0 */
+  return n == 1 ? 0 : n * (detCofactorOps(n - 1) + 1);
+}
+long long detElimOps(long long n) {              /* 化上三角 (n³ − n)/3，再乘對角線 n − 1 次 */
+  long long cnt = 0;
+  for (long long k = 1; k &lt; n; k++) cnt += (n - k) * (n - k + 1);   /* 第 k 行：n−k 列各 1 除 + n−k 乘 */
+  return cnt + (n - 1);
+}
+long long cramerOps(long long n, int byElim) {   /* n + 1 個行列式，再做 n 次除法 */
+  return (n + 1) * (byElim ? detElimOps(n) : detCofactorOps(n)) + n;
+}
+long long gaussOps(long long n) {                /* 增廣矩陣消去＋回代：n³/3 + n² − n/3 */
+  long long cnt = 0;
+  for (long long k = 1; k &lt; n; k++) cnt += (n - k) * (n - k + 2);   /* n−k 列各 1 除 + (n−k+1) 乘（含 b） */
+  for (long long i = 1; i &lt;= n; i++) cnt += i;                      /* 回代：第 i 個未知數 i 次乘除 */
+  return cnt;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>求 adj(A) 與 A<sup>−1</sup>（2×2、3×3）</td><td>常考</td><td>逐格劃列劃行算 M<sub>ij</sub>、加棋盤符號得 C，<b>轉置</b>得 adj；det A 用第 1 列 × 自己的餘因子；最後挑一格驗算 A·adj(A) = det(A)·I</td><td><a class="q-link" href="#q-la-cramer-adjugate-04">例題</a> <a class="q-link" href="#q-la-cramer-adjugate-01">例題</a></td></tr>
+                <tr><td>求 A<sup>−1</sup> 的某一格</td><td>常考</td><td>(A<sup>−1</sup>)<sub>ij</sub> = C<sub>ji</sub>/det A，下標對調；只算一個子行列式和 det A</td><td><a class="q-link" href="#q-la-cramer-adjugate-02">例題</a></td></tr>
+                <tr><td>adj 的行列式、純量倍、adj(adj A)</td><td>很常考</td><td>寫 adj(A) = det(A)·A<sup>−1</sup> 再推：det(adj A) = (det A)<sup>n−1</sup>、adj(adj A) = (det A)<sup>n−2</sup>A、adj(cA) = c<sup>n−1</sup>adj(A)；純量的 n 次方另外算</td><td><a class="q-link" href="#q-la-cramer-adjugate-06">例題</a></td></tr>
+                <tr><td>rank(adj A)</td><td>常考</td><td>先判斷 rank A 是 n、n − 1 還是 ≤ n − 2，對應 n、1、0；n − 1 時 adj 的行都在 N(A) 裡</td><td><a class="q-link" href="#q-la-cramer-adjugate-08">例題</a></td></tr>
+                <tr><td>Cramer 求某一個未知數（含參數）</td><td>常考</td><td>算 det A（含參數就找出使它為 0 的值），再算要的那一個 det(A<sub>i</sub>)；det A = 0 的參數另外用消去法判斷</td><td><a class="q-link" href="#q-la-cramer-adjugate-05">例題</a></td></tr>
+                <tr><td>證明：A·adj(A) = det(A)·I、adj 性質、整數反矩陣</td><td>偶爾</td><td>對角線是餘因子展開、非對角線是兩列相同；可逆時用 adj = det·A<sup>−1</sup>，不可逆時用 rank 或擾動 A + tI</td><td><a class="q-link" href="#q-la-cramer-adjugate-09">例題</a> <a class="q-link" href="#q-la-cramer-adjugate-07">例題</a></td></tr>
+                <tr><td>Cramer 的適用條件與運算量</td><td>偶爾</td><td>方陣且 det A ≠ 0；det A = 0 不能判斷無解或無限多解；運算量約是消去法的 n 倍以上</td><td><a class="q-link" href="#q-la-cramer-adjugate-03">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> adj(A) 就是餘因子矩陣 C</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> adj(A) = Cᵀ，C<sub>ij</sub> 要放到 (j, i)；用不對稱的矩陣檢查才看得出錯</span> <a class="q-link" href="#q-la-cramer-adjugate-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> (A<sup>−1</sup>)<sub>ij</sub> = C<sub>ij</sub>/det A</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> (A<sup>−1</sup>)<sub>ij</sub> = C<sub>ji</sub>/det A，因為多了一次轉置</span> <a class="q-link" href="#q-la-cramer-adjugate-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> det(adj A) = det A，或 (det A)<sup>n</sup></span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> det(adj A) = (det A)<sup>n−1</sup>：adj = det(A)·A<sup>−1</sup>，n 次方乘上 1/det A</span> <a class="q-link" href="#q-la-cramer-adjugate-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> adj(adj A) = A、adj(cA) = c·adj(A)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> adj(adj A) = (det A)<sup>n−2</sup>A（只有 n = 2 才等於 A）；adj(cA) = c<sup>n−1</sup>adj(A)</span> <a class="q-link" href="#q-la-cramer-adjugate-01">例題</a> <a class="q-link" href="#q-la-cramer-adjugate-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> adj(AB) = adj(A)·adj(B)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 順序要顛倒：adj(AB) = adj(B)·adj(A)，和 (AB)<sup>−1</sup> 一樣，而且不可逆時也成立</span> <a class="q-link" href="#q-la-cramer-adjugate-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A 不可逆，所以 adj(A) = 0</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> rank A = n − 1 時 adj(A) ≠ 0、rank 恰好是 1；只有 rank A ≤ n − 2 時 adj(A) = 0</span> <a class="q-link" href="#q-la-cramer-adjugate-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> det A = 0 而且每個 det(A<sub>i</sub>) 都是 0，所以有無限多組解</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 可能無解（x + y + z = 1、2、3）；det A = 0 時 Cramer 不適用，要用消去法比 rank A 和 rank [A | b]</span> <a class="q-link" href="#q-la-cramer-adjugate-03">例題</a> <a class="q-link" href="#q-la-cramer-adjugate-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 整數矩陣的 det 是整數，所以反矩陣也是整數矩陣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要 det A = ±1 才保證；det = 2 的 diag(2, 1) 反矩陣就有 1/2</span> <a class="q-link" href="#q-la-cramer-adjugate-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> Cramer 有公式，所以比消去法快</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要算 n + 1 個行列式，總量約 n⁴/3，n = 10 時已是消去法的 8.7 倍；只適合 2×2、3×3 或只求一個未知數</span> <a class="q-link" href="#q-la-cramer-adjugate-03">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="cramer-adjugate"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz-core.js?v=b4a4806c"></script>
+  <script src="../../../assets/js/viz/linear-algebra/cramer-adjugate.js?v=b4a4806c"></script>
+</body>
+</html>

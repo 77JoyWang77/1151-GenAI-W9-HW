@@ -8,12 +8,12 @@
 
 | 科目 | 狀態 | 參考書（僅供 AI 查閱） |
 |---|---|---|
-| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 40 個 | Horowitz《Fundamentals of Data Structures in C》 |
-| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 29 個 | Cormen 等《Introduction to Algorithms》 |
+| Data Structures（資料結構） | 進行中：11 章、42 個主題（高頻 26 個），已完成 41 個 | Horowitz《Fundamentals of Data Structures in C》 |
+| Algorithms（演算法） | 進行中：14 章、32 個主題（高頻 20 個），已完成 30 個 | Cormen 等《Introduction to Algorithms》 |
 | Computer Organization（計算機組織） | 進行中：6 章、26 個主題（高頻 15 個），已完成 26 個 | Patterson & Hennessy《Computer Organization and Design》 |
 | Operating Systems（作業系統） | 進行中：12 章、27 個主題（高頻 22 個），已完成 27 個 | Silberschatz《Operating System Concepts》 |
 | Discrete Mathematics（離散數學） | 進行中：12 章、29 個主題（高頻 16 個），已完成 29 個 | Rosen《Discrete Mathematics and Its Applications》 |
-| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 25 個 | Leon《Linear Algebra with Applications》 |
+| Linear Algebra（線性代數） | 進行中：8 章、26 個主題（高頻 18 個），已完成 26 個 | Leon《Linear Algebra with Applications》 |
 
 ### 資料結構已完成的主題
 
@@ -30,6 +30,7 @@
 | Doubly and Circular Linked Lists（雙向與環狀鏈結串列） | 環狀串列與 last 指標、available space list、雙向串列與 header、指標修改順序、成本比較；動畫可示範錯誤順序斷鏈 |
 | Binary Tree Properties & Representation（二元樹性質與表示法） | 自己輸入陣列表示法，逐格放回樹上，數出 n0、n1、n2 與高度，判斷是不是完全二元樹 |
 | Binary Tree Traversal（二元樹走訪與重建） | 自己輸入樹，播放前序 / 中序 / 後序 / 層序與 stack 版中序，看得到 stack、queue 內容 |
+| Threaded Binary Tree（引線二元樹） | 把 n+1 個 NULL 改成引線，不用 stack 的中序走訪與插入 |
 | Heap（堆積） | insert / delete-max / build heap（由下往上），樹和陣列同步移動 |
 | Binary Search Tree（二元搜尋樹） | insert / search / delete（三種情況，可切換左子樹最大 / 右子樹最小）、中序走訪 |
 | Set Representation (Union-Find)（集合表示法） | 輸入 n 與一串 U(a,b)／F(x)，切換 union 規則（by size／by height／simple）、collapsing 開關與平手時誰當根，森林與 parent 陣列同步顯示，find 路徑、collapsing 改接與 union 改動分色高亮，記錄每步後的陣列 |
@@ -69,6 +70,7 @@
 | Substitution and Recursion-Tree Methods（代入法與遞迴樹） | 輸入兩個分割比例與每個節點的成本 n^k，逐層畫出不平衡的遞迴樹與每層成本，標出最短與最長路徑，依比例和判斷答案是 Θ(n^k)、Θ(n^k lg n) 還是 Θ(n^p) |
 | Master Theorem（主定理） | 輸入 a、b、f(n) = n^k lg^p n，逐層畫遞迴樹與每層成本，判斷 case 並給出答案（含落在空隙的例子） |
 | Classic Divide-and-Conquer Problems（分治法經典問題） | maximum subarray 分治與 Kadane、找最大最小 3n/2−2、closest pair、Karatsuba、Strassen、Monge；動畫分治三候選與最近點對 |
+| Fast Fourier Transform（快速傅立葉轉換） | 單位根、遞迴 FFT、逆 DFT，Θ(n log n) 多項式乘法 |
 | Probabilistic Analysis and Randomized Algorithms（機率分析與隨機化演算法） | 兩種模式：輸入陣列與亂數種子，逐步隨機選 pivot、partition、遞迴並統計比較次數，「跑 200 次」畫出比較次數直方圖並對照期望值 2(n+1)H(n)−4n；hiring problem 逐一面試標出雇用者，「重複 1000 次」畫出雇用次數分布並對照 H(n) |
 | Counting Sort and Bucket Sort（計數排序與桶排序） | 輸入 [0,1) 的實數（或隨機產生均勻／偏斜分布），逐步分配到 n 個 bucket、各 bucket 內 insertion sort、串接輸出，即時顯示 Σnᵢ² 與比較次數；「跑 200 次」並排比較均勻與偏斜分布的平均成本，對照 2n−1 |
 | Order Statistics（順序統計量與選擇演算法） | 兩種模式：median of medians，逐輪畫出 5 個一組的欄、各組中位數、遞迴求出 x，以及一定 ≤ x／≥ x 的區塊，partition 後只往一邊遞迴並累計比較次數；同時找最小最大，逐對比較並對照 ⌈3n/2⌉−2 與 2(n−1) |
@@ -137,6 +139,7 @@
 | Elementary Matrices and Inverses（基本矩陣與反矩陣） | 輸入 2×2～4×4 矩陣（可用分數），對 [A \| I] 逐步列運算並畫出對應的基本矩陣，得到 A⁻¹ 或判定不可逆 |
 | LU Decomposition（LU 分解） | 乘數填 L、前代回代、存在與唯一性、LDU/LDLᵀ、PA = LU、運算量；動畫逐步分解並解 Ax = b |
 | Determinants and Their Properties（行列式與其性質） | 輸入 2×2～5×5 矩陣（可用分數），逐步化上三角追蹤正負號與交換次數（可切換 pivot 選法）；也可自己寫列運算序列，看每一步讓 det 乘上多少 |
+| Cramer's Rule and Adjugate（Cramer 法則與伴隨矩陣） | 用伴隨矩陣求反矩陣、Cramer 法則解方程組與其成本 |
 | Vector Spaces and Subspaces（向量空間與子空間） | 子空間檢查器：從 21 個集合（ℝ²、ℝ³、M₂ₓ₂、P₂ 中由條件定義）挑一個，逐步檢查零向量、加法封閉、純量乘法封閉（或一步檢查 c·u+v），失敗時停在具體反例，ℝ² 時畫出集合與向量 |
 | Linear Independence（線性獨立） | 輸入 2～4 個向量（可用分數，精確計算），逐步化簡解 Ac=0，相依時解出非零係數並寫出關係式，ℝ²／ℝ³ 時畫出向量與 span；向量含參數 k 時算出 det(k) 並因式分解，解出使向量相依的 k 值 |
 | Basis and Dimension（基底與維度） | 輸入 1～5 個向量（可用分數，精確計算），逐行列化簡判斷 pivot：保留的向量標綠、捨去的標紅並寫出它是哪些向量的組合，最後列出基底、維度、是否獨立與是否生成 ℝⁿ；另有模式把向量組擴充成 ℝⁿ 的基底 |

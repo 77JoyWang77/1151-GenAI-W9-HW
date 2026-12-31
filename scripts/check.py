@@ -264,6 +264,12 @@ def check_topic(path, subj, ch, t, errors):
             err(f"每個 <section> 都要有 kebab-case 的 id（找到：{sid}）")
         if not has_h2:
             err(f"<section id=\"{sid}\"> 缺少 <h2> 標題")
+    # section id 不可重複（new_topic.py 會自動加 practice，body 再寫一份就會重複，錨點和 TOC 會出錯）
+    seen_ids = set()
+    for sid, _ in p.sections:
+        if sid and sid in seen_ids:
+            err(f"<section id=\"{sid}\"> 重複出現")
+        seen_ids.add(sid)
     if not p.desc or len(p.desc) > 70:
         err("<meta description> 必須存在且 ≤ 70 字")
     # 完整的文字講解（不含程式碼）＋至少一張有圖說的靜態圖
