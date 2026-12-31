@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clustering 分群演算法 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="k-means 與局部最佳、k-means++、三種 linkage、single linkage 與 MST、max-spacing。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c9da3890">
+  <script src="../../../assets/js/theme.js?v=c9da3890"></script>
+</head>
+<body data-subject="algorithms" data-chapter="others" data-chno="14" data-topic="algorithms/others/clustering" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch14 Others 其他 › Clustering 分群演算法</nav>
+      <div class="topic-head">
+        <h1>Clustering 分群演算法<small>沒有標籤時把相近的資料放一起：k-means、階層式分群與 MST</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch14 Others</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">k-means</span>
+          <span class="chip">hierarchical clustering</span>
+          <span class="chip">single linkage</span>
+          <span class="chip">MST</span>
+          <span class="chip">max-spacing</span>
+        </div>
+      </div>
+
+      <section id="why-clustering">
+        <h2>為什麼要分群：沒有標準答案時，先把相近的放一起</h2>
+        <div class="panel prose">
+          <p>手上有一堆資料，卻沒有人告訴你每筆該屬於哪一類：電商有上萬名顧客的消費紀錄，想知道大概有幾種「客群」；一張照片有幾十萬種顏色，想壓縮成 16 種代表色；實驗室有幾百條 DNA 序列，想看哪些彼此相似。這類問題的共同點是：<b>只有資料，沒有標籤</b>。</p>
+          <p><span class="term">Clustering<small>（分群）</small></span>就是在這種情況下，把資料分成幾群，讓<b>同一群裡的資料彼此相近、不同群的資料彼此遠離</b>。它和「分類」不一樣：分類有已經標好答案的訓練資料，分群沒有，所以屬於 <span class="term">Unsupervised Learning<small>（非監督式學習）</small></span>。</p>
+          <h3>精確一點的定義</h3>
+          <p>給定 n 個資料點 x<sub>1</sub>, …, x<sub>n</sub>、兩點之間的距離 d(x, y)，以及群數 k，要把這些點<b>分割</b>成 k 個不相交、不為空的群 C<sub>1</sub>, …, C<sub>k</sub>。至於「分得好不好」，要先選一個<b>目標函數</b>，不同目標會導出不同演算法：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>目標</th><th>要最佳化什麼</th><th>常見做法</th><th>能不能有效率地求最佳解</th></tr></thead>
+              <tbody>
+                <tr><td>k-means</td><td>最小化每點到所屬群中心的<b>距離平方和</b>（SSE）</td><td>Lloyd 演算法（本頁第 2、3 節）</td><td>NP-hard，Lloyd 只保證局部最佳</td></tr>
+                <tr><td>max-spacing</td><td>最大化<b>不同群之間最近的距離</b>（spacing）</td><td>Kruskal 停在 k 群（第 6、7 節）</td><td>可以，greedy 就是最佳解</td></tr>
+                <tr><td>k-center</td><td>最小化「每點到最近中心」的<b>最大</b>距離</td><td>每次挑離現有中心最遠的點</td><td>NP-hard，這個 greedy 是 2-近似</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="clustering-intro"></div>
+            <figcaption><b>圖 1</b>：12 個點分成 3 群，顏色代表所屬的群（分組色，不是狀態），方框 C1～C3 是各群的中心（成員的平均）。群內的點都很靠近自己的中心，群和群之間隔得很開；這個分法的 SSE = 55，用程式窮舉 3<sup>12</sup> 種分法確認是最小的。</figcaption>
+          </figure>
+          <h3>距離怎麼定，決定了分群的結果</h3>
+          <ul>
+            <li><b>數值資料</b>：最常用 <span class="term">Euclidean Distance<small>（歐氏距離）</small></span>。各個特徵的單位差很多時（身高用公分、收入用元），要先標準化，否則數字大的特徵會主導距離。</li>
+            <li><b>字串</b>：等長字串可以用 <span class="term">Hamming Distance<small>（漢明距離）</small></span>，數對應位置不同的字元數，例如 ATCGTA 和 ATCGTT 只差最後一個字元，距離 1。</li>
+            <li><b>轉成向量</b>：DNA 序列也常改用 <span class="term">k-mer<small>（長度 k 的子字串）</small></span>的出現次數當特徵，再用歐氏距離。同一份資料換一種特徵表示，誰跟誰相近就可能不一樣。</li>
+          </ul>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 分群 = 沒有標籤，只靠距離把資料分成 k 群。先問兩件事：<b>距離怎麼算</b>、<b>目標函數是什麼</b>，答案不同，演算法和保證都不同。</div>
+        </div>
+      </section>
+
+      <section id="k-means">
+        <h2>k-means：Lloyd 演算法輪流做「指派」和「更新」</h2>
+        <div class="panel prose">
+          <p><span class="term">k-means<small>（k 平均分群，也有人寫成 c-means）</small></span>用 k 個<b>中心</b> c<sub>1</sub>, …, c<sub>k</sub> 代表 k 個群，每個點屬於離它最近的中心。它要最小化的目標是</p>
+          <pre class="formula">SSE = Σ<sub>j=1..k</sub> Σ<sub>x ∈ C<sub>j</sub></sub> ‖x − c<sub>j</sub>‖²        （Sum of Squared Errors，群內距離平方和）</pre>
+          <p>SSE 越小，代表每個點離自己的中心越近。直接找 SSE 最小的分法很難（後面會說它是 NP-hard），所以實際上用 <span class="term">Lloyd's Algorithm<small>（Lloyd 演算法）</small></span>：兩組未知數（分組、中心）輪流固定一組、最佳化另一組。</p>
+          <ol>
+            <li><b>初始化</b>：選 k 個初始中心。最簡單的做法是直接拿 k 個資料點（本頁的程式取前 k 個點）。</li>
+            <li><b>指派（assignment）</b>：中心固定，每個點分到距離最近的中心。</li>
+            <li><b>更新（update）</b>：分組固定，每個中心移到自己群所有成員的<b>平均</b>（這就是名字裡 means 的由來）。</li>
+            <li>重複 2、3，直到指派步驟<b>沒有任何點換群</b>為止。</li>
+          </ol>
+          <h3>為什麼這兩步都會讓 SSE 變小</h3>
+          <ul>
+            <li><b>指派</b>：中心不動時，每個點的貢獻是「到所屬中心的距離平方」。改分到最近的中心，自己的那一項只會變小或不變，加起來 SSE 也不會變大。</li>
+            <li><b>更新</b>：分組不動時，對一個群 C（成員 m 個、平均 μ）和任何一點 c，有恆等式
+              <pre class="formula">Σ<sub>x ∈ C</sub> ‖x − c‖²  =  Σ<sub>x ∈ C</sub> ‖x − μ‖²  +  m · ‖μ − c‖²</pre>
+              右邊第二項 ≥ 0，只有 c = μ 時等於 0，所以<b>把中心放在平均</b>就是讓這一群距離平方和最小的位置。</li>
+          </ul>
+          <h3>例子：12 個點、k = 3</h3>
+          <p>用圖 1 那 12 個點，但初始中心取 (3,3)、(5,2)、(22,3)：前兩個都在左下那團，右下和上面兩團只分到一個中心。每一輪的變化（程式實際跑出來的數字）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輪</th><th>指派：換群的點</th><th>指派後 SSE</th><th>更新後的中心 C1、C2、C3</th><th>更新後 SSE</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>12（第一次分組）</td><td>790</td><td>(3.5, 4.5)、(7.67, 6.67)、(20, 8.43)</td><td>464.05</td></tr>
+                <tr><td>2</td><td>1</td><td>443.66</td><td>(4, 3.67)、(9, 9)、(20, 8.43)</td><td>426.38</td></tr>
+                <tr><td>3</td><td>2</td><td>365.83</td><td>(4.5, 4)、(12.5, 14.5)、(21.17, 7.17)</td><td>261.67</td></tr>
+                <tr><td>4</td><td>2</td><td>137.22</td><td>(4.5, 4)、(14, 14)、(24, 4)</td><td>55</td></tr>
+                <tr><td>5</td><td>0 → 停止</td><td>55</td><td>不變</td><td>55</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>SSE 一路是 790 → 464 → 444 → 426 → 366 → 262 → 137 → 55，每半步都沒有變大。C2 原本擠在左下，一輪一輪被上面那團「拉」過去，第 4 輪才到 (14, 14)。這次運氣好停在最佳解（SSE = 55），下一節會看到運氣不好的情況。</p>
+          <details class="code-fold">
+            <summary>看程式碼：指派、更新與主迴圈</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="指派與更新"><div class="code-head">assignStep() / updateStep()</div><pre class="code">double dist2(Point a, Point b) {             /* 距離平方：比大小不用開根號 */
+  double dx = a.x - b.x, dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+
+int assignStep(const Point p[], int n, const Point c[], int k, int label[]) {
+  int changed = 0;
+  for (int i = 0; i &lt; n; i++) {
+    int best = 0;
+    for (int j = 1; j &lt; k; j++)
+      if (dist2(p[i], c[j]) &lt; dist2(p[i], c[best])) best = j;   /* 平手留給編號小的中心 */
+    if (label[i] != best) { label[i] = best; changed++; }
+  }
+  return changed;                            /* 這一輪有幾個點換群 */
+}
+
+void updateStep(const Point p[], int n, Point c[], int k, const int label[]) {
+  for (int j = 0; j &lt; k; j++) {
+    double sx = 0, sy = 0;
+    int cnt = 0;
+    for (int i = 0; i &lt; n; i++)
+      if (label[i] == j) { sx += p[i].x; sy += p[i].y; cnt++; }
+    if (cnt &gt; 0) { c[j].x = sx / cnt; c[j].y = sy / cnt; }   /* 中心移到成員平均；空群留在原地 */
+  }
+}</pre></div>
+              <div class="code-block" data-tab="主迴圈"><div class="code-head">kmeans()：輪流指派、更新到收斂</div><pre class="code">int kmeans(const Point p[], int n, Point c[], int k, int label[], int usePP, int maxIter) {
+  if (usePP) initPlusPlus(p, n, c, k);
+  else for (int j = 0; j &lt; k; j++) c[j] = p[j];         /* 預設：前 k 個點當初始中心 */
+  for (int i = 0; i &lt; n; i++) label[i] = -1;
+  for (int it = 1; it &lt;= maxIter; it++) {
+    if (assignStep(p, n, c, k, label) == 0) return it;  /* 沒有點換群：收斂 */
+    updateStep(p, n, c, k, label);
+  }
+  return maxIter;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以自己輸入點（x 在 0～30、y 在 0～18 的整數）和 k，逐步看每一輪的指派和更新；畫面左下角會顯示目前的 SSE。</p>
+        </div>
+        <div class="viz" data-viz="kmeans-run"></div>
+      </section>
+
+      <section id="convergence">
+        <h2>收斂、局部最佳與初始化</h2>
+        <div class="panel prose">
+          <h3>一定會停</h3>
+          <p>把 n 個點分到 k 群，最多只有 k<sup>n</sup> 種分法，是有限的。每一輪只要有點換群，它是因為新中心<b>嚴格</b>比較近才換（程式用 <code>&lt;</code>，平手不換），所以 SSE 嚴格下降；更新步驟又不會讓 SSE 上升。SSE 嚴格下降代表同一種分法不會出現第二次，有限多種分法用完之前一定會停。</p>
+          <p>這個論證用到「平均是最佳中心」，而這只對<b>歐氏距離的平方</b>成立。如果改用別的距離（例如 Hamming 或曼哈頓距離）卻照樣取平均，更新步驟可能讓目標變大，就沒有「一定會停」的保證了。非歐氏距離通常改用 <span class="term">k-medoids<small>（k 中心點法）</small></span>：中心必須是某個資料點，選讓群內距離總和最小的那一個。</p>
+          <h3>但只停在局部最佳</h3>
+          <p>「停下來」只代表<b>指派和更新都改不動了</b>，不代表 SSE 最小。圖 2 是 8 個點、k = 2：左右各一團，每團上下拉得很長。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="clustering-local-opt"></div>
+            <figcaption><b>圖 2</b>：同一組 8 個點、k = 2 的兩個穩定解，顏色代表群。(a) 左右切是最佳解（程式窮舉 127 種二分法確認）；(b) 初始中心取 (3,3)、(4,14) 時，第一輪就切成上下兩群，之後每個點離自己的中心都比較近，演算法停在 SSE = 1043.75，是最佳的 4.1 倍。</figcaption>
+          </figure>
+          <p>局部最佳可以差到多少？把圖 2 縮成 4 個點：(0,0)、(0,h)、(w,0)、(w,h)，w &gt; h。上下切時兩個中心是 (w/2, 0)、(w/2, h)，每個點到自己中心的距離² 是 w²/4，到另一個中心是 w²/4 + h²，所以不會換群，SSE = w²；左右切的 SSE 只有 h²。比值 (w/h)² 可以任意大，<b>Lloyd 演算法沒有任何常數倍的保證</b>。事實上，求 k-means 的最佳解是 NP-hard（<a href="../np-completeness/p-np.html#np-complete">NP-hard 的意思</a>），不能期待一個多項式時間的演算法總是找到它。</p>
+          <h3>怎麼減輕初始化的影響</h3>
+          <ul>
+            <li><b>多跑幾次</b>：用不同的隨機初始中心跑很多次，留 SSE 最小的那一次。</li>
+            <li><span class="term">k-means++<small>（k-means++ 初始化）</small></span>：第一個中心隨機挑；之後每次挑新中心時，點 x 被挑中的機率和 D(x)² 成正比，D(x) 是 x 到最近的已選中心的距離。離現有中心越遠越容易被挑，初始中心自然會分散到各團。已知用 k-means++ 初始化後，期望 SSE 不超過最佳解的 O(log k) 倍。</li>
+            <li><b>空群</b>：某個中心可能一個點都沒分到。本頁程式讓它留在原地，實務上也常把它移到離自己中心最遠的點。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：k-means++ 初始化</summary>
+            <div class="code-block">
+              <div class="code-head">initPlusPlus()：依 D(x)² 的比例抽下一個中心</div>
+              <pre class="code">void initPlusPlus(const Point p[], int n, Point c[], int k) {
+  double d[MAXN];
+  c[0] = p[rand() % n];                      /* 第一個中心：均勻隨機挑一個點 */
+  for (int j = 1; j &lt; k; j++) {
+    double total = 0;
+    for (int i = 0; i &lt; n; i++) {
+      d[i] = dist2(p[i], c[0]);
+      for (int t = 1; t &lt; j; t++)
+        if (dist2(p[i], c[t]) &lt; d[i]) d[i] = dist2(p[i], c[t]);
+      total += d[i];                         /* d[i] = D(x)^2：到最近的已選中心的距離平方 */
+    }
+    double r = (double)rand() / RAND_MAX * total;
+    int pick = n - 1;
+    for (int i = 0; i &lt; n; i++) {
+      if (d[i] &gt; 0 &amp;&amp; r &lt;= d[i]) { pick = i; break; }   /* 被挑中的機率 = D(x)^2 / total */
+      r -= d[i];
+    }
+    c[j] = p[pick];
+  }
+}</pre>
+            </div>
+          </details>
+          <h3>k 怎麼選、適合什麼形狀</h3>
+          <ul>
+            <li>k 越大 SSE 越小，k = n 時每點一群、SSE = 0，所以<b>不能挑 SSE 最小的 k</b>。常見做法是畫出 SSE 隨 k 變化的曲線，找下降突然變緩的「手肘」（elbow method）。</li>
+            <li>k-means 以中心和平方距離為準，適合<b>大小相近、圓圓一團</b>的群；遇到細長、環狀、密度差很多的群，或有離群值（會把平均拉走）時效果差。</li>
+          </ul>
+          <h3>跑多久</h3>
+          <p>每一輪的指派要算 n 個點到 k 個中心的距離，d 維資料算一次距離是 O(d)，所以指派是 O(nkd)；更新掃一遍所有點是 O(nd)。一輪 O(nkd)，跑 t 輪就是 <b>O(t · n · k · d)</b>。實務上 t 通常很小，k、d 固定時常說 k-means 「對 n 是線性的」；但嚴格來說，最壞情況的輪數可以是 n 的指數，所以「O(n)」要把 t 當常數才成立（<a class="q-link" href="#q-ntu-114-software-3">例題</a>）。</p>
+        </div>
+      </section>
+
+      <section id="hierarchical">
+        <h2>階層式分群：single、complete、average linkage</h2>
+        <div class="panel prose">
+          <p>k-means 要先決定 k。<span class="term">Hierarchical Clustering<small>（階層式分群）</small></span>換個想法：不先決定 k，而是做出一整棵「誰先跟誰合併」的樹，要幾群再從樹上切。最常考的是由下往上的<b>凝聚式（agglomerative）</b>：</p>
+          <ol>
+            <li>一開始每個點自成一群，共 n 群。</li>
+            <li>找出<b>距離最近的兩群</b>，合併成一群。</li>
+            <li>更新新群到其他群的距離，回到第 2 步，直到剩 k 群（或只剩 1 群）。</li>
+          </ol>
+          <p>點和點的距離有定義，但「群和群的距離」要另外定，這叫 <span class="term">Linkage<small>（連結方式）</small></span>。設 A、B 是兩群：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>linkage</th><th>群 A、B 的距離</th><th>合併 A、B 後到群 T 的距離</th><th>特性</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Single Linkage<small>（單一連結）</small></span></td><td>min d(a, b)：最近的一對</td><td>min(d(A,T), d(B,T))</td><td>只要有一對很近就合併，容易串成長鏈（chaining）</td></tr>
+                <tr><td><span class="term">Complete Linkage<small>（完全連結）</small></span></td><td>max d(a, b)：最遠的一對</td><td>max(d(A,T), d(B,T))</td><td>群比較緊密、大小平均，但對離群值敏感</td></tr>
+                <tr><td><span class="term">Average Linkage<small>（平均連結）</small></span></td><td>所有 |A|·|B| 對距離的平均</td><td>(|A|·d(A,T) + |B|·d(B,T)) / (|A| + |B|)</td><td>介於兩者之間</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="clustering-linkage"></div>
+            <figcaption><b>圖 3</b>：兩群各 3 點（顏色代表群），共 9 對跨群距離。single linkage 只看最近的那一對（綠線 a2–b1），complete linkage 只看最遠的那一對（紅線 a1–b3），average linkage 是 9 對的平均。</figcaption>
+          </figure>
+          <h3>例子：同一個距離矩陣，三種 linkage</h3>
+          <p>5 個點 a～e 的距離（這 10 個距離剛好是 1～10，方便手算）：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>a</th><th>b</th><th>c</th><th>d</th><th>e</th></tr></thead>
+              <tbody>
+                <tr><th>a</th><td>0</td><td>3</td><td>2</td><td>5</td><td>1</td></tr>
+                <tr><th>b</th><td>3</td><td>0</td><td>4</td><td>6</td><td>8</td></tr>
+                <tr><th>c</th><td>2</td><td>4</td><td>0</td><td>10</td><td>9</td></tr>
+                <tr><th>d</th><td>5</td><td>6</td><td>10</td><td>0</td><td>7</td></tr>
+                <tr><th>e</th><td>1</td><td>8</td><td>9</td><td>7</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>第一步三種 linkage 都一樣：最近的是 d(a, e) = 1，合併成 {a, e}。接下來就分道揚鑣了：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>single</th><th>complete</th><th>average</th></tr></thead>
+              <tbody>
+                <tr><td>合併 {a,e} 後到 b、c、d 的距離</td><td>min：3、2、5</td><td>max：8、9、7</td><td>平均：5.5、5.5、6</td></tr>
+                <tr><td>第 2 次合併</td><td>{a,e} + c（距離 2）</td><td>b + c（距離 4，比 {a,e} 到任何點都近）</td><td>b + c（距離 4）</td></tr>
+                <tr><td>第 3 次合併</td><td>{a,c,e} + b（距離 min(3, 4) = 3）</td><td>{a,e} + d（距離 7；到 {b,c} 是 max(8,9) = 9）</td><td>{a,e} + {b,c}（距離 (3+8+2+9)/4 = 5.5，比到 d 的 6 小）</td></tr>
+                <tr><td>剩 2 群時</td><td>{a,b,c,e}、{d}</td><td>{a,d,e}、{b,c}</td><td>{a,b,c,e}、{d}</td></tr>
+                <tr><td>最後一次合併的距離</td><td>5</td><td>10</td><td>(5+6+10+7)/4 = 7</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>single linkage 一路靠「最近的一對」把 c、b 接上 {a, e}，最後把 d 單獨留下，這就是 chaining；complete linkage 因為 e 離 b、c 都很遠（8、9），寧可先把 b、c 湊成一群。同一份資料，<b>linkage 不同，分群結果就可能不同</b>。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="clustering-dendrogram"></div>
+            <figcaption><b>圖 4</b>：上面例子的 <span class="term">Dendrogram<small>（樹狀圖）</small></span>，橫線的高度 = 合併時的距離。要 k 群，就在「剛好切到 k 條直線」的高度橫切一刀：(a) 在高度 3～5 之間切得到 {a,b,c,e}、{d}；(b) 在 7～10 之間切得到 {a,d,e}、{b,c}。</figcaption>
+          </figure>
+          <h3>複雜度</h3>
+          <p>直接照步驟做：每次合併前掃一遍距離矩陣找最小值 O(n²)，更新一列距離 O(n)，總共合併 n − 1 次，所以時間 <b>O(n³)</b>、空間存距離矩陣 <b>O(n²)</b>。用 priority queue 存距離可以降到 O(n² log n)；single linkage 還有更快的做法，下一節會看到它其實就是最小生成樹。</p>
+          <details class="code-fold">
+            <summary>看程式碼：凝聚式階層分群（三種 linkage）</summary>
+            <div class="code-block">
+              <div class="code-head">agglomerative()：每次合併最近的兩群，直到剩 k 群</div>
+              <pre class="code">void agglomerative(double D[][MAXN], int n, int k, int linkage, int label[]) {
+  int alive[MAXN], size[MAXN];
+  for (int i = 0; i &lt; n; i++) { alive[i] = 1; size[i] = 1; label[i] = i; }
+  for (int groups = n; groups &gt; k; groups--) {
+    int a = -1, b = -1;
+    for (int i = 0; i &lt; n; i++)              /* 找距離最近的一對群：O(n^2) */
+      for (int j = i + 1; j &lt; n; j++)
+        if (alive[i] &amp;&amp; alive[j] &amp;&amp; (a &lt; 0 || D[i][j] &lt; D[a][b])) { a = i; b = j; }
+    printf("    合併群 %c 與群 %c，距離 %.2f\n", 'a' + a, 'a' + b, D[a][b]);
+    for (int t = 0; t &lt; n; t++) {            /* 更新新群（編號 a）到其他群 t 的距離 */
+      if (!alive[t] || t == a || t == b) continue;
+      double d;
+      if (linkage == SINGLE) d = fmin(D[a][t], D[b][t]);          /* 最近的一對 */
+      else if (linkage == COMPLETE) d = fmax(D[a][t], D[b][t]);   /* 最遠的一對 */
+      else d = (size[a] * D[a][t] + size[b] * D[b][t]) / (size[a] + size[b]);   /* 所有配對的平均 */
+      D[a][t] = D[t][a] = d;
+    }
+    size[a] += size[b];
+    alive[b] = 0;
+    for (int i = 0; i &lt; n; i++)
+      if (label[i] == b) label[i] = a;       /* b 的成員併入 a */
+  }
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="single-linkage-mst">
+        <h2>Single linkage 就是 Kruskal 停在 k 群</h2>
+        <div class="panel prose">
+          <p>把每個點當成頂點、每一對點之間連一條邊、邊的權重就是距離，得到一張完全圖。回想 <a href="../../data-structures/graph/minimum-spanning-tree.html#kruskal">Kruskal 演算法</a>：邊由小到大看，兩端不在同一個元件就收進來（用 <a href="../../data-structures/tree/union-find.html#applications">union-find</a> 判斷），在同一個元件就跳過。</p>
+          <p>把它和 single linkage 對照：</p>
+          <ul>
+            <li>single linkage 中兩群的距離 = 兩群之間<b>最短的那條邊</b>。</li>
+            <li>所以「找距離最近的兩群」= 「找連接不同群的最短邊」。</li>
+            <li>Kruskal 由小到大看邊、跳過兩端同群的邊，下一條收進來的邊正好就是<b>連接不同群的最短邊</b>。</li>
+          </ul>
+          <p>兩者每一步合併的群完全一樣。single linkage 合併 n − 1 次做到 1 群時，收進來的邊就是一棵 MST；做到 <b>k 群就停</b>，等於<b>收了 MST 裡最短的 n − k 條邊</b>，也就是 <b>MST 刪掉最長的 k − 1 條邊</b>，剩下的 k 個連通元件就是 k 群。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="clustering-mst-cut"></div>
+            <figcaption><b>圖 5</b>：8 個點的歐氏距離 MST，邊上是長度，顏色代表群。k = 3 時刪掉最長的 2 條邊（紅色虛線 7.21 和 5.1），剩下的 3 個元件就是 single linkage 的 3 群；刪掉的邊裡最短的 5.1 就是這個分法的 spacing。</figcaption>
+          </figure>
+          <p>這也讓 single linkage 有比 O(n³) 更快的做法：</p>
+          <ul>
+            <li>Kruskal：完全圖有 n(n − 1)/2 條邊，排序 O(n² log n)，union-find 操作幾乎是常數。</li>
+            <li>Prim（陣列版）：完全圖上 O(n²)。光是讀完所有點對距離就要 Θ(n²)，所以這已經是最好的。</li>
+          </ul>
+          <details class="code-fold">
+            <summary>看程式碼：Kruskal 停在 k 群</summary>
+            <div class="code-block">
+              <div class="code-head">kClustering()：加邊到剩 k 群，回傳 spacing</div>
+              <pre class="code">int find(int x) {
+  return parent[x] == x ? x : (parent[x] = find(parent[x]));   /* 路徑壓縮 */
+}
+
+double kClustering(const Point p[], int n, int k, int label[]) {
+  static Edge e[MAXN * MAXN];
+  int m = 0, groups = n;
+  double spacing = 0;
+  for (int i = 0; i &lt; n; i++)
+    for (int j = i + 1; j &lt; n; j++)
+      e[m++] = (Edge){ i, j, sqrt(dist2(p[i], p[j])) };
+  qsort(e, m, sizeof(Edge), cmpEdge);        /* 所有點對的距離由小到大 */
+  for (int i = 0; i &lt; n; i++) parent[i] = i;
+  for (int t = 0; t &lt; m; t++) {
+    int ru = find(e[t].u), rv = find(e[t].v);
+    if (ru == rv) continue;                  /* 已在同一群：加了會成環，跳過 */
+    if (groups == k) { spacing = e[t].w; break; }   /* 已剩 k 群：這條就是群間最短距離 */
+    parent[ru] = rv;                         /* 合併兩群 */
+    groups--;
+  }
+  for (int i = 0; i &lt; n; i++) label[i] = find(i);
+  return spacing;
+}</pre>
+            </div>
+          </details>
+          <p>下面的動畫用同樣的輸入格式。可以試試「長鏈」的例子：兩團之間有一串等距的點，k = 2 時 single linkage 沒有把兩團分開，反而把下方那個離群點單獨切成一群，這就是 chaining。</p>
+        </div>
+        <div class="viz" data-viz="kruskal-k"></div>
+      </section>
+
+      <section id="max-spacing">
+        <h2>Max-spacing k-clustering：為什麼 greedy 是最好的</h2>
+        <div class="panel prose">
+          <p>一個 k 群分法的 <span class="term">Spacing<small>（間距）</small></span>定義為<b>不同群的兩點之間最小的距離</b>。spacing 越大，群和群分得越開。<b>Max-spacing k-clustering</b> 問的是：在所有分成 k 群的方法裡，找 spacing 最大的。</p>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> <b>定理</b>：Kruskal 停在 k 群（等於 single linkage 分 k 群）得到的分法 S，spacing 是所有 k 群分法裡最大的。它的 spacing d* 就是「下一條本來要收進 MST 的邊」的長度，也就是 MST 第 k − 1 長的邊。</div>
+          <h3>證明</h3>
+          <p>設 S = {C<sub>1</sub>, …, C<sub>k</sub>} 是 greedy 的結果，spacing 為 d*。</p>
+          <ol>
+            <li><b>S 的 spacing 確實是 d*</b>：停下來時，下一條兩端不同群的邊長度是 d*。比 d* 短的邊都已經看過了，看過的邊不是被收進來（兩端合併成同群）就是兩端本來就同群，所以沒有任何跨群的點對距離小於 d*。</li>
+            <li><b>greedy 收進來的邊都 ≤ d*</b>：邊是由小到大處理的，停下來前收的邊都排在 d* 前面。</li>
+            <li><b>任取另一個 k 群分法 S′ ≠ S</b>。兩個都是 k 群的分法卻不一樣，一定存在兩點 p、q 在 S 裡同一群 C<sub>r</sub>，在 S′ 裡卻分屬不同群（否則 S 的每一群都包含在 S′ 的某一群裡，群數相同時兩者就相等）。</li>
+            <li>p、q 在 S 裡同一群，代表 greedy 收進來的邊在 C<sub>r</sub> 裡有一條從 p 到 q 的路徑，路徑上每條邊都 ≤ d*（第 2 點）。</li>
+            <li>沿著這條路徑從 p 走到 q，起點在 S′ 的某一群、終點在另一群，所以路徑上一定有某條邊 (u, v) 的兩端在 S′ 裡<b>不同群</b>。它是 S′ 的一對跨群點，距離 ≤ d*，所以 spacing(S′) ≤ d*。</li>
+          </ol>
+          <p>任何其他分法的 spacing 都不超過 d*，所以 greedy 最佳。這是典型的 greedy 證明：說明「greedy 的選擇不會比任何其他解差」（同樣的思路在 <a href="../greedy/activity-selection.html#proof">Activity Selection</a> 也用過）。</p>
+          <h3>最佳的是 spacing，不是 SSE</h3>
+          <p>這個定理只對「spacing 最大」這個目標成立。換成 SSE，single linkage 可以很差：「長鏈」那個例子裡它把一個離群點單獨切出來，兩大團卻在同一群，SSE 非常大。所以題目問「哪個演算法是最佳的」時，一定要先看<b>最佳化的是哪個目標</b>。</p>
+          <p>另一個常見目標 k-center（最小化最大半徑）也是 NP-hard；「每次挑離現有中心最遠的點當新中心」這個 greedy 能保證不超過最佳解的 2 倍，近似比的意思見 <a href="../approximation/vertex-cover-approx.html#ratio">Approximation Algorithms 近似演算法</a>。</p>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>複雜度與做法比較</h2>
+        <div class="panel prose">
+          <p>n 個點、d 維、分 k 群、k-means 跑 t 輪：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>做法</th><th>時間</th><th>空間</th><th>要先給 k？</th><th>保證</th><th>適合的群</th></tr></thead>
+              <tbody>
+                <tr><td>k-means（Lloyd）</td><td>O(t · n · k · d)；一輪 O(nkd)</td><td>O((n + k) d)</td><td>要</td><td>SSE 單調下降、一定停，但只到局部最佳</td><td>大小相近、圓形的群</td></tr>
+                <tr><td>k-means++ 初始化</td><td>O(n · k · d)</td><td>O(n)</td><td>要</td><td>期望 SSE ≤ O(log k) · 最佳</td><td>同上</td></tr>
+                <tr><td>凝聚式（任何 linkage，直接做）</td><td>O(n³)</td><td>O(n²)</td><td>不用，事後切樹</td><td>依 linkage 定義，每步合併最近的兩群</td><td>依 linkage 而定</td></tr>
+                <tr><td>凝聚式＋priority queue</td><td>O(n² log n)</td><td>O(n²)</td><td>不用</td><td>同上</td><td>同上</td></tr>
+                <tr><td>single linkage＝Kruskal 到 k 群</td><td>O(n² log n)</td><td>O(n²)</td><td>要（或做完整棵 MST 再切）</td><td>spacing 最大（全域最佳）</td><td>細長、任意形狀；怕 chaining</td></tr>
+                <tr><td>single linkage＝Prim（陣列）</td><td>O(n²)</td><td>O(n)（距離可以邊算邊用）</td><td>同上</td><td>同上</td><td>同上</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>n 很大時 O(n²) 都嫌慢（10<sup>6</sup> 個點就有 5 × 10<sup>11</sup> 對距離），這時 k-means 對 n 線性的優勢很明顯，這也是它最常被使用的原因。</li>
+            <li>只有 max-spacing 這個目標有多項式時間的最佳解；k-means 和 k-center 的最佳解都是 NP-hard。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>k-means 性質判斷：收斂、局部最佳、初始化、距離選擇、群數</td><td>很常考</td><td>兩步都讓 SSE 不增加 → 有限分法 → 一定停；只到局部最佳（NP-hard）；初始化不同結果不同；非歐氏距離取平均不保證收斂</td><td><a class="q-link" href="#q-ntu-114-software-3">例題</a> <a class="q-link" href="#q-al-clustering-01">例題</a> <a class="q-link" href="#q-al-clustering-10">例題</a></td></tr>
+                <tr><td>k-means 逐步追蹤：給初始中心，算到收斂</td><td>常考</td><td>列表：每輪先指派（比距離），再更新（取平均）；直到沒有點換群；最後算 SSE，必要時和其他分法比</td><td><a class="q-link" href="#q-al-clustering-04">例題</a></td></tr>
+                <tr><td>k-means 時間複雜度</td><td>常考</td><td>一輪 O(nkd)，總共 O(t·n·k·d)；「對 n 線性」要把 t、k、d 當常數</td><td><a class="q-link" href="#q-ntu-114-software-3">例題</a> <a class="q-link" href="#q-al-clustering-09">例題</a></td></tr>
+                <tr><td>階層式分群：給距離矩陣跑 single／complete／average</td><td>常考</td><td>每步找矩陣最小值合併；用 min／max／加權平均更新新群那一列；記下合併高度畫 dendrogram</td><td><a class="q-link" href="#q-al-clustering-05">例題</a> <a class="q-link" href="#q-al-clustering-02">例題</a></td></tr>
+                <tr><td>single linkage 與 MST、Kruskal 停在 k 群、spacing</td><td>常考</td><td>邊排序 → Kruskal 收到剩 k 個元件 → 下一條跨群的邊 = spacing；或 MST 刪最長 k − 1 條</td><td><a class="q-link" href="#q-al-clustering-03">例題</a> <a class="q-link" href="#q-al-clustering-09">例題</a></td></tr>
+                <tr><td>max-spacing greedy 正確性證明</td><td>偶爾</td><td>取 S 同群、S′ 不同群的 p、q → greedy 路徑每條邊 ≤ d* → 路徑上有一條跨 S′ 的邊 → spacing(S′) ≤ d*</td><td><a class="q-link" href="#q-al-clustering-07">例題</a></td></tr>
+                <tr><td>局部最佳的構造、k-means++ 機率</td><td>偶爾</td><td>長方形四點上下切是穩定解，比值 (w/h)²；k-means++ 機率 = D(x)² / ΣD²</td><td><a class="q-link" href="#q-al-clustering-08">例題</a> <a class="q-link" href="#q-al-clustering-06">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k-means 收斂了，就是 SSE 最小的分法</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只保證局部最佳；初始化不好可以差到任意倍（長方形例子 (w/h)² 倍），求最佳解是 NP-hard</span> <a class="q-link" href="#q-ntu-114-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 不管用什麼距離，k-means 都會收斂而且剛好得到 k 群</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 「平均是最佳中心」只對歐氏距離平方成立；換距離又取平均可能不收斂，也可能出現空群</span> <a class="q-link" href="#q-al-clustering-10">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 兩點距離很近，k-means 一定把它們分在同一群</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 初始中心剛好挑到這兩點時，它們第一輪就各自當一群的中心，可能一直分開</span> <a class="q-link" href="#q-ntu-114-software-3">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k-means 的時間是 O(n)</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是 O(t·n·k·d)；只有把輪數 t、群數 k、維度 d 都當常數時才是 O(n)，最壞情況 t 可以是指數</span> <a class="q-link" href="#q-al-clustering-09">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> SSE 越小越好，所以挑 SSE 最小的 k</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> k 越大 SSE 一定越小（k = n 時為 0）；k 要用手肘法等方式另外決定</span> <a class="q-link" href="#q-al-clustering-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k-means 更新後的中心一定是某個資料點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 中心是成員的平均，通常不是資料點；中心必須是資料點的是 k-medoids</span> <a class="q-link" href="#q-al-clustering-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> single、complete linkage 只是算法不同，分出來的群一樣</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 合併順序和結果都可能不同；single 容易 chaining，complete 偏好緊密的群</span> <a class="q-link" href="#q-al-clustering-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> MST 隨便刪 k − 1 條邊就是 single linkage 的 k 群</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要刪<b>最長</b>的 k − 1 條；spacing 是被刪的邊裡最短的那條，不是最長的</span> <a class="q-link" href="#q-al-clustering-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> single linkage 是 max-spacing 的最佳解，所以 SSE 也最好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 最佳只針對 spacing；換成 SSE，single linkage 可能把離群點單獨切出、大團卻沒分開</span> <a class="q-link" href="#q-al-clustering-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="clustering"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz-core.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz/algorithms/clustering.js?v=c9da3890"></script>
+</body>
+</html>

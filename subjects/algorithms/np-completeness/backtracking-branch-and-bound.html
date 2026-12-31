@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backtracking and Branch-and-Bound 回溯與分支限界 · 演算法 | 資工考研互動學習站</title>
+  <meta name="description" content="回溯的狀態空間樹與可行性函數（N 皇后、子集合加總、圖著色），分支限界的 bound 與搜尋策略、背包上界與 A*。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c9da3890">
+  <script src="../../../assets/js/theme.js?v=c9da3890"></script>
+</head>
+<body data-subject="algorithms" data-chapter="np-completeness" data-chno="12" data-topic="algorithms/np-completeness/backtracking-branch-and-bound" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Algorithms 演算法</a> › Ch12 NP-Completeness NP 完備 › Backtracking and Branch-and-Bound 回溯與分支限界</nav>
+      <div class="topic-head">
+        <h1>Backtracking and Branch-and-Bound 回溯與分支限界<small>DFS 加上剪枝：不合法就回頭，不可能更好就不看</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch12 NP-Completeness</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">backtracking</span>
+          <span class="chip">branch-and-bound</span>
+          <span class="chip">n-queens</span>
+          <span class="chip">state space tree</span>
+          <span class="chip">0/1 knapsack</span>
+        </div>
+      </div>
+
+      <section id="why">
+        <h2>為什麼需要：有系統地窮舉，提早放棄</h2>
+        <div class="panel prose">
+          <p>前面幾章的問題都有聰明的解法：排序有 O(n log n)、最短路徑有 Dijkstra、背包問題有 DP。但很多問題（例如 N 皇后、子集合加總、圖著色、旅行推銷員）目前<b>沒有已知的多項式時間演算法</b>，它們大多是 NP-complete 或 NP-hard（見 <a href="p-np.html#np-complete">NP-hard 與 NP-complete</a>）。要保證找到正確答案，最後還是得「試」。</p>
+          <p>最笨的試法是<b>暴力窮舉</b>：把所有可能的答案全部列出來，一個一個檢查。8 皇后如果每個皇后可以放在 64 格中的任一格，就有 C(64, 8) ≈ 4.4 × 10<sup>9</sup> 種放法；就算規定每列一個，也還有 8<sup>8</sup> ≈ 1.7 × 10<sup>7</sup> 種。問題是大部分組合在放到第 2、3 個皇后時就已經互吃了，後面怎麼放都不會是解，暴力法卻還是把它們全部列完。</p>
+          <p>這一頁的兩種方法都在做同一件事：<b>一步一步地建構答案，一發現「這條路不可能」就整條放棄</b>。</p>
+          <ul>
+            <li><span class="term">Backtracking<small>（回溯）</small></span>：用 DFS 一步步做選擇，只要目前的部分答案已經違反限制，就退回上一步換別的選擇。適合找「所有解」或「任一個解」。</li>
+            <li><span class="term">Branch-and-Bound<small>（分支限界）</small></span>：用在<b>最佳化問題</b>。除了檢查合不合法，還替每個分支估一個「最好也只能到這裡」的 <span class="term">Bound<small>（界限）</small></span>，如果連最好的情況都贏不了目前已知的最佳解，就整個分支剪掉。</li>
+          </ul>
+          <p>8 皇后用回溯找全部 92 組解，只需要呼叫 15720 次 place()（每次檢查一個格子能不能放），比 8<sup>8</sup> ≈ 1677 萬種放法少了一千倍以上。但要先說清楚：剪枝只是讓「實際上」快很多，<b>最差情況仍然是指數時間</b>，這一點在最後的<a href="#compare">比較</a>會再強調。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg> 一句話：回溯 = DFS + 不合法就回頭；分支限界 = 再加一條「不可能更好就不看」。</p></div>
+        </div>
+      </section>
+
+      <section id="state-space-tree">
+        <h2>狀態空間樹：把所有選擇畫成一棵樹</h2>
+        <div class="panel prose">
+          <p>把「一步一步做選擇」畫出來，就是 <span class="term">State Space Tree<small>（狀態空間樹）</small></span>：根節點是什麼都還沒選，第 k 層的節點代表「前 k 個選擇已經做好」，每條邊是一個選擇。最常見的兩種形狀：</p>
+          <ul>
+            <li><b>子集合樹</b>：每一層決定一個元素「拿（x<sub>i</sub> = 1）或不拿（x<sub>i</sub> = 0）」，是一棵二元樹，n 個元素有 2<sup>n</sup> 個葉子、2<sup>n+1</sup> − 1 個節點。0/1 背包、子集合加總都是這種。</li>
+            <li><b>排列樹</b>：第 k 層決定「第 k 個位置放哪個元素」，第 k 層的節點有 n − k + 1 個孩子，共 n! 個葉子。旅行推銷員（決定拜訪順序）是這種；N 皇后規定每列一個且行不重複時也是。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-state-space-trees"></div>
+            <figcaption><b>圖 1</b>：(a) 3 個元素的子集合樹，邊上的 1／0 代表拿或不拿，葉子下方是選到的子集合；(b) 3 個元素的排列樹，葉子下方是排列。兩者的葉子都是「完整的候選答案」。</figcaption>
+          </figure>
+          <h3>節點的術語</h3>
+          <p>這棵樹不會事先建好，而是搜尋時一邊走一邊產生。考題常考這些名詞：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>名詞</th><th>意思</th></tr></thead>
+              <tbody>
+                <tr><td><span class="term">Live Node<small>（活節點）</small></span></td><td>已經產生、但孩子還沒全部產生的節點（還在等待展開）</td></tr>
+                <tr><td><span class="term">E-node<small>（擴展節點）</small></span></td><td>正在被展開、正在產生孩子的那個節點（E 是 expanding）</td></tr>
+                <tr><td><span class="term">Dead Node<small>（死節點）</small></span></td><td>被剪掉，或孩子已經全部產生完的節點，不會再展開</td></tr>
+                <tr><td>解節點 / 答案節點</td><td>代表一個完整候選答案的節點；其中真的滿足所有限制的叫答案節點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>限制條件也分兩種：<b>明確限制</b>規定每個選擇能取哪些值（例如 x<sub>i</sub> ∈ {0, 1}、皇后放在第 1～n 行），它決定了樹的形狀；<b>隱含限制</b>規定選擇之間的關係（例如皇后不能互吃、總重不能超過 W），它決定哪些節點要被剪掉。</p>
+          <p>回溯和分支限界的差別，就在於<b>怎麼選下一個 E-node</b>：回溯一個節點只要產生一個孩子就立刻往下走（DFS），分支限界則先把 E-node 的孩子<b>全部產生</b>，放進 live node 的清單，再依某種規則挑下一個 E-node。</p>
+        </div>
+      </section>
+
+      <section id="backtracking">
+        <h2>回溯：DFS 加上可行性函數</h2>
+        <div class="panel prose">
+          <p>回溯就是在狀態空間樹上做 <a href="../../data-structures/graph/bfs-dfs.html#dfs">DFS</a>，但每走到一個節點，先用 <span class="term">Feasibility Function<small>（可行性函數）</small></span>（也叫 bounding function，判斷節點是否 promising）問一句：<b>這個部分答案還有沒有可能延伸成合法的完整答案？</b></p>
+          <ul>
+            <li>有可能（promising）→ 繼續往下一層選。</li>
+            <li>不可能 → 這個節點變成死節點，它底下的整棵子樹都不用看，<b>退回</b>父節點試下一個選擇。這個「退回」就是 backtrack。</li>
+          </ul>
+          <p>用遞迴寫的時候，「退回」不需要額外程式碼：函式 return，就自然回到上一層的迴圈，繼續試下一個值。<a href="../../data-structures/stack-queue/stack.html#maze">迷宮問題</a>用 stack 手動記路，其實是同一件事。通用的骨架長這樣（虛擬碼）：</p>
+          <pre class="formula">backtrack(k):                       // 已經決定好 x[1..k−1]，現在決定 x[k]
+  for 每個 x[k] 可以取的值 v:
+    if (x[1..k−1], v) 是 promising:   // 可行性函數
+      x[k] = v
+      if 已經是完整答案: 輸出 / 記錄
+      else backtrack(k + 1)
+  // 迴圈結束 = 這一層每個值都試過了，return 就是回到上一層</pre>
+          <p>可行性函數的好壞決定速度：它要<b>夠快</b>（每個節點都要算一次），也要<b>夠準</b>（越早判斷出「不可能」，剪掉的子樹越大）。但它絕對不能誤殺：只要還有一點可能，就必須回答 promising，否則會漏掉解。</p>
+          <div class="callout"><p><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bookmark"></use></svg> 可行性函數只能剪掉「確定不可能」的節點；寧可放過，不能錯殺。</p></div>
+        </div>
+      </section>
+
+      <section id="n-queens">
+        <h2>N-Queens：一列放一個皇后</h2>
+        <div class="panel prose">
+          <p><span class="term">N-Queens Problem<small>（N 皇后問題）</small></span>：在 n × n 的棋盤上放 n 個皇后，任兩個都不能互吃（不能同一列、同一行、同一條斜線）。</p>
+          <p>先用明確限制把樹變小：每一列<b>剛好</b>放一個皇后（同一列放兩個一定互吃），所以答案可以寫成 col[1..n]，col[k] 是第 k 列皇后所在的行。第 k 層決定 col[k]，每個節點有 n 個孩子。</p>
+          <h3>可行性函數：同一行或同一條斜線</h3>
+          <p>第 k 列要放在第 c 行時，只需要檢查前面已經放好的第 1～k − 1 列：</p>
+          <ul>
+            <li>同一行：col[i] == c。</li>
+            <li>同一條斜線：兩個格子 (i, col[i]) 和 (k, c) 在同一條斜線上，代表往下走幾列、就往左或往右走幾行，也就是<b>列差 = 行差</b>：|i − k| == |col[i] − c|。這一條式子同時處理了左上到右下、右上到左下兩個方向。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-nqueens-boards"></div>
+            <figcaption><b>圖 2</b>：(a) 4 皇后的一組解 (2, 4, 1, 3)；(b) 前兩列放在 (1, 2)、(2, 4)，第 3 列試第 3 行時，和第 2 列的皇后列差 1、行差 1，在同一條斜線上，這個節點被剪掉。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：place() 可行性函數</summary>
+            <div class="code-block"><div class="code-head">place()：第 k 列放第 c 行合不合法</div><pre class="code">int place(int k, int c) {
+  tries++;
+  for (int i = 1; i &lt; k; i++)
+    if (col[i] == c || abs(col[i] - c) == abs(i - k))  /* 同一行，或同一條斜線 */
+      return 0;
+  return 1;
+}</pre></div>
+          </details>
+          <h3>4 皇后一步一步走</h3>
+          <p>每一列由左到右試第 1～4 行，找第一組解的過程：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>步驟</th><th>目前放法</th><th>發生什麼事</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>(1)</td><td>第 1 列放第 1 行</td></tr>
+                <tr><td>2</td><td>(1, 3)</td><td>第 2 列：第 1 行同行、第 2 行同斜線，第 3 行可以</td></tr>
+                <tr><td>3</td><td>(1, 3)</td><td>第 3 列：第 1、3 行同行，第 2、4 行同斜線，<b>全部失敗 → 回溯</b></td></tr>
+                <tr><td>4</td><td>(1, 4, 2)</td><td>第 2 列改試第 4 行；第 3 列第 2 行可以</td></tr>
+                <tr><td>5</td><td>(1, 4)</td><td>第 4 列四行都不行 → 回溯；第 3 列的第 3、4 行也不行 → 再回溯</td></tr>
+                <tr><td>6</td><td>(2)</td><td>第 2 列已經試完 → 回溯到第 1 列，改放第 2 行</td></tr>
+                <tr><td>7</td><td>(2, 4, 1, 3)</td><td>第 2 列第 4 行、第 3 列第 1 行、第 4 列第 3 行，<b>找到解</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>整個過程呼叫 place() 26 次，也就是狀態空間樹上只產生了 26 個節點（加上根共 27 個）；不剪枝的完整樹有 1 + 4 + 16 + 64 + 256 = 341 個節點，剪枝省掉了九成以上。</p>
+          <details class="code-fold">
+            <summary>看程式碼：solveQueens()／countQueens()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="找第一組解"><div class="code-head">solveQueens()：找到一組解就停</div><pre class="code">int solveQueens(int k, int n) {
+  for (int c = 1; c &lt;= n; c++) {
+    if (place(k, c)) {                /* 可行：放下去，往下一列 */
+      col[k] = c;
+      if (k == n) return 1;           /* n 個都放好：找到解 */
+      if (solveQueens(k + 1, n)) return 1;
+    }                                 /* 不可行，或下面無解：試下一行 */
+  }
+  return 0;                           /* 這一列每一行都不行：回溯到上一列 */
+}</pre></div>
+              <div class="code-block" data-tab="找全部解"><div class="code-head">countQueens()：找全部解，回傳個數</div><pre class="code">int countQueens(int k, int n) {
+  int count = 0;
+  for (int c = 1; c &lt;= n; c++)
+    if (place(k, c)) {
+      col[k] = c;
+      count += (k == n) ? 1 : countQueens(k + 1, n);
+    }
+  return count;
+}</pre></div>
+            </div>
+          </details>
+          <p>下面的動畫可以自己選 n。n 越大，找第一組解要試的次數跳動得很厲害：n = 5 只要 15 次，n = 6 要 171 次，n = 8 要 876 次（n = 7 反而只要 42 次，因為它的第一組解剛好很靠左）。次數太多畫面放不下時，可以在第二格先固定前幾列，只看剩下的部分怎麼回溯。</p>
+        </div>
+        <div class="viz" data-viz="bb-nqueens"></div>
+      </section>
+
+      <section id="sum-of-subsets">
+        <h2>Sum of Subsets：兩個剪枝條件</h2>
+        <div class="panel prose">
+          <p><span class="term">Sum of Subsets<small>（子集合加總）</small></span>：給 n 個正整數 w<sub>1</sub>, …, w<sub>n</sub> 和目標 M，找出所有和剛好等於 M 的子集合。狀態空間是子集合樹：第 k 層決定 w<sub>k</sub> 拿或不拿。</p>
+          <p>先把 w <b>由小到大排序</b>，再用兩個變數記錄狀態：s = 已經拿的和，r = 還沒決定的 w<sub>k</sub> + … + w<sub>n</sub> 的和。走到決定第 k 個的節點時：</p>
+          <ul>
+            <li>s == M：已經湊到了，後面全部不拿，輸出這組解。</li>
+            <li><b>s + r &lt; M</b>：剩下的全部拿也湊不到 M，剪掉。</li>
+            <li><b>s + w<sub>k</sub> &gt; M</b>：連剩下最小的 w<sub>k</sub> 都放不下（因為已排序，後面的只會更大），拿任何一個都會超過，而全部不拿又湊不到 M，剪掉。</li>
+          </ul>
+          <p>第二個條件要靠排序才成立，這就是為什麼要先排序。例子：w = {3, 5, 6, 7}，M = 15。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-subset-tree"></div>
+            <figcaption><b>圖 3</b>：w = {3, 5, 6, 7}、M = 15 的回溯樹，節點裡是 s，往左（標 +w）是拿、往右是不拿。紅色是被剪掉的節點（「不夠」是 s + r &lt; M，「超過」是 s + w<sub>k</sub> &gt; M），綠色是解 {3, 5, 7}。只走了 15 個節點，完整的子集合樹有 31 個。</figcaption>
+          </figure>
+          <p>看圖中幾個剪枝：根的右孩子（不拿 3）時 s = 0、r = 5 + 6 + 7 = 18，還夠；但再不拿 5 時 s = 0、r = 13 &lt; 15，<b>不夠</b>。拿 3、5、6 時 s = 14，下一個最小的是 7，14 + 7 = 21 &gt; 15，<b>超過</b>。</p>
+          <details class="code-fold">
+            <summary>看程式碼：sumOfSubsets()</summary>
+            <div class="code-block"><div class="code-head">sumOfSubsets()：s 是已選的和，r 是剩下的和</div><pre class="code">void sumOfSubsets(int k, int s, int r) {
+  calls++;
+  if (s == M) { printSubset(k - 1); return; }        /* 剛好湊到 M：後面都不拿 */
+  if (k &gt; sn || s + r &lt; M || s + sw[k] &gt; M) return;  /* 剪枝：全拿也不夠，或最小的都放不下 */
+  sx[k] = 1; sumOfSubsets(k + 1, s + sw[k], r - sw[k]);  /* 拿 sw[k] */
+  sx[k] = 0; sumOfSubsets(k + 1, s, r - sw[k]);          /* 不拿 sw[k] */
+}</pre></div>
+          </details>
+          <p>Sum of Subsets 也可以用 DP 在 O(nM) 時間解（見<a href="../dynamic-programming/knapsack.html#variants">背包的變形</a>），但那是偽多項式時間，而且只回答「有沒有」；要列出<b>所有</b>解時，回溯比較直接。判定版本是 NP-complete（見 <a href="np-reductions.html#subset-sum">VERTEX-COVER → SUBSET-SUM</a>）。</p>
+        </div>
+      </section>
+
+      <section id="graph-coloring">
+        <h2>m-Coloring：圖著色的回溯</h2>
+        <div class="panel prose">
+          <p>圖著色的定義、著色數 χ(G) 和 greedy 著色在<a href="../../discrete-math/graphs/graph-coloring.html#greedy">離散數學的圖著色</a>已經講過，這裡只看演算法：<span class="term">m-Coloring Problem<small>（m 著色問題）</small></span>問「能不能只用 m 種顏色，讓相鄰的點都不同色」，要列出所有塗法。</p>
+          <p>狀態空間樹：第 v 層決定點 v 塗哪個顏色，每個節點有 m 個孩子，共 m<sup>n</sup> 個葉子。可行性函數：點 v 要塗顏色 c 時，檢查已經塗好的鄰居（編號比 v 小的）有沒有人用了 c。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-coloring"></div>
+            <figcaption><b>圖 4</b>：5 個點的圖用 3 種顏色著色，顏色代表組別（同色的點塗同一種顏色）。點 1、2、3 構成三角形，所以 m = 2 時一定失敗；m = 3 時回溯找出的第一組是 (1, 2, 3, 1, 2)，全部共有 18 組。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：isSafe()／mColoring()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="mColoring()"><div class="code-head">mColoring()：依序替每個點著色</div><pre class="code">int mColoring(int v) {
+  if (v &gt; nv) return 1;               /* 每個點都塗好了：一種合法著色 */
+  int count = 0;
+  for (int c = 1; c &lt;= m; c++)
+    if (isSafe(v, c)) {               /* 和鄰居不同色才往下 */
+      color[v] = c;
+      count += mColoring(v + 1);
+    }
+  return count;
+}</pre></div>
+              <div class="code-block" data-tab="isSafe()"><div class="code-head">isSafe()：和已著色的鄰居不同色</div><pre class="code">int isSafe(int v, int c) {
+  for (int u = 1; u &lt; v; u++)
+    if (G[v][u] &amp;&amp; color[u] == c) return 0;
+  return 1;
+}</pre></div>
+            </div>
+          </details>
+          <p>每個節點的 isSafe() 要看 O(n) 個鄰居，樹最多有 1 + m + m<sup>2</sup> + … + m<sup>n</sup> = O(m<sup>n</sup>) 個節點，最差時間 O(n · m<sup>n</sup>)。m = 3 的判定版本（3-COLOR）是 NP-complete（見 <a href="np-reductions.html#three-color">3-SAT → 3-COLOR</a>），所以不要期待有多項式時間的做法。</p>
+        </div>
+      </section>
+
+      <section id="backtracking-cost">
+        <h2>回溯的效能：剪枝不改變最差情況</h2>
+        <div class="panel prose">
+          <p>回溯的時間 ≈ <b>實際產生的節點數 × 每個節點的工作量</b>。後者通常是多項式（例如 place() 是 O(n)），前者卻很難事先算出來，因為它取決於資料和剪枝有多早發生。用 N 皇后實際跑一次：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>n</th><th>解的個數</th><th>找全部解：呼叫 place() 次數</th><th>不剪枝：n<sup>n</sup> 種放法</th><th>省下的比例</th></tr></thead>
+              <tbody>
+                <tr><td>4</td><td>2</td><td>60</td><td>256</td><td>約 77%</td></tr>
+                <tr><td>5</td><td>10</td><td>220</td><td>3125</td><td>約 93%</td></tr>
+                <tr><td>6</td><td>4</td><td>894</td><td>46656</td><td>約 98%</td></tr>
+                <tr><td>7</td><td>40</td><td>3584</td><td>823543</td><td>約 99.6%</td></tr>
+                <tr><td>8</td><td>92</td><td>15720</td><td>16777216</td><td>約 99.9%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>剪枝省下的比例越來越高，但 place() 的次數本身每多一個皇后就變成約 4 倍，仍是指數成長。原因是：</p>
+          <ul>
+            <li>可行性函數只能剪掉「已經違反限制」的節點，對於「到很深才失敗」的分支無能為力。</li>
+            <li>總能設計出一些輸入，讓剪枝幾乎不發生（例如 m-Coloring 用一張沒有邊的圖，每個塗法都合法，m<sup>n</sup> 個葉子全部要走到）。</li>
+          </ul>
+          <p>所以考題問「回溯的時間複雜度」時，答案是<b>最差情況為狀態空間樹的大小</b>：子集合樹 O(2<sup>n</sup>)、排列樹 O(n!)、m 著色 O(m<sup>n</sup>)（再乘上每個節點的工作量）。實務上常用 Monte Carlo 估計法：隨機沿著一條路往下走，用每層 promising 孩子的個數相乘，估計整棵樹會產生多少節點。</p>
+        </div>
+      </section>
+
+      <section id="branch-and-bound">
+        <h2>分支限界：bound 剪掉不會更好的分支</h2>
+        <div class="panel prose">
+          <p>回溯只問「合不合法」，對<b>最佳化問題</b>不夠：0/1 背包中，幾乎每種不超重的組合都合法，可行性函數剪不掉什麼。分支限界多加了一個問題：<b>這個分支最好能做到多好？</b></p>
+          <p>以最大化問題為例，對每個節點 u 算一個上界 bound(u)：<b>u 底下任何完整解的值都不會超過 bound(u)</b>。搜尋時隨時記住目前找到的最佳解的值 best，然後：</p>
+          <pre class="formula">bound(u) ≤ best   →  u 的子樹裡最好也只能追平 best，整棵子樹剪掉
+bound(u) &gt; best   →  還有希望，保留（放進 live node 清單）</pre>
+          <p>最小化問題反過來：算下界 lower bound，lower(u) ≥ best 就剪掉。</p>
+          <h3>bound 必須是真正的界限</h3>
+          <p>bound 是「樂觀的估計」：最大化問題的上界可以高估，但<b>絕對不能低估</b>。高估只是剪得少、跑得慢；低估則可能把含有最佳解的分支剪掉，得到錯的答案。另一方面，bound 越接近真正的最佳值（越緊），剪得越多。常見的做法是<b>把問題放寬</b>：拿掉某個難的限制，放寬後的問題比較好解，它的最佳值一定不比原問題差，正好當作 bound。0/1 背包放寬成可以切割的分數背包，就是這種想法。</p>
+          <h3>和回溯的差別</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th></th><th>Backtracking</th><th>Branch-and-Bound</th></tr></thead>
+              <tbody>
+                <tr><td>用途</td><td>找所有解或任一解（判定、列舉）</td><td>最佳化（找最大或最小）</td></tr>
+                <tr><td>剪枝依據</td><td>可行性函數：違反限制</td><td>可行性 + bound：不可能比 best 更好</td></tr>
+                <tr><td>展開方式</td><td>DFS：產生一個孩子就往下走</td><td>E-node 的孩子一次全部產生，再挑下一個 E-node</td></tr>
+                <tr><td>挑下一個節點</td><td>固定是最深的那個</td><td>FIFO（BFS）、LIFO（類似 DFS）或 best-first（least-cost）</td></tr>
+                <tr><td>額外空間</td><td>遞迴深度 O(n)</td><td>live node 清單，最差可到指數個節點</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>注意兩者不是互斥的：回溯也可以加上 bound 來解最佳化問題（DFS 走到葉子時更新 best，之後用 best 剪枝），這其實就是 LIFO 版的分支限界。考題通常以「是否用 bound 剪掉次佳分支」作為分支限界的定義。</p>
+        </div>
+      </section>
+
+      <section id="knapsack-bb">
+        <h2>0/1 背包：用分數背包當上界</h2>
+        <div class="panel prose">
+          <p>0/1 背包的問題定義和 DP 解法見 <a href="../dynamic-programming/knapsack.html#problem">0/1 背包問題</a>。這裡的例子：4 個物品，(價值 p, 重量 w) 為 (30, 2)、(40, 5)、(35, 5)、(18, 3)，容量 W = 10。</p>
+          <h3>上界怎麼算</h3>
+          <p>先把物品依單位價值 p/w <b>由大到小排序</b>（例子已經排好：15、8、7、6）。節點記錄目前的 profit 和 weight，以及已經決定到第幾個物品；它的上界是「剩下的物品可以切割」時最多能得到多少，也就是<a href="../dynamic-programming/knapsack.html#fractional">分數背包的 greedy</a>：</p>
+          <pre class="formula">bound = profit + 依序把後面的物品整個裝進去（裝得下的話）
+              + 第一個裝不下的物品 × (剩餘容量 / 它的重量)</pre>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-knapsack-bound"></div>
+            <figcaption><b>圖 5</b>：根節點的上界。物品 1、2 整個裝進去（重 7、價值 70），剩下容量 3 只能裝物品 3 的 3/5，得 21，上界 = 91。真正的 0/1 最佳解不可能超過 91。</figcaption>
+          </figure>
+          <p>為什麼一定要先排序？分數背包的 greedy 只有<b>照 p/w 由大到小</b>拿才是最佳，算出來的才是真正的上界。如果照原本的順序 (40, 5)、(35, 5)、(30, 2)、(18, 3) 去算，根節點會得到 40 + 35 = 75，比真正的最佳值 88 還小，等於低估，會把最佳解剪掉（實際跑一次會得到錯的答案 83）。</p>
+          <details class="code-fold">
+            <summary>看程式碼：bound() 分數背包上界</summary>
+            <div class="code-block"><div class="code-head">bound()：剩下的物品可以切割時的最佳值</div><pre class="code">double bound(Node u) {
+  double b = u.profit;
+  int w = u.weight, j = u.level + 1;
+  while (j &lt;= kn &amp;&amp; w + kw[j] &lt;= KW) { w += kw[j]; b += kp[j]; j++; }  /* 整個裝得下 */
+  if (j &lt;= kn) b += (double)(KW - w) * kp[j] / kw[j];               /* 切一部分 */
+  return b;
+}</pre></div>
+          </details>
+          <h3>best-first 一步一步走</h3>
+          <p>每個 E-node 產生兩個孩子：左孩子拿下一個物品、右孩子不拿。孩子超重就是不可行、直接剪掉；可行的話，profit 比 best 大就更新 best，再算上界，上界 &gt; best 才放進 live node 清單。best-first 每次從清單中挑<b>上界最大</b>的節點展開。節點依產生順序編號：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>E-node</th><th>產生的孩子（profit／weight，上界）</th><th>best</th><th>live node 清單（上界）</th></tr></thead>
+              <tbody>
+                <tr><td>#1 根（0／0，91）</td><td>#2 拿 1（30／2，91）；#3 不拿 1（0／0，75）</td><td>30</td><td>#2(91) #3(75)</td></tr>
+                <tr><td>#2（上界 91 最大）</td><td>#4 拿 2（70／7，91）；#5 不拿 2（30／2，83）</td><td>70</td><td>#3(75) #4(91) #5(83)</td></tr>
+                <tr><td>#4（91）</td><td>#6 拿 3：重 12 &gt; 10，<b>超重剪掉</b>；#7 不拿 3（70／7，88）</td><td>70</td><td>#3(75) #5(83) #7(88)</td></tr>
+                <tr><td>#7（88）</td><td>#8 拿 4（88／10，88）：best 更新為 88，上界 88 ≤ 88 不放入；#9 不拿 4（70／7，70）：<b>剪掉</b></td><td>88</td><td>#3(75) #5(83)</td></tr>
+                <tr><td>取出 #5（83）</td><td>83 ≤ best 88，<b>剪掉</b></td><td>88</td><td>#3(75)</td></tr>
+                <tr><td>取出 #3（75）</td><td>75 ≤ 88，<b>剪掉</b>，清單空了，結束</td><td>88</td><td>空</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最佳解是物品 1、2、4，價值 88、剛好重 10。只產生了 9 個節點，完整的子集合樹有 2<sup>5</sup> − 1 = 31 個。注意 #3、#5 放進清單時上界都比當時的 best 大，是 best 後來變成 88 才在<b>取出時</b>被剪掉，所以取出時要再檢查一次。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="bb-knapsack-tree"></div>
+            <figcaption><b>圖 6</b>：best-first 結束時的樹。方框裡是 profit/weight，下方是產生順序和上界（「ub≤88」代表因上界不超過 best 被剪掉）；綠色是最佳解 #8，紅色是被剪掉的節點，青色是展開過的 E-node。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：knapsackBB()／pick()</summary>
+            <div class="code-tabs">
+              <div class="code-block" data-tab="knapsackBB()"><div class="code-head">knapsackBB()：分支限界主程式</div><pre class="code">int knapsackBB(int strategy, unsigned *bestSet) {
+  int best = 0;
+  Node root = {0, 0, 0, 0u, 0.0};
+  root.bound = bound(root);
+  nlive = 0;
+  live[nlive++] = root;
+  generated = 1;
+  *bestSet = 0u;
+  while (nlive &gt; 0) {
+    Node u = pick(strategy);
+    if (u.bound &lt;= best || u.level == kn) continue;  /* 取出時再檢查：best 可能已經變大 */
+    for (int take = 1; take &gt;= 0; take--) {          /* 先產生「拿」，再產生「不拿」 */
+      int j = u.level + 1;
+      Node v = {j, u.profit + take * kp[j], u.weight + take * kw[j], u.set | (take ? 1u &lt;&lt; j : 0u), 0.0};
+      generated++;
+      if (v.weight &gt; KW) continue;                   /* 超重：不可行，剪掉 */
+      if (v.profit &gt; best) { best = v.profit; *bestSet = v.set; }  /* 更好的可行解 */
+      v.bound = bound(v);
+      if (v.bound &gt; best) live[nlive++] = v;         /* 還有機會超過 best 才留下 */
+    }
+  }
+  return best;
+}</pre></div>
+              <div class="code-block" data-tab="pick()"><div class="code-head">pick()：依策略挑下一個 E-node</div><pre class="code">Node pick(int strategy) {
+  int k = 0;                                        /* FIFO：最早加入的 */
+  if (strategy == LIFO) k = nlive - 1;              /* LIFO：最後加入的 */
+  if (strategy == BEST)                             /* best-first：bound 最大的 */
+    for (int i = 1; i &lt; nlive; i++)
+      if (live[i].bound &gt; live[k].bound) k = i;
+  Node u = live[k];
+  for (int i = k; i &lt; nlive - 1; i++) live[i] = live[i + 1];
+  nlive--;
+  return u;
+}</pre></div>
+            </div>
+          </details>
+          <p>動畫可以自己輸入物品（寫成「價值/重量」）與容量，按「策略」在 best-first、FIFO、LIFO 之間切換，比較產生的節點數。輸入的物品會先依 p/w 排序（「要排序」這個例子故意打亂順序）。</p>
+        </div>
+        <div class="viz" data-viz="bb-knapsack"></div>
+      </section>
+
+      <section id="strategies">
+        <h2>FIFO、LIFO、best-first 與 A*</h2>
+        <div class="panel prose">
+          <p>分支限界的三種策略只差在 <b>live node 清單用什麼資料結構</b>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>策略</th><th>清單</th><th>走訪方式</th><th>例子產生的節點數</th></tr></thead>
+              <tbody>
+                <tr><td>FIFO</td><td>queue</td><td>一層一層展開，類似 BFS</td><td>15</td></tr>
+                <tr><td>LIFO</td><td>stack</td><td>先展開最後產生的，類似 DFS</td><td>21</td></tr>
+                <tr><td><span class="term">Best-First Search<small>（最佳優先搜尋）</small></span>／<span class="term">Least-Cost Search<small>（最小成本搜尋，LC search）</small></span></td><td>priority queue</td><td>挑上界最大（最小化問題挑下界最小）的節點</td><td>9</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>best-first 在例子裡最省，因為它先往「看起來最有希望」的方向走，<b>很早就找到好的 best</b>，之後的剪枝就很有力。FIFO 前幾層要把每個節點都展開，best 要到很深才會出現。這個例子的 LIFO 最差：程式先產生「拿」再產生「不拿」，stack 會先彈出「不拿」那一支，一路走到「什麼都不拿」那一側，前面找到的 best 都很小（40、53、75），剪不掉什麼。</p>
+          <p>但 best-first <b>不保證</b>每一題都最少：例如物品 (25, 6)、(14, 4)、(27, 8)、(5, 5)、W = 8，FIFO 產生 13 個節點，best-first 反而產生 15 個。它的另一個缺點是 priority queue 可能同時放很多節點，記憶體用量大。</p>
+          <h3>A* 是 best-first 的分支限界</h3>
+          <p>最短路徑類的最小化問題中，<span class="term">A* Search<small>（A* 搜尋）</small></span>替每個節點 n 算</p>
+          <pre class="formula">f(n) = g(n) + h(n)
+g(n)：從起點走到 n 已經花的成本（已知）
+h(n)：從 n 走到終點「估計」還要花的成本（heuristic）</pre>
+          <p>每次展開 f 最小的節點。f(n) 就是「經過 n 的解至少要花多少」的下界，所以 A* 可以看成用 best-first 策略的分支限界。</p>
+          <ul>
+            <li>h 永遠<b>不高估</b>剩餘成本（<span class="term">Admissible<small>（可接受的）</small></span>）時，f 是真正的下界，A* 第一次取出終點時找到的就是最佳解。這和「最大化問題的上界不能低估」是同一件事。</li>
+            <li>h ≡ 0 也是 admissible，這時 A* 退化成只看 g 的 uniform-cost search（就是 <a href="../graph-algorithms/dijkstra.html#idea">Dijkstra</a> 的做法），一樣正確，只是剪不掉東西。</li>
+            <li>h 估得越準，展開的節點越少；但 heuristic 很差時，最差情況仍可能把整個解空間看完，<b>不保證比窮舉的最差情況好</b>。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>和窮舉、DP、greedy 比較</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>方法</th><th>保證最佳？</th><th>0/1 背包的時間</th><th>適合的情況</th></tr></thead>
+              <tbody>
+                <tr><td>暴力窮舉</td><td>是</td><td>O(n · 2<sup>n</sup>)，不論資料都一樣</td><td>n 很小</td></tr>
+                <tr><td>回溯／分支限界</td><td>是（bound 正確時）</td><td>最差 O(2<sup>n</sup>) 個節點，實際常常少很多</td><td>NP-hard 問題的精確解、要列出所有解</td></tr>
+                <tr><td>DP</td><td>是</td><td>O(nW)，偽多項式（見 <a href="../dynamic-programming/knapsack.html#complexity">背包的複雜度</a>）</td><td>W 不大、子問題可以存表</td></tr>
+                <tr><td>Greedy</td><td>0/1 背包不保證</td><td>O(n log n)</td><td>有 greedy 性質的問題（分數背包、<a href="../greedy/activity-selection.html#greedy-idea">活動選擇</a>）</td></tr>
+                <tr><td>近似演算法</td><td>否，但有保證的誤差</td><td>多項式</td><td>可以接受近似解（見 <a href="../approximation/vertex-cover-approx.html#why-approx">近似演算法</a>）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>幾個要記住的重點：</p>
+          <ul>
+            <li><b>最差情況仍是指數時間</b>：剪枝的效果取決於資料，總有輸入讓 bound 幾乎剪不到，此時要產生的節點數和窮舉同一個等級。分支限界不會讓 NP-hard 問題變成多項式時間；如果有人能讓它對所有輸入都是多項式，就證明了 P = NP（見 <a href="p-np.html#cook-levin">常見的 NP-complete 問題</a>）。</li>
+            <li><b>DP 和回溯看的是不同的東西</b>：背包的 DP 依容量填表，時間跟 W 成正比；分支限界依物品建樹，時間跟 W 的大小無關。W 很大（例如 10<sup>9</sup>）而 n 很小時，分支限界反而比較實際（見 <a href="p-np.html#pseudo-polynomial">偽多項式時間</a>）。</li>
+            <li><b>greedy 是分支限界的好幫手</b>：greedy 可以很快給出一個不錯的初始 best，分數背包的 greedy 則提供上界。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table class="exam-map">
+              <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+              <tbody>
+                <tr><td>分支限界、A* 的觀念判斷（複選、是非）</td><td>常考</td><td>B&amp;B 用 bound 剪掉不會更好的分支；A* = best-first 的 B&amp;B，h admissible → 最佳；兩者最差都是指數時間</td><td><a class="q-link" href="#q-ncu-115-software-9">例題</a> <a class="q-link" href="#q-al-backtracking-branch-and-bound-08">例題</a></td></tr>
+                <tr><td>回溯 vs 分支限界、節點術語</td><td>常考</td><td>回溯 = DFS + 可行性函數；B&amp;B 多了 bound、用於最佳化；分清 live node、E-node、dead node</td><td><a class="q-link" href="#q-al-backtracking-branch-and-bound-01">例題</a> <a class="q-link" href="#q-al-backtracking-branch-and-bound-02">例題</a></td></tr>
+                <tr><td>N 皇后追蹤</td><td>常考</td><td>每列由左到右試；檢查同行與 |列差| = |行差|；整列失敗就退回上一列換下一行</td><td><a class="q-link" href="#q-al-backtracking-branch-and-bound-04">例題</a></td></tr>
+                <tr><td>Sum of Subsets 剪枝</td><td>偶爾</td><td>先排序；s == M 輸出；s + r &lt; M 或 s + w<sub>k</sub> &gt; M 剪掉</td><td><a class="q-link" href="#q-al-backtracking-branch-and-bound-06">例題</a></td></tr>
+                <tr><td>背包上界計算、分支限界追蹤</td><td>常考</td><td>依 p/w 排序；bound = profit + 整個裝得下的 + 下一個切一部分；bound ≤ best 剪掉，取出時再檢查</td><td><a class="q-link" href="#q-al-backtracking-branch-and-bound-05">例題</a> <a class="q-link" href="#q-al-backtracking-branch-and-bound-07">例題</a></td></tr>
+                <tr><td>搜尋策略比較（FIFO／LIFO／best-first）</td><td>偶爾</td><td>queue／stack／priority queue；best-first 通常最早找到好的 best，但不保證節點最少</td><td><a class="q-link" href="#q-al-backtracking-branch-and-bound-07">例題</a> <a class="q-link" href="#q-al-backtracking-branch-and-bound-08">例題</a></td></tr>
+                <tr><td>狀態空間樹大小、最差時間複雜度</td><td>偶爾</td><td>子集合樹 2<sup>n+1</sup> − 1、排列樹 Σ n!/(n−k)!、m 著色 O(m<sup>n</sup>)；剪枝不改變最差情況</td><td><a class="q-link" href="#q-ncu-115-software-9">例題</a> <a class="q-link" href="#q-al-backtracking-branch-and-bound-09">例題</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel prose">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 有剪枝的回溯或分支限界就是多項式時間</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 剪枝只改善實際表現，最差情況仍要看完整棵狀態空間樹，是指數時間</span> <a class="q-link" href="#q-ncu-115-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> A* 的 heuristic 估得越大越好，剪得越多</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> h 高估剩餘成本就不是下界，可能錯過最佳解；要 admissible（不高估）才保證最佳</span> <a class="q-link" href="#q-ncu-115-software-9">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 回溯和分支限界都只是 DFS</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 回溯是 DFS；分支限界可以用 FIFO、LIFO 或 best-first 挑下一個 E-node，而且多了 bound 剪枝</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-01">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 上界等於 best 的節點還要保留</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> bound ≤ best 就剪掉：子樹最好也只能追平，不會更好</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 背包上界照題目給的物品順序裝</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要先依 p/w 由大到小排序，否則算出來的不是上界，可能把最佳解剪掉</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 節點放進 live 清單時檢查過 bound，取出時就不用再檢查</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> best 可能在等待期間變大，取出時要再比一次 bound 和 best</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-07">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> best-first 一定產生最少的節點</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 通常比較少，但有反例；而且 priority queue 的記憶體用量可能很大</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> N 皇后的斜線要分兩個方向寫兩條式子</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> |i − k| == |col[i] − c| 一條就涵蓋兩個方向；同列不必檢查，因為每列只放一個</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 狀態空間樹的節點數就是葉子數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 要把每一層加起來：子集合樹 2<sup>n+1</sup> − 1，排列樹 1 + n + n(n−1) + … + n!</span> <a class="q-link" href="#q-al-backtracking-branch-and-bound-09">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="backtracking-branch-and-bound"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz-core.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz/algorithms/backtracking-branch-and-bound.js?v=c9da3890"></script>
+</body>
+</html>

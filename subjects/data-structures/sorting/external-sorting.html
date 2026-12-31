@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>External Sorting and Selection Trees 外部排序與選擇樹 · 資料結構 | 資工考研互動學習站</title>
+  <meta name="description" content="外部排序的兩階段做法、合併趟數與 I/O 計算、勝者樹與敗者樹、替換選擇與最佳合併樹。">
+  <link rel="stylesheet" href="../../../assets/css/style.css?v=c9da3890">
+  <script src="../../../assets/js/theme.js?v=c9da3890"></script>
+</head>
+<body data-subject="data-structures" data-chapter="sorting" data-chno="7" data-topic="data-structures/sorting/external-sorting" data-root="../../../">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="../../../index.html"><span class="logo">CS</span><span class="brand-name">資工考研互動學習站</span></a>
+      <nav class="nav-links">
+        <a href="../../../index.html#subjects">科目</a>
+        <a href="../../../exams/index.html">考古題</a>
+        <button class="theme-toggle" type="button" data-theme-toggle>深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap topic-layout">
+    <main class="topic">
+      <nav class="breadcrumb"><a href="../../../index.html">首頁</a> › <a href="../index.html">Data Structures 資料結構</a> › Ch7 Searching and Sorting 搜尋與排序 › External Sorting and Selection Trees 外部排序與選擇樹</nav>
+      <div class="topic-head">
+        <h1>External Sorting and Selection Trees 外部排序與選擇樹<small>資料放不進記憶體時：產生 runs、k 路合併與選擇樹</small></h1>
+        <div class="meta">
+          <span class="chip accent">Ch7 Searching and Sorting</span>
+          <span class="chip" data-difficulty="2">難度</span>
+          <span class="chip">k-way merge</span>
+          <span class="chip">winner tree</span>
+          <span class="chip">loser tree</span>
+          <span class="chip">replacement selection</span>
+          <span class="chip">I/O</span>
+        </div>
+      </div>
+
+      <section id="why-external">
+        <h2>為什麼需要外部排序</h2>
+        <div class="panel prose">
+          <p>前面學的排序（<a href="quick-sort.html">Quick Sort 快速排序</a>、<a href="heap-sort.html">Heap Sort 堆積排序</a>、<a href="merge-sort.html">Merge Sort 合併排序</a>……）都假設資料<b>整份放得進記憶體</b>，可以隨意存取 a[i]，這叫 <span class="term">Internal Sorting<small>（內部排序）</small></span>。可是如果要排的是 200 GB 的交易紀錄，記憶體只有 16 GB，資料只能放在磁碟上、一次讀一部分進來處理，這就是 <span class="term">External Sorting<small>（外部排序）</small></span>（內部／外部的定義也整理在 <a href="sorting-summary.html#terms">Sorting Summary 排序總整理</a>）。</p>
+          <p>外部排序最大的差別是<b>成本的來源變了</b>。磁碟一次讀寫的單位是 <span class="term">Block<small>（區塊）</small></span>，每讀一個 block 要花 seek（磁頭移到磁軌）＋ rotational latency（等磁區轉到磁頭下）＋ transfer（真正傳資料）的時間。傳統硬碟一次隨機存取大約是毫秒等級，記憶體存取是奈秒等級，兩者差了好幾個數量級。所以：</p>
+          <ul>
+            <li>在記憶體裡多比較幾次幾乎不花時間，<b>讀寫磁碟幾次才是主要成本</b>。</li>
+            <li>好的外部排序要讓整份資料<b>被讀寫的趟數越少越好</b>，而且盡量循序讀寫（連續的 block 不用重新 seek）。</li>
+          </ul>
+          <p>適合循序讀寫的排序法就是 merge：兩條已排序的序列只要從頭往後讀，不需要跳來跳去。因此幾乎所有外部排序都是<b>兩階段</b>的 merge sort：</p>
+          <ol>
+            <li><b>產生 runs</b>：每次讀一批記憶體放得下的資料，在記憶體裡用內部排序排好，寫回磁碟。每一段排好的資料叫一條 <span class="term">Run<small>（順串、合併段）</small></span>。</li>
+            <li><b>合併</b>：把這些 run 一趟一趟地合併，直到剩下一條，就是排好的檔案。</li>
+          </ol>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-two-phase"></div>
+            <figcaption><b>圖 1</b>：外部排序的兩個階段。第一階段每次讀 M 筆進記憶體排好，得到 m = ⌈N / M⌉ 條 run（不同底色代表不同 run）；第二階段反覆做 k 路合併，每一趟都要把整份檔案讀一次、寫一次。</figcaption>
+          </figure>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-bulb"></use></svg><p>外部排序看的是 <b>I/O 次數</b>（讀寫多少個 block）和<b>趟數</b>（整份資料被掃過幾遍），不是比較次數。後面所有技巧（多路合併、選擇樹、replacement selection）都是為了減少趟數。</p></div>
+        </div>
+      </section>
+
+      <section id="run-generation">
+        <h2>第一階段：產生初始 runs</h2>
+        <div class="panel prose">
+          <p>符號先講好，後面的公式都用這幾個：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>符號</th><th>意義</th></tr></thead>
+              <tbody>
+                <tr><td>N</td><td>要排序的紀錄筆數</td></tr>
+                <tr><td>M</td><td>記憶體一次放得下的紀錄筆數</td></tr>
+                <tr><td>b</td><td>整份檔案占幾個 block</td></tr>
+                <tr><td>m</td><td>第一階段產生的 run 條數</td></tr>
+                <tr><td>k</td><td>合併的路數（一次合併幾條 run）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>最直接的做法：每次讀 M 筆、排序、寫成一條 run，所以 <b>m = ⌈N / M⌉</b>，每條 run 長度 M（最後一條可能比較短）。這一階段整份檔案被讀一次、寫一次，花 <b>2b</b> 次 block I/O。</p>
+          <p>例子：檔案有 4,800 個 block，記憶體一次放得下 100 個 block。每次讀 100 個 block 排好寫回，得到 m = 4800 / 100 = <b>48 條 run</b>，每條 100 個 block，這一階段花 2 × 4800 = 9,600 次 I/O。</p>
+          <p>run 越長，條數 m 就越少，後面的合併趟數也跟著少。用「讀滿就排」的做法，run 長度被記憶體大小 M 卡死；後面的 <a href="#replacement-selection">Replacement Selection 替換選擇</a> 可以讓 run 平均長到約 2M，等於把 m 砍半。</p>
+        </div>
+      </section>
+
+      <section id="k-way-merge">
+        <h2>第二階段：k 路合併與趟數</h2>
+        <div class="panel prose">
+          <p>2 路合併（兩個指標輪流比較）在 <a href="merge-sort.html#merge">Merge Sort 的合併</a> 已經講過。外部排序把它推廣成 <span class="term">k-way Merge<small>（k 路合併）</small></span>：同時打開 k 條 run，每次從 k 個開頭裡挑最小的輸出（各種 k 路合併的做法與時間比較見 <a href="merge-sort.html#k-way">Merge Sort 的 k-way merge 延伸</a>）。</p>
+          <p><b>一趟（pass）</b>的意思是：把目前所有的 run 分成每 k 條一組，每組合併成一條。一趟下來整份檔案剛好被讀一次、寫一次，run 的條數變成原來的 1/k（無條件進位）。從 m 條合併到剩 1 條，需要的趟數是：</p>
+          <pre class="formula">合併趟數 p = ⌈logₖ m⌉     （最小的 p 使 kᵖ ≥ m）
+總 I/O  = 2b × (1 + ⌈logₖ m⌉)     （1 是產生 runs 那一趟）</pre>
+          <p>「無條件進位」常被忽略：8 條 run 做 4 路合併，第一趟 8 → 2 條，第二趟只剩 2 條也得再跑一整趟，所以是 ⌈log₄ 8⌉ = 2 趟，不是 log₄ 8 = 1.5 趟。</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-merge-passes"></div>
+            <figcaption><b>圖 2</b>：同樣是 8 條 run，只改變路數 k。(a) 2 路合併要 3 趟；(b) 4 路合併只要 2 趟，第二趟只合併 2 條也算一整趟（每一趟都讀寫整份檔案）。</figcaption>
+          </figure>
+          <p>回到 4,800 個 block、48 條 run 的例子，固定檔案大小與 run 數，只改 k：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>k</th><th>合併趟數 ⌈logₖ 48⌉</th><th>總 I/O = 2 × 4800 × (1 + p)</th><th>說明</th></tr></thead>
+              <tbody>
+                <tr><td>2</td><td>6（2⁵ = 32 &lt; 48 ≤ 64）</td><td>67,200</td><td>整份資料被掃 7 遍</td></tr>
+                <tr><td>4</td><td>3（16 &lt; 48 ≤ 64）</td><td>38,400</td><td>比 2 路省 43% 的 I/O</td></tr>
+                <tr><td>8</td><td>2（8 &lt; 48 ≤ 64）</td><td>28,800</td><td>不到 2 路的一半</td></tr>
+                <tr><td>48</td><td>1</td><td>19,200</td><td>下限：讀寫各 2 遍</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="code-fold">
+            <summary>看程式碼：合併趟數與總 I/O</summary>
+            <div class="code-block">
+              <div class="code-head">mergePasses()、totalBlockIO()</div>
+              <pre class="code">/* ---------- pass 數與 I/O 次數 ---------- */
+/* m 條 run 做 k 路合併要幾趟：最小的 p 使 k^p &gt;= m */
+int mergePasses(long m, long k) {
+    int p = 0;
+    long cover = 1;            /* 合併 p 趟最多能處理幾條 run */
+    while (cover &lt; m) { cover *= k; p++; }
+    return p;
+}
+
+/* 檔案 b 個 block：產生 run 讀寫一次，之後每趟合併再讀寫一次 */
+long totalBlockIO(long b, long m, long k) {
+    return 2 * b * (1 + mergePasses(m, k));
+}</pre>
+            </div>
+          </details>
+          <h3>k 是不是越大越好？</h3>
+          <p>趟數變少是好事，但 k 變大有兩個代價：</p>
+          <ul>
+            <li><b>緩衝區變小、seek 變多</b>：記憶體要切成 k 個輸入緩衝區加 1 個輸出緩衝區。記憶體 100 個 block 做 48 路合併，每個緩衝區只分到約 2 個 block，每讀 2 個 block 就要換到另一條 run 去 seek 一次，循序讀取的好處幾乎沒了。如果要讓讀磁碟和 CPU 計算重疊（double buffering），每條 run 還要兩個緩衝區，共 2k + 2 個。</li>
+            <li><b>每輸出一筆要挑 k 個裡的最小值</b>：直接掃 k 個開頭要 k − 1 次比較，k 大時 CPU 也吃不消。這個問題用下面的<b>選擇樹</b>解決，可以降到 ⌈log₂ k⌉ 次。</li>
+          </ul>
+          <p>所以實務上 k 會選在「趟數夠少」和「緩衝區夠大」之間的平衡點；考題通常直接給 k，要你算趟數和 I/O。</p>
+        </div>
+      </section>
+
+      <section id="winner-tree">
+        <h2>Winner Tree 勝者樹：建立、輸出與重播</h2>
+        <div class="panel prose">
+          <p>k 路合併每一步都要回答「k 個開頭裡誰最小」。最小值被拿走後，只有<b>那一條 run</b> 的開頭換了，其他 k − 1 個不變；如果每次都重新掃 k 個，前面比過的結果全浪費了。<span class="term">Selection Tree<small>（選擇樹）</small></span>就是把比較結果存起來的結構，像運動比賽的淘汰賽賽程表，所以也叫 <span class="term">Tournament Tree<small>（錦標賽樹）</small></span>（同一個想法拿來找第二小，見 <a href="../../algorithms/sorting-selection/order-statistics.html#second-smallest">Order Statistics 的錦標賽法</a>）。</p>
+          <p><span class="term">Winner Tree<small>（勝者樹）</small></span>的定義：</p>
+          <ul>
+            <li>一棵<b>完全二元樹</b>，k 片葉子各代表一條 run，葉子的值是那條 run <b>目前的開頭</b>。</li>
+            <li>每個內部節點記錄它兩個子節點比賽的<b>勝者</b>（值比較小的那個；實作上記「是哪一條 run」）。</li>
+            <li>所以根節點就是 k 個開頭中的<b>最小值</b>。</li>
+          </ul>
+          <p>k 不是 2 的冪時，可以補上開頭為 +∞ 的空 run 湊成 2 的冪（本頁的程式和動畫都這樣做），+∞ 永遠比不贏，不影響結果。用陣列存放時和 heap 一樣：節點 i 的子節點是 2i、2i + 1，葉子放在 P…2P − 1（P 是葉子數）。</p>
+          <h3>建立：由下往上，k − 1 次比較</h3>
+          <p>從最下層開始兩兩比賽，勝者往上一層，一路比到根。每場比賽淘汰一個人，k 個人淘汰到剩 1 個，剛好 <b>k − 1 場</b>。下圖用 8 條 run 當例子：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-winner-tree"></div>
+            <figcaption><b>圖 3</b>：8 條 run 的勝者樹。葉子是各 run 的開頭，下方是還沒讀到的資料；每個內部節點寫著勝者的值和它來自哪條 run（底色＝所屬的 run，R0 與 R6 同色）。根節點 7 來自 R2，就是第一個要輸出的資料。</figcaption>
+          </figure>
+          <h3>輸出與重播：只重比一條路徑</h3>
+          <p>輸出根節點的 7 之後，R2 的下一筆 19 補進 R2 的葉子。整棵樹只有「R2 的葉子到根」這條路徑上的比賽結果可能改變，其他比賽的兩個參賽者都沒變，結果也不會變。所以只要沿著這條路徑往上，每一層<b>和兄弟節點重比一次</b>，這個動作叫 <span class="term">Replay<small>（重播、重賽）</small></span>：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>層</th><th>比賽</th><th>勝者</th></tr></thead>
+              <tbody>
+                <tr><td>第 3 層</td><td>R2 的 19 vs 兄弟 R3 的 40</td><td>19（R2）</td></tr>
+                <tr><td>第 2 層</td><td>19 vs 兄弟節點的 12（R0）</td><td>12（R0）</td></tr>
+                <tr><td>第 1 層（根）</td><td>12 vs 兄弟節點的 9（R6）</td><td>9（R6），下一個輸出</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-winner-replay"></div>
+            <figcaption><b>圖 4</b>：輸出 7、R2 補進 19 之後的重播。橘色是路徑上重新算過的節點，藍色是每一層拿來比的兄弟；只比了 3 次（樹高 log₂ 8 = 3），根變成 R6 的 9。</figcaption>
+          </figure>
+          <p>效能：樹高 ⌈log₂ k⌉，每輸出一筆只要 <b>⌈log₂ k⌉ 次比較</b>，合併總共 n 筆時是 (k − 1) + n⌈log₂ k⌉ 次。和直接掃 k 個開頭的 n(k − 1) 次比，k = 16 時每筆從 15 次降到 4 次。某條 run 用完時，葉子換成 +∞ 照樣重播；根變成 +∞ 就代表全部輸出完畢。</p>
+          <details class="code-fold">
+            <summary>看程式碼：勝者樹的建立與重播</summary>
+            <div class="code-block">
+              <div class="code-head">better()、buildWinner()、replayWinner()</div>
+              <pre class="code">/* a、b 是 run 編號；開頭比較小的贏，一樣大時編號小的贏 */
+int better(int a, int b) {
+    if (key[a] != key[b]) return key[a] &lt; key[b] ? a : b;
+    return a &lt; b ? a : b;
+}
+
+void buildWinner(void) {
+    for (int r = 0; r &lt; P; r++) win[P + r] = r;
+    for (int i = P - 1; i &gt;= 1; i--)               /* 由下往上，共 P - 1 次比較 */
+        win[i] = better(win[2 * i], win[2 * i + 1]);
+}
+
+void replayWinner(int r) {                         /* run r 的開頭換了：沿路和兄弟重比 */
+    for (int i = (P + r) / 2; i &gt;= 1; i /= 2)
+        win[i] = better(win[2 * i], win[2 * i + 1]);
+}</pre>
+            </div>
+          </details>
+          <details class="code-fold">
+            <summary>看程式碼：k 路合併主迴圈（勝者樹／敗者樹共用）</summary>
+            <div class="code-block">
+              <div class="code-head">advance()、kwayMerge()</div>
+              <pre class="code">/* run r 輸出一筆後，換上下一筆 */
+void advance(int r) {
+    pos[r]++;
+    key[r] = pos[r] &lt; len[r] ? run[r][pos[r]] : INF;
+}
+
+/* ---------- k 路合併 ---------- */
+int kwayMerge(int k, int out[], int useLoser) {
+    P = 1;
+    while (P &lt; k) P *= 2;
+    for (int r = 0; r &lt; P; r++) {
+        pos[r] = 0;
+        key[r] = (r &lt; k &amp;&amp; len[r] &gt; 0) ? run[r][0] : INF;
+    }
+    if (useLoser) buildLoser(); else buildWinner();
+    int n = 0;
+    for (;;) {
+        int r = useLoser ? los[0] : win[1];        /* 冠軍所在的 run */
+        if (key[r] == INF) break;                  /* 冠軍是 INF：全部用完 */
+        out[n++] = key[r];
+        advance(r);
+        if (useLoser) replayLoser(r); else replayWinner(r);
+    }
+    return n;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="loser-tree">
+        <h2>Loser Tree 敗者樹：重播只看路徑上的節點</h2>
+        <div class="panel prose">
+          <p>勝者樹重播時，每一層都要去讀<b>兄弟節點</b>的值：先找出兄弟是誰、再讀它記錄的勝者。<span class="term">Loser Tree<small>（敗者樹）</small></span>換個記法，讓重播只需要看<b>路徑上的節點</b>：</p>
+          <ul>
+            <li>每個內部節點記錄那場比賽的<b>敗者</b>，勝者繼續往上比。</li>
+            <li>根節點那場的勝者（總冠軍）另外存在多出來的<b>節點 0</b>，放在根的上面。</li>
+          </ul>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-loser-tree"></div>
+            <figcaption><b>圖 5</b>：和圖 3 同一組 run 的敗者樹。例如最左下的節點是 R0 的 12 vs R1 的 25，12 晉級，節點留下敗者 25；根節點是 7 vs 9 這場，節點 1 留下 9，總冠軍 7 存在最上面的節點 0。</figcaption>
+          </figure>
+          <h3>為什麼重播不用看兄弟</h3>
+          <p>關鍵觀察：剛被輸出的冠軍，是從它的葉子一路贏到根的。所以這條路徑上的每個節點，那場比賽都是「冠軍 vs 另一邊子樹的勝者」，冠軍贏了，節點裡存的敗者<b>正好就是另一邊子樹的勝者</b>。勝者樹要去兄弟那裡讀的值，敗者樹已經存在路徑上的節點裡了。因此重播時只要拿新來的值和路徑上節點存的敗者比：</p>
+          <ul>
+            <li>新來的比較小：它繼續往上，節點不變。</li>
+            <li>節點存的比較小：節點存的往上，新來的<b>留下來</b>當新的敗者。</li>
+          </ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>節點</th><th>原本存的敗者</th><th>比賽</th><th>結果</th></tr></thead>
+              <tbody>
+                <tr><td>第 3 層（R2、R3 那場）</td><td>40（R3）</td><td>19 vs 40</td><td>19 往上，40 留下</td></tr>
+                <tr><td>第 2 層</td><td>12（R0）</td><td>19 vs 12</td><td>12 往上，<b>19 留下</b></td></tr>
+                <tr><td>第 1 層（根）</td><td>9（R6）</td><td>12 vs 9</td><td>9 往上，<b>12 留下</b></td></tr>
+                <tr><td>節點 0</td><td>—</td><td>—</td><td>新冠軍 9（R6）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-loser-replay"></div>
+            <figcaption><b>圖 6</b>：輸出 7、R2 補進 19 之後的敗者樹。重播只碰路徑上的 3 個節點（藍色），從頭到尾沒有讀兄弟；結果和圖 4 一樣，冠軍是 R6 的 9。</figcaption>
+          </figure>
+          <details class="code-fold">
+            <summary>看程式碼：敗者樹的建立與重播</summary>
+            <div class="code-block">
+              <div class="code-head">buildLoser()、replayLoser()</div>
+              <pre class="code">void buildLoser(void) {
+    int w[2 * MAXK];                               /* 建立時暫存每個節點的勝者 */
+    for (int r = 0; r &lt; P; r++) w[P + r] = r;
+    for (int i = P - 1; i &gt;= 1; i--) {
+        int a = w[2 * i], b = w[2 * i + 1];
+        w[i] = better(a, b);
+        los[i] = (w[i] == a) ? b : a;              /* 輸的留在節點裡 */
+    }
+    los[0] = w[1];
+}
+
+void replayLoser(int r) {                          /* r 是剛輸出的冠軍，開頭已換新 */
+    int cur = r;
+    for (int i = (P + r) / 2; i &gt;= 1; i /= 2) {
+        if (better(los[i], cur) == los[i]) {       /* 節點裡的敗者反而比較小 */
+            int t = los[i];
+            los[i] = cur;                          /* 新來的輸了，留下來 */
+            cur = t;                               /* 原本的敗者繼續往上比 */
+        }
+    }
+    los[0] = cur;
+}</pre>
+            </div>
+          </details>
+          <h3>勝者樹與敗者樹比較</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>項目</th><th>Winner Tree 勝者樹</th><th>Loser Tree 敗者樹</th></tr></thead>
+              <tbody>
+                <tr><td>內部節點存</td><td>勝者（較小者）</td><td>敗者（較大者）</td></tr>
+                <tr><td>冠軍在哪</td><td>根（節點 1）</td><td>另外的節點 0</td></tr>
+                <tr><td>節點數</td><td>k − 1 個內部節點</td><td>k − 1 個內部節點 + 節點 0</td></tr>
+                <tr><td>建立比較次數</td><td>k − 1</td><td>k − 1</td></tr>
+                <tr><td>每次重播比較次數</td><td>⌈log₂ k⌉</td><td>⌈log₂ k⌉</td></tr>
+                <tr><td>重播時要讀</td><td>每層的<b>兄弟</b>＋更新自己</td><td>只有<b>路徑上的節點</b></td></tr>
+                <tr><td>適合</td><td>觀念直觀，考題常要畫</td><td>實務 k 路合併常用，記憶體存取較少</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>比較次數兩者一樣，敗者樹的好處是<b>每層少讀一個節點</b>、程式更單純（不必判斷自己是左子還右子）。也可以用大小 k 的 min-heap 做 k 路合併（見 <a href="../tree/heap.html">Heap 堆積</a>），但 heap 的往下沉每層要比 2 次（先比兩個子節點，再和較小的比），每筆約 2⌈log₂ k⌉ 次，比選擇樹多一倍。</p>
+        </div>
+      </section>
+
+      <section id="viz">
+        <h2>動手操作：k 路合併</h2>
+        <div class="panel prose">
+          <p>輸入框用「/」分隔各條 run（每條要先排好，2～8 條、每條最多 6 筆、總共最多 16 筆）。按「合併」會先一層一層建樹，接著每輸出一筆停兩步：第一步輸出冠軍、補進下一筆；第二步沿路徑重播。預設用勝者樹，按「改用敗者樹」切換，可以用同一組資料比較兩種樹存的東西和重播時碰到的節點。試試「長度不一、k = 5」，看空葉子與用完的 run 怎麼變成 ∞。</p>
+        </div>
+        <div class="viz" data-viz="extsort-kway"></div>
+      </section>
+
+      <section id="replacement-selection">
+        <h2>Replacement Selection 替換選擇：讓 run 變長</h2>
+        <div class="panel prose">
+          <p>「讀滿 M 筆就排序」產生的 run 長度剛好 M。<span class="term">Replacement Selection<small>（替換選擇）</small></span>的想法是：記憶體裡的資料不用一次全部排好再寫出，而是<b>一邊輸出、一邊讀新資料補位</b>，只要新讀進來的值還能接在目前這條 run 後面，就讓它加入，run 就會比 M 長。</p>
+          <h3>做法</h3>
+          <ol>
+            <li>記憶體裝滿 M 筆，全部標成 run 1。</li>
+            <li>在記憶體中挑「run 編號最小、再來值最小」的一筆輸出到它的 run。</li>
+            <li>從輸入讀一筆補到空出來的位置：如果它 <b>≥ 剛輸出的值</b>，還能接在目前的 run 後面，標成目前的 run；如果<b>比剛輸出的小</b>，放進來會破壞遞增，只能標成下一條 run。</li>
+            <li>當記憶體裡全部都是下一條 run 的資料，目前的 run 結束，開始下一條。重複到輸入讀完、記憶體清空。</li>
+          </ol>
+          <p>例子：M = 3，輸入 35 12 48 20 9 61 27 5 40 18 70 22。記憶體欄中括號是 run 編號：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>輸出前的記憶體</th><th>輸出</th><th>讀進的值</th></tr></thead>
+              <tbody>
+                <tr><td>35(1)、12(1)、48(1)</td><td>12 → run 1</td><td>20：≥ 12 → run 1</td></tr>
+                <tr><td>35(1)、20(1)、48(1)</td><td>20 → run 1</td><td>9：&lt; 20 → run 2</td></tr>
+                <tr><td>35(1)、9(2)、48(1)</td><td>35 → run 1</td><td>61：≥ 35 → run 1</td></tr>
+                <tr><td>61(1)、9(2)、48(1)</td><td>48 → run 1</td><td>27：&lt; 48 → run 2</td></tr>
+                <tr><td>61(1)、9(2)、27(2)</td><td>61 → run 1</td><td>5：&lt; 61 → run 2</td></tr>
+                <tr><td>5(2)、9(2)、27(2)</td><td>5 → run 2</td><td>記憶體全是 run 2，換新 run；40：≥ 5 → run 2</td></tr>
+                <tr><td>40(2)、9(2)、27(2)</td><td>9 → run 2</td><td>18：≥ 9 → run 2</td></tr>
+                <tr><td>40(2)、18(2)、27(2)</td><td>18 → run 2</td><td>70：≥ 18 → run 2</td></tr>
+                <tr><td>40(2)、70(2)、27(2)</td><td>27 → run 2</td><td>22：&lt; 27 → run 3</td></tr>
+                <tr><td>40(2)、70(2)、22(3)</td><td>40 → run 2</td><td>（輸入讀完）</td></tr>
+                <tr><td>70(2)、22(3)</td><td>70 → run 2</td><td>（輸入讀完）</td></tr>
+                <tr><td>22(3)</td><td>22 → run 3</td><td>記憶體全是 run 3，換新 run；（輸入讀完）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>結果是 3 條 run：12 20 35 48 61（5 筆）、5 9 18 27 40 70（6 筆）、22（1 筆）。同樣的輸入每 3 筆排一次會得到 4 條長度 3 的 run，前兩條都超過 M。</p>
+          <h3>run 有多長</h3>
+          <ul>
+            <li><b>隨機資料</b>：平均 run 長度約 <b>2M</b>，run 條數約 N / (2M)，是「讀滿就排」的一半（可以想成剷雪車繞圈剷雪：車上永遠滿載 M，但繞一圈剷下的雪是 2M）。</li>
+            <li><b>已經排好的資料</b>：每筆新資料都 ≥ 剛輸出的值，永遠接得上，整個檔案只產生 <b>1 條 run</b>。</li>
+            <li><b>完全反序的資料</b>：每筆新資料都比剛輸出的小，全部丟到下一條，每條 run 剛好 M 筆，和「讀滿就排」一樣，沒有賺到。</li>
+          </ul>
+          <p>run 變少直接減少合併趟數。4,800 個 block、記憶體 100 個 block、5 路合併：讀滿就排得到 48 條 run，要 ⌈log₅ 48⌉ = 3 趟，總 I/O 2 × 4800 × 4 = 38,400；替換選擇平均得到約 24 條，只要 ⌈log₅ 24⌉ = 2 趟，總 I/O 2 × 4800 × 3 = 28,800，省下一整趟。</p>
+          <p>選最小值的部分，下面的程式為了好懂直接掃 M 格；實務上 M 很大，會用以「(run 編號, 值)」為鍵的 min-heap 或敗者樹，每筆 O(log M)。</p>
+          <details class="code-fold">
+            <summary>看程式碼：replacement selection（掃描版）</summary>
+            <div class="code-block">
+              <div class="code-head">replacementSelection()</div>
+              <pre class="code">/* 記憶體 M 格；out[] 依序是輸出的資料，runOf[i] 是第 i 筆屬於第幾條 run；回傳 run 數 */
+int replacementSelection(const int in[], int n, int M, int out[], int runOf[]) {
+    int mem[MAXM], tag[MAXM], next = 0, left = 0, cnt = 0, cur = 0;
+    for (int i = 0; i &lt; M; i++) {                  /* 先把記憶體裝滿 */
+        if (next &lt; n) { mem[i] = in[next++]; tag[i] = 0; left++; }
+        else tag[i] = EMPTY;
+    }
+    while (left &gt; 0) {
+        int best = -1;
+        for (int i = 0; i &lt; M; i++)                /* 先比 run 編號，再比 key */
+            if (tag[i] != EMPTY &amp;&amp; (best &lt; 0 || tag[i] &lt; tag[best] ||
+                (tag[i] == tag[best] &amp;&amp; mem[i] &lt; mem[best])))
+                best = i;
+        cur = tag[best];                           /* 記憶體裡只剩下一條的：換新 run */
+        out[cnt] = mem[best];
+        runOf[cnt] = cur;
+        cnt++;
+        int last = mem[best];
+        if (next &lt; n) {                            /* 讀進一筆，補到空出來的格子 */
+            mem[best] = in[next++];
+            tag[best] = (mem[best] &lt; last) ? cur + 1 : cur;  /* 比剛輸出的小，只能等下一條 */
+        } else {
+            tag[best] = EMPTY;                     /* 輸入讀完，這格空下來 */
+            left--;
+        }
+    }
+    return cnt ? cur + 1 : 0;
+}</pre>
+            </div>
+          </details>
+        </div>
+        <div class="viz" data-viz="extsort-replacement"></div>
+      </section>
+
+      <section id="optimal-merge">
+        <h2>run 長度不一：最佳合併樹</h2>
+        <div class="panel prose">
+          <p>用替換選擇產生的 run 長度不一樣。這時「先合併哪幾條」會影響總共搬動多少筆紀錄：合併長度 p 和 q 的兩條 run 要讀寫 p + q 筆，某條 run 被合併了幾次，它的每一筆就被搬幾次。</p>
+          <p>把合併過程畫成一棵樹，葉子是原始 run，內部節點是合併出來的 run：</p>
+          <pre class="formula">總搬動筆數 = Σ（葉子長度 × 葉子深度）= 所有內部節點的長度和</pre>
+          <p>這和 Huffman 編碼的「Σ 頻率 × 碼長」是同一個式子，所以最佳策略也一樣：<b>每次合併目前最短的兩條</b>，這樣的樹叫 <span class="term">Optimal Merge Tree<small>（最佳合併樹）</small></span>（貪婪法的正確性證明見 <a href="../../algorithms/greedy/huffman-coding.html#proof">Huffman Coding 的交換論證</a>）。</p>
+          <p>例子：6 條 run 長度 2、3、5、7、9、13，做 2 路合併。依序合併 2 + 3 = 5、5 + 5 = 10、7 + 9 = 16、10 + 13 = 23、16 + 23 = 39：</p>
+          <figure class="fig">
+            <div class="fig-draw" data-fig="extsort-optimal-merge"></div>
+            <figcaption><b>圖 7</b>：長度 2、3、5、7、9、13 的最佳 2 路合併樹。方框是原始 run，圓圈是合併出來的 run；總搬動 93 筆，等於 2 × 4 + 3 × 4 + 5 × 3 + 7 × 2 + 9 × 2 + 13 × 2。</figcaption>
+          </figure>
+          <p>對照：如果從最長的開始依序合併（13 + 9、再加 7、5、3、2），總搬動是 22 + 29 + 34 + 37 + 39 = 161 筆，比最佳多了 73%，因為最長的 13 被搬了 5 次。</p>
+          <h3>k 路的最佳合併：先補長度 0 的虛擬 run</h3>
+          <p>k 路時每次合併最短的 k 條。每合併一次 run 數少 k − 1 條，要剛好合併到剩 1 條，必須 (m − 1) 是 (k − 1) 的倍數；不是的話先補幾條<b>長度 0</b> 的虛擬 run（和 k 元 Huffman 一樣，見 <a href="../../algorithms/greedy/huffman-coding.html#entropy-kary">Huffman Coding 的 k 元 Huffman</a>）。虛擬 run 會在第一次合併就被用掉，讓「不滿 k 條」的那次合併發生在最便宜的最底層。</p>
+          <p>例子：長度 4、6、9、10、15、20 做 3 路合併，(6 − 1) mod 2 = 1，補 1 條長度 0：0 + 4 + 6 = 10、9 + 10 + 10 = 29、15 + 20 + 29 = 64，總搬動 10 + 29 + 64 = <b>103</b>。如果不補，直接合併 4 + 6 + 9 = 19、10 + 15 + 19 = 44，最後只剩 20、44 兩條合併成 64，總共 127，多了 24 筆，因為不滿 3 條的那次合併被拖到了最上層。</p>
+          <details class="code-fold">
+            <summary>看程式碼：最佳合併樹的總搬動筆數</summary>
+            <div class="code-block">
+              <div class="code-head">optimalMergeCost()</div>
+              <pre class="code">/* ---------- 最佳合併樹：每次合併 k 條最短的 ---------- */
+long optimalMergeCost(const long lens[], int m, int k) {
+    long a[64];
+    int n = 0;
+    for (int i = 0; i &lt; m; i++) a[n++] = lens[i];
+    while ((n - 1) % (k - 1) != 0) a[n++] = 0;     /* 補長度 0 的虛擬 run */
+    long cost = 0;
+    while (n &gt; 1) {
+        long sum = 0;
+        for (int t = 0; t &lt; k; t++) {              /* 取出最短的一條，共 k 次 */
+            int mi = 0;
+            for (int i = 1; i &lt; n; i++) if (a[i] &lt; a[mi]) mi = i;
+            sum += a[mi];
+            a[mi] = a[--n];
+        }
+        cost += sum;                               /* 這次合併要搬 sum 筆 */
+        a[n++] = sum;
+    }
+    return cost;
+}</pre>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="polyphase">
+        <h2>磁帶上的合併：Polyphase Merge 多相合併</h2>
+        <div class="panel prose">
+          <p>早期的外部儲存是<b>磁帶</b>，只能循序讀寫、不能跳。最簡單的平衡 k 路合併要 2k 卷磁帶：k 卷輸入、k 卷輸出，每一趟輸入、輸出角色互換。<span class="term">Polyphase Merge<small>（多相合併）</small></span>只用 <b>k + 1 卷磁帶</b>：一開始故意讓各卷的 run 數不一樣多，每一個階段（phase）把 k 卷合併到空的那一卷，直到某一卷用完，用完的那卷就成為下一階段的輸出帶。</p>
+          <p>3 卷磁帶（2 路）時，各卷的 run 數要是相鄰的 Fibonacci 數。例子：13 條 run，分成 T1 有 8 條、T2 有 5 條、T3 空：</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>階段</th><th>做什麼</th><th>T1</th><th>T2</th><th>T3</th></tr></thead>
+              <tbody>
+                <tr><td>開始</td><td>—</td><td>8</td><td>5</td><td>0</td></tr>
+                <tr><td>1</td><td>T1、T2 合併 5 次到 T3</td><td>3</td><td>0</td><td>5</td></tr>
+                <tr><td>2</td><td>T1、T3 合併 3 次到 T2</td><td>0</td><td>3</td><td>2</td></tr>
+                <tr><td>3</td><td>T2、T3 合併 2 次到 T1</td><td>2</td><td>1</td><td>0</td></tr>
+                <tr><td>4</td><td>T1、T2 合併 1 次到 T3</td><td>1</td><td>0</td><td>1</td></tr>
+                <tr><td>5</td><td>T1、T3 合併 1 次到 T2</td><td>0</td><td>1</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>每一階段只有部分資料被搬動，不像平衡合併每一趟都搬整份檔案，所以磁帶數相同時比較省。run 數不是 Fibonacci 數時，補上空的虛擬 run 湊到下一個 Fibonacci 數。現在磁碟可以隨機存取，多相合併主要是觀念題，知道「k + 1 卷、run 數依 Fibonacci 分配、用完的那卷當下一階段的輸出」就夠了。</p>
+        </div>
+      </section>
+
+      <section id="summary">
+        <h2>公式與做法整理</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>問題</th><th>公式／做法</th><th>重點</th></tr></thead>
+              <tbody>
+                <tr><td>初始 run 數</td><td>讀滿就排：m = ⌈N / M⌉；替換選擇：平均約 N / (2M)</td><td>已排序輸入用替換選擇只有 1 條</td></tr>
+                <tr><td>合併趟數</td><td>⌈logₖ m⌉</td><td>無條件進位，最後只剩幾條也算一趟</td></tr>
+                <tr><td>總 block I/O</td><td>2b × (1 + ⌈logₖ m⌉)</td><td>每趟讀寫各一次；題目若只問合併階段就去掉 1</td></tr>
+                <tr><td>每輸出一筆的比較</td><td>直接掃：k − 1；heap：約 2⌈log₂ k⌉；選擇樹：⌈log₂ k⌉</td><td>建選擇樹另外要 k − 1 次</td></tr>
+                <tr><td>選擇樹節點存什麼</td><td>勝者樹存勝者；敗者樹存敗者，冠軍在節點 0</td><td>敗者樹重播只看路徑上的節點</td></tr>
+                <tr><td>長度不一的 run</td><td>每次合併最短的 k 條；先補 0 使 (m − 1) mod (k − 1) = 0</td><td>總搬動 = Σ 長度 × 深度</td></tr>
+                <tr><td>磁帶</td><td>平衡合併 2k 卷；多相合併 k + 1 卷</td><td>3 卷時 run 數依 Fibonacci 分配</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>外部儲存上的另一個重要結構是 B-tree：它把節點大小設成一個 block，讓搜尋時讀的 block 數最少，想法和這裡「減少 I/O 次數」一樣（見 <a href="../search-structures/b-tree.html#disk">B-tree 與磁碟</a>）；B+ tree 從排好的資料一次建好時，也會先用外部排序把資料排好。</p>
+        </div>
+      </section>
+
+      <section id="exam">
+        <h2>考研重點：題型地圖</h2>
+        <div class="panel prose">
+          <div class="table-scroll">
+          <table class="exam-map">
+            <thead><tr><th>題型</th><th>常見度</th><th>解題步驟</th><th>例題</th></tr></thead>
+            <tbody>
+              <tr><td>合併趟數、總 I/O 次數</td><td>很常考</td><td>先算 m = ⌈N / M⌉（注意單位是筆還是 block）→ 趟數 ⌈logₖ m⌉ → I/O = 2b(1 + 趟數)；看清楚題目算不算產生 runs 那一趟</td><td><a class="q-link" href="#q-ds-external-sorting-01">例題</a> <a class="q-link" href="#q-ds-external-sorting-04">例題</a></td></tr>
+              <tr><td>畫勝者樹／敗者樹、輸出後重播</td><td>常考</td><td>葉子放各 run 開頭 → 由下往上兩兩比，勝者樹存小的、敗者樹存大的並把冠軍放節點 0 → 輸出後補下一筆，只重比該葉子到根的路徑</td><td><a class="q-link" href="#q-ds-external-sorting-03">例題</a> <a class="q-link" href="#q-ds-external-sorting-02">例題</a></td></tr>
+              <tr><td>replacement selection 追蹤</td><td>常考</td><td>每步輸出「run 編號最小、值最小」→ 讀新值，比剛輸出的小就標下一條 → 記憶體全是下一條時換 run</td><td><a class="q-link" href="#q-ds-external-sorting-05">例題</a> <a class="q-link" href="#q-ds-external-sorting-08">例題</a></td></tr>
+              <tr><td>最佳合併樹（含 k 路虛擬 run）</td><td>偶爾</td><td>(m − 1) mod (k − 1) ≠ 0 先補 0 → 每次合併最短的 k 條 → 總搬動 = 每次合併長度的和</td><td><a class="q-link" href="#q-ds-external-sorting-06">例題</a></td></tr>
+              <tr><td>k 的取捨、比較次數分析</td><td>偶爾</td><td>趟數隨 k 變少；用選擇樹時每趟比較 N log₂ k，總比較約 N log₂ m 和 k 無關；k 大的代價是緩衝區小、seek 多</td><td><a class="q-link" href="#q-ds-external-sorting-07">例題</a></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>易錯點</h2>
+        <div class="panel">
+          <ul class="pitfalls">
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 合併趟數是 logₖ m，算出 1.5 就是 1.5 趟</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 趟數要無條件進位 ⌈logₖ m⌉，最後一趟只合併 2 條也要讀寫整份檔案</span> <a class="q-link" href="#q-ds-external-sorting-01">例題</a> <a class="q-link" href="#q-ds-external-sorting-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 總 I/O 只要算合併的趟數</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 產生 runs 也要讀寫整份檔案一次，總 I/O 是 2b(1 + ⌈logₖ m⌉)；每趟都是讀一次加寫一次，所以乘 2</span> <a class="q-link" href="#q-ds-external-sorting-04">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 勝者樹每輸出一筆要重建整棵樹，k − 1 次比較</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 只有被輸出那條 run 的葉子到根的路徑要重比，⌈log₂ k⌉ 次；k − 1 次只在一開始建樹時</span> <a class="q-link" href="#q-ds-external-sorting-02">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 敗者樹的根存的是最小值</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 敗者樹每個內部節點（包括根）存的是那場比賽的敗者，最小值存在另外的節點 0</span> <a class="q-link" href="#q-ds-external-sorting-03">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 替換選擇讀進來的值只要比記憶體裡的小就標下一條 run</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 是和<b>剛輸出的值</b>比：比剛輸出的小才標下一條，否則還能接在目前的 run 後面</span> <a class="q-link" href="#q-ds-external-sorting-05">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> 替換選擇產生的 run 一定是 2M 長</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 2M 是隨機資料的平均；已排序只有 1 條 run，反序每條剛好 M</span> <a class="q-link" href="#q-ds-external-sorting-08">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k 路最佳合併直接每次挑最短的 k 條就好</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> (m − 1) 不是 (k − 1) 的倍數時要先補長度 0 的虛擬 run，否則不滿 k 條的合併會落在最上層，成本變高</span> <a class="q-link" href="#q-ds-external-sorting-06">例題</a></li>
+            <li><span class="bad"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-x-circle"></use></svg> k 越大，合併時的比較次數就越多</span> → <span class="ok"><svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-check-circle"></use></svg> 用選擇樹時每筆 log₂ k 次、趟數 logₖ m，相乘約 log₂ m，和 k 無關；k 大的代價在緩衝區變小</span> <a class="q-link" href="#q-ds-external-sorting-07">例題</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="practice">
+        <h2>練習題與考古題</h2>
+        <div class="practice-tools">
+          <span><button id="toggle-quiz" class="linkbtn" type="button">展開全部答案</button> <a class="linkbtn" href="../questions.html">到題庫篩選 <svg class="icon" aria-hidden="true"><use href="../../../assets/icons.svg#i-arrow-right"></use></svg></a></span>
+        </div>
+        <div class="qbank" data-questions="external-sorting"></div>
+      </section>
+
+      <nav class="pager"></nav>
+    </main>
+    <aside class="toc"></aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">最後更新：2026-12-31 · 依 CLAUDE.md 規則產生</div>
+  </footer>
+  <script src="../../../assets/js/site.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz-core.js?v=c9da3890"></script>
+  <script src="../../../assets/js/viz/data-structures/external-sorting.js?v=c9da3890"></script>
+</body>
+</html>
