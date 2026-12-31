@@ -421,10 +421,10 @@
 
 ```js
 {
-  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub, tone }],  // tone："red" | "black" | "g1"～"g6"，和 state 無關的固定底色（紅黑樹、分組），外框仍依 state
+  nodes:    [{ id, label, x, y, shape: "circle" | "box", w, h, r, state, sub, subPos, tone }],  // subPos：sub 的位置 "below"（預設）| "above" | "left" | "right"，避免被邊穿過  // tone："red" | "black" | "g1"～"g6"，和 state 無關的固定底色（紅黑樹、分組），外框仍依 state
   edges:    [{ from, to, state, tone, directed: false, dashed: false }],  // tone："g1"～"g6" 分組色（決定線色）；dashed：虛線（例如 claim edge、可能但尚未發生的關係）
   pointers: [{ id, label, target: nodeId, dir: "up"|"down"|"left"|"right", state }],
-  labels:   [{ id, x, y, text, cls: "title"|"strong"|"warn", anchor: "start"|"middle"|"end" }],
+  labels:   [{ id, x, y, text, cls: "title"|"strong"|"warn", anchor: "start"|"middle"|"end", top }],  // top: true 畫在節點上方（例如寫在方塊上的文字）；預設畫在最底層
   caption:  "這一步在做什麼（可用 <b>、<code>）",
   line:     3 或 [3, 4]               // 右側要高亮的程式碼行（從 1 開始）
 }
@@ -434,9 +434,12 @@ Player 的其他選項與方法：
 
 | 用法 | 說明 |
 |---|---|
-| `new Player(root, { …, wide: true })` | 程式碼一律放在圖的下方，讓圖用滿整個寬度。適合很寬的時序圖、大表格 |
+| `new Player(root, { …, wide: true })` | 程式碼一律放在圖的下方，讓圖用滿整個寬度。沒寫時，畫面寬度（width）≥ 660 自動放下方（並排會把寬圖縮到字太小）；寬圖仍要並排就寫 `wide: false` |
 | `player.resize(width, height)` | 依資料量改變畫面（viewBox）大小，例如週期數變多時加寬；不要直接改 `player.svg` 的屬性 |
 | `player.setCode(lines)` | 切換右側程式碼（例如換成另一種做法） |
+| `player.error(msg)` | 輸入錯誤時在說明列顯示紅色的中文提示（會自動跳脫），不要直接改 `player.caption.innerHTML` |
+
+有向邊的箭頭頭會跟著邊的 state 或分組色上色。
 
 ### 9.4 狀態色（state）— 全站語意要一致
 

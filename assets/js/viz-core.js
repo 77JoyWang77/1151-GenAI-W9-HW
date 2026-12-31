@@ -32,6 +32,7 @@
     (children || []).forEach((c) => c && el.appendChild(c));
     return el;
   }
+  const WIDE_AT = 660;   // 見 Player 的 wide 選項
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -56,6 +57,7 @@
      *   code:    虛擬碼 / C 程式碼，每行一個字串
      *   legend:  [[state, 說明], ...]
      *   wide:    true 時程式碼一律放在圖的下方，讓圖用滿整個寬度（適合很寬的時序圖、表格）
+     *            沒有指定時，畫面寬度 ≥ WIDE_AT（樹、大表格這類寬圖）自動放下方，避免圖被縮到字太小；要強制並排就寫 wide: false
      */
     constructor(root, opts) {
       this.opts = Object.assign({ width: 640, height: 300, code: [], legend: [], title: "" }, opts);
@@ -83,14 +85,16 @@
 
       this.svg = svg("svg", { viewBox: `0 0 ${this.opts.width} ${this.opts.height}`, class: "viz-svg", role: "img", "aria-label": this.opts.title });
       const defs = svg("defs", {}, this.svg);
-      const marker = svg("marker", { id: "arrow-" + Math.random().toString(36).slice(2, 8), viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
-      svg("path", { d: "M0,0 L10,5 L0,10 z", class: "viz-arrowhead" }, marker);
-      this.markerId = marker.id;
+      // 箭頭頭跟著邊的狀態色／分組色：每種組合第一次用到時才建一個 marker
+      this._defs = defs;
+      this._markerBase = "arrow-" + Math.random().toString(36).slice(2, 8);
+      this._markers = {};
       this.layers = {
         label: svg("g", { class: "layer-labels" }, this.svg),
         edge: svg("g", { class: "layer-edges" }, this.svg),
         node: svg("g", { class: "layer-nodes" }, this.svg),
         ptr: svg("g", { class: "layer-pointers" }, this.svg),
+        top: svg("g", { class: "layer-top" }, this.svg),   // labels 設 top: true 時畫在節點上方
       };
 
       // 靜態圖解：只要畫面，不要控制列、說明列、程式碼
@@ -102,7 +106,9 @@
       }
 
       const stage = h("div", { class: "viz-stage" }, [this.svg]);
-      const body = h("div", { class: "viz-body" + (this.opts.code.length ? "" : " no-code") + (this.opts.wide ? " wide" : "") }, [stage]);
+      const body = h("div", { class: "viz-body" + (this.opts.code.length ? "" : " no-code") }, [stage]);
+      this.body = body;
+      this._applyWide();
 
       if (this.opts.code.length) {
         this.codeLines = this.opts.code.map((line, i) =>
@@ -154,6 +160,14 @@
       this.opts.width = width;
       this.opts.height = height;
       this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      this._applyWide();
+    }
+
+    // 寬圖和程式碼並排時，圖會被縮到字只剩約 10px，所以寬度 ≥ WIDE_AT 時程式碼自動放到下方
+    _applyWide() {
+      if (!this.body) return;
+      const wide = this.opts.wide != null ? !!this.opts.wide : this.opts.width >= WIDE_AT;
+      this.body.classList.toggle("wide", wide);
     }
 
     setCode(lines) {
@@ -166,6 +180,23 @@
     }
 
     /** 載入一組新的 frames。autoplay = true 時從頭播放 */
+    // 依邊的 state／tone 取得（必要時建立）對應顏色的箭頭 marker
+    _marker(state, tone) {
+      const key = state + (tone ? "-" + tone : "");
+      if (!this._markers[key]) {
+        const m = svg("marker", { id: this._markerBase + "-" + key, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, this._defs);
+        svg("path", { d: "M0,0 L10,5 L0,10 z", class: "viz-arrowhead s-" + state + (tone ? " tone-" + tone : "") }, m);
+        this._markers[key] = m.id;
+      }
+      return this._markers[key];
+    }
+
+    // 顯示輸入錯誤：在說明列寫出中文提示（不改變目前的 frames）
+    error(msg) {
+      this.pause && this.pause();
+      this.caption.innerHTML = `<span class="viz-error">${iconHTML("alert")} ${esc(String(msg))}</span>`;
+    }
+
     load(frames, { autoplay = true, start = 0 } = {}) {
       if (this.opts.static) { this.frames = frames; return this.show(0, true); }
       this.pause();
@@ -279,7 +310,11 @@
         g.setAttribute("class", "vnode s-" + (n.state || "default") + (n.tone ? " tone-" + n.tone : "")); // tone：和 state 無關的固定底色（例如紅黑樹的紅、黑）
         g._label.textContent = n.label == null ? "" : n.label;
         g._sub.textContent = n.sub || "";
-        g._sub.setAttribute("y", shape === "box" ? hh / 2 + 15 : r + 15);
+        // subPos："below"（預設）| "above" | "left" | "right"，避免和邊或其他文字重疊
+        const halfW = shape === "box" ? w / 2 : r, halfH = shape === "box" ? hh / 2 : r;
+        const sp = n.subPos || "below";
+        const subXY = { below: [0, halfH + 15, "middle"], above: [0, -halfH - 8, "middle"], left: [-halfW - 6, 4, "end"], right: [halfW + 6, 4, "start"] }[sp] || [0, halfH + 15, "middle"];
+        g._sub.setAttribute("x", subXY[0]); g._sub.setAttribute("y", subXY[1]); g._sub.setAttribute("text-anchor", subXY[2]);
 
         target[key] = { x: n.x, y: n.y, o: n.state === "ghost" ? 0.35 : 1 };
         from[key] = this.state[key] || { x: n.x, y: n.y + 14, o: 0 };
@@ -294,6 +329,8 @@
           t = svg("text", {}, this.layers.label);
           this.els.label[l.id] = t;
         }
+        const layer = l.top ? this.layers.top : this.layers.label;
+        if (t.parentNode !== layer) layer.appendChild(t);   // top: true 畫在節點上方（例如寫在方塊上的文字）
         t.setAttribute("class", "vtext " + (l.cls || ""));
         t.setAttribute("text-anchor", l.anchor || "middle");
         t.setAttribute("dominant-baseline", "central");
@@ -312,7 +349,7 @@
           this.els.edge[id] = ln;
         }
         ln.setAttribute("class", "vedge s-" + (e.state || "default") + (e.tone ? " tone-" + e.tone : "") + (e.dashed ? " dashed" : "")); // tone：分組色（CLAUDE.md 9.4），和 state 無關
-        if (e.directed) ln.setAttribute("marker-end", `url(#${this.markerId})`);
+        if (e.directed) ln.setAttribute("marker-end", `url(#${this._marker(e.state || "default", e.tone)})`);
         else ln.removeAttribute("marker-end");
         ln._e = e;
         target["e:" + id] = { x: 0, y: 0, o: 1 };
