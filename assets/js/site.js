@@ -112,10 +112,12 @@
     data.chapters.forEach((ch) => {
       const list = h("ul", {}, ch.topics.map((t) => {
         const name = nameOf(t);
-        // 考研高頻的主題在名稱前加火焰 icon；沒有高頻的留同寬空位，讓名稱對齊
+        // 考研高頻（high）加火焰 icon、常考（mid）加上升箭頭；low 留同寬空位，讓名稱對齊
         const mark = t.priority === "high"
           ? h("span", { class: "hot-mark", title: "考研高頻" }, [icon("flame")])
-          : h("span", { class: "hot-mark is-empty" });
+          : t.priority === "mid"
+            ? h("span", { class: "hot-mark is-mid", title: "考研常考" }, [icon("trend")])
+            : h("span", { class: "hot-mark is-empty" });
         if (t.status !== "done") return h("li", {}, [h("span", { class: "topic-name planned" }, [mark, name]), h("span", { class: "badge", text: "籌備中" })]);
         return h("li", {}, [h("a", { class: "topic-name", href: `${ch.id}/${t.id}.html` }, [mark, name])]);
       }));
