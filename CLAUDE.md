@@ -437,7 +437,7 @@ Player 的其他選項與方法：
 | `new Player(root, { …, wide: true })` | 程式碼一律放在圖的下方，讓圖用滿整個寬度。沒寫時，畫面寬度（width）≥ 660 自動放下方（並排會把寬圖縮到字太小）；寬圖仍要並排就寫 `wide: false` |
 | `player.resize(width, height)` | 依資料量改變畫面（viewBox）大小，例如週期數變多時加寬；不要直接改 `player.svg` 的屬性 |
 | `player.setCode(lines)` | 切換右側程式碼（例如換成另一種做法） |
-| `player.error(msg)` | 輸入錯誤時在說明列顯示紅色的中文提示（會自動跳脫），不要直接改 `player.caption.innerHTML` |
+| `player.error(msg)` | 輸入錯誤時在說明列顯示紅色的中文提示（會自動跳脫，不清掉目前的畫面），不要直接改 `player.caption.innerHTML`。舊寫法「載入一個 caption 以 `iconHTML("alert")` 開頭的 frame」也會自動套上同樣的紅色 |
 
 有向邊的箭頭頭會跟著邊的 state 或分組色上色。
 

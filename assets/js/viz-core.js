@@ -39,6 +39,7 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const ICONS = new URL("../icons.svg", document.currentScript.src).href;
   const iconHTML = (n) => `<svg class="icon" aria-hidden="true"><use href="${ICONS}#i-${n}"></use></svg>`;
+  const ALERT_HTML = iconHTML("alert");
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---------- Recorder：主題腳本用來收集 frames ----------
@@ -194,7 +195,8 @@
     // 顯示輸入錯誤：在說明列寫出中文提示（不改變目前的 frames）
     error(msg) {
       this.pause && this.pause();
-      this.caption.innerHTML = `<span class="viz-error">${iconHTML("alert")} ${esc(String(msg))}</span>`;
+      this.caption.innerHTML = `${ALERT_HTML} ${esc(String(msg))}`;
+      this.caption.classList.add("is-error");
     }
 
     load(frames, { autoplay = true, start = 0 } = {}) {
@@ -247,6 +249,8 @@
       this.controls.classList.toggle("is-single", this.frames.length <= 1);
       this.counter.textContent = `${i + 1} / ${this.frames.length}`;
       this.caption.innerHTML = f.caption || "";
+      // 以警告 icon 開頭的說明（各主題的輸入錯誤畫面）用和 player.error() 一樣的紅色樣式
+      this.caption.classList.toggle("is-error", (f.caption || "").trimStart().startsWith(ALERT_HTML));
       this._highlight(f.line);
       this._render(f, instant || reduceMotion);
     }

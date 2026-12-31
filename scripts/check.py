@@ -383,10 +383,32 @@ def check_versions(errors):
             errors.append(f"[{path.relative_to(ROOT)}] CSS / JS 的版本號不是最新（{bad[0][:60]}…），請執行 python scripts/stamp.py")
 
 
+def check_stale_planned(errors):
+    """已完成（done）的主題，其他頁面不可以還寫成「名稱（籌備中）」（CLAUDE.md 第 11 節）"""
+    names = []
+    for s in load("data/subjects.json")["subjects"]:
+        p = ROOT / "data" / f"{s['id']}.json"
+        if s["status"] != "active" or not p.exists():
+            continue
+        for ch in load(f"data/{s['id']}.json")["chapters"]:
+            for t in ch["topics"]:
+                if t.get("status") == "done":
+                    names += [t["zh"], t["en"]]
+    names = sorted({n for n in names if n}, key=len, reverse=True)
+    for path in ROOT.glob("subjects/**/*.html"):
+        for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+            for m in re.finditer("（籌備中）", line):
+                before = re.sub(r"<[^>]*>", "", line[:m.start()]).rstrip()
+                hit = next((x for x in names if before.endswith(x)), None)
+                if hit:
+                    errors.append(f"[{path.relative_to(ROOT)}:{n}] 「{hit}」已經完成，請把「（籌備中）」改成連結")
+
+
 def main():
     errors = []
     check_versions(errors)
     check_no_emoji(errors)
+    check_stale_planned(errors)
     check_headers(errors)
     css = (ROOT / "assets" / "css" / "style.css").read_text(encoding="utf-8")
     reg = load("data/subjects.json")
